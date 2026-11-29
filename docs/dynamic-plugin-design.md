@@ -1,5 +1,5 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-11-29 @ 29660b9 -->
+<!-- docs-sync: 2026-11-29 @ dbad15c -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
 > 三级模型的总形状见 [contracts.md](contracts.md) §6.2；Tier-1 的完整契约见
@@ -44,7 +44,10 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
 ## 3. 宿主侧形状
 
 - **解释器**：yaegi `interp.Interp`，每插件一个实例。符号表 = stdlib 全量
-  **减**黑名单子集（§4）+ pluginapi 导出表（`pluginapi.Exports()`，v1 新增文件）。
+  **减**黑名单子集（§4）+ pluginapi 导出表（`pluginapi.Exports()`，v1 新增文件）
+  + 接口包装表：yaegi extract 为 pluginapi 生成的 `_X` 包装类型（实例的供给面要
+  以二元接口穿出解释边界，包装类型只被宿主装载器持有，放 `adapter/yaeplug`，
+  冻结模块不背这坨生成代码）。
 - **接入点**：与 Tier-1 同一个——解释出的 `Factory` 交给 tierone 注册表（Registry 增加
   动态注册入口），状态机、启停写回 config、`/plugin` 管理面、记忆独占校验全部复用
   Tier-1 的既有实现，零重造。
@@ -84,18 +87,40 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
 唯一的新约定是入口：插件包须暴露
 
 ```go
-func New(cfg *v1.Host) (v1.Instance, error)
+func New(cfg *v1.Host) (v1.FaceSet, error)
 ```
 
-形式的工厂函数（名字与签名在 §6 清单里声明），宿主解释后按清单调用，拿到的对象
-走 tierone 的既有生命周期（Start/Shutdown）与 assertion 挂载。
+形式的工厂函数（名字与签名在 §6 清单里声明），FaceSet 的各供给面字段由作者在自己的
+具体实例上赋值，拿到的集合走 tierone 的既有生命周期（Start/Shutdown）与挂载纪律。
+
+**为什么入口返回 FaceSet 而不是 `v1.Instance`**：yaegi 解释出的值只能在**静态赋值点**
+生成二元接口的包装（`interp.genInterfaceWrapper`），运行期 type assertion 与编译侧
+reflect 都看不到解释类型的方法集——实例若只以 `v1.Instance` 穿过解释边界，宿主就再也
+断不出它还实现了 ToolProvider 等其它面。让作者在返回处逐面赋值，包装器恰好在每个面
+上生成一次；作者侧的写法是字段赋值（实测成立），不是组合字面量直接塞具体值（实测
+不包装、跨边界即 panic）：
+
+```go
+func New(cfg *v1.Host) (v1.FaceSet, error) {
+	i := &inst{...}
+	var fs v1.FaceSet
+	fs.Instance = i
+	fs.Tool = i // 实现了哪个面就赋哪个，没实现的保持 nil
+	return fs, nil
+}
+```
+
+装载器对 FaceSet 与清单 `provides` 做一致性校验（声明了面但字段为 nil、或赋了未声明的
+面，都拒载并报因），然后把 FaceSet 装进一个固定转发适配器交给 tierone——tierone 的
+`implements()` 词表、`checkProvides` 自检、记忆独占校验看到的仍是普通实例，零改动。
 
 ## 6. 发现与清单
 
-与 Tier-2 同一个目录、同一个文件名；清单不再有 `wasm` 段：
+与 Tier-2 同一个目录、同一个文件名；清单不再有 `mcp` 段，`entry` 段标识 Tier-3
+（Tier-2 的发现扫描遇到带 `entry` 段的清单静默跳过）：
 
 ```
-<profile>/plugins/<name>/plugin.json   {"name": "...", "entry": {...}}
+<profile>/plugins/<name>/plugin.json   {"name": "...", "entry": {...}, ...}
 <profile>/plugins/<name>/*.go          插件源码（可多文件，一个包）
 ```
 
@@ -103,18 +128,28 @@ func New(cfg *v1.Host) (v1.Instance, error)
 {
   "name": "unit-convert",
   "entry": {"pkg": "plugin", "func": "New"},
-  "risk": "safe",
-  "capabilities": ["tools", "commands"]
+  "provides": ["tool", "command"],
+  "capabilities": [],
+  "locales": ["zh", "en"],
+  "risk": "safe"
 }
 ```
 
-- `entry` 声明工厂函数所在包名与函数名；解释后取不到该符号即拒载并报因。
-- 缺 `risk` 按发现源默认 **Confirm**（同 D328 的 plugins 目录规则）。
+- `entry` 声明工厂函数所在包名与函数名（函数签名固定为 §5 的
+  `func New(cfg *v1.Host) (v1.FaceSet, error)` 形状，签名不符即拒载并报因）。
+- `provides` 用 tierone 的供给面词表名（`tool` / `command` / `view` / `llm` /
+  `memory` / `ingest` / `output` / `transcribe` / `synthesize` / `secrets` /
+  `settings`）：它就是 `v1.Manifest.Provides` 的来源，驱动 provides 自检与记忆
+  独占校验，也是装载器对 FaceSet 做一致性校验的基准。缺省 = 不供给任何端口。
+- `capabilities` 沿用 Tier-2 的展示语义（`network` 等），只进 `/plugin` 展示与
+  审计归组，不触发授权。
+- `locales` 是插件自带的 UI 文案语种，进 `v1.Manifest.Locales`，缺省 = 无 UI 文案。
+- `api` 字段**没有**：进程内只有一份 pluginapi，契约版本由宿主单方面决定（§8.3），
+  插件用了 v1 没有的符号 = 解释报因，自然暴露版本差。
+- `risk` 缺省按发现源默认 **Confirm**（同 D328 的 plugins 目录规则）。
 - 清单里的 `name`、目录名必须一致：目录名是给人看的删除对象，不一致会让人删错。
-- capabilities 是**展示语义**：实际挂载哪些面由 instance 的接口实现决定（assertion），
-  声明只用于 `/plugin` 展示与审计归组；`capabilities` 声明而实例没实现的，管理面标
-  「声明未生效」。
-- Tier-2 的发现扫描遇到带 `entry` 段的清单静默跳过，交给 Tier-3 那一侧。
+- 实际挂载哪些面由 FaceSet 与 `provides` 一致性校验共同决定（§5）；`capabilities`
+  声明而实例没实现的，管理面标「声明未生效」。
 
 ## 7. 启停与运维
 
