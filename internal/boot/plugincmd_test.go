@@ -107,7 +107,7 @@ func TestCommandTablesMCPWinsOnCollision(t *testing.T) {
 
 	mcpCalled := false
 	w.cmdTables.setMCP(map[string]app.CommandHandler{
-		"dup": func(context.Context, []string) (string, error) { mcpCalled = true; return "mcp", nil },
+		"mcp:srv:dup": func(context.Context, []string) (string, error) { mcpCalled = true; return "mcp", nil },
 	}, nil)
 
 	out, err := sink.cmds["dup"](context.Background(), nil)
@@ -212,4 +212,67 @@ func keysOfInfo(m map[string]port.CommandInfo) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// ———— 渐进短名（D358）———
+
+// TestProgressiveShortForms 一条全名对应多个短名：末段、命名空间段+末段、源名+末段、
+// 全名四级全有效（各自唯一时）。对齐拍板时的例子：/mcp:memory 与 /mymemorymcp:memory
+// 都是 /mcp:mymemorymcp:memory 的短名。
+func TestProgressiveShortForms(t *testing.T) {
+	w, sink := newTestWiring(t)
+	w.cmdTables.setMCP(map[string]app.CommandHandler{
+		"mcp:mymemorymcp:recall": func(context.Context, []string) (string, error) { return "mem", nil },
+	}, nil)
+	// 说明：内置命令表里有 /memory（记忆接管语义），所以用 recall 举例——末段撞内置
+	// 名的那一级归内置，正是 TestBuiltinNameBeatsDynamicBareLevel 锁的行为。
+	for _, want := range []string{"recall", "mcp:recall", "mymemorymcp:recall", "mcp:mymemorymcp:recall"} {
+		if _, ok := sink.cmds[want]; !ok {
+			t.Errorf("缺短名 %q：%v", want, keysOf(sink.cmds))
+		}
+	}
+}
+
+// TestBuiltinNameBeatsDynamicBareLevel 末段撞内置命令名：那一级作废，更高两级继续可用
+// （条目不消失，撞名不再丢弃）。
+func TestBuiltinNameBeatsDynamicBareLevel(t *testing.T) {
+	w, sink := newTestWiring(t, &cmdPlugin{
+		name: "helper",
+		spec: v1.CommandSpec{Names: []string{"help"}},
+	})
+	if err := w.plugins1.SetEnabled(context.Background(), "helper", true); err != nil {
+		t.Fatal(err)
+	}
+	w.rebuildTierOneCommands()
+	if _, ok := sink.cmds["help"]; ok {
+		t.Error("内置 /help 不可被动态命令占用")
+	}
+	for _, want := range []string{"helper:help", "plugin:helper:help"} {
+		if _, ok := sink.cmds[want]; !ok {
+			t.Errorf("撞名后应以更高一级别名可达，缺 %q：%v", want, keysOf(sink.cmds))
+		}
+	}
+}
+
+// TestSameLevelPriorityMCPOverPlugin 两个来源的末段撞名：MCP 赢（host > mcp > plugin），
+// 插件命令以全名可达、不消失。
+func TestSameLevelPriorityMCPOverPlugin(t *testing.T) {
+	w, sink := newTestWiring(t, &cmdPlugin{
+		name: "p1",
+		spec: v1.CommandSpec{Names: []string{"mem"}},
+	})
+	if err := w.plugins1.SetEnabled(context.Background(), "p1", true); err != nil {
+		t.Fatal(err)
+	}
+	w.rebuildTierOneCommands()
+	w.cmdTables.setMCP(map[string]app.CommandHandler{
+		"mcp:s:mem": func(context.Context, []string) (string, error) { return "mcp", nil },
+	}, nil)
+	out, err := sink.cmds["mem"](context.Background(), nil)
+	if err != nil || out != "mcp" {
+		t.Fatalf("末段应归 MCP：out=%q err=%v", out, err)
+	}
+	if _, ok := sink.cmds["plugin:p1:mem"]; !ok {
+		t.Fatalf("插件命令应以全名可达：%v", keysOf(sink.cmds))
+	}
 }

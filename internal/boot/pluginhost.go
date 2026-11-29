@@ -180,7 +180,7 @@ func (w *wiring) takenNames(builtin []port.Tool) func(string) bool {
 func (w *wiring) closeTierOne() {
 	// 插件都关了，命令表也要空：留下一条指向已停用插件的名字，用户点到只会得到报错。
 	if w.cmdTables != nil {
-		w.cmdTables.setTierOne(nil, nil)
+		w.cmdTables.setTierOneEntries(nil, nil)
 	}
 	if w.plugins1 == nil {
 		return
