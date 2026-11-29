@@ -4,6 +4,7 @@ package uigui
 // 纯函数、不碰 Gio 与 UI 状态，便于表驱动测试。事件的取用与落笔留在 compl.go。
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -101,28 +102,64 @@ func complTargetOf(text string, all []port.CommandInfo) complTarget {
 	return t
 }
 
-// complFilter 命令相候选：对条目任一名称做大小写不敏感前缀匹配、保持清单序；命中名取
-// 第一个匹配的名称（主名优先，输入 "/exit" 不改写成 "/quit"）。
+// complFilter 命令相候选：对条目任一名称做大小写不敏感前缀匹配，按显示名排序。
+//
+// 排序按字符串而不是清单序：清单序是「表里怎么写的」，用户找命令时记的是名字，不是它
+// 排第几行。名字被命名空间前缀（`host:` / `mcp:` / `plugin:`）拉开之后，清单序里同族
+// 条目还会散在各段，排序至少让「按名字找」这件事可预测。
+//
+// 显示名取**匹配到的最短名称**：内置命令的主名是 `host:<名>`，那是分派地址；浮层是给人
+// 挑的，短名（裸名）优先——与 `/help` 折叠同一口径。输入已经带命名空间（`/host:`）时
+// 只剩全名可匹配，这时才显示全名。
 func complFilter(prefix string, all []port.CommandInfo) []complItem {
 	p := strings.ToLower(prefix)
 	var out []complItem
 	for _, ci := range all {
-		for _, n := range ci.Names {
-			if !strings.HasPrefix(strings.ToLower(n), p) {
-				continue
+		n, ok := complDisplayName(ci.Names, p)
+		if !ok {
+			continue
+		}
+		tail := ci.Usage
+		if ci.Desc != "" {
+			if tail != "" {
+				tail += " — "
 			}
-			tail := ci.Usage
-			if ci.Desc != "" {
-				if tail != "" {
-					tail += " — "
-				}
-				tail += ci.Desc
-			}
-			out = append(out, complItem{label: "/" + n, tail: tail, insert: "/" + n})
-			break
+			tail += ci.Desc
+		}
+		out = append(out, complItem{label: "/" + n, tail: tail, insert: "/" + n})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].label < out[j].label })
+	return out
+}
+
+// hostNS 内置命令的命名空间段（D358）。界面侧只做显示折叠，分派与占位都在内核那边。
+const hostNS = "host:"
+
+// complDisplayName 这一行显示哪个名字。
+//
+// 先看裸主名：`host:<名>` 条目的主名是分派地址，浮层里显示裸名（与 `/help` 折叠同一口径）。
+// 这一步也顺带定住同长别名的次序——`quit` 与 `exit` 一样长，靠「最短」会选出先出现的那
+// 个别名，把主名顶掉。
+//
+// 其余情况取命中的最短名称：命中的名称可能只有全名（用户自己打了 `/host:`），也可能是
+// 动态命令的短别名（末段唯一时它比全名短）。同长按原序。没有命中返回 ok=false。
+func complDisplayName(names []string, lowerPrefix string) (string, bool) {
+	if len(names) == 0 {
+		return "", false
+	}
+	if prim, ok := strings.CutPrefix(names[0], hostNS); ok && strings.HasPrefix(strings.ToLower(prim), lowerPrefix) {
+		return prim, true
+	}
+	best := ""
+	for _, n := range names {
+		if !strings.HasPrefix(strings.ToLower(n), lowerPrefix) {
+			continue
+		}
+		if best == "" || len(n) < len(best) {
+			best = n
 		}
 	}
-	return out
+	return best, best != ""
 }
 
 // complArgItems 参数相候选：末尾 token 是开关就列开关，否则按已消费的位置数取该位置的

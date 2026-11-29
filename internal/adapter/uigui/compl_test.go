@@ -84,7 +84,7 @@ func TestComplToken(t *testing.T) {
 	}
 }
 
-// TestComplFilter 命令相候选（D103③）：保持清单序、大小写不敏感、别名命中不回写主名。
+// TestComplFilter 命令相候选（D103③）：按显示名排序、大小写不敏感、别名命中不回写主名。
 func TestComplFilter(t *testing.T) {
 	t.Parallel()
 	all := complFixture()
@@ -98,6 +98,37 @@ func TestComplFilter(t *testing.T) {
 	}
 	if len(complFilter("zz", all)) != 0 {
 		t.Fatal("无命中应为空")
+	}
+}
+
+// TestComplFilterSortsAndShowsShortNames 命令相的两条显示规则：
+//
+//  1. 排序按字符串，不按清单序——清单序是作者的书写顺序，用户找命令时记的是名字。
+//  2. 显示名取命中的最短名称：内置命令的主名是 `host:<名>`（分派地址），浮层里应显示裸名，
+//     只有输入自己带了命名空间（`/host:`）才显示全名。否则排序后整片 `h` 开头都是 `/host:*`。
+func TestComplFilterSortsAndShowsShortNames(t *testing.T) {
+	t.Parallel()
+	all := []port.CommandInfo{
+		{Names: []string{"host:quit", "exit", "quit"}, Desc: "退出"},
+		{Names: []string{"mcp:srv:ask", "ask"}, Desc: "提问"},
+		{Names: []string{"host:help", "help"}, Desc: "帮助"},
+	}
+
+	got := complFilter("", all)
+	want := []string{"/ask", "/help", "/quit"}
+	if len(got) != len(want) {
+		t.Fatalf("filter(\"\") = %+v", got)
+	}
+	for i, w := range want {
+		if got[i].insert != w {
+			t.Fatalf("filter(\"\")[%d] = %q, want %q（全表：%+v）", i, got[i].insert, w, got)
+		}
+	}
+
+	// 输入带命名空间：只剩全名可匹配，显示全名并按字符串排。
+	got = complFilter("host:", all)
+	if len(got) != 2 || got[0].insert != "/host:help" || got[1].insert != "/host:quit" {
+		t.Fatalf("filter(host:) = %+v", got)
 	}
 }
 
