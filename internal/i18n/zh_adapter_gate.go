@@ -180,6 +180,19 @@ var zhAdapterGateTexts = map[string]string{
 	// ---- plugin/tierone：Tier-1 状态机（校验、启停、独占）。契约版本与 provides 词表
 	// 都是英文枚举，留在译文里不翻。 ----
 
+	// ---- adapter/yaeplug：Tier-3 动态插件装载器（清单、解释装载、FaceSet 一致性）。
+	// 供给面词表与入口签名是英文枚举，留在译文里不翻。 ----
+	"plugin.t3.manifest_bad":        "插件目录 {name} 的 plugin.json 解析失败：{err}",
+	"plugin.t3.name_mismatch":       "插件「{name}」的目录名与清单名不一致（应为 {dir}）；目录名是删除插件的对象，两者必须一致",
+	"plugin.t3.entry_bad":           "插件「{name}」的清单缺 entry 段或 entry 不完整（需要 pkg 与 func 两个字段）",
+	"plugin.t3.no_source":           "插件「{name}」的目录里没有 Go 源码",
+	"plugin.t3.entry_not_found":     "插件「{name}」找不到入口 {entry}：{err}",
+	"plugin.t3.entry_bad_signature": "插件「{name}」的入口签名不符，应为 func(cfg *pluginapi.Host) (pluginapi.FaceSet, error)",
+	"plugin.t3.instance_missing":    "插件「{name}」的入口没给实例（FaceSet.Instance 为空）",
+	"plugin.t3.face_missing":        "插件「{name}」声明了供给面 {port}，但入口没在 FaceSet 里给出对应字段",
+	"plugin.t3.face_undeclared":     "插件「{name}」在 FaceSet 里给了未声明的供给面 {port}；请在清单 provides 里补上，或去掉该字段",
+	"plugin.t3.panic":               "插件「{name}」运行时 panic：{err}",
+
 	// ---- plugin/host.go：插件列表的状态文案、两道确认句、以及启用/停用/授权的报错。 ----
 	"plugin.host.status_untrusted":     "未获信任或确认被拒绝（fail-closed）",
 	"plugin.host.status_ungranted":     "授权被拒绝或缺少确认器（fail-closed）",

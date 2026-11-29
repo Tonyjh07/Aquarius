@@ -176,6 +176,8 @@ var zhLogTexts = map[string]string{
 	"log.plugin.t1_active":            "插件 {name} 已启用（供给面：{provides}）",
 	"log.plugin.t1_stopped":           "插件 {name} 已停用",
 	"log.plugin.t1_refused":           "拒绝启用插件 {name}：{err}",
+	"log.plugin.t3_loaded":            "动态插件 {name} 装载完成",
+	"log.plugin.t3_refused":           "动态插件 {name} 拒载：{err}",
 	"log.plugin.t1_cmd_taken":         "插件 {plugin} 的命令 /{command} 与内置命令同名，不注册",
 	"log.act.keep_builtin":            "内置命令优先",
 	"log.plugin.t1_cmd_dup":           "插件 {plugin} 的命令 /{command} 已被别的插件占用，不注册",

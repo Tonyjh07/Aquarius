@@ -173,6 +173,20 @@ var enAdapterGateTexts = map[string]string{
 
 	// ---- plugin/tierone: the Tier-1 state machine (validation, enable/disable, exclusivity). ----
 
+	// ---- adapter/yaeplug: the Tier-3 dynamic plugin loader (manifest, interpreted
+	// loading, FaceSet consistency). The supply-face vocabulary and the entry signature
+	// are English enumerations and stay untranslated. ----
+	"plugin.t3.manifest_bad":        "plugin.json in plugin directory {name} failed to parse: {err}",
+	"plugin.t3.name_mismatch":       "plugin \"{name}\" has a directory name that does not match its manifest name (expected {dir}); the directory name is what you delete, so the two must agree",
+	"plugin.t3.entry_bad":           "plugin \"{name}\": the manifest is missing the entry section, or the entry needs both pkg and func",
+	"plugin.t3.no_source":           "plugin \"{name}\": the directory contains no Go source files",
+	"plugin.t3.entry_not_found":     "plugin \"{name}\": entry {entry} not found: {err}",
+	"plugin.t3.entry_bad_signature": "plugin \"{name}\": the entry signature does not match; expected func(cfg *pluginapi.Host) (pluginapi.FaceSet, error)",
+	"plugin.t3.instance_missing":    "plugin \"{name}\": the entry returned no instance (FaceSet.Instance is empty)",
+	"plugin.t3.face_missing":        "plugin \"{name}\" declares supply face {port}, but the entry did not set the matching FaceSet field",
+	"plugin.t3.face_undeclared":     "plugin \"{name}\" set FaceSet field for undeclared supply face {port}; add it to the manifest provides list, or drop the field",
+	"plugin.t3.panic":               "plugin \"{name}\" panicked at runtime: {err}",
+
 	// ---- plugin/host.go：插件列表的状态文案、两道确认句、以及启用/停用/授权的报错。 ----
 	"plugin.host.status_untrusted":     "Not trusted, or the confirmation was declined (fail-closed)",
 	"plugin.host.status_ungranted":     "The grant was declined or no confirmer exists (fail-closed)",

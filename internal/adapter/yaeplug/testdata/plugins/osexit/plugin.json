@@ -1,0 +1,1 @@
+{"name": "osexit", "entry": {"pkg": "plugin", "func": "New"}, "provides": ["tool"], "risk": "safe"}

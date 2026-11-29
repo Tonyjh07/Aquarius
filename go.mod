@@ -6,6 +6,7 @@ require (
 	codeberg.org/readeck/go-readability/v2 v2.1.3
 	gioui.org v0.10.2
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2
+	github.com/Tonyjh07/Aquarius/pluginapi v0.0.0-00010101000000-000000000000
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v1.0.0
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
@@ -29,7 +30,6 @@ require (
 require (
 	gioui.org/shader v1.0.9 // indirect
 	github.com/JohannesKaufmann/dom v0.3.1 // indirect
-	github.com/Tonyjh07/Aquarius/pluginapi v0.0.0-00010101000000-000000000000
 	github.com/alecthomas/chroma/v2 v2.20.0 // indirect
 	github.com/andybalholm/cascadia v1.3.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
@@ -62,6 +62,7 @@ require (
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
+	github.com/traefik/yaegi v0.16.3 // indirect
 	github.com/vithnilica/go-silerovad v0.0.0-20261009220311-dc87378735b7 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec // indirect

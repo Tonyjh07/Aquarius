@@ -172,6 +172,8 @@ var enLogTexts = map[string]string{
 	"log.plugin.t1_active":            "plugin {name} is active (supplying: {provides})",
 	"log.plugin.t1_stopped":           "plugin {name} is stopped",
 	"log.plugin.t1_refused":           "refused to enable plugin {name}: {err}",
+	"log.plugin.t3_loaded":            "dynamic plugin {name} loaded",
+	"log.plugin.t3_refused":           "dynamic plugin {name} refused: {err}",
 	"log.plugin.t1_cmd_taken":         "command /{command} from plugin {plugin} collides with a built-in command; not registered",
 	"log.act.keep_builtin":            "the built-in command wins",
 	"log.plugin.t1_cmd_dup":           "command /{command} from plugin {plugin} is already claimed by another plugin; not registered",

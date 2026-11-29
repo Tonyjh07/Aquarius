@@ -1,0 +1,1 @@
+{"name": "panicface", "entry": {"pkg": "plugin", "func": "New"}, "provides": ["tool"], "risk": "safe"}

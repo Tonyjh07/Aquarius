@@ -1,0 +1,1 @@
+{"name": "facemismatch", "entry": {"pkg": "plugin", "func": "New"}, "provides": ["tool", "memory"], "risk": "safe"}
