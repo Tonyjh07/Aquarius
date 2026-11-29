@@ -31,6 +31,7 @@ func Exports() map[string]map[string]reflect.Value {
 			"Delta":                   reflect.ValueOf((*Delta)(nil)),
 			"Describer":               reflect.ValueOf((*Describer)(nil)),
 			"Factory":                 reflect.ValueOf((*Factory)(nil)),
+			"FaceSet":                 reflect.ValueOf((*FaceSet)(nil)),
 			"FieldKind":               reflect.ValueOf((*FieldKind)(nil)),
 			"FormField":               reflect.ValueOf((*FormField)(nil)),
 			"GenerateRequest":         reflect.ValueOf((*GenerateRequest)(nil)),
