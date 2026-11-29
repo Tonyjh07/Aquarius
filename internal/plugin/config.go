@@ -164,6 +164,12 @@ type Manifest struct {
 	MCP          MCPConfig `json:"mcp"`
 	Capabilities []string  `json:"capabilities,omitempty"`
 	Risk         string    `json:"risk,omitempty"`
+	// Entry Tier-3 动态插件的入口声明（D357）：有这段的清单是 Tier-3 的对象，Tier-2 的
+	// 发现扫描静默跳过（dynamic-plugin-design.md §6）。只识别不校验——校验归 Tier-3 装载器。
+	Entry struct {
+		Pkg  string `json:"pkg"`
+		Func string `json:"func"`
+	} `json:"entry,omitempty"`
 }
 
 // ParseManifest 解析并校验 plugin.json 字节。
@@ -171,6 +177,11 @@ func ParseManifest(data []byte) (*Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.T("plugin.cfg.parse"), err)
+	}
+	if m.Entry.Pkg != "" || m.Entry.Func != "" {
+		// Tier-3 动态插件的清单（D357）：不按 MCP 形状校验（没有 mcp 段是常态），交给
+		// Tier-3 装载器；调用方按 Entry 段静默跳过。
+		return &m, nil
 	}
 	if err := m.Validate(); err != nil {
 		return nil, err

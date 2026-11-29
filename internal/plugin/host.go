@@ -214,6 +214,9 @@ func (h *Host) discover() {
 			h.mu.Unlock()
 			continue
 		}
+		if m.Entry.Pkg != "" || m.Entry.Func != "" {
+			continue // Tier-3 动态插件的清单：静默跳过，交给 Tier-3 装载器（D357 §6）
+		}
 		h.mu.Lock()
 		cur, exists := h.decls[m.Name]
 		if !exists {
