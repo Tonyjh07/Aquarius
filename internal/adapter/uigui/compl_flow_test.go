@@ -1,11 +1,17 @@
 package uigui
 
 import (
+	"fmt"
+	"image"
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // newInputRouter 帧事件路由（complFrame 的输入源）。
@@ -174,6 +180,116 @@ func TestComplShiftTabReverse(t *testing.T) {
 	complFrame(q, u)
 	if got := u.editor.Text(); got != "/exit" {
 		t.Fatalf("新的一轮 Shift+Tab = %q, want /exit", got)
+	}
+}
+
+// complManyCatalog 造 n 条同名族命令（c00…），用来把候选撑过一屏。
+func complManyCatalog(n int) []port.CommandInfo {
+	out := make([]port.CommandInfo, 0, n)
+	for i := 0; i < n; i++ {
+		out = append(out, port.CommandInfo{Names: []string{fmt.Sprintf("c%02d", i)}, Desc: "样例"})
+	}
+	return out
+}
+
+// TestComplTabPagesWindow 翻页（D103）：候选多于一屏时，窗口跟着 Tab 的高亮走——高亮
+// 不会跑到可见区外面，屏幕上那 8 行始终包含当前选中的项。
+func TestComplTabPagesWindow(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.opts.Commands = fakeCatalog{list: complManyCatalog(12)}
+	u.focusPending = true
+	q := newInputRouter()
+	complFrame(q, u)
+
+	u.editor.SetText("/c")
+	complFrame(q, u)
+	if len(u.complList) != 12 || u.complTop != 0 {
+		t.Fatalf("初始候选 %d 条、窗口首行 %d，want 12 / 0", len(u.complList), u.complTop)
+	}
+
+	// 一路按到第 11 项（下标 10）：窗口翻到第 3 行起，高亮落在最后一行。
+	for i := 0; i < 11; i++ {
+		q.Queue(key.Event{Name: key.NameTab, State: key.Press})
+		complFrame(q, u)
+	}
+	if u.complSel != 10 {
+		t.Fatalf("高亮 = %d, want 10", u.complSel)
+	}
+	if want := u.complSel - complMaxRows + 1; u.complTop != want {
+		t.Fatalf("窗口首行 = %d, want %d（高亮该停在末行）", u.complTop, want)
+	}
+	rows := u.complRowsText()
+	if len(rows) != complMaxRows || rows[len(rows)-1] != u.complList[u.complSel].label {
+		t.Fatalf("可见行 %v 不含高亮项 %q", rows, u.complList[u.complSel].label)
+	}
+
+	// 环回首项：窗口跟着回到顶上。
+	for i := 0; i < 2; i++ {
+		q.Queue(key.Event{Name: key.NameTab, State: key.Press})
+		complFrame(q, u)
+	}
+	if u.complSel != 0 || u.complTop != 0 {
+		t.Fatalf("环回后高亮 %d、窗口首行 %d，want 0 / 0", u.complSel, u.complTop)
+	}
+}
+
+// TestComplWheelScrollsWindow 滚轮（D103）：拨开窗口看别处，不改选中项也不落笔；之后
+// 按 Tab 改选，窗口回到跟随高亮的位置。
+func TestComplWheelScrollsWindow(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.opts.Commands = fakeCatalog{list: complManyCatalog(20)}
+	u.focusPending = true
+	q := newInputRouter()
+	complFrame(q, u)
+
+	u.editor.SetText("/c")
+	complFrame(q, u)
+	pos := u.complRows[0].rect.Min.Add(image.Pt(4, 4))
+	row := float32(complRowDp + 2) // 1dp = 1px（frameGtx 的 Metric）
+
+	q.Queue(pointer.Event{
+		Kind: pointer.Scroll, Position: f32.Pt(float32(pos.X), float32(pos.Y)),
+		Scroll: f32.Pt(0, 3*row), PointerID: 3, Source: pointer.Mouse,
+	})
+	complFrame(q, u)
+	if u.complTop != 3 {
+		t.Fatalf("滚轮后窗口首行 = %d, want 3", u.complTop)
+	}
+	if u.complSel != 0 || u.editor.Text() != "/c" {
+		t.Fatalf("滚轮不该改选中项或落笔: sel=%d text=%q", u.complSel, u.editor.Text())
+	}
+	if got := u.complRowsText(); len(got) != complMaxRows || got[0] != u.complList[3].label {
+		t.Fatalf("可见行 %v 与窗口首行 3 不符", got)
+	}
+
+	// 不足一行的残量攒着：再滚半行不动，攒够一行才走。
+	q.Queue(pointer.Event{
+		Kind: pointer.Scroll, Position: f32.Pt(float32(pos.X), float32(pos.Y)),
+		Scroll: f32.Pt(0, row/2), PointerID: 3, Source: pointer.Mouse,
+	})
+	complFrame(q, u)
+	if u.complTop != 3 {
+		t.Fatalf("半行残量不该翻页: 窗口首行 = %d", u.complTop)
+	}
+	q.Queue(pointer.Event{
+		Kind: pointer.Scroll, Position: f32.Pt(float32(pos.X), float32(pos.Y)),
+		Scroll: f32.Pt(0, row), PointerID: 3, Source: pointer.Mouse,
+	})
+	complFrame(q, u)
+	if u.complTop != 4 {
+		t.Fatalf("残量相加该走一行: 窗口首行 = %d, want 4", u.complTop)
+	}
+
+	// 改选恢复跟随：Shift+Tab 落到末项，窗口直接翻到末尾那一屏。
+	q.Queue(input.SystemEvent{Event: key.Event{Name: key.NameTab, State: key.Press, Modifiers: key.ModShift}})
+	complFrame(q, u)
+	if u.complSel != len(u.complList)-1 {
+		t.Fatalf("Shift+Tab 高亮 = %d, want %d", u.complSel, len(u.complList)-1)
+	}
+	if want := len(u.complList) - complMaxRows; u.complTop != want {
+		t.Fatalf("改选后窗口没跟上: 首行 = %d, want %d", u.complTop, want)
 	}
 }
 

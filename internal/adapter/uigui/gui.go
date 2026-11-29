@@ -346,6 +346,9 @@ type UI struct {
 	// complRows 行矩形随帧登记（窗口系，提示行不登记）。
 	complText      string          // 上一帧编辑框文本（变更 → 重置 dismissed/高亮/轮换）
 	complSel       int             // 键盘高亮行下标（complList 内）
+	complTop       int             // 可见窗口的首行下标（候选多于一屏时翻页用）
+	complPinned    bool            // 用户用滚轮把窗口拨开后置位：改选或改字前不再追高亮
+	complWheel     image.Point     // 滚轮残量（按行折算；不足一行的留到下一帧）
 	complDismissed bool            // Esc 后搁置（文本变更即重开）
 	complOpenNow   bool            // 本帧浮层开启
 	complEsc       bool            // 本帧 Esc 已被浮层消费（updateEditor 编辑态让渡）

@@ -137,7 +137,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.cmd.header_errors":   "{n} 条错误",
 	"ui.cmd.expand":          "点击展开",
 	"ui.cmd.collapse":        "点击收起",
-	"ui.cmd.more_hint":       "还有 {n} 条，继续输入过滤",
+	"ui.cmd.page_hint":       "第 {from}–{to} 条 / 共 {total} 条 · 滚轮或 Tab 翻页",
 	"ui.cmd.no_args_label":   "（无参数）",
 	"ui.cmd.no_args_tail":    "这个命令不带参数，回车直接执行",
 	"ui.cmd.repeatable":      "可给多次",

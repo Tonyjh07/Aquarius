@@ -135,7 +135,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.cmd.header_errors":   "{n} errors",
 	"ui.cmd.expand":          "Click to expand",
 	"ui.cmd.collapse":        "Click to collapse",
-	"ui.cmd.more_hint":       "{n} more — keep typing to filter",
+	"ui.cmd.page_hint":       "{from}–{to} of {total} · wheel or Tab to page",
 	"ui.cmd.no_args_label":   "(no arguments)",
 	"ui.cmd.no_args_tail":    "This command takes no arguments; press Enter to run it",
 	"ui.cmd.repeatable":      "may be given more than once",

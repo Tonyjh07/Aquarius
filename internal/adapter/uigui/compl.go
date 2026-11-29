@@ -20,6 +20,10 @@ import (
 // complMaxRows 补全浮层最多显示的行数（D103：超出部分折叠为提示行）。
 const complMaxRows = 8
 
+// complWheelMax 浮层接受的单次滚动距离上限（逻辑像素）：只是把指针过滤器放开到这个
+// 量级，真实滚轮一步远小于它；翻页本身按行折算，与这个数无关。
+const complWheelMax = 1 << 12
+
 const (
 	complRowDp       = 24  // 行高
 	complMaxWidthDp  = 440 // 卡片最大宽（随胶囊宽收缩）
@@ -46,10 +50,13 @@ func (u *UI) updateCompl(gtx layout.Context) {
 		return
 	}
 	text := u.editor.Text()
-	if text != u.complText { // 用户改了字：搁置解除，轮换作废
+	if text != u.complText { // 用户改了字：搁置解除，轮换与翻页位置一并作废
 		u.complText = text
 		u.complDismissed = false
 		u.complSel = 0
+		u.complTop = 0
+		u.complPinned = false
+		u.complWheel = image.Point{}
 		u.cycle.reset()
 	}
 	if u.complDismissed || !complPhase(text) || u.opts.Commands == nil {
@@ -108,6 +115,9 @@ func (u *UI) updateCompl(gtx layout.Context) {
 		}
 	}
 	u.complClicks(gtx)
+	// 窗口放在键与点击之后：本帧刚按的 Tab、刚点的行、刚滚的轮子都要在同一帧里反映到
+	// 可见区上，否则高亮会先落到屏外、下一帧才翻过来。
+	u.complWindow(gtx)
 }
 
 // complTab Tab / Shift+Tab 轮换落笔（D250）：没在轮换就先锁定候选，往这一步的方向填
@@ -127,6 +137,7 @@ func (u *UI) complTab(back bool) {
 			}
 		}
 		u.complSel = sel
+		u.complPinned = false // 改选即恢复跟随：滚轮拨开的窗口回到高亮上
 		u.complInsertAt(u.cycle.start, u.complList[sel].insert)
 		return
 	}
@@ -135,6 +146,7 @@ func (u *UI) complTab(back bool) {
 		return
 	}
 	u.complSel = sel
+	u.complPinned = false
 	u.complInsertAt(u.cycle.start, u.complList[sel].insert)
 }
 
@@ -157,12 +169,16 @@ func (u *UI) complInsertAt(start int, ins string) {
 
 // complClicks 行点击消费（drawCompl 登记 Press/Release 于各行矩形）：武装-原位抬起
 // （D72 规则）→ 命中行落笔一次，等价于按一下 Tab（D250：点击不再等于提交，Enter 才是
-// 提交）。提示行没有登记矩形，自然点不到。
+// 提交）。提示行没有登记矩形，自然点不到。滚轮不落笔，只把翻页残量记下来交给
+// complWindow 折算成行。
 func (u *UI) complClicks(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(pointer.Filter{
 			Target: &u.complTag,
-			Kinds:  pointer.Press | pointer.Release | pointer.Cancel,
+			// 滚动范围必须显式放开：零值 ScrollRange{0,0} 只放行「零距离」，滚轮事件
+			// 会被路由直接滤掉（不是「不限」，与直觉相反）。
+			Kinds:   pointer.Press | pointer.Release | pointer.Cancel | pointer.Scroll,
+			ScrollY: pointer.ScrollRange{Min: -complWheelMax, Max: complWheelMax},
 		})
 		if !ok {
 			return
@@ -170,6 +186,8 @@ func (u *UI) complClicks(gtx layout.Context) {
 		switch pe := ev.(type) {
 		case pointer.Event:
 			switch pe.Kind {
+			case pointer.Scroll:
+				u.complWheel = u.complWheel.Add(pe.Scroll.Round())
 			case pointer.Press:
 				u.complPressPt = pe.Position.Round()
 				u.complArmed = true
@@ -210,7 +228,53 @@ func (u *UI) complClick(i int) {
 	}
 	u.cycle.seek(i)
 	u.complSel = i
+	u.complPinned = false
 	u.complInsertAt(u.cycle.start, it.insert)
+}
+
+// complWindow 决定可见窗口的首行（D103 的翻页）：候选多于一屏时，窗口跟着高亮走——
+// Tab 轮换到第 9 项就翻下一页，而不是让高亮离开可见区、屏幕上只剩一个不动的高亮框。
+//
+// 滚轮可以临时把窗口拨开看别处（此时置 pinned，窗口只夹边界、不追高亮）；下一次改选
+// （Tab / 点击）或改字就恢复跟随。滚轮按行折算，不足一行的残量留着下一帧接着攒——
+// Gio 的 Scroll 是逻辑像素，小步滑动攒不出一行时不能直接丢掉。
+func (u *UI) complWindow(gtx layout.Context) {
+	n := min(len(u.complList), complMaxRows)
+	if n <= 0 {
+		u.complTop, u.complPinned, u.complWheel = 0, false, image.Point{}
+		return
+	}
+	maxTop := len(u.complList) - n
+	if row := gtx.Dp(complRowDp + 2); row > 0 && u.complWheel.Y != 0 && maxTop > 0 {
+		before := u.complTop
+		lines := u.complWheel.Y / row
+		u.complTop += lines
+		u.complWheel.Y -= lines * row
+		if u.complTop != before {
+			u.complPinned = true
+		}
+	}
+	u.complWheel.X = 0
+	if u.complTop > maxTop { // 爬到头：残量清零，免得往回滑时先空转一段
+		u.complTop, u.complWheel.Y = maxTop, 0
+	}
+	if u.complTop < 0 {
+		u.complTop, u.complWheel.Y = 0, 0
+	}
+	if !u.complPinned {
+		if u.complSel < u.complTop {
+			u.complTop = u.complSel
+		}
+		if u.complSel >= u.complTop+n {
+			u.complTop = u.complSel - n + 1
+		}
+	}
+	if u.complTop > maxTop {
+		u.complTop = maxTop
+	}
+	if u.complTop < 0 {
+		u.complTop = 0
+	}
 }
 
 // drawCompl 补全浮层绘制（D103/D250）：hoverCard 同款深色卡（chrome 形状——整窗 clip
@@ -230,6 +294,13 @@ func (u *UI) drawCompl(gtx layout.Context, absY int, pill image.Rectangle) {
 	rowH, gap := gtx.Dp(complRowDp), gtx.Dp(2)
 	n := min(len(u.complList), complMaxRows)
 	over := len(u.complList) - n
+	top := u.complTop
+	if top > len(u.complList)-n {
+		top = len(u.complList) - n
+	}
+	if top < 0 {
+		top = 0
+	}
 	cardW := min(pill.Dx(), gtx.Dp(complMaxWidthDp))
 	cardH := 2*padY + n*rowH + (n-1)*gap
 	if over > 0 {
@@ -245,7 +316,7 @@ func (u *UI) drawCompl(gtx layout.Context, absY int, pill image.Rectangle) {
 	u.popCard(gtx, card, gtx.Dp(popRadiusDp), card)
 	cur := u.cursorPos()
 	y := card.Min.Y + padY
-	for i := 0; i < n; i++ {
+	for i := top; i < top+n; i++ {
 		it := u.complList[i]
 		fillable := it.insert != ""
 		r := image.Rect(card.Min.X+padX, y, card.Max.X-padX, y+rowH)
@@ -285,7 +356,10 @@ func (u *UI) drawCompl(gtx layout.Context, absY int, pill image.Rectangle) {
 	}
 	if over > 0 {
 		hr := image.Rect(card.Min.X+padX, y, card.Max.X-padX, y+rowH)
-		hint := u.complFitText(gtx, i18n.Tf("ui.cmd.more_hint", "n", over), hr.Dx())
+		// 提示行报窗口位置而不是「还有多少条」：窗口会翻页，只说剩余条数的话翻到中途
+		// 就自相矛盾了。条数按 1 起数（第一行是「第 1 条」）。
+		hint := u.complFitText(gtx, i18n.Tf("ui.cmd.page_hint",
+			"from", top+1, "to", top+n, "total", len(u.complList)), hr.Dx())
 		hintOp, hintDims := complMeasure(gtx, func(gtx layout.Context) layout.Dimensions {
 			s := material.Body2(u.th, hint)
 			s.Color = tok().popDim
