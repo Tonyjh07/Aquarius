@@ -306,6 +306,43 @@ func TestCommandsNameSlicesAreCopies(t *testing.T) {
 	}
 }
 
+// TestHostCommandNamespaceForms 内置命令的两种地址都能用（D358）：主名是 `host:<名>`，
+// 裸名是别名；`/help` 只列裸名，把 `host:` 形态留给补全浮层。
+func TestHostCommandNamespaceForms(t *testing.T) {
+	s, _, _ := newTestSession(t, newMemStore())
+
+	// 清单里两种形态都在，且指向同一条记录（只在静态段出现一次）。
+	forms := map[string]int{}
+	for _, ci := range s.Commands() {
+		for _, n := range ci.Names {
+			forms[n]++
+		}
+	}
+	for _, want := range []string{"help", "host:help", "quit", "host:quit"} {
+		if forms[want] != 1 {
+			t.Fatalf("清单里 %q 出现 %d 次，want 1", want, forms[want])
+		}
+	}
+
+	// 分派：全名与裸名落到同一条命令。
+	bare, err := s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "help"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "host:help"}})
+	if err != nil {
+		t.Fatalf("全名形态没分派到命令: %v", err)
+	}
+	if bare != full {
+		t.Fatal("两种形态的输出不一致（应落到同一条命令）")
+	}
+
+	// /help 不列 `host:` 形态：命令表每行都缀一个等价全名只会撑宽版面。
+	if strings.Contains(full, "/host:") {
+		t.Fatalf("/help 不应列出 host: 形态：\n%s", full)
+	}
+}
+
 // TestCommandsDedupesStaticNames 动态命令与静态同名时不出第二条：分派是静态优先，
 // 补全浮层里列两个看起来一样的东西、选哪个都只走静态那条，是纯粹的噪声。
 func TestCommandsDedupesStaticNames(t *testing.T) {
@@ -318,9 +355,13 @@ func TestCommandsDedupesStaticNames(t *testing.T) {
 		"custom": {Names: []string{"custom"}, Desc: "自定义"},
 	})
 	got := s.Commands()
+	// 按名字计数而不是按主名：静态条目的主名已是全名 `host:<名>`（D358），裸名只是它的
+	// 别名，两种形态都算「这条命令出列了」。
 	names := map[string]int{}
 	for _, ci := range got {
-		names[ci.Names[0]]++
+		for _, n := range ci.Names {
+			names[n]++
+		}
 	}
 	if names["help"] != 1 {
 		t.Fatalf("/help 出现了 %d 次（静态与动态同名时只该列一次）:\n%v", names["help"], names)
@@ -372,8 +413,9 @@ func TestHiddenCommandsLookNonexistent(t *testing.T) {
 	s := &Session{}
 	s.SetHiddenCommands([]string{"memory"})
 
+	// 主名是全名 `host:memory`，裸名在别名里（D358）：按名集合判定，两种形态都认。
 	for _, ci := range s.Commands() {
-		if ci.Names[0] == "memory" {
+		if hasName(ci.Names, "memory") {
 			t.Fatal("隐藏的命令不该出现在清单里")
 		}
 	}
@@ -385,11 +427,21 @@ func TestHiddenCommandsLookNonexistent(t *testing.T) {
 	s.SetHiddenCommands(nil)
 	found := false
 	for _, ci := range s.Commands() {
-		if ci.Names[0] == "memory" {
+		if hasName(ci.Names, "memory") {
 			found = true
 		}
 	}
 	if !found {
 		t.Fatal("交还后 /memory 应回来")
 	}
+}
+
+// hasName 名字集合里有没有这一项（静态条目的主名带 `host:` 前缀，裸名在别名里）。
+func hasName(names []string, want string) bool {
+	for _, n := range names {
+		if n == want {
+			return true
+		}
+	}
+	return false
 }

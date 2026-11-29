@@ -367,9 +367,16 @@ func (s *Session) SetHiddenCommands(names []string) {
 
 // isHiddenCommand 该内置命令当前是否隐藏。
 func (s *Session) isHiddenCommand(name string) bool {
+	// host: 前缀与裸名是同一命令的两种形态（D358），隐藏判定对两者一致。
 	s.hideMu.Lock()
 	defer s.hideMu.Unlock()
-	return s.hidden[name]
+	if s.hidden[name] {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(name, "host:"); ok {
+		return s.hidden[rest]
+	}
+	return false
 }
 
 // SetDynamicCommands 替换动态命令表（装配根随插件启停刷新；锁内整体换）。

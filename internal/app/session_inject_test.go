@@ -296,7 +296,7 @@ func TestInjectCommandInHelpAndCatalog(t *testing.T) {
 	}
 	found := false
 	for _, ci := range s.Commands() {
-		if ci.Names[0] == "inject" {
+		if hasName(ci.Names, "inject") {
 			found = true
 		}
 	}

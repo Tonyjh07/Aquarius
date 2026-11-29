@@ -95,6 +95,19 @@ func buildCommandTable() []commandEntry {
 	table = append(table, sessionCommands()...)
 	table = append(table, runtimeCommands()...)
 	table = append(table, configCommands()...)
+	// host 命令也挂真实命名空间前缀（D358）：主名 = `host:<名>`，裸名降级为短名别名
+	// （补全与分派都认）。将来用户自定义优先级把 host 从裸名上顶掉时，主名形态不受影响；
+	// 裸名缺省仍归 host（host > mcp > plugin 的第一级），由 builtinCommandNames 占位。
+	// /help 不跟着变宽：渲染前经 helpNames 折叠回裸名，全名留给补全浮层。
+	for i := range table {
+		names := table[i].Names
+		prim := names[0]
+		out := make([]string, 0, len(names)+2)
+		out = append(out, "host:"+prim)
+		out = append(out, names[1:]...)
+		out = append(out, prim)
+		table[i].Names = out
+	}
 	return table
 }
 
@@ -481,9 +494,12 @@ func (s *Session) Commands() []port.CommandInfo {
 	return append(out, dyn...)
 }
 
+// hostPrefix 内置命令的命名空间段（D358）。
+const hostPrefix = "host:"
+
 // helpPrefix help 行前缀：`/` + names（`, /` 连接，别名一条一行）+ 空格 + usage。
 func helpPrefix(ci port.CommandInfo) string {
-	p := "/" + strings.Join(ci.Names, ", /")
+	p := "/" + strings.Join(helpNames(ci.Names), ", /")
 	if ci.Usage != "" {
 		p += " " + ci.Usage
 	}
@@ -524,6 +540,30 @@ func writeHelpLine(b *strings.Builder, ci port.CommandInfo, col int) {
 	}
 	b.WriteString(ci.Desc)
 	b.WriteByte('\n')
+}
+
+// helpNames 帮助行里给人看的那串名字（D358）：裸主名打头、原有别名随后，`host:` 形态不列。
+//
+// 内置命令的身份是全名 `host:<名>`，裸名只是缺省短名——那是给补全浮层与分派用的地址，
+// 不是给人读的。/help 每行都缀一个等价的全名，等于把五十行命令表撑宽一倍而信息量为零；
+// 需要全名形态的人在浮层里打 `/host` 就能看到。顺序按裸主名在前复原，是因为表里全名占首位。
+func helpNames(names []string) []string {
+	if len(names) == 0 {
+		return names
+	}
+	prim, ok := strings.CutPrefix(names[0], hostPrefix)
+	if !ok {
+		return names // 动态命令（`mcp:<server>:<名>`）：全名就是短名，原样列出
+	}
+	out := make([]string, 0, len(names))
+	out = append(out, prim)
+	for _, n := range names[1:] {
+		if n == prim {
+			continue // 裸主名已在首位
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // displayWidth 字符串显示宽（D103 help 对齐近似）：CJK/全角 = 2、其余 = 1。
