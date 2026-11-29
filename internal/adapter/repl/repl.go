@@ -273,6 +273,10 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		// 上下文全文只投给有次窗的前端（§7.1）；这一份已落进导出目录，读文件即可。
 		return nil
 
+	case port.CloseViewEvent:
+		// 行式前端没有面板可关（面板只有 GUI 有）：事件吞掉，别把结构体 dump 到 stdout。
+		return nil
+
 	default:
 		u.flushDelta()
 		_, err := fmt.Fprintf(u.out, "%v\n", ev)
