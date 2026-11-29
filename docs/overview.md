@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-11-28 @ 68c077c -->
+<!-- docs-sync: 2026-11-29 @ 0465c47 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -103,7 +103,7 @@ Go 单二进制交付，数据全在 `~/.aquarius/`。不是编码工作流产�
               │ internal/domain ← internal/app  │
               └──────────────────────────────────┘
                        ▲
-              cmd/aquarius（装配根：config → 端口 → 会话 → REPL）
+              internal/boot（装配根：config → 端口 → 会话 → REPL）
 ```
 
 内核另含 `internal/plugin`（插件宿主：发现、grant、崩溃限次重启）——这个包只依赖 `domain`/`port`，
@@ -133,7 +133,7 @@ Root(实节点, ID=会话ID, role=root)
 
 | 目录 | 职责 |
 |---|---|
-| `cmd/aquarius` | 装配根：config 解析、端口注入、权限/密钥、REPL 主循环 |
+| `internal/boot` | 装配根包：config 解析、端口注入、权限/密钥、主循环；`cmd/aquarius` 是入口薄壳 |
 | `internal/domain/conversation` | 会话树：Root/persona/Revise/Prune/水位语义 |
 | `internal/domain/tool` | 工具值对象：Spec / Call / Result / Risk |
 | `internal/domain/perm` | 权限等级与免确认矩阵（纯函数，D22） |

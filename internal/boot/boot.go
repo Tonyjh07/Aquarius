@@ -1,6 +1,6 @@
 // Package boot 装配根：config → Secrets/LLM/Store 端口 → 会话 → 主循环的装配与运行
 // 全在这一个包里（§8 布局 / §12 M0 验收）。对外只暴露 Run 与 Opts：cmd/aquarius 是
-// 唯一调用方，只负责 version 注入、flag 解析、pluginext 编译期接入口与 Windows 资源；
+// 唯一调用方，只负责 version 注入、pluginext 编译期接入口与 Windows 资源；flag 名的契约在本包（bootflags.go）。
 // 装配细节一律非导出。
 //
 // 依赖方向：boot → port/app/adapter/domain 单向。

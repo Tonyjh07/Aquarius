@@ -54,7 +54,7 @@
     测试里锁断言用 `_test.go`（测试输出不面向用户）不受此限。
     **同一口径也管注释**：注释里的编号是溯源锚，不是结论——去掉编号后那一段仍得是一句能读懂的话
     （`// 权限判定：风险档与路径档各管一列（D22）` 可以，`// D22 两列分工` 不行）。
-    `cmd/aquarius/comments_test.go` 守着这条：连续注释去掉编号后不足 12 个可见字符即失败。
+    `internal/boot/comments_test.go` 守着这条：连续注释去掉编号后不足 12 个可见字符即失败。
 11. **文档按地图落位，一个事实只在一处成文**：写之前先在 [docs/README.md](docs/README.md) 找到那篇
     的职责；同一件事别在第二处复述一遍（复述的那份迟早和权威处对不上）。分工与流程见
     [文档纪律](#文档纪律)。
@@ -197,7 +197,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # 依赖漏洞体检（D
 ## 目录速查
 
 ```
-cmd/aquarius/        入口薄壳（version 注入、flag 解析、pluginext 编译期接入口、Windows 资源）
+cmd/aquarius/        入口薄壳（version 注入、pluginext 编译期接入口、Windows 资源）
 cmd/iconify/         开发工具：图标集生成（多尺寸 PNG / ICO / ICNS，纯 Go 无三方依赖）
 cmd/linuxgate/       开发工具：非 Windows 门禁（WSL 内跑 linux 目标 build + vet，D119）
 cmd/ci/              开发工具：本机门禁编排（fast / default / full 三档，pre-push hook）

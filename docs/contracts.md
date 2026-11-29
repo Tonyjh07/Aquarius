@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-11-28 @ bc1a383 -->
+<!-- docs-sync: 2026-11-29 @ 0465c47 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1550,7 +1550,7 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 
 ### 6.5 Tier-1 供给面的消费语义（D356）
 
-装配根（`cmd/aquarius`）对六个供给面的消费口径，权威结论在此：
+装配根（`internal/boot`）对六个供给面的消费口径，权威结论在此：
 
 | 面 | 语义 | 口径 |
 |---|---|---|

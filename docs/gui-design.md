@@ -1,12 +1,12 @@
 # GUI 设计规格（`internal/adapter/uigui`）
-<!-- docs-sync: 2026-11-28 @ 97702f8 -->
+<!-- docs-sync: 2026-11-29 @ 0465c47 -->
 
 > `ui.kind=gui` 那一层壳的实现规格：悬浮球形态、输入栏与转写浮层、主题令牌、多窗宿主、
 > 响应式缩放、气泡菜单。**内核设计不在这里**——领域、端口、应用层与存储见
 > [contracts.md](contracts.md)，关系图那一窗的形态另见 [relation-map-design.md](relation-map-design.md)。
 >
 > GUI = **换壳不换核**：Gio 实现同一套 `uiFrontend`（`port.Presenter + Prompter + Confirmer` +
-> Say/Prompt/SetInterrupt/Close，装配面见 `cmd/aquarius`），`ui.kind=gui` 接入装配 switch；
+> Say/Prompt/SetInterrupt/Close，装配面见 `internal/boot`），`ui.kind=gui` 接入装配 switch；
 > repl（测试/e2e 后端）与 tui 不动（二进制默认前端为 gui），输出器装饰器自动继承。本文只描述**壳内**设计。
 >
 > **节号沿用 2026-10-23 独立成篇时的编号（正文未改）**：全仓注释里的

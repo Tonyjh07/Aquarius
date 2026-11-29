@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-28 @ d7b5f77 -->
+<!-- docs-sync: 2026-11-29 @ 0465c47 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -18,11 +18,16 @@
 
 ---
 
-## 装配根抽包（已排）
+## 装配根抽包（已完成 2026-11-29）
 
 > 把 `cmd/aquarius` 的装配根抽成可 import 的包。独立立项：它与多 Agent（下节）无关也迟早
 > 要做，且是多 Agent 的唯一硬前置；同为装配根大改，按既有口径不进发版窗口，排在
-> v1.0.0 收口之后，也就是现在。
+> v1.0.0 收口之后。
+>
+> 已完成（2026-11-29，internal/boot）：全部装配代码平移，`cmd/aquarius` 只剩 version 注入、
+> pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传 `os.Args[1:]`）；包职责
+> 与边界见 development.md「装配根包」。全门禁绿、`-version` 输出逐字不变；实机行为验收
+> （启动、对话、语音、插件、设置、退出删除数据目录）待过。
 
 - **抽包范围**（L）：`cmd/aquarius` 全是 `package main`（wiring 结构体、bootstrap 与
   profile、assemble_* 装配函数族、UI/命令/设置管理面、插件宿主接线，约 5-8k 行非测试
@@ -123,12 +128,12 @@
 > v0.5.0 已把全量 `-race` 从 341.7 秒压到约 103 秒；逐包数字、串行判据与压测结论见
 > [roadmap.md](roadmap.md) 的 `v0.5.0-E` 行。
 
-**还能压什么**：其余小包，以及 `cmd/aquarius` 里剩下 98 个保持串行的顶层测试。
+**还能压什么**：其余小包，以及 `internal/boot` 里剩下 98 个保持串行的顶层测试。
 
 **先决条件**（都是产品代码改造，本版不做）：把语言槽从进程级收进实例、把 Windows 的
 `consoleDetached` 改成原子量或移出 `run()`、把三个注入钩子改成实例字段。
 
-**判据**：全量 `-race` 现停在约 103 秒，瓶颈是 `uigui` 的 62–64 秒与 `cmd/aquarius` 的
+**判据**：全量 `-race` 现停在约 103 秒，瓶颈是 `uigui` 的 62–64 秒与 `internal/boot` 的
 58–59 秒互抢 CPU；再降要动这两包的负载本身，不是再加 `t.Parallel()`。重启这一条前先量
 一次当下墙钟，别沿用 11-05 的数字。
 

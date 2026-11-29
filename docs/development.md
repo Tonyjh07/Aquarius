@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-11-29 @ af86dfe -->
+<!-- docs-sync: 2026-11-29 @ 0465c47 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -107,7 +107,7 @@ sudo apt-get install -y golang-go xorg-dev libx11-xcb-dev libxkbcommon-dev \
 ## 代码分层速查
 
 ```
-cmd/aquarius      入口薄壳（version 注入、flag 解析、pluginext 编译期接入口、Windows 资源）
+cmd/aquarius      入口薄壳（version 注入、pluginext 编译期接入口、Windows 资源）
 internal/boot     装配根包（唯一知道"具体实现"的地方，见下节）
 internal/app      agent(Turn 循环) · prompt(装配/水位/记忆注入) · session(命令) · est(token 计数链)
 internal/port     端口 = 接口 + DTO（消费方定义、1–3 方法、ctx 首参）
@@ -142,9 +142,9 @@ UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
 
 - **对外只暴露 `Run(opts)` 与 `Opts`**：装配细节不外泄，其余符号一律非导出。
 - **依赖方向**：`boot → port/app/adapter/domain` 单向；`cmd/aquarius` 是唯一调用方。
-- **cmd/aquarius 只留四样**：`var version`（`-ldflags -X main.version` 的注入目标，
-  经 opts 传给 Run）、flag 解析（`bootflags.go`，flag 名是契约）、`pluginext.go`
-  （cmd/aqbuild 的 overlay 替换目标，路径硬编码在 aqbuild 里，不能搬；工厂经 opts 传入）、
+- **cmd/aquarius 只留三样**：`var version`（`-ldflags -X main.version` 的注入目标，
+  经 Opts 传给 Run）、`pluginext.go`
+  （cmd/aqbuild 的 overlay 替换目标，路径硬编码在 aqbuild 里，不能搬；工厂经 Opts 传入）、
   `resources.go` + `winres/` + `*.syso`（链接器按包目录纳入资源）。
 - 多 Agent 装配（plan.md 的 MA 条目）在此包上扩，单实例行为不变是它的前置验收。
 
@@ -153,10 +153,10 @@ UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
 | 层 | 手段 | 样板位置 |
 |---|---|---|
 | arch | **架构守卫**：`go/parser` 读全仓生产文件的 import，断言分层方向（`adapter → port ← app → domain`）与两条反向约束（`cmd` 只进不出、`uigui` 不被内部包依赖）；判定函数另有正反例自检，防「永远绿」；另断言聚合根不导出 map 字段（导出即等于「只有方法能改树」失效） | `internal/arch/arch_test.go` |
-| arch | **注释守卫**：连续 `//` 注释去掉决策编号后不足 12 个可见字符即失败（编号可以当索引或溯源，不能代替说明） | `cmd/aquarius/comments_test.go` |
-| docs | **决策索引守卫**：`docs/decisions.md` 正文每个 `### Dn` 小节，索引表必须有一行对应（**只查这一个方向**——索引可以先有结论、正文后补）；取号规则（`D265–D267` 区间、`D269、D270` 并列）另有正反例自检，防守卫「永远绿」 | `cmd/aquarius/decisions_index_test.go` |
-| cmd | **跨包对账守卫**：AST 取 `uigui` 的 `uiCmd*` 常量与 `uiCommandTable`，与内核 `app.CommandCatalog()` 双向对账；再扫 `uigui` 全部生产文件，`port.Command{Name: …}`、`postCommand` / `commandLine` 的名字位只许是 `uiCmd*` 标识符，写裸字符串即失败。arch 禁 `uigui → app`，所以对账点只能落在装配根 | `cmd/aquarius/ui_command_contract_test.go` |
-| cmd | **规模守卫**：AST 统计非测试 `.go` 里超过 100 行的函数，总数只许减不许增（基线写在常量里，改动基线要连理由一起写），另设单函数行数上限；成功路径也打印实测值，免得下次收紧基线只能靠猜 | `cmd/aquarius/funcsize_test.go` |
+| arch | **注释守卫**：连续 `//` 注释去掉决策编号后不足 12 个可见字符即失败（编号可以当索引或溯源，不能代替说明） | `internal/boot/comments_test.go` |
+| docs | **决策索引守卫**：`docs/decisions.md` 正文每个 `### Dn` 小节，索引表必须有一行对应（**只查这一个方向**——索引可以先有结论、正文后补）；取号规则（`D265–D267` 区间、`D269、D270` 并列）另有正反例自检，防守卫「永远绿」 | `internal/boot/decisions_index_test.go` |
+| cmd | **跨包对账守卫**：AST 取 `uigui` 的 `uiCmd*` 常量与 `uiCommandTable`，与内核 `app.CommandCatalog()` 双向对账；再扫 `uigui` 全部生产文件，`port.Command{Name: …}`、`postCommand` / `commandLine` 的名字位只许是 `uiCmd*` 标识符，写裸字符串即失败。arch 禁 `uigui → app`，所以对账点只能落在装配根 | `internal/boot/ui_command_contract_test.go` |
+| cmd | **规模守卫**：AST 统计非测试 `.go` 里超过 100 行的函数，总数只许减不许增（基线写在常量里，改动基线要连理由一起写），另设单函数行数上限；成功路径也打印实测值，免得下次收紧基线只能靠猜 | `internal/boot/funcsize_test.go` |
 | i18n | **不可并行守卫**：切 `i18n.Use` 语言槽的文件里，顶层测试一律不许加 `t.Parallel()`（进程级状态，并行即互相污染）。判据按**文件**给——切语言槽的调用可能藏在 helper 里；按 AST 认 `*testing.T` 形参挑顶层测试，再扫函数体里任何 `.Parallel()` 调用，`t.Run` 子测试里的也算命中 | `internal/i18n/lock_parallel_test.go` |
 | domain | **性质测试**：随机 Append / Revise(Fresh\|Carry\|Clone) / Prune / Checkout 序列 → 两条不变量恒成立；Carry 边转移后被转移子树零拷贝、身份与内容字节级不变（仅直接孩子的 `Parent` 边改写）；Clone 深拷贝子树与原子树零共享、原子树字节级不变；节点形态校验含「思考分片与工具分片只有 assistant 可携带」「工具分片 CallID 节点内唯一」；`Snapshot` → `Restore` 往返得到同一棵树，坏快照被拒；快照比对证明不可变 | `domain/conversation/property_test.go` |
 | domain | **变更后自检**：`go test -tags aqvalidate ./...` 下四条变更路径（`AppendCommitted`/`Revise`/`Prune`/`InsertCommitted`，含 Revise 的 carry/clone 提前返回分支）末尾各跑一次全树 `Validate`；生产构建为常量 `false`，检查被编译掉、零开销。`validate_tag_test.go` 双向验证这条开关本身（开 tag 时弄坏树必须被拒，不开时自动跳过） | `domain/conversation/validate_tag_test.go` |
@@ -165,7 +165,7 @@ UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
 | adapter | **契约测试**：storejson / blobfs / jobproc / memoryfs 用临时目录；LLM 用 httptest 假 SSE 录制流回放；toolrun 全等级矩阵表 + 脚本确认器 | `adapter/storejson/store_test.go`、`adapter/llm/openai_test.go`、`adapter/toolrun/runner_test.go` |
 | tokenizer | **官方向量比对**：期望值由 Python `tokenizers` 一次性生成入库（`testdata/gen_*.py`）；fixture 全离线跑，真实 DeepSeek 词表向量需 `AQUARIUS_TOKENIZER_JSON=<路径>`（缺省跳过） | `adapter/llm/tokenizer/tokenizer_test.go` |
 | MCP | **假 server 契约**：测试内起假 MCP server（stdio）跑通发现 / 调用 / 超时 / 崩溃重启 / 授权拒绝 | `internal/adapter/mcpgate/mcpgate_test.go` |
-| e2e | **进程内装配回放**：`run(args, stdin, stdout, stderr)` + 假服务喂 stdin 断言 stdout（含工具确认 y/n、权限等级矩阵、`term_exec`/`job` 流程）；编译出二进制后由 repl 适配器喂 stdin 断言 stdout 也可，装配假 MCP server 验证 `mcp:` 工具完整流程 | `cmd/aquarius/main_test.go` |
+| e2e | **进程内装配回放**：`run(args, stdin, stdout, stderr)` + 假服务喂 stdin 断言 stdout（含工具确认 y/n、权限等级矩阵、`term_exec`/`job` 流程）；编译出二进制后由 repl 适配器喂 stdin 断言 stdout 也可，装配假 MCP server 验证 `mcp:` 工具完整流程 | `internal/boot/main_test.go` |
 
 修 bug 先写复现测试；新行为补测试。测试替身放测试文件内或 `internal/adapter/fake/`。
 测试文件不受分层铁律约束——借用真实适配器做跨层验收（如「摄取 → 附件入库 → 装配内联」）是允许的。
@@ -266,7 +266,7 @@ testy 会往会话 `cwd` 写 `testy-write.txt`，用临时目录跑。
 1. 先在 [contracts.md](contracts.md) §5/§5.11 补契约与矩阵行（**先改文档再改代码**，[decisions.md](decisions.md) 补决策如适用）；
 2. `internal/port` 定义/复用接口（消费方定义、保持小）；
 3. `internal/adapter/<name>/` 实现 + 同目录契约测试（临时目录 / 假 server）；
-4. `cmd/aquarius` 装配注入；横切能力（重试（含退避）/硬保底截断/审计）在装配根做装饰器，不进适配器。
+4. `internal/boot` 装配注入；横切能力（重试（含退避）/硬保底截断/审计）在装配根做装饰器，不进适配器。
 
 ### 新增一个内置工具（M2 起）
 
@@ -274,7 +274,7 @@ testy 会往会话 `cwd` 写 `testy-write.txt`，用临时目录跑。
 2. 实现 `port.Tool`（`Spec()` + `Execute(ctx, call)`），放 `internal/adapter/toolbuiltin/`；
    **文件类**再实现 `port.FileTarget` 自申报 `(path, op)`（D25：ToolRunner 据此查
    路径格；不申报则按执行类看工具列 Risk）；
-3. 在 `cmd/aquarius` 经 `toolbuiltin.New(...)` 产出、`toolrun.New/runner.Add` 注册——
+3. 在 `internal/boot` 经 `toolbuiltin.New(...)` 产出、`toolrun.New/runner.Add` 注册——
    **禁止**在 app/domain 直连；确认/超时/裁剪由 ToolRunner 统一执行；
 4. 契约测试覆盖：调用、参数解析、FileTarget 申报；Runner 侧补矩阵判定、确认拒绝、
    超时、结果截断（样板 `toolrun/runner_test.go`）。
