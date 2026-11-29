@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/port"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )
 
@@ -183,6 +184,30 @@ func TestNameTakenIsRejected(t *testing.T) {
 	rec, _ := r.Record("dup")
 	if rec.State != StateStopped || rec.Err == nil {
 		t.Fatalf("撞名应拒载：state=%v err=%v", rec.State, rec.Err)
+	}
+}
+
+// TestDuplicateFactoryAtStartLogsAndRejects 两个编译期插件同名：后来的拒载、不顶掉先登记者，
+// 并且必须留一行日志——撞名的那份连 entries 都进不去，/plugin 里看不到它。
+func TestDuplicateFactoryAtStartLogsAndRejects(t *testing.T) {
+	first := &fakePlugin{name: "same", provides: []string{PortTool}, tools: []v1.ToolSpec{{Name: "t"}}}
+	second := &fakePlugin{name: "same", provides: []string{PortTool}, tools: []v1.ToolSpec{{Name: "t"}}}
+	var events []string
+	r := New(Options{
+		Factories: []v1.Factory{factory{p: first}, factory{p: second}},
+		NewHost:   func(v1.Manifest) v1.Host { return fakeHost{} },
+		Log: func(_ port.LogLevel, _, event, _ string, _ ...any) {
+			events = append(events, event)
+		},
+	})
+	if got := len(r.List()); got != 1 {
+		t.Fatalf("同名只该留一条，List=%d", got)
+	}
+	if rec, ok := r.Record("same"); !ok || rec.Err != nil {
+		t.Fatalf("先登记者不该被后来的拖下水：%+v ok=%v", rec, ok)
+	}
+	if len(events) != 1 || events[0] != "log.plugin.t1_rejected" {
+		t.Fatalf("后来的同名插件应记一行拒载日志，得到 %v", events)
 	}
 }
 

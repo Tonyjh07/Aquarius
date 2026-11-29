@@ -1,4 +1,4 @@
-// Command aqbuild 构建一个「带某个 Tier-1 插件」的宿主二进制（plugin-guide.md §10
+// Command aqbuild 构建一个「带 Tier-1 插件」的宿主二进制（plugin-guide.md §10
 // 「插件怎么进到二进制里」）。
 //
 // 它只认路径、包名与 tag，不认识任何具体插件：插件作者在自己仓库里跑它，得到一份可执行
@@ -6,13 +6,18 @@
 // 把宿主的 `pluginext.go` 换成插件带来的实现，`-modfile` 让依赖解析读工作区里那份
 // go.mod 副本，`-tags` 打开互斥开关。
 //
+// `-plugin` 可重复：每个插件仓库都进依赖视图（`-require` + `-replace`），但注入文件仍
+// 只有一份——多个插件时由第一个仓库提供聚合入口，它 import 其余插件并一次返回全部工厂。
+// 一个 overlay 只能换一个文件，这是 Go 构建的边界，不是这里的选择。
+//
 // 用法：
 //
 //	go run ./cmd/aqbuild -plugin ../aq-memory-plugin
 //	go run ./cmd/aqbuild -plugin ../aq-memory-plugin -host . -o /tmp/aquarius-mem.exe -v
 //	go run ./cmd/aqbuild -plugin ../aq-sidecar -bundle bin/sidecar.exe
+//	go run ./cmd/aqbuild -plugin ../multi -plugin ../aq-memory-plugin -plugin ../aq-notes
 //
-// 产物与中间文件全部落在插件仓库或缓存目录，宿主 `git status` 不变。
+// 产物与中间文件全部落在第一个插件仓库或缓存目录，宿主 `git status` 不变。
 package main
 
 import (
@@ -34,8 +39,8 @@ import (
 var stdout io.Writer = os.Stdout
 
 type options struct {
-	plugin  string   // 插件仓库根
-	hook    string   // 注入实现文件（相对插件根）
+	plugins []string // 插件仓库根，可重复；第一个提供注入实现文件
+	hook    string   // 注入实现文件（相对第一个插件根）
 	host    string   // 宿主仓库根
 	target  string   // 被替换的中性接入口（相对宿主根）
 	pkg     string   // 要构建的包（相对宿主根）
@@ -44,6 +49,20 @@ type options struct {
 	work    string   // 工作区（modfile / go.sum 副本 / overlay.json）
 	bundles []string // 随产物一起放的外部程序（相对插件根），可重复
 	verbose bool     // 打每条 go 命令
+}
+
+// pluginFlag 可重复的 -plugin：一个二进制同时带多个插件时，依赖视图要把每个仓库都
+// require 进来（否则聚合入口 import 不到兄弟插件），所以按出现次数收集而不是逗号分隔。
+type pluginFlag []string
+
+func (p *pluginFlag) String() string { return strings.Join(*p, ",") }
+
+func (p *pluginFlag) Set(v string) error {
+	if strings.TrimSpace(v) == "" {
+		return errors.New("插件仓库路径为空")
+	}
+	*p = append(*p, v)
+	return nil
 }
 
 // bundleFlag 可重复的 -bundle：插件带一个外部程序是常态，多个（主程序 + 助手工具）也不稀奇，
@@ -81,6 +100,9 @@ func run(args []string) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "构建完成：%s\n", out)
+	if n := len(abs.pluginDirs); n > 1 {
+		fmt.Fprintf(stdout, "已装入 %d 个插件仓库\n", n)
+	}
 	if n := len(abs.bundleAbs); n > 0 {
 		fmt.Fprintf(stdout, "已随产物放入 %d 个外部程序\n", n)
 	}
@@ -90,8 +112,8 @@ func run(args []string) error {
 func parse(args []string) (options, error) {
 	var o options
 	fs := flag.NewFlagSet("aqbuild", flag.ContinueOnError)
-	fs.StringVar(&o.plugin, "plugin", "", "插件仓库根（含 go.mod），必填")
-	fs.StringVar(&o.hook, "hook", "pluginext.go", "注入实现文件（相对插件根）")
+	fs.Var((*pluginFlag)(&o.plugins), "plugin", "插件仓库根（含 go.mod），必填，可重复")
+	fs.StringVar(&o.hook, "hook", "pluginext.go", "注入实现文件（相对第一个 -plugin）")
 	fs.StringVar(&o.host, "host", ".", "宿主仓库根")
 	fs.StringVar(&o.target, "target", "cmd/aquarius/pluginext.go", "被替换的中性接入口（相对宿主根）")
 	fs.StringVar(&o.pkg, "pkg", "./cmd/aquarius", "要构建的包（相对宿主根）")
@@ -106,7 +128,7 @@ func parse(args []string) (options, error) {
 	if fs.NArg() > 0 {
 		return o, fmt.Errorf("多余的参数：%s", strings.Join(fs.Args(), " "))
 	}
-	if strings.TrimSpace(o.plugin) == "" {
+	if len(o.plugins) == 0 {
 		return o, errors.New("缺少 -plugin：请给出插件仓库根（含 go.mod）")
 	}
 	return o, nil
@@ -116,26 +138,34 @@ func parse(args []string) (options, error) {
 // 而构建子进程的工作目录是宿主根。
 type resolved struct {
 	options
-	pluginDir string
-	hookFile  string
-	hostDir   string
-	targetF   string
-	outFile   string
-	workDir   string
-	pluginMod string
-	hostMod   string
-	bundleAbs []string // 绝对路径，顺序同 -bundle
+	pluginDirs []string // 绝对路径，顺序同 -plugin
+	hookFile   string
+	hostDir    string
+	targetF    string
+	outFile    string
+	workDir    string
+	pluginMods []string // 与 pluginDirs 一一对应
+	hostMod    string
+	bundleAbs  []string // 绝对路径，顺序同 -bundle
 }
 
 func (o options) resolve() (resolved, error) {
 	r := resolved{options: o}
 	var err error
-	if r.pluginDir, err = absDir(o.plugin, "插件仓库"); err != nil {
-		return r, err
+	r.pluginDirs = make([]string, len(o.plugins))
+	for i, p := range o.plugins {
+		if r.pluginDirs[i], err = absDir(p, "插件仓库"); err != nil {
+			return r, err
+		}
 	}
-	hint := filepath.Join(r.pluginDir, o.hook)
+	// 同一个仓库给两次：依赖视图里会重复 require，注入文件也会被自己 import 一遍，
+	// 报出来比让 go 命令报一句难懂的 modfile 冲突好。
+	if dup, ok := firstDup(r.pluginDirs); ok {
+		return r, fmt.Errorf("插件仓库重复：%s", dup)
+	}
+	hint := filepath.Join(r.pluginDirs[0], o.hook)
 	if r.hookFile, err = absFile(hint, "注入实现文件"); err != nil {
-		return r, fmt.Errorf("%w（用 -hook 指定它相对插件根的位置）", err)
+		return r, fmt.Errorf("%w（用 -hook 指定它相对第一个 -plugin 的位置）", err)
 	}
 	if r.hostDir, err = absDir(o.host, "宿主仓库"); err != nil {
 		return r, err
@@ -144,8 +174,15 @@ func (o options) resolve() (resolved, error) {
 	if r.targetF, err = absFile(target, "接入口"); err != nil {
 		return r, fmt.Errorf("%w（用 -target 指定 -host 下的相对路径）", err)
 	}
-	if r.pluginMod, err = modulePath(filepath.Join(r.pluginDir, "go.mod")); err != nil {
-		return r, fmt.Errorf("读插件 go.mod：%w", err)
+	r.pluginMods = make([]string, len(r.pluginDirs))
+	for i, d := range r.pluginDirs {
+		if r.pluginMods[i], err = modulePath(filepath.Join(d, "go.mod")); err != nil {
+			return r, fmt.Errorf("读插件 go.mod（%s）：%w", d, err)
+		}
+	}
+	// 两个仓库写同一个 module path：MVS 只会留一个 replace，另一个插件的包静默缺席。
+	if dup, ok := firstDup(r.pluginMods); ok {
+		return r, fmt.Errorf("两个插件仓库声明了同一个模块路径 %s：只能留一个", dup)
 	}
 	if r.hostMod, err = modulePath(filepath.Join(r.hostDir, "go.mod")); err != nil {
 		return r, fmt.Errorf("读宿主 go.mod：%w", err)
@@ -153,7 +190,10 @@ func (o options) resolve() (resolved, error) {
 	r.outFile = o.out
 	if r.outFile == "" {
 		base := modBase(r.hostMod) + "-with-plugin" + exeSuffix()
-		r.outFile = filepath.Join(r.pluginDir, base)
+		if len(r.pluginDirs) > 1 {
+			base = modBase(r.hostMod) + "-with-plugins" + exeSuffix()
+		}
+		r.outFile = filepath.Join(r.pluginDirs[0], base)
 	}
 	if r.outFile, err = filepath.Abs(r.outFile); err != nil {
 		return r, err
@@ -167,7 +207,7 @@ func (o options) resolve() (resolved, error) {
 		if cerr != nil {
 			return r, fmt.Errorf("取系统缓存目录：%w（用 -work 显式指定）", cerr)
 		}
-		key := modBase(r.hostMod) + "-" + modBase(r.pluginMod) + "-" + shortHash(r.hostDir+"\x00"+r.pluginDir+"\x00"+r.targetF+"\x00"+o.tag)
+		key := modBase(r.hostMod) + "-" + modBase(r.pluginMods[0]) + "-" + shortHash(r.workKey())
 		r.workDir = filepath.Join(cache, "aquarius", "aqbuild", key)
 	}
 	if r.workDir, err = filepath.Abs(r.workDir); err != nil {
@@ -176,9 +216,31 @@ func (o options) resolve() (resolved, error) {
 	return r, nil
 }
 
+// workKey 工作区指纹的输入：任一插件、宿主或接入口变了就换目录，改 hook 内容不必换
+// （构建每次都重写 overlay）。
+func (r resolved) workKey() string {
+	parts := append(append([]string{}, r.pluginDirs...), r.hostDir, r.targetF, r.tag)
+	return strings.Join(parts, "\x00")
+}
+
+// firstDup 返回第一个重复项；没有重复时 ok=false。空串不参与判定（缺字段另有报因）。
+func firstDup(list []string) (string, bool) {
+	seen := make(map[string]bool, len(list))
+	for _, v := range list {
+		if v == "" {
+			continue
+		}
+		if seen[v] {
+			return v, true
+		}
+		seen[v] = true
+	}
+	return "", false
+}
+
 // resolveBundles 把 -bundle 的路径落成绝对路径并做齐前置检查。
 //
-// 相对路径按插件根解析：调用者通常在宿主根里跑 `go run ./cmd/aqbuild -plugin ../x`，
+// 相对路径按第一个插件根解析：调用者通常在宿主根里跑 `go run ./cmd/aqbuild -plugin ../x`，
 // 而外部程序属于插件仓库，按 CWD 解析会让人写出 `-bundle ../x/bin/sidecar.exe` 这种
 // 绕一圈的说法。同名碰撞在构建前就报——拷到最后一步才发现会留下半套产物。
 func (r resolved) resolveBundles() ([]string, error) {
@@ -191,7 +253,7 @@ func (r resolved) resolveBundles() ([]string, error) {
 	for _, b := range r.bundles {
 		p := b
 		if !filepath.IsAbs(p) {
-			p = filepath.Join(r.pluginDir, p)
+			p = filepath.Join(r.pluginDirs[0], p)
 		}
 		abs, err := filepath.Abs(p)
 		if err != nil {
@@ -237,10 +299,14 @@ func (r resolved) build() (string, error) {
 	if err := r.absolutizeReplaces(modfile); err != nil {
 		return "", err
 	}
-	if err := r.goModEdit(modfile,
-		"-require="+r.pluginMod+"@v0.0.0",
-		"-replace="+r.pluginMod+"="+slash(r.pluginDir),
-	); err != nil {
+	// 每个插件仓库都进依赖视图：注入文件只有一个，但它可以 import 其余插件，那些包必须
+	// 在模组图里找得到。replace 指到本地仓库，与 -require 成对——只给 require 会去代理
+	// 上找一个从不存在的版本。
+	edits := make([]string, 0, 2*len(r.pluginMods))
+	for i, mod := range r.pluginMods {
+		edits = append(edits, "-require="+mod+"@v0.0.0", "-replace="+mod+"="+slash(r.pluginDirs[i]))
+	}
+	if err := r.goModEdit(modfile, edits...); err != nil {
 		return "", err
 	}
 

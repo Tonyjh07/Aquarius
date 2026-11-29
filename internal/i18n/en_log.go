@@ -172,6 +172,7 @@ var enLogTexts = map[string]string{
 	"log.plugin.t1_active":            "plugin {name} is active (supplying: {provides})",
 	"log.plugin.t1_stopped":           "plugin {name} is stopped",
 	"log.plugin.t1_refused":           "refused to enable plugin {name}: {err}",
+	"log.plugin.t1_rejected":          "plugin {name} not loaded: {err}",
 	"log.plugin.t3_loaded":            "dynamic plugin {name} loaded",
 	"log.plugin.t3_refused":           "dynamic plugin {name} refused: {err}",
 	"log.act.keep_first":              "the first registration wins",

@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-11-29 @ 060e20f -->
+<!-- docs-sync: 2026-11-29 @ fc9094a -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -167,6 +167,11 @@ func externalFactories() []v1.Factory { return nil }
 2. `-modfile=<插件侧>.mod`：让依赖解析读插件仓库里那份 go.mod 副本（宿主原 go.mod 加
    `require` + `replace` 插件模块）。没有这份 modfile，注入进来的一段代码一旦 import
    插件自己的包就找不到模块。
+
+多个插件共用同一次编译：每个 `-plugin` 都在那份 modfile 里加一对 `require`/`replace`，
+但 overlay 只换一个文件——所以接入口由第一个插件仓库提供、import 其余插件的工厂包。两个
+仓库声明同一模块路径在 `aqbuild` 解析阶段就拒掉（MVS 只会留一个 replace，另一个插件的包
+会静默缺席）；插件名重名只能等注册表构造时发现，后到者拒载并记一行日志。
 
 三条实测事实（2026-11-26 用探针插件验证，见 D343）：`-modfile` 指向仓库目录之外合法；
 要带 `-mod=mod`，构建过程才能把 `require` 规整进那份副本（不加会报「updates to go.mod

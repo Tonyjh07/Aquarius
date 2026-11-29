@@ -53,9 +53,9 @@ func TestBundlePathIsRelativeToPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := resolved{
-		options:   options{bundles: []string{"bin/sidecar.exe"}},
-		pluginDir: plugin,
-		outFile:   filepath.Join(plugin, "host.exe"),
+		options:    options{bundles: []string{"bin/sidecar.exe"}},
+		pluginDirs: []string{plugin},
+		outFile:    filepath.Join(plugin, "host.exe"),
 	}
 	got, err := r.resolveBundles()
 	if err != nil {
@@ -88,9 +88,9 @@ func TestBundleRejectsBadSpec(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := resolved{
-				options:   options{bundles: c.bundles},
-				pluginDir: plugin,
-				outFile:   filepath.Join(plugin, "host.exe"),
+				options:    options{bundles: c.bundles},
+				pluginDirs: []string{plugin},
+				outFile:    filepath.Join(plugin, "host.exe"),
 			}
 			if _, err := r.resolveBundles(); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("应当报含「%s」的错，得到：%v", c.want, err)
@@ -111,9 +111,9 @@ func TestBundleDuplicateNamesRejected(t *testing.T) {
 		}
 	}
 	r := resolved{
-		options:   options{bundles: []string{"a/tool.exe", "b/tool.exe"}},
-		pluginDir: plugin,
-		outFile:   filepath.Join(plugin, "host.exe"),
+		options:    options{bundles: []string{"a/tool.exe", "b/tool.exe"}},
+		pluginDirs: []string{plugin},
+		outFile:    filepath.Join(plugin, "host.exe"),
 	}
 	if _, err := r.resolveBundles(); err == nil || !strings.Contains(err.Error(), "同名") {
 		t.Fatalf("同名应报错，得到：%v", err)

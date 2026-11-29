@@ -176,6 +176,7 @@ var zhLogTexts = map[string]string{
 	"log.plugin.t1_active":            "插件 {name} 已启用（供给面：{provides}）",
 	"log.plugin.t1_stopped":           "插件 {name} 已停用",
 	"log.plugin.t1_refused":           "拒绝启用插件 {name}：{err}",
+	"log.plugin.t1_rejected":          "插件 {name} 未装载：{err}",
 	"log.plugin.t3_loaded":            "动态插件 {name} 装载完成",
 	"log.plugin.t3_refused":           "动态插件 {name} 拒载：{err}",
 	"log.act.keep_first":              "先注册者优先",

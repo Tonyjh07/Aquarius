@@ -116,7 +116,7 @@ func TestMissingTargetFails(t *testing.T) {
 }
 
 func TestDefaultOutputLandsInPlugin(t *testing.T) {
-	r, err := options{plugin: dir(t, "microplugin"), host: dir(t, "microhost")}.resolve()
+	r, err := options{plugins: []string{dir(t, "microplugin")}, host: dir(t, "microhost")}.resolve()
 	if err != nil {
 		t.Fatalf("解析缺省值：%v", err)
 	}
@@ -126,6 +126,54 @@ func TestDefaultOutputLandsInPlugin(t *testing.T) {
 	}
 	if !strings.Contains(r.workDir, "aqbuild") {
 		t.Errorf("缺省工作区应在缓存目录下：%s", r.workDir)
+	}
+}
+
+// TestBuildInjectsTwoPlugins 多个 -plugin：每个仓库都进依赖视图，聚合入口（-hook 指向
+// 第一个仓库里的文件）import 第二个仓库，两个工厂都出现在产物里。
+func TestBuildInjectsTwoPlugins(t *testing.T) {
+	host, first, second := dir(t, "microhost"), dir(t, "microplugin"), dir(t, "microplugin2")
+	tmp := t.TempDir()
+	out := filepath.Join(tmp, "micro"+exeSuffix())
+	work := filepath.Join(tmp, "work")
+	before := snapshot(t, host)
+
+	err := run([]string{
+		"-host", host, "-plugin", first, "-plugin", second, "-hook", "multi.go",
+		"-target", "cmd/micro/pluginext.go", "-pkg", "./cmd/micro",
+		"-o", out, "-work", work,
+	})
+	if err != nil {
+		t.Fatalf("构建失败：%v", err)
+	}
+	got := runBinary(t, out)
+	if !strings.Contains(got, "factories=2") || !strings.Contains(got, "names=[demo extra]") {
+		t.Errorf("两个插件没都注入：%s", got)
+	}
+	mod, err := os.ReadFile(filepath.Join(work, "build.mod"))
+	if err != nil {
+		t.Fatalf("读 build.mod：%v", err)
+	}
+	for _, want := range []string{"example.com/microplugin v0.0.0", "example.com/microplugin2 v0.0.0"} {
+		if !strings.Contains(string(mod), want) {
+			t.Errorf("build.mod 里缺 %s：\n%s", want, mod)
+		}
+	}
+	if diff := diffSnapshot(before, snapshot(t, host)); diff != "" {
+		t.Errorf("宿主目录被改动：\n%s", diff)
+	}
+}
+
+// TestDuplicatePluginRejected 同一个插件仓库给两次：依赖视图会重复 require、聚合入口也会
+// import 自己，构建前就报出来。
+func TestDuplicatePluginRejected(t *testing.T) {
+	plugin := dir(t, "microplugin")
+	err := run([]string{
+		"-host", dir(t, "microhost"), "-plugin", plugin, "-plugin", plugin,
+		"-o", filepath.Join(t.TempDir(), "x"), "-work", t.TempDir(),
+	})
+	if err == nil || !strings.Contains(err.Error(), "插件仓库重复") {
+		t.Fatalf("重复插件应当被拒，得到：%v", err)
 	}
 }
 

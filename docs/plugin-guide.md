@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-11-29 @ 6970db5 -->
+<!-- docs-sync: 2026-11-29 @ fc9094a -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -583,19 +583,52 @@ Registered → Validated → Stopped ──启用──> Active ──禁用─�
 
 | 参数 | 缺省 | 作用 |
 |---|---|---|
-| `-plugin` | 必填 | 插件仓库根（含 go.mod） |
-| `-hook` | `pluginext.go` | 接入口文件（相对 `-plugin`） |
+| `-plugin` | 必填 | 插件仓库根（含 go.mod），**可重复**；第一个提供接入口文件 |
+| `-hook` | `pluginext.go` | 接入口文件（相对第一个 `-plugin`） |
 | `-host` | `.` | 宿主仓库根 |
 | `-target` | `cmd/aquarius/pluginext.go` | 被替换的宿主接入口（相对 `-host`）；文件不存在即报错 |
 | `-pkg` | `./cmd/aquarius` | 要构建的包（相对 `-host`） |
 | `-tag` | `tier1sample` | 互斥开关，与接入口文件里的构建约束成对 |
-| `-o` | `<plugin>/Aquarius-with-plugin[.exe]` | 产物路径 |
+| `-o` | `<第一个插件>/Aquarius-with-plugin[.exe]`（多个插件时 `-with-plugins`） | 产物路径 |
 | `-work` | 缓存目录 | modfile、go.sum 副本与 overlay 的落点 |
-| `-bundle` | 无 | 随产物一起放的外部程序（相对 `-plugin`，可重复） |
+| `-bundle` | 无 | 随产物一起放的外部程序（相对第一个 `-plugin`，可重复） |
 | `-v` | 关 | 打每条 `go` 命令原文，排障用 |
 
 构建过程不改宿主工作副本：所有中间文件落在你这边或缓存目录，跑完宿主 `git status`
 一个字节都不变。
+
+**同时带多个插件。** `-plugin` 可以给多次，每个仓库都进同一张依赖视图（`-require` 加
+`-replace`）。但接入口文件只有一份——宿主那个文件只能被覆盖一次，这是 Go 构建的边界。
+所以多个插件时由第一个仓库提供**聚合入口**：
+
+```go
+//go:build tier1sample
+
+package main
+
+import (
+	"github.com/Tonyjh07/Aquarius/pluginapi"
+	"github.com/Tonyjh07/aq-memory-plugin/memplug"
+	"example.com/notes/notes"
+)
+
+func externalFactories() []pluginapi.Factory {
+	return []pluginapi.Factory{memplug.New(), notes.New()}
+}
+```
+
+聚合入口必须自包含：各插件自带的 `pluginext.go` 都定义同一个 `externalFactories`，逐个叠上去
+会重名；正确写法是 import 每个插件的**工厂包**。插件彼此不需要知道对方存在，聚合只发生在
+这份文件里。用 `-hook` 指向这份文件：
+
+```
+go run ./cmd/aqbuild -plugin ../aq-memory-plugin -plugin ../aq-notes -hook multi.go
+```
+
+两个仓库声明同一个模块路径会被当场拒掉——那种情况下 MVS 只会留一个 `replace`，另一个
+插件的包静默缺席，编译错误反而更晚、更难懂。插件名重名则要等到运行时注册表才发现（名字
+写在 `Manifest()` 里，构建期读不到）：后来的拒载，日志里记一行「插件 x 未装载」，先登记者
+不受影响。
 
 ### 10.2 依赖冲突
 

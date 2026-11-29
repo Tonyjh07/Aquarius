@@ -67,7 +67,13 @@ func New(opts Options) *Registry {
 		if f == nil {
 			continue
 		}
-		r.register(f)
+		// 构造期拒载也要留痕：撞名的那份连 entries 都进不去（键是被占的那个名字），
+		// /plugin 里看不到它——不记日志就等于「装了两个插件，只有一个生效且没人知道」。
+		// 运行期 Register 由调用方记（同一件事只记一处），这里只管 New 的批量登记。
+		if e := r.register(f); e != nil && e.validateErr != nil {
+			r.log(port.LogWarn, e.manifest.Name, "log.plugin.t1_rejected",
+				"log.act.skip", "name", e.manifest.Name, "err", e.validateErr)
+		}
 	}
 	return r
 }
