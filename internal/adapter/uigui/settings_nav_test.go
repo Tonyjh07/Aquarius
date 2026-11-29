@@ -54,6 +54,32 @@ func TestSettingsNavScrolls(t *testing.T) {
 	}
 }
 
+// TestSettingsNavNoScrollWhenVisible 点选视口里已有的页时左栏不许动。
+//
+// 2026-11-29 用户报的毛病：点左栏另一页，那一页会被滚到左栏顶部——换页路径无条件
+// ScrollTo，而 Gio 的 ScrollTo 对可见项也会把该项对齐到视口开头，不是空操作。点得到的
+// 项必然已在视口里，正常点选不该产生任何滚动。
+func TestSettingsNavNoScrollWhenVisible(t *testing.T) {
+	restoreLight(t)
+	u := newHeadless(t, Options{
+		Settings:      func() SettingsSnapshot { return fillSnapshot() },
+		ApplySettings: func(SettingsPatch) ([]port.Command, error) { return nil, nil },
+	})
+	f := newSettingsForm(u)
+	q := new(input.Router)
+	size := image.Pt(720, 220) // 只放得下五六项：第 1 页可见但不在顶部
+
+	navFrame(t, q, u, f, size) // 首帧建立左栏布局
+	if !f.navPageVisible(1) {
+		t.Fatalf("220dp 高的窗里第 1 页应在视口内（测试前提不成立）")
+	}
+	f.page = 1
+	navFrame(t, q, u, f, size)
+	if off := f.navList.Position.Offset; off != 0 {
+		t.Fatalf("点选可见页后左栏偏移 = %d, want 0（左栏被非预期滚动了）", off)
+	}
+}
+
 // TestSettingsNavItemGrows 页名折两行时导航项跟着长高。
 //
 // en 下 "External agents" / "Tools & MCP" / "System prompt" 都会折两行，而项高从前写死

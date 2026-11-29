@@ -128,13 +128,24 @@ func (f *settingsForm) syncPageSnapshots() {
 // 不下——从前用 Flex 一路 Rigid 排下来，装不下的项直接被裁掉，且没有任何滚动条提示，
 // 看着像设置项没做完。改成 material.List（与内容区同款）后，滚轮与拖动都能翻，条目自然
 // 高也由 navItem 自己算（en 下页名会折两行）。
+// navPageVisible 第 p 个导航项此刻是否在视口内。material.List 的 Position（First/Length）
+// 只在布局之后有值，所以判的是上一帧的可见性——帧首改页码、本帧末尾布局更新，差一帧
+// 的滞后无感。
+func (f *settingsForm) navPageVisible(p int) bool {
+	pos := f.navList.Position
+	return p >= pos.First && p < pos.First+pos.Count
+}
+
 func (f *settingsForm) navColumn(gtx layout.Context, th *material.Theme) layout.Dimensions {
-	// 换页时把选中项滚进视口：点得到的那一项本来就在视口里，但页号也可能被代码改
-	// （将来加「从别处跳进某一页」的入口），届时不能让人对着一个高亮在窗外的左栏发愣。
-	// ScrollTo 对已可见的项是空操作，故点选路径不受影响。
+	// 换页时只在选中项不在视口内才滚进去：页号被代码改（将来加「从别处跳进某一页」的
+	// 入口）时，不能让人对着一个高亮在窗外的左栏发愣。但 ScrollTo 对可见项**不是**空操作
+	// ——它会把该项对齐到视口开头，无条件调用会让点选路径把刚点的那页滚到左栏顶部
+	// （2026-11-29 用户报）。点得到的项必然已在视口里，可见性判定把它挡掉。
 	if f.navPage != f.page {
 		f.navPage = f.page
-		f.navList.ScrollTo(f.page)
+		if !f.navPageVisible(f.page) {
+			f.navList.ScrollTo(f.page)
+		}
 	}
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return material.List(th, &f.navList).Layout(gtx, settingsPageCount, func(gtx layout.Context, p int) layout.Dimensions {
