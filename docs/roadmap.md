@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-11-29 @ 060e20f -->
+<!-- docs-sync: 2026-11-29 @ 8cb8ec3 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -56,8 +56,16 @@ v0.7.0 2026-11-12。每版交付了什么、对应哪些决策：逐项事实见
   UI 选择与主循环）平移进 `internal/boot`，对外只暴露 `Run(Opts)`；`cmd/aquarius` 改薄壳
   （version 注入 + pluginext 编译期接入口 + Windows 资源，flag 名契约归 boot）。行为不变：
   全门禁绿、`-version` 输出逐字一致；同批次修复设置窗左栏点选把选中页滚到顶（gio ScrollTo
-  对可见项会把项对齐视口开头，改按可见性判定）。包职责与边界见 development.md「装配根包」；
-  排期与 Tier-3 动态插件主线见 plan.md。
+  对可见项会把项对齐视口开头，改按可见性判定）。包职责与边界见 development.md「装配根包」。
+- **v1.1.0（续）· Tier-3 动态 Go 插件（2026-11-29 完成）**：D357 yaegi 改道落盘——T1
+  `pluginapi.Exports()` 符号表（v1 新增）、T2 tierone 运行期注册（Register/Swap/Unregister，
+  状态机/启停写回/管理面/记忆独占全复用）、T3 `adapter/yaeplug` 装载器（stdlib 减
+  `os.Exit` 黑名单、FaceSet 入口契约、panic 逐调用 recover、拒载软启动、预注册第三方表
+  首批七库逐库实测）、T4 boot 接线（启动扫描合流 + `/plugin reload` 换装/摘除/恢复编排 +
+  Tier-2 发现跳过 entry 清单）、T5 e2e 验收（真进程全链：装载/短名调用/命令直达/config
+  持久化/reload/目录删除摘除）。配套 D358 统一命名空间：host/plugin/mcp 三级、命令面渐进
+  短名（host > mcp > plugin 抢占）、工具面单地址（末段唯一给短名），撞名条目不再静默丢弃。
+  剩余：实机行为验收（plan.md）。
 
 ---
 

@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-29 @ f557f86 -->
+<!-- docs-sync: 2026-11-29 @ 8cb8ec3 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -18,7 +18,7 @@
 
 ---
 
-## v1.1.0 主线（在排）
+## v1.1.0 主线（代码已完成，剩实机验收）
 
 > 本版两块：① 装配根抽包——多 Agent 的唯一硬前置，已完成主体（见下）；② Tier-3 动态
 > Go 插件——yaegi 解释装载、六供给面与 Tier-1 同权（D357 取代 D344 的 wasm 路线）。先收
@@ -34,24 +34,16 @@ pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传
 **剩余**：实机行为验收——启动、对话、语音、插件、设置窗、退出删除数据目录逐项过一遍
 （左侧导航点选不串滚的修复已随抽包批次交付）。
 
-### Tier-3 动态 Go 插件（T1–T5）
+### Tier-3 动态 Go 插件（T1–T5，已完成 2026-11-29）
 
-> 规格见 [dynamic-plugin-design.md](dynamic-plugin-design.md)，路线变更动机与否决见 D357
-> （取代 D344 的 wasm 路线）。yaegi 解释装载普通 Go 源码，供给面与 Tier-1 同权（assertion
-> 复用）；信任模型 = 本机可信代码，不是沙箱。全部新增面/接口走 pluginapi v1 只增不改纪律。
-
-- **T1 · 导出表**（S）：`pluginapi/yaegi.go` 的 `Exports()` 符号表（v1 新增文件，只增不改），
-  独立性测试照 `pluginapi` 既有做法加一条（该文件也只依赖标准库）。
-- **T2 · tierone 动态注册**（S-M）：Registry 增加运行期注册工厂的入口（内部包只增不改），
-  状态机、启停写回 config、`/plugin` 管理面、记忆独占校验全部复用 Tier-1。
-- **T3 · 装载器**（M）：`adapter/yaeplug`——目录扫描、yaegi Interp 装配（stdlib 全量减
-  `os.Exit`/`syscall`/`unsafe` 黑名单 + pluginapi 导出表；`os/exec` 放行，D357 细化口径）、
-  预注册第三方符号表的首批清单（逐库评估）、按清单 `entry` 取工厂、panic recover 边界、
-  拒载报因。
-- **T4 · boot 接线**（S）：externalFactories 静态 + 动态合流进 tierone；启动扫描 + 恢复
-  启停 + `/plugin reload`；宿主服务经 `pluginHostFor` 同权注入（D356 消费语义照抄）。
-- **T5 · 验收**（M）：testdata 动态插件（工具 + 命令 + 面板）回放测试；os.Exit 被黑名单
-  拒、panic 死亡重建、软启动隔离、同名工具不互相覆盖、replay/config 写回各一条。
+> T1–T5 全部落盘（完成记录见 [roadmap.md](roadmap.md)）；规格与验收口径见
+> [dynamic-plugin-design.md](dynamic-plugin-design.md)，动机与否决见 D357。实施中新增的
+> 两块契约：`pluginapi.FaceSet`（解释器边界的供给面集合，入口函数返回它）与 D358 统一
+> 命名空间（host/plugin/mcp 三级 + 命令面渐进短名 + 工具面单地址，撞名不再静默丢弃）。
+>
+> **剩余**：实机行为验收——连同装配根抽包的实机清单一起过：启动、对话、语音、设置窗、
+> 退出删除数据目录；Tier-3 专项：往真实 profile 的 plugins 目录放插件、`/plugin` 展示、
+> 对话调用工具（短名）、命令直达、改源码后 `/plugin reload`、删目录 reload 摘除。
 
 ## 多 Agent 协作装配根（2.0 方向，backlog，未排期）
 
