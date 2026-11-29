@@ -45,7 +45,10 @@ type Registry struct {
 type entry struct {
 	factory  v1.Factory
 	manifest v1.Manifest
-	state    State
+	// dynamic 运行期经 Register 挂进来的条目（Tier-3 动态插件）；构造期为 false。
+	// /plugin 的展示口径由它区分：binary/in-process 对 plugins/dynamic。
+	dynamic bool
+	state   State
 	// validateErr 启动校验的结论：非 nil 的插件永远停在 Stopped，enable 会原样报因。
 	validateErr error
 	err         error
@@ -70,8 +73,9 @@ func New(opts Options) *Registry {
 }
 
 // register 登记一个工厂并校验它的清单。重名按「后到的拒载」处理——先登记者已经在
-// /plugin 里露面，不因为后来者的错把它顶掉。
-func (r *Registry) register(f v1.Factory) {
+// /plugin 里露面，不因为后来者的错把它顶掉。返回登记出的条目（名字为空的清单校验
+// 不出条目，返回 nil）。
+func (r *Registry) register(f v1.Factory) *entry {
 	m := f.Manifest()
 	e := &entry{factory: f, manifest: m, state: StateRegistered}
 	if _, dup := r.entries[m.Name]; dup && m.Name != "" {
@@ -88,9 +92,33 @@ func (r *Registry) register(f v1.Factory) {
 		e.state = StateStopped
 	}
 	if m.Name != "" {
-		r.order = append(r.order, m.Name)
-		r.entries[m.Name] = e
+		if _, dup := r.entries[m.Name]; !dup {
+			// 撞名的后来者不挂账：先登记者已经在 /plugin 里露面，活跃的实例更不能被一个
+			// 报因条目顶掉（构造期无害，运行期 Register 会撞上 Active 条目）。
+			r.order = append(r.order, m.Name)
+			r.entries[m.Name] = e
+		}
 	}
+	return e
+}
+
+// Register 运行期注册一个工厂（Tier-3 动态插件用）：语义与构造期的 register 相同——
+// 重名按「后到的拒载」、清单校验失败停 Stopped 并记因，条目照常进 List，/plugin 里
+// 可见报因。返回该条目记录的错误（校验失败、重名），nil = 注册成功；装载器据此记
+// 一行日志即可，注册本身不落盘。nil factory 与 New 同口径静默跳过。
+// 注册只落 Stopped，不自动启用——启用走 SetEnabled，由调用方按配置态决定。
+func (r *Registry) Register(f v1.Factory) error {
+	if f == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e := r.register(f)
+	if e == nil {
+		return errors.New("plugin factory has no name")
+	}
+	e.dynamic = true
+	return e.err
 }
 
 // List 按登记顺序给出全部插件的快照。
@@ -263,6 +291,7 @@ func (e *entry) record() Record {
 		Name:     e.manifest.Name,
 		State:    e.state,
 		Provides: append([]string(nil), e.manifest.Provides...),
+		Dynamic:  e.dynamic,
 		Err:      e.err,
 		Guard:    e.guard,
 	}

@@ -468,3 +468,117 @@ func TestSetEnabledUnknownName(t *testing.T) {
 		t.Fatal("未知名应报因")
 	}
 }
+
+// ———— 运行期注册（Tier-3 动态插件的入口，dynamic-plugin-design.md §3）———
+
+// TestRegisterAtRuntime 构造后 Register 合法工厂：进 List、落 Stopped，启停走通且与
+// 编译期插件无差别（Create/Start/Active 同一条路径）。
+func TestRegisterAtRuntime(t *testing.T) {
+	base := &fakePlugin{name: "compiled", provides: []string{PortTool}, tools: []v1.ToolSpec{{Name: "t"}}}
+	r := newRegistry(t, base)
+	dyn := &fakePlugin{name: "dynamic", provides: []string{PortTool}, tools: []v1.ToolSpec{{Name: "dt"}}}
+	if err := r.Register(factory{p: dyn}); err != nil {
+		t.Fatalf("运行期注册失败：%v", err)
+	}
+	recs := r.List()
+	if len(recs) != 2 || recs[1].Name != "dynamic" {
+		t.Fatalf("动态条目应追加在 List 末尾：%v", recs)
+	}
+	if rec := recs[1]; rec.State != StateStopped {
+		t.Fatalf("注册后应停在 stopped，得到 %v", rec.State)
+	}
+	if err := r.SetEnabled(context.Background(), "dynamic", true); err != nil {
+		t.Fatalf("启用失败：%v", err)
+	}
+	if rec, _ := r.Record("dynamic"); rec.State != StateActive {
+		t.Fatalf("state=%v", rec.State)
+	}
+	if _, _, ok := r.Active("dynamic"); !ok {
+		t.Fatal("动态插件启用后取不到实例")
+	}
+}
+
+// TestRegisterDuplicate 运行期注册撞既有条目名：后到的拒载，既有条目原样不动。
+func TestRegisterDuplicate(t *testing.T) {
+	base := &fakePlugin{name: "dup", provides: []string{PortMemory}}
+	r := newRegistry(t, base)
+	if err := r.SetEnabled(context.Background(), "dup", true); err != nil {
+		t.Fatal(err)
+	}
+	err := r.Register(factory{p: &fakePlugin{name: "dup", provides: []string{PortTool}}})
+	if err == nil || !strings.Contains(err.Error(), "dup") {
+		t.Fatalf("重名应拒载：%v", err)
+	}
+	rec, _ := r.Record("dup")
+	if rec.State != StateActive || rec.Dynamic {
+		t.Fatalf("既有条目被动了：state=%v dynamic=%v", rec.State, rec.Dynamic)
+	}
+}
+
+// TestRegisterInvalidManifest 清单非法的动态插件：返回报因、条目照常进 List（/plugin
+// 里可见报因）、启用被拒。
+func TestRegisterInvalidManifest(t *testing.T) {
+	r := newRegistry(t)
+	err := r.Register(factory{p: &fakePlugin{name: "bad", api: 99}})
+	if err == nil || !strings.Contains(err.Error(), "v99") {
+		t.Fatalf("应返回清单报因：%v", err)
+	}
+	rec, ok := r.Record("bad")
+	if !ok {
+		t.Fatal("报因条目也该进注册表")
+	}
+	if rec.State != StateStopped || rec.Err == nil {
+		t.Fatalf("state=%v err=%v", rec.State, rec.Err)
+	}
+	if err := r.SetEnabled(context.Background(), "bad", true); err == nil {
+		t.Fatal("校验失败不该启用成功")
+	}
+}
+
+// TestRegisterDynamicFlag 动态标记只给运行期注册的条目：构造期条目 Dynamic=false。
+func TestRegisterDynamicFlag(t *testing.T) {
+	base := &fakePlugin{name: "compiled", provides: []string{PortTool}}
+	r := newRegistry(t, base)
+	_ = r.Register(factory{p: &fakePlugin{name: "dynamic", provides: []string{PortTool}}})
+	recs := r.List()
+	if recs[0].Dynamic {
+		t.Fatal("构造期条目不该带动态标记")
+	}
+	if !recs[1].Dynamic {
+		t.Fatal("运行期注册的条目该带动态标记")
+	}
+}
+
+// TestRegisterMemoryExclusiveStillApplies 记忆独占对动态条目同样生效：动态记忆插件在
+// 既有记忆 owner 还活着时启用被拒，owner 停用后可启用。
+func TestRegisterMemoryExclusiveStillApplies(t *testing.T) {
+	base := &fakePlugin{name: "a", provides: []string{PortMemory}}
+	r := newRegistry(t, base)
+	if err := r.SetEnabled(context.Background(), "a", true); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Register(factory{p: &fakePlugin{name: "dyn-mem", provides: []string{PortMemory}}})
+	if err := r.SetEnabled(context.Background(), "dyn-mem", true); err == nil {
+		t.Fatal("记忆独占没拦住动态插件")
+	}
+	if err := r.SetEnabled(context.Background(), "a", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetEnabled(context.Background(), "dyn-mem", true); err != nil {
+		t.Fatalf("owner 停用后动态插件应能启用：%v", err)
+	}
+}
+
+// TestRegisterNilFactoryAndNameless nil 工厂与无名清单：与 New 同口径不炸、不进表。
+func TestRegisterNilFactoryAndNameless(t *testing.T) {
+	r := newRegistry(t)
+	if err := r.Register(nil); err != nil {
+		t.Fatalf("nil 工厂应静默跳过：%v", err)
+	}
+	if err := r.Register(factory{p: &fakePlugin{name: ""}}); err == nil {
+		t.Fatal("无名清单应报因给调用方")
+	}
+	if got := len(r.List()); got != 0 {
+		t.Fatalf("不该有条目进表，List=%d", got)
+	}
+}

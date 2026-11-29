@@ -56,6 +56,9 @@ type Record struct {
 	Name     string
 	State    State
 	Provides []string
+	// Dynamic 运行期经 Registry.Register 挂进来的条目（Tier-3 动态插件）。/plugin
+	// 的展示口径由它区分：编译期插件是 binary/in-process，动态插件是 plugins/dynamic。
+	Dynamic bool
 	// Err 最近一次失败的原因（校验失败、Create 失败、Start 失败、Shutdown 失败）；
 	// 成功启用后清空。
 	Err error
