@@ -140,6 +140,24 @@ func TestCommandParamsMatchUsage(t *testing.T) {
 	})
 }
 
+// TestCommandUsageHasNoName Usage 只写参数速记，不重复命令名：`/help` 与补全浮层都在
+// 外面拼「/名字 」，自己再带一遍就印成 `/code /code —— 查看…` 这种双份。
+func TestCommandUsageHasNoName(t *testing.T) {
+	eachUILang(t, func(t *testing.T) {
+		for _, e := range commandInfos(commandTable) {
+			if e.Usage == "" || strings.HasPrefix(e.Usage, "-") || strings.HasPrefix(e.Usage, "[") ||
+				strings.HasPrefix(e.Usage, "<") {
+				continue // 空、开关、方括号/尖括号占位：都不可能撞名字
+			}
+			for _, n := range e.Names {
+				if e.Usage == n || strings.HasPrefix(e.Usage, n+" ") {
+					t.Fatalf("命令 %v 的 Usage %q 自己带了命令名（渲染侧会再拼一次）", e.Names, e.Usage)
+				}
+			}
+		}
+	})
+}
+
 // TestCommandKeysExist 注册表里出现的每个 cmd.* key 都必须在两份文案表里。
 //
 // 拼错一个 key 不会报错：T 找不到就把 key 原样返回，界面上直接印出 `cmd.edit.p5.desc`。
