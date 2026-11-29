@@ -38,7 +38,7 @@ func writeDynPlugin(t *testing.T, profileDir, name string) {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"plugin.json": `{"name": "` + name + `", "entry": {"pkg": "plugin", "func": "New"}, "provides": ["tool"], "risk": "safe"}`,
+		"plugin.json": `{"name": "` + name + `", "entry": {"pkg": "plugin", "func": "New"}, "provides": ["tool", "command"], "risk": "safe"}`,
 		"plugin.go": `package plugin
 
 import (
@@ -56,6 +56,7 @@ func New(cfg *v1.Host) (v1.FaceSet, error) {
 	var fs v1.FaceSet
 	fs.Instance = i
 	fs.Tool = i
+	fs.Command = i
 	return fs, nil
 }
 
@@ -64,10 +65,16 @@ type inst struct{}
 func (i *inst) Start() error                       { return nil }
 func (i *inst) Shutdown(ctx context.Context) error { return nil }
 func (i *inst) Tools(ctx context.Context) []v1.ToolSpec {
-	return []v1.ToolSpec{{Name: "ping"}}
+	return []v1.ToolSpec{{Name: "ping", Risk: v1.RiskSafe}}
 }
 func (i *inst) Execute(ctx context.Context, call v1.ToolCall) (v1.ToolResult, error) {
 	return v1.ToolResult{OK: true, Output: "pong"}, nil
+}
+func (i *inst) Commands() []v1.CommandSpec {
+	return []v1.CommandSpec{{Names: []string{"hello"}, Desc: "say hello"}}
+}
+func (i *inst) Run(ctx context.Context, name string, args []string) (string, error) {
+	return "hello from " + name, nil
 }
 `,
 	}
