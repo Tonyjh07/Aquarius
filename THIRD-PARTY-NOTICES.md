@@ -4,7 +4,7 @@
 
 ## 一、范围与维护
 
-- **范围**：`go.mod` 中全部 `require`（直接 + 间接），与 `go list -deps ./cmd/aquarius` 的模块集合一致，共 67 个模块。
+- **范围**：`go.mod` 中全部 `require`（直接 + 间接），与 `go list -deps ./cmd/aquarius` 的模块集合一致，共 69 个模块。
   - `spike/` 下各目录是独立 `go.mod` 的试验工程，不属于交付物，不在本清单内。
   - `assets/` 下图标为本项目自制素材，不含第三方组件。
   - 随源码内嵌、但不是 Go 模块的数据（繁简转换词典）单列在 §二末尾。
@@ -24,6 +24,7 @@
 | `codeberg.org/readeck/go-readability/v2` | `v2.1.3` | MIT | `Copyright (c) 2019 Radhi Fadlillah` |
 | `gioui.org` | `v0.10.2` | Unlicense OR MIT | `Copyright (c) 2019 The Gio authors` |
 | `gioui.org/shader` | `v1.0.9` | Unlicense OR MIT | `Copyright (c) 2019 The Gio authors` |
+| `github.com/BurntSushi/toml` | `v1.6.0` | MIT | `Copyright (c) 2013 TOML authors` |
 | `github.com/JohannesKaufmann/dom` | `v0.3.1` | MIT | `Copyright (c) 2024 Johannes Kaufmann` |
 | `github.com/JohannesKaufmann/html-to-markdown/v2` | `v2.5.2` | MIT | `Copyright (c) 2018 Johannes Kaufmann` |
 | `github.com/alecthomas/chroma/v2` | `v2.20.0` | MIT | `Copyright (C) 2017 Alec Thomas` |
@@ -45,6 +46,7 @@
 | `github.com/go-text/typesetting` | `v0.3.4` | Unlicense OR BSD-3-Clause | `Copyright 2021 The go-text authors` |
 | `github.com/gogs/chardet` | `v0.0.0-20211120154057-b7413eaefb8f` | MIT | `Copyright (c) 2012 chardet Authors` |
 | `github.com/gomutex/godocx` | `v0.1.5` | MIT | `Copyright (c) 2024 gomutex` |
+| `github.com/google/uuid` | `v1.6.0` | MIT | `Copyright (c) 2009,2014 Google Inc. All rights reserved.` |
 | `github.com/google/jsonschema-go` | `v0.4.3` | MIT | `Copyright (c) 2025 JSON Schema Go Project Authors` |
 | `github.com/gorilla/css` | `v1.0.1` | BSD-3-Clause | `Copyright (c) 2023 The Gorilla Authors. All rights reserved.` |
 | `github.com/itlightning/dateparse` | `v0.2.1` | MIT | `Copyright (c) 2015-2017 Aaron Raddon` |
@@ -89,7 +91,7 @@
 | `golang.org/x/time` | `v0.15.0` | BSD-3-Clause | `Copyright 2009 The Go Authors.` |
 | `gopkg.in/yaml.v3` | `v3.0.1` | MIT / Apache-2.0（混合，见 §3.7） | `Copyright (c) 2006-2010 Kirill Simonov` / `Copyright (c) 2011-2019 Canonical Ltd` |
 
-许可证分布：MIT 39 个、BSD-3-Clause 19 个、Unlicense OR MIT 2 个、Unlicense OR BSD-3-Clause 1 个、Apache-2.0 3 个、Apache-2.0 / MIT 过渡 1 个、MIT / Apache-2.0 混合 1 个，合计 66 个。
+许可证分布：MIT 41 个、BSD-3-Clause 19 个、Unlicense OR MIT 2 个、Unlicense OR BSD-3-Clause 1 个、Apache-2.0 3 个、Apache-2.0 / MIT 过渡 1 个、MIT / Apache-2.0 混合 1 个，合计 68 个。
 
 ### 附：随源码内嵌、但不是 Go 模块的第三方数据
 
@@ -99,11 +101,11 @@
 
 ## 三、许可证全文
 
-### 3.1 MIT License（40 个组件）
+### 3.1 MIT License（42 个组件）
 
 适用组件：
 
-`codeberg.org/readeck/go-readability/v2`、`github.com/JohannesKaufmann/dom`、`github.com/JohannesKaufmann/html-to-markdown/v2`、`github.com/alecthomas/chroma/v2`、`github.com/aymanbagabas/go-osc52/v2`、`github.com/aymerick/douceur`、`github.com/charmbracelet/bubbletea`、`github.com/charmbracelet/colorprofile`、`github.com/charmbracelet/glamour`、`github.com/charmbracelet/lipgloss`、`github.com/charmbracelet/x/ansi`、`github.com/charmbracelet/x/cellbuf`、`github.com/charmbracelet/x/exp/slice`、`github.com/charmbracelet/x/term`、`github.com/dlclark/regexp2`、`github.com/erikgeiser/coninput`、`github.com/go-shiori/dom`、`github.com/gogs/chardet`、`github.com/gomutex/godocx`、`github.com/google/jsonschema-go`、`github.com/itlightning/dateparse`、`github.com/lucasb-eyer/go-colorful`、`github.com/mattn/go-isatty`、`github.com/mattn/go-localereader`（依其 README 声明）、`github.com/mattn/go-runewidth`、`github.com/mpyw/whisper.go`、`github.com/mpyw/whisper.go-wasm`（其内嵌运行时的许可另见 §3.8）、`github.com/muesli/ansi`、`github.com/muesli/cancelreader`、`github.com/muesli/reflow`、`github.com/muesli/termenv`、`github.com/rivo/uniseg`、`github.com/segmentio/asm`、`github.com/segmentio/encoding`、`github.com/temoto/robotstxt`、`github.com/tiendc/go-deepcopy`、`github.com/xo/terminfo`、`github.com/yuin/goldmark`、`github.com/yuin/goldmark-emoji`。
+`codeberg.org/readeck/go-readability/v2`、`github.com/JohannesKaufmann/dom`、`github.com/JohannesKaufmann/html-to-markdown/v2`、`github.com/BurntSushi/toml`、`github.com/alecthomas/chroma/v2`、`github.com/aymanbagabas/go-osc52/v2`、`github.com/aymerick/douceur`、`github.com/charmbracelet/bubbletea`、`github.com/charmbracelet/colorprofile`、`github.com/charmbracelet/glamour`、`github.com/charmbracelet/lipgloss`、`github.com/charmbracelet/x/ansi`、`github.com/charmbracelet/x/cellbuf`、`github.com/charmbracelet/x/exp/slice`、`github.com/charmbracelet/x/term`、`github.com/dlclark/regexp2`、`github.com/erikgeiser/coninput`、`github.com/go-shiori/dom`、`github.com/gogs/chardet`、`github.com/gomutex/godocx`、`github.com/google/jsonschema-go`、`github.com/google/uuid`、`github.com/itlightning/dateparse`、`github.com/lucasb-eyer/go-colorful`、`github.com/mattn/go-isatty`、`github.com/mattn/go-localereader`（依其 README 声明）、`github.com/mattn/go-runewidth`、`github.com/mpyw/whisper.go`、`github.com/mpyw/whisper.go-wasm`（其内嵌运行时的许可另见 §3.8）、`github.com/muesli/ansi`、`github.com/muesli/cancelreader`、`github.com/muesli/reflow`、`github.com/muesli/termenv`、`github.com/rivo/uniseg`、`github.com/segmentio/asm`、`github.com/segmentio/encoding`、`github.com/temoto/robotstxt`、`github.com/tiendc/go-deepcopy`、`github.com/xo/terminfo`、`github.com/yuin/goldmark`、`github.com/yuin/goldmark-emoji`。
 
 各组件的版权行见上表（逐字），与下列许可声明合并即构成其完整的 MIT 告知。许可声明正文取自 `github.com/charmbracelet/bubbletea@v1.3.10/LICENSE`（逐字，省去其版权行）；个别组件的行文排版略有差异，均属同一许可证，以上游原文为准：
 

@@ -1,5 +1,5 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-11-29 @ dbad15c -->
+<!-- docs-sync: 2026-11-29 @ af2ffc4 -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
 > 三级模型的总形状见 [contracts.md](contracts.md) §6.2；Tier-1 的完整契约见
@@ -70,7 +70,11 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
 3. **预注册第三方符号表**：stdlib 之外，宿主可把精选第三方库的符号表（yaegi extract
    生成，contrib 形状）编进二进制，动态插件即可 import 该库。逐库评估后只增不改：纯 Go、
    许可入 THIRD-PARTY-NOTICES、体积与安全面过审才进表；插件作者不能自带依赖——表里没有
-   的库 import 即报因。首批清单随 T3 装载器一起定。
+   的库 import 即报因。首批清单（随 T3 落盘，逐库实测锁在 `thirdparty_test.go`）：
+   `gopkg.in/yaml.v3`、`github.com/BurntSushi/toml`、`github.com/google/uuid`、
+   `golang.org/x/net/html`、`golang.org/x/text/encoding`（含 `simplifiedchinese`）、
+   `golang.org/x/text/transform`、`golang.org/x/crypto/ssh`（ssh 只进表不联动网络，
+   握手由插件自己写）。
 3. **panic 边界**：宿主在每次跨解释器调用处 recover；插件 panic = 该次调用失败 +
    日志一行，实例照 Tier-1 的死亡重建纪律处理。
 4. **不试图杀 goroutine**：插件自起的 goroutine 在卸载后仍存活（yaegi 固有），文档警告
