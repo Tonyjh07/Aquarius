@@ -1,0 +1,151 @@
+# Tier-3 动态插件（运行期装载）设计规格
+<!-- docs-sync: 2026-11-29 @ 80d76ac -->
+
+> 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
+> 三级模型的总形状见 [contracts.md](contracts.md) §6.2；Tier-1 的完整契约见
+> [plugin-guide.md](plugin-guide.md)（作者面）与 [plugin-design.md](plugin-design.md)（内核侧）；
+> 本文不重复也不改动上述两篇的结论。路线变更的动机与否决见 [decisions.md](decisions.md) 的
+> D357（取代 D344 的 wasm 路线）。
+
+## 1. 定位与范围
+
+Tier-3 回答的是 Tier-1 答不了的那个问题：**插件作者怎么做到「不改上游仓库、不重编宿主」**。
+答案是宿主里嵌一个 yaegi 解释器，插件是一份普通 Go 源码，放进目录就能用。
+
+三句边界，先立住：
+
+1. **装的是 Go 源码，不是编译产物**：yaegi（纯 Go 解释器，Traefik 出品）在进程内解释执行，
+   宿主仍然无 cgo、单二进制，插件作者连编译器都不用装。
+2. **供给面与 Tier-1 同权**：插件实现 pluginapi/v1 的接口，宿主按同一套 type-assert 纪律
+   挂载——工具、命令、面板、摄取、输出、模型、语音、记忆、密钥全部开放，联网自由。
+3. **信任模型 = 本机可信代码（同 Tier-1），不是沙箱**：装 = 信任。与 Tier-2（进程隔离）、
+   Tier-1（编译期、同信任级）构成三级阶梯；Tier-3 的独特卖点是「即放即用 + 能力全量」，
+   不是隔离。
+
+D344 的 wasm 路线（只工具面 + 强沙箱）被 D357 取代：与 MCP 的差异化不足，且自由联网
+（宿主代理 socket）会亲手拆沙箱边界。wasm 档的隔离需求由 Tier-2 的进程形态承担。
+
+## 2. 为什么是 yaegi
+
+Go 没有可用的运行期编译代码加载。四条路的结论（wasm 路线的否决见 D357）：
+
+| 路线 | 结论 |
+|---|---|
+| `plugin` 包 | 否：Windows 不支持、没有卸载、两边构建参数必须一致 |
+| `-buildmode=c-shared` | 否：要 cgo、双 Go runtime 同进程 |
+| 交给独立进程（MCP 已覆盖） | 不是「运行期装载」的答案，是另一个形态 |
+| **yaegi 解释器** | 是：纯 Go、Windows 可用、加载源码零编译、真 Go 接口零 ABI |
+
+代价要认：解释执行比原生慢数倍；不是安全沙箱（同进程，坏插件能伤宿主）；插件自起的
+goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期有跟进成本。这些限制与
+「同权能力 + 零编译」是同一笔账。
+
+## 3. 宿主侧形状
+
+- **解释器**：yaegi `interp.Interp`，每插件一个实例。符号表 = stdlib 全量
+  **减**黑名单子集（§4）+ pluginapi 导出表（`pluginapi.Exports()`，v1 新增文件）。
+- **接入点**：与 Tier-1 同一个——解释出的 `Factory` 交给 tierone 注册表（Registry 增加
+  动态注册入口），状态机、启停写回 config、`/plugin` 管理面、记忆独占校验全部复用
+  Tier-1 的既有实现，零重造。
+- **挂载**：tierone 现有的 `implements()` assertion 词表原样工作——动态插件的实例实现了
+  哪些接口，就挂哪些面，与编译期插件无任何区别。
+- **宿主服务**：`pluginHostFor` 同权注入（目录、locale、Secrets/Blobs/Confirmer/Environ）。
+  Tier-3 与 Tier-1 同信任级别，不设服务差等。
+
+## 4. 解释器装配与黑名单
+
+1. **加载**：读插件目录全部 `.go` 文件，`interp.Eval` 出 `Factory`（入口约定见 §6）。
+2. **符号边界**：stdlib 符号表剔除 `os.Exit`、`syscall`、`unsafe` 及同类（yaegi 的
+   restricted stdlib 思路）。这不是安全边界——解释代码仍可做进程内任何 Go 能做的事——
+   只是防「写坏」：误调 `os.Exit` 不至于带走宿主。
+3. **panic 边界**：宿主在每次跨解释器调用处 recover；插件 panic = 该次调用失败 +
+   日志一行，实例照 Tier-1 的死亡重建纪律处理。
+4. **不试图杀 goroutine**：插件自起的 goroutine 在卸载后仍存活（yaegi 固有），文档警告
+   作者：长驻 goroutine 由插件自己管理生命周期，宿主不提供杀死手段。
+
+## 5. 供给面与接入
+
+与 Tier-1 完全同表：`ToolProvider`（工具）、`CommandProvider`（命令）、`ViewProvider`
+（面板）、`Ingestor`（摄取）、`OutputAdapter`（输出）、`LanguageModel`（模型）、
+`Transcriber`/`Synthesizer`（语音）、`Memory`（记忆接管，独占语义照 D342）、
+`SecretProvider`（密钥兜底，照 D356）。消费语义也逐条照 D356：llm 链中一环、语音
+启用即接管（第一个赢）、摄取内置优先、输出扇出、密钥兜底。
+
+唯一的新约定是入口：插件包须暴露
+
+```go
+func New(cfg *v1.Host) (v1.Instance, error)
+```
+
+形式的工厂函数（名字与签名在 §6 清单里声明），宿主解释后按清单调用，拿到的对象
+走 tierone 的既有生命周期（Start/Shutdown）与 assertion 挂载。
+
+## 6. 发现与清单
+
+与 Tier-2 同一个目录、同一个文件名；清单不再有 `wasm` 段：
+
+```
+<profile>/plugins/<name>/plugin.json   {"name": "...", "entry": {...}}
+<profile>/plugins/<name>/*.go          插件源码（可多文件，一个包）
+```
+
+```json
+{
+  "name": "unit-convert",
+  "entry": {"pkg": "plugin", "func": "New"},
+  "risk": "safe",
+  "capabilities": ["tools", "commands"]
+}
+```
+
+- `entry` 声明工厂函数所在包名与函数名；解释后取不到该符号即拒载并报因。
+- 缺 `risk` 按发现源默认 **Confirm**（同 D328 的 plugins 目录规则）。
+- 清单里的 `name`、目录名必须一致：目录名是给人看的删除对象，不一致会让人删错。
+- capabilities 是**展示语义**：实际挂载哪些面由 instance 的接口实现决定（assertion），
+  声明只用于 `/plugin` 展示与审计归组；`capabilities` 声明而实例没实现的，管理面标
+  「声明未生效」。
+- Tier-2 的发现扫描遇到带 `entry` 段的清单静默跳过，交给 Tier-3 那一侧。
+
+## 7. 启停与运维
+
+1. 状态键沿用 `plugins.<name>.enabled`（D31 语义）：键缺失 = 启用。
+2. **启动时扫描**：启动期扫目录、逐个解释装载并按 config 恢复启停，失败只记一行、
+   不写盘；**运行时重扫**：`/plugin reload` 手动触发（重新解释全部源码、重建实例），
+   不做文件监听自动重载。
+3. 启用/停用走 tierone 既有状态机，全程不重启进程。
+4. 运行期故障（panic / 拒载）→ 实例标记死亡并在下次启用时重建；重建限次 + 退避，
+   数值沿用 Tier-2 的常量（3 次、1 秒起）。
+5. `/plugin list` 里显示 `source: plugins`、`transport: dynamic`；审计口径与 Tier-1
+   同一句实话：调用记在审计日志的工具名下，反查不到所属插件。
+6. 设置窗的插件页只读展示，不提供安装入口（装插件 = 用户往目录里放文件）。
+
+## 8. 版本纪律
+
+1. **契约就是 pluginapi/v1，无独立 ABI**：v1 只增不改的既有纪律（manifest.go）覆盖
+   动态插件；yaegi 的解释器版本兼容由依赖升级时的全量门禁兜住，不单独承诺。
+2. `pluginapi.Exports()` 是 v1 的新增文件：符号表只增不改，接口签名冻结纪律不变。
+3. 插件源码依赖宿主 pluginapi 的哪个版本，由宿主解释器单方面决定（进程内只有一份）；
+   插件用了 v1 没有的符号 = 拒载并报因，自然暴露版本差。
+
+## 9. 能力边界清单
+
+**能做**：pluginapi/v1 的全部供给面；自由联网（HTTP/任意 stdlib 客户端）；拿宿主注入的
+密钥与附件库；对 `<profile>/plugin-data/<name>` 做持久化；本地化文案。
+
+**做不到 / 不承诺**：进程隔离（崩溃伤宿主——panic 有边界但资源不隔离）；卸载杀
+goroutine（作者自管）；强沙箱（要隔离走 Tier-2）；性能敏感的纯计算（解释慢，走 Tier-1
+编译期）；`unsafe` / `syscall`（符号黑名单挡掉）。
+
+## 10. 验收
+
+形态是「往目录里放一份 Go 源码，`/plugin enable` 之后六面能力全量生效」：
+
+1. **装载端到端**：testdata 动态插件（工具 + 命令 + 面板三面）装载、取面、调用、
+   错误回传各一条；rebuildTierOneCommands 与 pluginview 的既有测试路径复用。
+2. **边界**：插件调 `os.Exit` 被符号黑名单拒（解释报错，宿主存活）；插件 panic 被
+   recover 成调用失败 + 死亡重建。
+3. **隔离**：两个动态插件同名工具不互相覆盖；一个插件拒载不影响另一个（软启动）。
+4. **管理面**：`/plugin list` 能看到（transport: dynamic）、启停即时生效、config 写回
+   正确、`/plugin reload` 重建实例。
+5. **回归**：默认构建不引入任何插件；pluginapi 的独立性测试守住 v1 只依赖标准库
+   （Exports 文件也不例外）。

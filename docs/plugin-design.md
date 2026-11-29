@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-11-28 @ 318d38f -->
+<!-- docs-sync: 2026-11-29 @ 060e20f -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -8,7 +8,7 @@
 > 构建器里插件怎么被链进来。末尾是验收与决策索引。
 >
 > 三级模型的总形状在 [contracts.md](contracts.md) §6.2；Tier-3 的规格见
-> [wasm-plugin-design.md](wasm-plugin-design.md)。决策动机与否决见
+> [dynamic-plugin-design.md](dynamic-plugin-design.md)。决策动机与否决见
 > [decisions.md](decisions.md) 的 D327。
 
 ## 1. v1 与内核类型的边界
@@ -240,7 +240,8 @@ needed」）；副本、go.sum、overlay.json 与可执行文件全部落在插�
 6. 生命周期工厂化；运行时启停走状态机，无暂停档。
 7. capabilities 降为展示语义；确认链强制走 Host。
 8. 进程内插件的运行期动态装载、消息流渲染 API、样式主题 API：不做（各有否决理由）；
-   外部插件经构建期注入进入二进制（§4，D343）。运行期装载单独立为 Tier-3（wasm 沙箱、
-   只有工具面）：[wasm-plugin-design.md](wasm-plugin-design.md)，D344。
+   外部插件经构建期注入进入二进制（§4，D343）。运行期装载单独立为 Tier-3（yaegi 解释
+   装载的 Go 插件，供给面同权）：[dynamic-plugin-design.md](dynamic-plugin-design.md)，
+   D357（取代 D344 的 wasm 路线）。
 9. 记忆由插件完全拥有：契约只留 `Memory.Recall` 注入挂载点，`provides: memory` 独占，
    迁移走 `LegacyMemoryHost` 一次性快照（D337）。

@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-11-28 @ 96b1e2c -->
+<!-- docs-sync: 2026-11-29 @ 060e20f -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -354,7 +354,7 @@
 | [D341](#d341) | Host 补两项：`DataDir()`（持久目录）与 `Locale()`（当前界面语言），首发六项 → 八项；目录按生存期分成 DataDir / WorkDir 两个方法而不是加参数；空串 = 宿主未提供，插件降级；语言给值不给访问器（D275 运行内不变），词表与 `Manifest.Locales` 同一套 | 已完成 |
 | [D342](#d342) | 记忆接管的内核接线：端口只留 `port.MemorySource`（带会话与软预算），内置排版搬进 `memoryfs.Source`，装配根用路由器换回答者；顺序修正为「撤内置面 → 启用 → 挂源 → 接管」（挂源只能从 Active 实例取）；接管集不写 `tools.disabled`；`/memory` 用隐藏集退出；`Options.NewHost` 改收清单快照以免锁内反查死锁 | 已完成 |
 | [D343](#d343) | 外部插件靠构建期注入进二进制：上游只留 `pluginext.go` 一个中性接入口（`!tier1sample` 返回空），用 `-overlay` 换文件 + `-modfile` 换依赖视图注入，产物零落在上游；`tier1sample` 作互斥开关；构建器 `cmd/aqbuild` 归上游；pluginapi 必须指宿主自己那份，兼容性靠编译期失败兜住 | 已完成 |
-| [D344](#d344) | Tier-3 = WASM 插件：运行期从目录装载、进程内沙箱，只做工具面（ABI v1：`aq_alloc`/`aq_invoke` + `aquarius.log`，JSON over 线性内存）；沙箱写死 `/data` + 无网络 + 无密钥；工具名 `w3:<插件>:<工具>`；三条被否路线（`plugin` 包、c-shared、内嵌脚本）与「不重造 MCP」一并记录 | 生效（实作待落） |
+| [D344](#d344) | Tier-3 = WASM 插件：运行期从目录装载、进程内沙箱，只做工具面（ABI v1：`aq_alloc`/`aq_invoke` + `aquarius.log`，JSON over 线性内存）；沙箱写死 `/data` + 无网络 + 无密钥；工具名 `w3:<插件>:<工具>`；三条被否路线（`plugin` 包、c-shared、内嵌脚本）与「不重造 MCP」一并记录 | **被 D357 取代** |
 | [D345](#d345) | `MemoryRequest` 缺「工具面是否可用」信号：插件无法判断该走标题注入还是只给一句引导，只能永远带标题（多占预算但不会让模型彻底看不见记忆）；建议末尾加 `ToolsAvailable bool`（零值 = 未知，按不可用处理），装配点填 `Caps.Tools`，待 v1 冻结前一并落 | 缺口登记（待落） |
 | [D346](#d346) | 插件面板落地（`ViewProvider` → `port.PluginViews` 防腐转换、`/plugin view` 唯一入口、窗单实例、停用即关窗、动作带全量表单值、TUI 只读、`Kind` 零值 = 纯容器）；`provides` 词表加 `view` | 已完成 |
 | [D347](#d347) | 插件设置页落地（`SettingsSectionProvider` → `port.PluginSettings` 防腐转换、设置窗「插件」页、按分区保存、值现取、未知控件回落文本）；`provides` 词表加 `settings`；样例插件把窗口/注入/去重与衰减规则全部参数化，存 `<DataDir>/settings.json` | 已完成 |
@@ -367,6 +367,7 @@
 | [D354](#d354) | 要外部进程时走「Tier-1 插件 + 自带 sidecar」：宿主不加新传输类型、不定义 IPC 协议，只给 `aqbuild -bundle`；子进程自保（stdin EOF 退出）、日志接管、能力不透传、协议自理写成硬要求 | 已完成 |
 | [D355](#d355) | 迁移快照带文档名（占位名一次入库改不了）；停用期间的启用排队生效（互斥锁使 enable 看不到 Draining，不加死守卫） | 已完成 |
 | [D356](#d356) | 六个供给面的消费语义：llm 链中一环（共享装饰器与 /model）、语音启用即接管（第一个赢）、摄取内置优先、密钥插件兜底 | 已排期 |
+| [D357](#d357) | Tier-3 改道：yaegi 动态装载的 Go 插件（六供给面全权）替代 wasm 只工具面沙箱 | 生效（取代 D344 的 wasm 路线） |
 
 ## 记录
 
@@ -3594,9 +3595,8 @@
     宿主读出来是脏数据；ctx 超时是**关模块**，实例当场死、必须重建，没有「打断再续」。
   - 沙箱实测：`WithDirMount` 到 `/data` 后 guest 只看得见 `/data`；300 ms 超时能打断死循环。
 
-- **状态**：规格已定（[wasm-plugin-design.md](wasm-plugin-design.md)；contracts §6.1/§6.2 已按三级
-  模型改口径），实作待落，见 plan.md 的 Tier-3 条目。ABI v1 只有规格、没有实现，尚未冻结——
-  第一个实现落地时如有必要改动，仍属「冻结前」的自由。
+- **状态**：**被 D357 取代**（wasm 路线改道 yaegi 动态 Go 插件；ABI 未冻结即废弃，无迁移负担）。
+  本条保留作历史记录。
 
 <a id="d345"></a>
 
@@ -4055,3 +4055,31 @@
 - **状态**：已排期（v1.0.0 发版收口后动工，plan.md「插件供给面消费接线」）。契约面不动
   （pluginapi 已冻结，本条只定消费侧语义）。
 
+<a id="d357"></a>
+
+### D357 · Tier-3 改道：yaegi 动态装载的 Go 插件，替代 wasm 沙箱
+
+- **背景**：D344 把 Tier-3 定成 wasm 沙箱、只做工具面（ABI 未冻结、实作未落）。复盘发现
+  「只有工具」与 MCP 无差异化价值——Tier-2 本就是工具面进程形态，wasm 档的独特卖点只剩
+  「强沙箱」，而个人助手场景里插件来源是用户自己放进目录的文件，沙箱收益有限；真正的
+  需求是**不重编宿主、启动/运行时装载、能力不打折**。
+
+- **决策**：
+  1. **Tier-3 = yaegi 解释装载的 Go 插件**：插件是一份普通 Go 源码（实现 pluginapi/v1 的
+     `Factory` 与各供给面接口），宿主用 yaegi 解释执行后照 Tier-1 的 assertion 纪律挂载，
+     六供给面全权（工具/命令/面板/摄取/输出/模型/语音/记忆/密钥），联网自由、宿主服务
+     （Secrets/Blobs/Confirmer/Environ）与 Tier-1 同权注入。否决「宿主代理自由 socket」——
+     wazero/wasip1 无稳定 socket 支持，自写 TCP 宿主模块等于亲手拆沙箱边界，且自由联网
+     由 yaegi 路线直接满足。
+  2. **信任模型 = 本机可信代码（同 Tier-1）**：yaegi 不是安全沙箱（同进程、解释代码可触
+     os.Exit 级副作用），装 = 信任。三级阶梯：Tier-1 编译期（最强、随版发）/ Tier-2 MCP
+     进程隔离 / Tier-3 解释装载（最轻、即放即用）。`os.Exit` / `syscall` / `unsafe` 经
+     符号黑名单挡掉（yaegi restricted stdlib 思路），防的是「写坏」而非「写恶」。
+  3. **不做独立 ABI**：契约就是 pluginapi/v1（新增 `Exports()` 符号表文件，v1 只增不改
+     纪律不受影响）；D344 的 `aq_alloc`/`aq_invoke` 信封、`w3:` 前缀与 wasm 清单段全部
+     废弃，`plugin.json` 的 `wasm` 段不再存在。
+  4. **已知限制如实写进设计**：解释执行慢数倍（IO 密集无感、纯计算明显）；插件自起
+     goroutine 在卸载时回收不掉（作者自管）；泛型支持有缺口；yaegi v2 过渡期存在跟进成本。
+
+- **状态**：生效（D344 的 wasm 路线由本条取代；规格文档改写为 dynamic-plugin-design.md；
+  实作排 v1.1.0 主线，见 plan.md）。

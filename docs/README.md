@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-11-29 @ 0465c47 -->
+<!-- docs-sync: 2026-11-29 @ 060e20f -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -33,8 +33,8 @@
 |---|---|---|
 | [plugin-guide.md](plugin-guide.md) | 写一个进程内 Go 插件：形态选型、最小骨架、清单、九个供给面、Host、界面贡献、生命周期、版本纪律、打包与分发、能力边界 | **插件作者面的事实唯一处**（接口语义、能依赖什么、要守什么约定）；内核怎么接、类型怎么转换不在这里 |
 
-这组目前只有一篇。Tier-3（WASM）的 ABI 与沙箱边界仍写在
-[wasm-plugin-design.md](wasm-plugin-design.md)，那篇是给实现者看的规格，作者面文档待补。
+这组目前只有一篇。Tier-3（动态插件）的装载与信任边界写在
+[dynamic-plugin-design.md](dynamic-plugin-design.md)，那篇是给实现者看的规格，作者面文档待补。
 
 ## 贡献者面
 
@@ -54,7 +54,7 @@
 | [relation-map-design.md](relation-map-design.md) | 会话树关系图的形态规格（通道分配、行为契约） | uigui 实现规格；可被测试断言的部分以本文为准 |
 | [gui-design.md](gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
 | [plugin-design.md](plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
-| [wasm-plugin-design.md](wasm-plugin-design.md) | Tier-3 WASM 插件实现规格：ABI v1、沙箱边界、发现与启停、能力边界 | 运行期装载插件的唯一规格；本文只覆盖工具面 |
+| [dynamic-plugin-design.md](dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
 | [AGENTS.md](../AGENTS.md) | 硬性规则、文档纪律、常用命令、提交要求、本机环境该记什么 | **规则的唯一处**（development.md 是汇编，冲突以本文为准） |
 | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方组件的版本与许可证 | 再分发合规依据 |
 

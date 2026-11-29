@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-29 @ c12fb54 -->
+<!-- docs-sync: 2026-11-29 @ 060e20f -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -20,9 +20,9 @@
 
 ## v1.1.0 主线（在排）
 
-> 本版两块：① 装配根抽包——多 Agent 的唯一硬前置，已完成主体（见下）；② Tier-3 WASM
-> 插件——沙箱形态的第三级插件，与 Tier-1 共用发现/启停/管理面。先收抽包的验收尾巴，
-> 再按 T1→T6 推进；批间可独立回退。
+> 本版两块：① 装配根抽包——多 Agent 的唯一硬前置，已完成主体（见下）；② Tier-3 动态
+> Go 插件——yaegi 解释装载、六供给面与 Tier-1 同权（D357 取代 D344 的 wasm 路线）。先收
+> 抽包的验收尾巴，再按 T1→T5 推进；批间可独立回退。
 
 ### 装配根抽包（已完成主体 2026-11-29）
 
@@ -34,26 +34,23 @@ pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传
 **剩余**：实机行为验收——启动、对话、语音、插件、设置窗、退出删除数据目录逐项过一遍
 （左侧导航点选不串滚的修复已随抽包批次交付）。
 
-### Tier-3 WASM 插件（T1–T6）
+### Tier-3 动态 Go 插件（T1–T5）
 
-> 规格见 [wasm-plugin-design.md](wasm-plugin-design.md)，动机与否决见 D344。只做工具面；
-> 沙箱边界（`/data` + 无网络 + 无密钥）已写死，施工时不再讨论。
+> 规格见 [dynamic-plugin-design.md](dynamic-plugin-design.md)，路线变更动机与否决见 D357
+> （取代 D344 的 wasm 路线）。yaegi 解释装载普通 Go 源码，供给面与 Tier-1 同权（assertion
+> 复用）；信任模型 = 本机可信代码，不是沙箱。全部新增面/接口走 pluginapi v1 只增不改纪律。
 
-- **T1 · guest SDK**（S）：`pluginapi/wasm/v1`，只依赖标准库——请求 / 响应类型、`Serve`
-  辅助（挂住缓冲、导出 `aq_alloc` / `aq_invoke`、包 `aquarius.log`）。独立性测试照
-  `pluginapi` 的既有做法加一条。
-- **T2 · 装载器**（M）：`adapter/wasmplug`——wazero runtime（wasip1 + 宿主模块）、实例化
-  （`WithStartFunctions("_initialize")`、`WithDirMount` 到 `/data`、64 MiB 内存上限）、
-  `invoke`（写请求缓冲 → 读响应 → 解信封）、单实例串行化、30 秒超时即关模块。
-- **T3 · 工具面**（S）：实例包成 `port.ToolSet`（名字 `w3:<插件>:<工具>`、`params` 直接
-  转 `tool.Spec`、`risk` 映射到确认链）；故障（trap / 超时 / 坏 JSON）与业务失败分开报。
-- **T4 · 发现与启停**（S）：`plugin.json` 的 `wasm` 段解析（与 `mcp` 段互斥、`module`
-  禁绝对路径与 `..`、名字须等于目录名）；config `plugins.<name>.enabled` 启停、启动恢复、
-  崩溃重建限次退避（沿用 Tier-2 的常量）；Tier-2 的发现扫描静默跳过 wasm 清单。
-- **T5 · 管理面**（S）：`/plugin` 合并第三个来源（`source: plugins`、`transport: wasm`），
-  list / enable / disable 与写回 config 一套；设置窗插件页只读展示。
-- **T6 · 验收**（M）：测试内 `go build` 编 testdata guest（不依赖网络），覆盖 ABI 端到端、
-  `/data` 越界、超时打断、崩溃重建、两插件同名工具不互相覆盖。
+- **T1 · 导出表**（S）：`pluginapi/yaegi.go` 的 `Exports()` 符号表（v1 新增文件，只增不改），
+  独立性测试照 `pluginapi` 既有做法加一条（该文件也只依赖标准库）。
+- **T2 · tierone 动态注册**（S-M）：Registry 增加运行期注册工厂的入口（内部包只增不改），
+  状态机、启停写回 config、`/plugin` 管理面、记忆独占校验全部复用 Tier-1。
+- **T3 · 装载器**（M）：`adapter/yaeplug`——目录扫描、yaegi Interp 装配（stdlib 全量减
+  `os.Exit`/`syscall`/`unsafe` 黑名单 + pluginapi 导出表）、按清单 `entry` 取工厂、panic
+  recover 边界、拒载报因。
+- **T4 · boot 接线**（S）：externalFactories 静态 + 动态合流进 tierone；启动扫描 + 恢复
+  启停 + `/plugin reload`；宿主服务经 `pluginHostFor` 同权注入（D356 消费语义照抄）。
+- **T5 · 验收**（M）：testdata 动态插件（工具 + 命令 + 面板）回放测试；os.Exit 被黑名单
+  拒、panic 死亡重建、软启动隔离、同名工具不互相覆盖、replay/config 写回各一条。
 
 ## 多 Agent 协作装配根（2.0 方向，backlog，未排期）
 
