@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-11-29 @ fc9094a -->
+<!-- docs-sync: 2026-11-29 @ 54f4421 -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -18,8 +18,9 @@
 module path **不带** `/v1` 后缀——Go 的规则是 v1 隐式、v2 起才要后缀，`…/v1` 是非法
 module path；「v1」由包文档与 `APIVersion` 常量承载，将来的破坏性变更开 `pluginapi/v2`
 独立模块并存。根 go.mod 以 `require` + `replace`（指向 `./pluginapi`）引入——同仓多模块，
-不设 go.work；外部插件仓库按 tag 依赖同一路径（tag 还没打，过渡期用 `replace` 指到
-本地仓库）。
+不设 go.work；外部插件仓库按 `pluginapi/vX.Y.Z` tag 依赖同一路径（子模块 tag 与宿主
+release 同步打，`v1.0.0` 对应 `pluginapi/v1.0.0`）；该 tag 之后的增量在下一个 release 前
+用 `replace` 指到本地仓库。
 
 **冻结状态**：本版（v1.0.0）P3 收尾起，本模块按「只增不改」冻结——不改已有字段的语义与
 类型、新字段只加末尾并注释零值语义、新方法只加新接口、签名冻结；破坏性变更开 v2 并存。

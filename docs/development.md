@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-11-29 @ 0465c47 -->
+<!-- docs-sync: 2026-11-29 @ 54f4421 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -350,6 +350,11 @@ go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=v0.1.0" -o aq
   用上面那条命令构建一次（排除工作区未跟踪文件与本地 `go.work` 的影响），再用 `-version`
   确认注入生效。
 - 发布说明放 `docs/releases/<tag>.md`，与 tag 一起提交；内容面向用户，不写内部决策编号。
+- **子模块 tag 同步打**：`pluginapi` 是独立 module，发版时另打一个 `pluginapi/vX.Y.Z`（与
+  宿主版本同号），指向同一个 release 提交——插件作者 `go get …/pluginapi@vX.Y.Z` 拿到的
+  就是这一版发布时的契约面。tag 之后只增不改的新增（新接口、新字段）留到下一次发版，
+  过渡期插件仓库用 `replace` 指到本地。忘了打的补救：`git tag -a pluginapi/vX.Y.Z <release 提交>`
+  补上即可，别指向之后的提交。
 
 ## 文档头部标记（更新日期 + 代码基线）
 
