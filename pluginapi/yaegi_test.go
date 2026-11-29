@@ -58,6 +58,7 @@ func TestExportsCoverAllExportedSymbols(t *testing.T) {
 	if len(table) != 1 {
 		t.Fatalf("符号表应有且只有一个包键，实际 %d 个", len(table))
 	}
+	// 键必须是 yaegi Use 约定的两段形状（import 路径/包名），少一段 Use 会拆错。
 	if _, ok := table[pkgPath]; !ok {
 		t.Fatalf("符号表缺包键 %q", pkgPath)
 	}

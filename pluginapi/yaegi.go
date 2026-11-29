@@ -9,8 +9,9 @@ package pluginapi
 
 import "reflect"
 
-// pkgPath 符号表的包键：解释器按 import 路径对表，插件源码 import 本包时从这里取符号。
-const pkgPath = "github.com/Tonyjh07/Aquarius/pluginapi"
+// pkgPath 符号表的包键：yaegi 的 Use 约定键是「import 路径/包名」两段（它自己按最后
+// 一段拆出包名、前段当 import 路径），插件源码 import 本包时从前段取符号。
+const pkgPath = "github.com/Tonyjh07/Aquarius/pluginapi/pluginapi"
 
 // Exports 返回本包给 yaegi 解释器的符号表：接口与类型以 nil 指针给出（yaegi 约定），
 // 函数与常量按值给出。只增不改：新符号追加，既有键不删不改语义。
