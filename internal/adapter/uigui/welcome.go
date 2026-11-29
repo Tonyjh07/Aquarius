@@ -2,7 +2,7 @@ package uigui
 
 // 欢迎 / 首次运行引导窗（D141/§15.7）：**同一套帧、两个宿主**——
 //  1. 装配前的独立向导窗（`RunSetupWindow`）：配置不完整（某条 provider 的 `secret:` 取不到）
-//     时，`cmd/aquarius` 在**内核装配之前**先开向导窗；保存即写 config，随后同进程继续启动；
+//     时，`internal/boot` 在**内核装配之前**先开向导窗；保存即写 config，随后同进程继续启动；
 //     取消 = 交回 SetupCancelled（调用方退出 + 指引）。宿主可注入（包级 var），测试不真开窗。
 //  2. 主窗宿主的 `winWelcome` 次窗：设置窗「打开」入口 + 「`ui.welcomed` 缺失」的兜底
 //     自动开一次（D263 起 welcomed 缺位的启动已由装配前向导接管，正常到不了这里）。
@@ -96,7 +96,7 @@ func (o SetupOutcome) String() string {
 	return i18n.T("ui.welcome.outcome_cancelled")
 }
 
-// SetupRequest 装配前向导窗请求（cmd/aquarius 在「配置不完整」时调用）。
+// SetupRequest 装配前向导窗请求（internal/boot 在「配置不完整」时调用）。
 type SetupRequest struct {
 	Theme string // ui.theme（system | light | dark；空 = system）
 	Mgr   WelcomeManager

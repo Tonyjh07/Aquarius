@@ -53,7 +53,7 @@ var expectEqualFns = map[string]bool{"Equal": true}
 var testDataLiterals = map[string][]string{
 	// D346 面板：这些中文都是**被测对象**——插件声明的视图标题、记忆点标题、用户输入
 	// 与面板正文。内核文案走 i18n 表，这一批不随界面语言变（换语言也还是这几串）。
-	"cmd/aquarius/pluginview_test.go":           {"帧内容", "记忆树"},
+	"internal/boot/pluginview_test.go":          {"帧内容", "记忆树"},
 	"internal/adapter/plugingo/view_test.go":    {"记忆树", "甲", "开始"},
 	"internal/adapter/uigui/pluginview_test.go": {"甲", "用户输入"},
 	// D351 面板窗：窗标题取插件声明，是被测对象（换界面语言也还是插件给的那串）。
@@ -358,53 +358,53 @@ var testDataLiterals = map[string][]string{
 		"讲个笑话", "摘要内容", "新问题", "新回答", "项目 X",
 	},
 	// 音频路径的 TTS 配置值与转写/合成的样例文本（含繁体：zhconv 转换数据）。
-	"cmd/aquarius/audio_config_test.go": {
+	"internal/boot/audio_config_test.go": {
 		"冰糖", "语速稍快",
 	},
-	"cmd/aquarius/audio_zh_test.go": {
+	"internal/boot/audio_zh_test.go": {
 		"今天天气不错，我们讨论新版本的发布计划。", "模型未加载", "今天天氣不錯",
 	},
 	// 角色卡配置的用户名值。
-	"cmd/aquarius/character_config_test.go": {
+	"internal/boot/character_config_test.go": {
 		"小林",
 	},
 	// e2e 脚本流会话正文与标题。
-	"cmd/aquarius/main_e2e_test.go": {
+	"internal/boot/main_e2e_test.go": {
 		"你好", "好的，我们继续。", "降级兜底", "B 的回答",
 	},
 	// 脚本流的思维链/正文分片出现在请求体 JSON 里（带转义引号的整键值对）。
-	"cmd/aquarius/main_llm_test.go": {
+	"internal/boot/main_llm_test.go": {
 		"先想一想", "答案", `"reasoning_content":"先想一想"`,
 	},
 	// 旧形状报因测试的用例名（旧 config 形状描述，语言无关的数据标签）。
-	"cmd/aquarius/main_model_test.go": {
+	"internal/boot/main_model_test.go": {
 		"fallback 名字数组",
 	},
 	// 记忆文件字节。
-	"cmd/aquarius/main_memory_test.go": {
+	"internal/boot/main_memory_test.go": {
 		"喜欢绿茶",
 	},
 	// 配置往返的 system_prompt 值。
-	"cmd/aquarius/main_run_test.go": {
+	"internal/boot/main_run_test.go": {
 		"人格不动",
 	},
 	// 通知器测试：消息正文与环境变量值。
-	"cmd/aquarius/notify_test.go": {
+	"internal/boot/notify_test.go": {
 		"回答", "无桌面", "无桌面会话", "你好", "通知这句", "第二句",
 	},
 	// 测试注入的插件错误。
-	"cmd/aquarius/plugins_test.go": {
+	"internal/boot/plugins_test.go": {
 		"连接重置",
 	},
 	// 真 MCP 验收的请求体内容。
-	"cmd/aquarius/real_mcp_acceptance_test.go": {
+	"internal/boot/real_mcp_acceptance_test.go": {
 		"北京",
 	},
 	// 密钥标签短名（主/备用）与配置往返的各值。
-	"cmd/aquarius/providers_test.go": {
+	"internal/boot/providers_test.go": {
 		"主", "备用",
 	},
-	"cmd/aquarius/settings_test.go": {
+	"internal/boot/settings_test.go": {
 		"你是个简洁的助手", "冰糖", "温柔女声", "语速稍快", "温柔 慢速",
 		"随便问 或 /help", // D279：占位文字用户自写、不翻译
 	},

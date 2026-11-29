@@ -911,7 +911,7 @@ func TestTutorialTipsMatchMenus(t *testing.T) {
 }
 
 // TestTutorialCommandNamesLocked D141：教程页命令清单的**名字与序**为契约（说明文案可改）；
-// 名字与真实命令清单的对照见 cmd/aquarius 的 TestWelcomeTutorialCommandsExist。
+// 名字与真实命令清单的对照见 internal/boot 的 TestWelcomeTutorialCommandsExist。
 func TestTutorialCommandNamesLocked(t *testing.T) {
 	want := []string{"/new", "/list", "/switch", "/model", "/permission", "/edit", "/memory", "/usage", "/jobs", "/compact"}
 	spec := TutorialCommands()

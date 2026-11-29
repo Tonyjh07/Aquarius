@@ -113,13 +113,20 @@ func TestDependencyDirection(t *testing.T) {
 
 // TestNoReverseDependency 两条现状约束：
 //
-//   - `cmd` 只进不出：装配根不能被别的包当库引用；
+//   - `cmd` 只进不出：入口包不能被别的包当库引用（装配根本体已抽到 internal/boot）；
 //   - `uigui` 不被其他包依赖：界面适配器一旦成为公共依赖，拆包就再也拆不动了。
+//     允许的引用方 = 装配根（internal/boot 与 cmd 入口）和 uigui 自身。
 func TestNoReverseDependency(t *testing.T) {
 	root, modPath := moduleRoot(t)
 
-	const cmdPrefix = "cmd/"
-	const uiguiPrefix = "internal/adapter/uigui"
+	const (
+		cmdPrefix   = "cmd/"
+		bootPrefix  = "internal/boot" // 装配根包：唯一 import uigui 的 internal 包
+		uiguiPrefix = "internal/adapter/uigui"
+	)
+	isAssemblyRoot := func(rel string) bool {
+		return strings.HasPrefix(rel, cmdPrefix) || strings.HasPrefix(rel, bootPrefix)
+	}
 
 	walkProd(t, root, modPath, func(file, pkgPath string, imports []string) {
 		for _, imp := range imports {
@@ -131,12 +138,12 @@ func TestNoReverseDependency(t *testing.T) {
 			relSource := strings.TrimPrefix(pkgPath, modPath+"/")
 
 			if strings.HasPrefix(relTarget, cmdPrefix) && !strings.HasPrefix(relSource, cmdPrefix) {
-				t.Errorf("%s: %s 引用了装配根 %s（cmd 只进不出）", file, relSource, relTarget)
+				t.Errorf("%s: %s 引用了入口包 %s（cmd 只进不出）", file, relSource, relTarget)
 			}
-			// uigui 只允许装配根（cmd）与自身内部使用；internal/* 引用 uigui 就是反向依赖。
+			// uigui 只允许装配根与自身内部使用；internal/* 引用 uigui 就是反向依赖。
 			if strings.HasPrefix(relTarget, uiguiPrefix) &&
 				!strings.HasPrefix(relSource, uiguiPrefix) &&
-				!strings.HasPrefix(relSource, cmdPrefix) {
+				!isAssemblyRoot(relSource) {
 				t.Errorf("%s: %s 引用了 %s（界面适配器不能成为公共依赖）", file, relSource, relTarget)
 			}
 		}

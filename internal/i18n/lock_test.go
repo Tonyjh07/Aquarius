@@ -76,7 +76,7 @@ var cjkAllowed = map[string][]string{
 
 	// 表单清单解析用的中文逗号：该逗号是**输入数据的分隔符**，与界面语言无关（用户可能粘贴
 	// 任何一种逗号），不是给人看的一句话。
-	"cmd/aquarius/providers.go": {"，"},
+	"internal/boot/providers.go": {"，"},
 
 	// 行高量测用的假文本：只喂给 measure，用来算 baseline，不出现在任何界面上。
 	"internal/adapter/uigui/input.go": {"行"},

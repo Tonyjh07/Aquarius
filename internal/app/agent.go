@@ -1,7 +1,7 @@
 // Package app 应用层：Turn 循环（唯一的编排）、上下文装配、会话命令（§7）。
 //
 // 依赖方向：adapter → port ← app → domain。app 只依赖 port 与 domain，
-// 具体适配器（LLM/存储/UI）由装配根 cmd/aquarius 注入。
+// 具体适配器（LLM/存储/UI）由装配根 internal/boot 注入。
 package app
 
 import (

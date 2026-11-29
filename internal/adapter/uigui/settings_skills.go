@@ -1,7 +1,7 @@
 package uigui
 
 // settings_skills.go 「技能」页数据面与异步动作（D202/D203）：消费方定义接口与快照
-// 类型，装配根实现（`cmd/aquarius/skillsadmin.go`，落在 `skillfs.Installer` 上）。
+// 类型，装配根实现（`internal/boot/skillsadmin.go`，落在 `skillfs.Installer` 上）。
 //
 // 与密钥库页的差别：安装/更新会 clone 仓库或下载压缩包（秒级到分钟级），故动作一律
 // **异步**（与工具页同规则：旁路 goroutine + 结果通道 + Invalidate），页面只读快照。

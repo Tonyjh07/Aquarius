@@ -1,7 +1,7 @@
 package uigui
 
 // settings_datadir_test.go 「删除数据目录」入口：行计划、未接线禁用、确认词校验与
-// 标记后的状态（真删除在装配根退出链，cmd/aquarius 侧测）。headless 驱动同密钥库页。
+// 标记后的状态（真删除在装配根退出链，internal/boot 侧测）。headless 驱动同密钥库页。
 
 import (
 	"errors"

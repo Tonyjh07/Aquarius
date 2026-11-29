@@ -68,7 +68,7 @@ func (a *fakeSecretsAdmin) Delete(name string) error {
 }
 
 // Import 一键导入的测试替身：按预设的 importRes / importErr 返回（真规则见
-// cmd/aquarius 侧；本层只关心动作分派、状态行与「值不回显」）。
+// internal/boot 侧；本层只关心动作分派、状态行与「值不回显」）。
 func (a *fakeSecretsAdmin) Import() (SecretsImportResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

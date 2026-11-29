@@ -27,7 +27,7 @@ func TutorialTips() []string {
 
 // TutorialCommands 教程页「常用命令」段（只读；每项 = {用例, 一句话说明}）。命令名以
 // `internal/app` 的 commandCatalog 为单一事实源——但**装配前宿主没有内核**（不能从
-// port.CommandCatalog 取），故此处静态复刻；`cmd/aquarius` 有对照测试防止与真实清单脱节。
+// port.CommandCatalog 取），故此处静态复刻；`internal/boot` 有对照测试防止与真实清单脱节。
 func TutorialCommands() [][2]string {
 	return [][2]string{
 		{"/new " + i18n.T("ui.welcome.usage.title"), i18n.T("ui.welcome.cmd.new")},

@@ -815,7 +815,7 @@ func newUISideWelcome(mgr WelcomeManager, closeWin func()) *welcomeForm {
 	return newWelcomeForm(env)
 }
 
-// RunSetupWindow 装配前的独立向导窗（阻塞至完成/关闭）。**宿主可注入**：cmd/aquarius 经
+// RunSetupWindow 装配前的独立向导窗（阻塞至完成/关闭）。**宿主可注入**：internal/boot 经
 // 包级 var 持有 RunSetupWindow，测试换假实现（首跑测试不得真开窗）。
 // 窗口形态与次窗一致（Decorated 常规窗；platform.New 惰性——不会提前装托盘/热键）。
 func RunSetupWindow(req SetupRequest) (SetupOutcome, error) {

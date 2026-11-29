@@ -167,7 +167,7 @@ func mergeJobs() []job {
 			name: "envclean", min: profDefault, cleanEnv: true,
 			timeout: 10 * time.Minute,
 			steps: [][]string{
-				{"go", "test", "./cmd/aquarius/...", "./internal/adapter/probe/...",
+				{"go", "test", "./cmd/aquarius/... ./internal/boot/...", "./internal/adapter/probe/...",
 					"./internal/plugin/...", "./internal/app/..."},
 			},
 			note: "清空本机环境变量后重跑组装与探针：挡「测试偷偷依赖本机配好的密钥」",
