@@ -73,10 +73,14 @@ func TestToolSetNamesArePerTurn(t *testing.T) {
 
 	p.specs = []v1.ToolSpec{{Name: "mem_3"}}
 	second, err := set.Specs(context.Background())
-	if err != nil || len(second) != 1 || second[0].Name != "mem_3" {
+	if err != nil || len(second) != 1 || second[0].Name != "plugin:demo:mem_3" {
 		t.Fatalf("第二轮没跟上新清单：%v, %+v", err, second)
 	}
-	if tool, err := set.Lookup(context.Background(), "mem_1"); tool != nil || err != nil {
+	if tool, err := set.Lookup(context.Background(), "mem_1"); tool != nil || err != nil { // 短名（裸名）也能查到——见下一条断言
+		t.Fatalf("第一轮的短名不该在第二轮查到：%v", tool)
+	}
+	if tool, err := set.Lookup(context.Background(), "plugin:demo:mem_1"); tool != nil || err != nil {
+		t.Fatalf("第一轮的全名也不该在第二轮查到：%v", tool)
 		t.Fatalf("上一轮的名字这一轮不该再查到：%v, %v", tool, err)
 	}
 }

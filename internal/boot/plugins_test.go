@@ -102,8 +102,8 @@ func TestPluginSurfacesRefresh(t *testing.T) {
 	}
 	s.refresh()
 	specs, _ = runner.Specs(ctx)
-	if len(specs) != 1 || specs[0].Name != "mcp:b:t1" {
-		t.Fatalf("specs = %+v, want 仅 mcp:b:t1", specs)
+	if len(specs) != 1 || specs[0].Name != "t1" {
+		t.Fatalf("specs = %+v, want 短名 t1（末段唯一，D358）", specs)
 	}
 
 	// Tools 拉取失败：保留上次注册（不误删），只记日志。
@@ -112,7 +112,7 @@ func TestPluginSurfacesRefresh(t *testing.T) {
 	}
 	s.refresh()
 	specs, _ = runner.Specs(ctx)
-	if len(specs) != 1 || specs[0].Name != "mcp:b:t1" {
+	if len(specs) != 1 || specs[0].Name != "t1" {
 		t.Fatalf("拉取失败不应移除既有工具: %+v", specs)
 	}
 }
@@ -235,7 +235,7 @@ func TestPluginSurfacesToolDiff(t *testing.T) {
 	// 缩表：t1 必须被 diff 摘除（旧实现残留）。
 	fake.tools = fake.tools[1:]
 	s.refresh()
-	if got := specNames(); len(got) != 1 || got[0] != "mcp:a:t2" {
+	if got := specNames(); len(got) != 1 || got[0] != "t2" {
 		t.Fatalf("specs = %v, want 只剩 t2", got)
 	}
 
@@ -245,7 +245,7 @@ func TestPluginSurfacesToolDiff(t *testing.T) {
 	if len(s.prompts["a"]) != 1 {
 		t.Fatalf("prompts 失败后应保留上次成功: %+v", s.prompts["a"])
 	}
-	if got := specNames(); len(got) != 1 || got[0] != "mcp:a:t2" {
+	if got := specNames(); len(got) != 1 || got[0] != "t2" {
 		t.Fatalf("prompts 失败不应影响工具: %v", got)
 	}
 
@@ -298,7 +298,7 @@ func TestPluginSurfacesFetchTimeout(t *testing.T) {
 
 	// 本轮失败 → 保留旧登记（t1 仍在，未被半截结果清掉）。
 	specs, err := runner.Specs(context.Background())
-	if err != nil || len(specs) != 1 || specs[0].Name != "mcp:a:t1" {
-		t.Fatalf("specs = %+v, %v, want 保留 t1", specs, err)
+	if err != nil || len(specs) != 1 || specs[0].Name != "t1" {
+		t.Fatalf("specs = %+v, %v, want 保留短名 t1", specs, err)
 	}
 }

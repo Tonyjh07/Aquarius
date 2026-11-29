@@ -73,7 +73,10 @@ type Runner struct {
 	// disabled 只在 mu 下整体替换、绝不原地改（SetDisabled 建新表换指针，Specs/Execute
 	// 锁外读一份快照）：读的一侧不加锁就安全，靠的就是这条不变量。要改就得复制整张表，
 	// `r.disabled[name] = true` 会直接变成数据竞争。
-	disabled  map[string]bool
+	disabled map[string]bool
+	// aliases 短名 → 命名空间全名（D358）：Specs 分配短名时顺手记下，Execute 把模型
+	// 回传的短名换回全名再查表。同一把 mu 保护；集合没变的轮次里重复计算结果一致。
+	aliases   map[string]string
 	conf      port.Confirmer
 	level     func() perm.Level
 	overrides func() perm.Overrides
@@ -236,6 +239,7 @@ func (r *Runner) Specs(ctx context.Context) ([]tool.Spec, error) {
 	}
 	sets := r.SetSources()
 	if len(sets) == 0 {
+		r.rememberAliases(base)
 		return base, nil
 	}
 	seen := make(map[string]bool, len(base))
@@ -244,19 +248,56 @@ func (r *Runner) Specs(ctx context.Context) ([]tool.Spec, error) {
 	}
 	for _, set := range sets {
 		// 源的声明按 ctx 的会话算：同一个插件在不同会话能给出不同的工具面（D340）。
+		// 名字是命名空间全名（plugin:<插件名>:<工具名>，D358）。
 		specs, err := set.Specs(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("tool set %q: %w", set.Name(), err)
 		}
 		for _, s := range specs {
 			if seen[s.Name] {
-				continue // 内置优先：同名时插件的那一条被丢弃（契约 §4 工具面）
+				continue // 全名撞名在注册期就该挡掉（插件名唯一、Taken 查重），这里兜底
 			}
 			seen[s.Name] = true
 			base = append(base, s)
 		}
 	}
+	// 短名分配（D358）：命名空间名的末段全集合唯一时，模型侧用短名（省 token，模型
+	// 好用）；撞名保持全名——撞名不再静默丢弃条目，以全名继续可达。
+	r.rememberAliases(base)
 	return base, nil
+}
+
+// lastSegment 冒号分隔名字的末段；无冒号（host 裸名）原样返回。
+func lastSegment(name string) string {
+	if i := strings.LastIndexByte(name, ':'); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
+// rememberAliases 给命名空间名分配短名并记下别名表（Execute 换回全名用）。短名候选
+// 是末段，唯一（全体可见名字的末段互不重复）才分配——host 裸名参与计数，所以内置
+// 工具永远保住自己的裸名（host > mcp > plugin 的第一级由此成立）。
+func (r *Runner) rememberAliases(specs []tool.Spec) {
+	counts := make(map[string]int, len(specs))
+	for _, s := range specs {
+		counts[lastSegment(s.Name)]++
+	}
+	aliases := make(map[string]string)
+	for i := range specs {
+		full := specs[i].Name
+		if !strings.Contains(full, ":") {
+			continue // host 裸名本身就是省略形态，无别名可言
+		}
+		short := lastSegment(full)
+		if counts[short] == 1 {
+			aliases[short] = full
+			specs[i].Name = short
+		}
+	}
+	r.mu.Lock()
+	r.aliases = aliases
+	r.mu.Unlock()
 }
 
 // AllSpecs 返回全量工具声明（禁用集之外，**不含 run_code**）——呈现模式的 stub 生成
@@ -286,7 +327,11 @@ func (r *Runner) AllSpecs(context.Context) ([]tool.Spec, error) {
 // 模型可自行纠正）；返回 error 仅限基础设施故障（确认器缺失/报错、父 ctx 取消）——
 // Agent 对这类装配级错误快速失败上抛（§14 遗留修复）。
 func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
+	// 短名换回全名（D358）：模型回传的是它看到的地址，可能是 Specs 分配的短名。
 	r.mu.Lock()
+	if full, hit := r.aliases[call.Name]; hit {
+		call.Name = full
+	}
 	t, ok := r.byName[call.Name]
 	static := ok
 	disabled := r.disabled

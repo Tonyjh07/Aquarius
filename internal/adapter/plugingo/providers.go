@@ -84,6 +84,9 @@ type T1Tool struct {
 	p    v1.ToolProvider
 	spec tool.Spec
 	desc v1.Describer // nil = 插件没实现确认摘要
+	// bare 插件声明的裸名（D358）：内核侧的地址可能是命名空间全名或短名，插件只认
+	// 自己声明的裸名，Execute 前还原。
+	bare string
 }
 
 // Tools 已并入工具源（toolset.go，D340）：清单按轮给、名字按会话解析，不能再在这里
@@ -94,6 +97,9 @@ func (t T1Tool) Spec() tool.Spec { return t.spec }
 
 // Execute 把裁决后的调用交给插件。错误表示「这次根本没跑起来」；失败结论要在结果里回填。
 func (t T1Tool) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
+	if t.bare != "" {
+		call.Name = t.bare // 命名空间地址还原成插件声明的裸名（D358）
+	}
 	res, err := t.p.Execute(toV1Session(ctx), toV1ToolCall(call))
 	if err != nil {
 		return tool.Result{}, err

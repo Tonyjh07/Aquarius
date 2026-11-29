@@ -24,7 +24,8 @@ type ToolSet struct {
 	desc v1.Describer // nil = 插件没实现确认摘要
 }
 
-// NewToolSet 把插件的工具面接成工具源。名字只用于报因与日志归组。
+// NewToolSet 把插件的工具面接成工具源。名字既作报因与日志归组，也进工具的命名空间
+// 全名（D358）：插件声明的裸名挂到 `plugin:<插件名>:<裸名>` 下，撞名消解在 runner 层。
 func NewToolSet(name string, p v1.ToolProvider) *ToolSet {
 	desc, _ := p.(v1.Describer)
 	return &ToolSet{name: name, p: p, desc: desc}
@@ -35,7 +36,13 @@ var _ port.ToolSet = (*ToolSet)(nil)
 // Name 源的名字（插件名）。
 func (s *ToolSet) Name() string { return s.name }
 
-// Specs 本轮可见的工具声明。空清单是合法状态（空库、游标停在根），不在这里兜底报错；
+// qualify 裸名 → 命名空间全名（D358）。
+func (s *ToolSet) qualify(bare string) string {
+	return "plugin:" + s.name + ":" + bare
+}
+
+// Specs 本轮可见的工具声明，名字是命名空间全名。短名（省略形态）由 runner 按可见
+// 集合统一分配，这里只报事实。空清单是合法状态（空库、游标停在根），不在这里兜底报错；
 // 名字不合文法、同一轮内重名属于实现缺陷，整份拒掉并报因——模型端点不认识的名字会让
 // 整个请求失败，早报比在协议层拿 400 好读。
 func (s *ToolSet) Specs(ctx context.Context) ([]tool.Spec, error) {
@@ -45,20 +52,22 @@ func (s *ToolSet) Specs(ctx context.Context) ([]tool.Spec, error) {
 	}
 	out := make([]tool.Spec, 0, len(decls))
 	for _, d := range decls {
-		out = append(out, s.wrap(d).Spec())
+		spec := s.wrap(d).Spec()
+		spec.Name = s.qualify(d.Name)
+		out = append(out, spec)
 	}
 	return out, nil
 }
 
-// Lookup 按名找本源的工具；不属于本源返回 (nil, nil)。名字与同一轮 Specs 同源，
-// 所以模型点开的一定是它看到的那一条。
+// Lookup 按名找本源的工具；不属于本源返回 (nil, nil)。认两种形态：裸名（runner 分配的
+// 短名）与命名空间全名——同一轮里模型看到哪个名字，执行就认哪个。
 func (s *ToolSet) Lookup(ctx context.Context, name string) (port.Tool, error) {
 	decls, err := s.decls(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range decls {
-		if d.Name == name {
+		if d.Name == name || s.qualify(d.Name) == name {
 			return s.wrap(d), nil
 		}
 	}
@@ -91,7 +100,7 @@ func (s *ToolSet) wrap(d v1.ToolSpec) T1Tool {
 			return s.desc.Describe(v1.ToolCall{Name: name, Args: args})
 		}
 	}
-	return T1Tool{p: s.p, spec: spec, desc: s.desc}
+	return T1Tool{p: s.p, spec: spec, desc: s.desc, bare: d.Name}
 }
 
 // errToolName 工具名不合文法（`[A-Za-z0-9_-]{1,64}`）。

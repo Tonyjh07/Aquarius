@@ -177,7 +177,7 @@ func TestToolSetAdapterWiresDescriberAndSession(t *testing.T) {
 		t.Fatalf("工具数=%d", len(specs))
 	}
 	spec := specs[0]
-	if spec.Name != "remember" || spec.Risk != tool.Safe {
+	if spec.Name != "plugin:demo:remember" || spec.Risk != tool.Safe {
 		t.Fatalf("声明没转对：%+v", spec)
 	}
 	// 未声明风险（空串）按 confirm 处理：写错一个词的代价是多问一次，不是默认放行。

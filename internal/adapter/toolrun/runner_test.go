@@ -16,6 +16,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"sort"
 )
 
 // ---------------------------------------------------------------------------
@@ -1151,5 +1152,128 @@ func TestPolicyOverrides(t *testing.T) {
 				t.Fatalf("ask = %v, want %v（asked=%v）", got, tc.wantAsk, conf.asked)
 			}
 		})
+	}
+}
+
+// ———— 命名空间与短名（D358）———
+
+// shortSet 命名空间形状的工具源替身：Specs 直接给全名，Lookup 按全名或裸名认。
+type shortSet struct {
+	name  string
+	tools map[string]tool.Spec // 全名 → spec
+}
+
+func (s *shortSet) Name() string { return s.name }
+func (s *shortSet) Specs(context.Context) ([]tool.Spec, error) {
+	names := make([]string, 0, len(s.tools))
+	for n := range s.tools {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := make([]tool.Spec, 0, len(names))
+	for _, n := range names {
+		out = append(out, s.tools[n])
+	}
+	return out, nil
+}
+func (s *shortSet) Lookup(_ context.Context, name string) (port.Tool, error) {
+	for full := range s.tools {
+		if full == name || full[len(full)-len(name):] == name && strings.HasSuffix(full, ":"+name) {
+			return &stubTool{spec: s.tools[full]}, nil
+		}
+	}
+	return nil, nil
+}
+
+func stubToolFor(spec tool.Spec) port.Tool { return &stubTool{spec: spec} }
+
+// TestShortNameWhenUnique 末段唯一：模型侧用短名，Execute 用短名也能命中（别名换回全名）。
+func TestShortNameWhenUnique(t *testing.T) {
+	r := New(Options{})
+	r.AddSet(&shortSet{name: "a", tools: map[string]tool.Spec{
+		"plugin:a:echo": {Name: "plugin:a:echo", Risk: tool.Safe},
+	}})
+	specs, err := r.Specs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(specs) != 1 || specs[0].Name != "echo" {
+		t.Fatalf("唯一末段应给短名：%+v", specs)
+	}
+	res, err := r.Execute(context.Background(), tool.Call{ID: "c1", Name: "echo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.OK {
+		t.Fatalf("短名执行失败：%v", res.Err)
+	}
+}
+
+// TestShortNameCollisionKeepsFullName 两个源的末段撞名：都不给短名、以全名可达，谁也不丢。
+func TestShortNameCollisionKeepsFullName(t *testing.T) {
+	r := New(Options{})
+	r.AddSet(&shortSet{name: "a", tools: map[string]tool.Spec{
+		"plugin:a:echo": {Name: "plugin:a:echo", Risk: tool.Safe},
+	}})
+	r.AddSet(&shortSet{name: "d", tools: map[string]tool.Spec{
+		"plugin:d:echo": {Name: "plugin:d:echo", Risk: tool.Safe},
+	}})
+	specs, err := r.Specs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(specs) != 2 {
+		t.Fatalf("两条都该在列：%+v", specs)
+	}
+	for _, s := range specs {
+		if s.Name != "plugin:a:echo" && s.Name != "plugin:d:echo" {
+			t.Fatalf("撞名末段不该有短名：%+v", specs)
+		}
+	}
+}
+
+// TestHostWinsBareName 内置工具占住裸名：插件的同名工具拿不到短名，以全名可达。
+func TestHostWinsBareName(t *testing.T) {
+	r := New(Options{Tools: []port.Tool{stubToolFor(tool.Spec{Name: "echo", Risk: tool.Safe})}})
+	r.AddSet(&shortSet{name: "a", tools: map[string]tool.Spec{
+		"plugin:a:echo": {Name: "plugin:a:echo", Risk: tool.Safe},
+	}})
+	specs, err := r.Specs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var host, plug string
+	for _, s := range specs {
+		switch s.Name {
+		case "echo":
+			host = s.Name
+		case "plugin:a:echo":
+			plug = s.Name
+		default:
+			t.Fatalf("意外的名字 %q", s.Name)
+		}
+	}
+	if host == "" || plug == "" {
+		t.Fatalf("内置与插件都该在列：host=%q plugin=%q", host, plug)
+	}
+}
+
+// TestStaleShortNameFallsBackToUnknown 别名表是上一轮的：名字这轮不在可见集合里，
+// 按 unknown 拒绝（与未注册不可区分），不会误命中。
+func TestStaleShortNameFallsBackToUnknown(t *testing.T) {
+	r := New(Options{})
+	r.AddSet(&shortSet{name: "a", tools: map[string]tool.Spec{
+		"plugin:a:echo": {Name: "plugin:a:echo", Risk: tool.Safe},
+	}})
+	if _, err := r.Specs(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.RemoveSet(r.SetSources()[0])
+	res, err := r.Execute(context.Background(), tool.Call{ID: "c1", Name: "echo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.OK || !strings.Contains(res.Err, "unknown tool") {
+		t.Fatalf("摘除源后短名应按 unknown 拒绝：%+v", res)
 	}
 }

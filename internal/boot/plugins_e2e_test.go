@@ -15,7 +15,18 @@ import (
 
 // newMCPFixture 假 MCP server：echo 工具 + greet prompt（验收用最小面）。
 func newMCPFixture() *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "fixture", Version: "0.1.0"}, nil)
+	return newMCPServer("fixture")
+}
+
+// newMCPFixture2 第二个 server：同名工具 echo——两个 mcp 源末段撞名，D358 下谁也拿不到
+// 短名，模型面走全名清洗形（mcp_fake_echo / mcp_fake2_echo），保住 D195 别名换算的
+// e2e 覆盖。
+func newMCPFixture2() *mcp.Server {
+	return newMCPServer("fixture2")
+}
+
+func newMCPServer(name string) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: name, Version: "0.1.0"}, nil)
 	mcp.AddTool(s, &mcp.Tool{Name: "echo", Description: "echo text"},
 		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 			Text string `json:"text"`
@@ -36,13 +47,22 @@ func newMCPFixture() *mcp.Server {
 
 // writeMCPConfig 可运行 config：模型 + 一个 streamable-http MCP 声明（无能力，免授权）。
 func writeMCPConfig(t *testing.T, dir, llmURL, model, mcpURL string) {
+	writeMCPConfig2(t, dir, llmURL, model, mcpURL, "")
+}
+
+// writeMCPConfig2 同上，可带第二个 server（url2 空 = 不带）。
+func writeMCPConfig2(t *testing.T, dir, llmURL, model, mcpURL, url2 string) {
 	t.Helper()
+	servers := fmt.Sprintf(`"fake": {"transport":"streamable-http","url":%q}`, mcpURL)
+	if url2 != "" {
+		servers += fmt.Sprintf(`, "fake2": {"transport":"streamable-http","url":%q}`, url2)
+	}
 	cfg := fmt.Sprintf(`{
   "model": {"providers":[{"name":"openai-compatible","base_url":%q,"keys":[{"api_key":"secret:AQ_E2E_KEY"}],"models":[{"name":%q}]}],"name":%q},
   "ui": {"kind":"repl"},
-  "mcpServers": {"fake": {"transport":"streamable-http","url":%q}},
+  "mcpServers": {%s},
   "limits": {"max_turns": 8, "max_context_tokens": 64000, "tool_output_chars": 20000, "tool_timeout_sec": 60}
-}`, llmURL, model, model, mcpURL)
+}`, llmURL, model, model, servers)
 	writeProfileLayout(t, dir, cfg)
 	t.Setenv("AQ_E2E_KEY", "test-key")
 }
@@ -52,6 +72,7 @@ func writeMCPConfig(t *testing.T, dir, llmURL, model, mcpURL string) {
 // /plugin 展示调用统计 → /mcp:fake:greet 动态命令渲染为用户输入走完整 Turn。
 func TestRunPluginMCPFullChain(t *testing.T) {
 	fixture := newMCPFixture()
+	fixture2 := newMCPFixture2()
 	mcpSrv := httptest.NewServer(mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return fixture }, nil))
 	defer mcpSrv.Close()
@@ -62,7 +83,10 @@ func TestRunPluginMCPFullChain(t *testing.T) {
 		{contentData("greeted")},
 	})
 	dir := t.TempDir()
-	writeMCPConfig(t, dir, llmSrv.URL, "m", mcpSrv.URL)
+	mcpSrv2 := httptest.NewServer(mcp.NewStreamableHTTPHandler(
+		func(*http.Request) *mcp.Server { return fixture2 }, nil))
+	defer mcpSrv2.Close()
+	writeMCPConfig2(t, dir, llmSrv.URL, "m", mcpSrv.URL, mcpSrv2.URL)
 
 	var out bytes.Buffer
 	stdin := "帮我调用工具\n/plugin\n/mcp:fake:greet tony\n/quit\n"
