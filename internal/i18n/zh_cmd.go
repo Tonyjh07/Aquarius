@@ -358,7 +358,7 @@ var zhCmdTexts = map[string]string{
 
 	// /plugin
 	"cmd.plugin.desc":    "插件管理（列表、启用、停用、日志、面板）",
-	"cmd.plugin.usage":   "[list|enable <name>|disable <name>|logs [name]|view <name> [id]]",
+	"cmd.plugin.usage":   "[list|enable <name>|disable <name>|logs [name]|view <name> [id]|reload]",
 	"cmd.plugin.p1.name": "子命令",
 	"cmd.plugin.p1.desc": "省略 = list",
 	"cmd.plugin.p2.name": "<name>",

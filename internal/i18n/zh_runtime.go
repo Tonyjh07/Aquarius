@@ -47,7 +47,7 @@ var zhRuntimeTexts = map[string]string{
 	"plugin.usage.disable":   "用法: /plugin disable <name>",
 	"plugin.usage.logs":      "用法: /plugin logs [name]",
 	"plugin.usage.view":      "用法: /plugin view <插件> [<面板ID>]",
-	"plugin.usage":           "用法: /plugin [list|enable <name>|disable <name>|logs [name]|view <插件> [<面板ID>]]",
+	"plugin.usage":           "用法: /plugin [list|enable <name>|disable <name>|logs [name]|view <插件> [<面板ID>]|reload]",
 	"plugin.view.empty":      "插件「{name}」没有可打开的面板",
 	"plugin.view.ambiguous":  "插件「{name}」有多个面板，请指定一个：",
 	"plugin.view.opened":     "已打开面板「{title}」。",
@@ -103,5 +103,9 @@ var zhRuntimeTexts = map[string]string{
 	// 转交收尾观察者（D261）：销账与注入失败
 
 	// 新会话的默认标题（首条消息后会被摘要改写）
-	"session.default_title": "新会话",
+	"session.default_title":     "新会话",
+	"plugin.usage.reload":       "用法: /plugin reload（无参数）",
+	"plugin.reload.unsupported": "当前宿主没有接线动态插件的重载面，/plugin reload 不可用",
+	"plugin.reload.done":        "已重扫插件目录：新装载 {added} 个、重载 {swapped} 个、恢复启用 {restored} 个",
+	"plugin.reload.done_stub":   "已重扫插件目录",
 }

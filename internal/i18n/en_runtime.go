@@ -43,7 +43,7 @@ var enRuntimeTexts = map[string]string{
 	"plugin.usage.disable":   "Usage: /plugin disable <name>",
 	"plugin.usage.logs":      "Usage: /plugin logs [name]",
 	"plugin.usage.view":      "Usage: /plugin view <plugin> [<view id>]",
-	"plugin.usage":           "Usage: /plugin [list|enable <name>|disable <name>|logs [name]|view <plugin> [<view id>]]",
+	"plugin.usage":           "usage: /plugin [list|enable <name>|disable <name>|logs [name]|view <plugin> [<view ID>]|reload]",
 	"plugin.view.empty":      "plugin \"{name}\" has no panel to open",
 	"plugin.view.ambiguous":  "plugin \"{name}\" declares more than one panel; name one:",
 	"plugin.view.opened":     "opened panel \"{title}\".",
@@ -99,5 +99,9 @@ var enRuntimeTexts = map[string]string{
 	// 转交收尾观察者（D261）：销账与注入失败
 
 	// 新会话的默认标题（首条消息后会被摘要改写）
-	"session.default_title": "New conversation",
+	"session.default_title":     "New conversation",
+	"plugin.usage.reload":       "usage: /plugin reload (no arguments)",
+	"plugin.reload.unsupported": "the host does not wire the dynamic plugin reload surface; /plugin reload is unavailable",
+	"plugin.reload.done":        "rescanned the plugin directory: {added} newly loaded, {swapped} reloaded, {restored} re-enabled",
+	"plugin.reload.done_stub":   "rescanned the plugin directory",
 }

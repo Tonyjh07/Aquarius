@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/plugingo"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/yaeplug"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
@@ -45,6 +47,12 @@ func (w *wiring) pluginWorkDir(name string) (string, error) {
 // 只能是这个函数：把 w.plugins1 的值拷进 Options 会拷到 nil（面板与设置页永远为空）。
 func (w *wiring) pluginRegistry() *tierone.Registry { return w.plugins1 }
 
+// pluginsDir Tier-3 动态插件的扫描根（<profile>/plugins）：与 Tier-2 同一个目录，
+// 靠清单有没有 entry 段分家（dynamic-plugin-design.md §6）。
+func (w *wiring) pluginsDir() string {
+	return filepath.Join(w.profileDir, "plugins")
+}
+
 // assembleTierOne 造 Tier-1 注册表并跑启动校验（§7 第 2 条）。禁用状态的插件不产生副作用：
 // 这里只校验清单，实例在 enable 时才造。
 func (w *wiring) assembleTierOne(confirmer port.Confirmer, builtin []port.Tool) {
@@ -56,6 +64,24 @@ func (w *wiring) assembleTierOne(confirmer port.Confirmer, builtin []port.Tool) 
 		Taken:     w.takenNames(builtin),
 		Log:       w.logFrom,
 	})
+	// Tier-3 动态插件：目录扫描 → 逐个解释装载 → 运行期注册进同一张注册表。
+	// 启停、写回 config、管理面、记忆独占全部复用 Tier-1 既有路径（D357）。
+	w.registerDynamicPlugins()
+}
+
+// registerDynamicPlugins 启动期装载 <profile>/plugins 下的动态插件并注册。装载失败
+// 只记一行（yaeplug.Load 内置日志），不影响其他插件（软启动）；注册进来的条目停在
+// Stopped，启停由 startTierOne 按 config 恢复。
+func (w *wiring) registerDynamicPlugins() {
+	for _, p := range yaeplug.Load(yaeplug.Options{Dir: w.pluginsDir(), Log: w.logFrom}) {
+		if p.Factory == nil {
+			continue // 拒载条目没有工厂可注册；报因已记日志（/plugin 重扫时可见）
+		}
+		if err := w.plugins1.Register(p.Factory); err != nil {
+			w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
+				"log.act.skip", "name", p.Name, "err", err)
+		}
+	}
 }
 
 // pluginHostFor 造 Host 的工厂：每个插件一份目录、一次语言快照（D341）。
@@ -176,8 +202,8 @@ var (
 	_ uigui.PluginAdmin = tierOneAdmin{}
 )
 
-// Plugins 注册表快照 → app 投影。Source 用 binary 表示「编译进二进制」：它没有配置文件
-// 可发现，也就不该显示成 config 或 plugins。
+// Plugins 注册表快照 → app 投影。编译期插件 Source 用 binary 表示「编译进二进制」；
+// 动态插件（运行期注册，D357）用 plugins/dynamic——与 Tier-2 的 config 声明来源区分开。
 func (a tierOneAdmin) Plugins() []app.PluginInfo {
 	if a.w.plugins1 == nil {
 		return nil
@@ -187,11 +213,16 @@ func (a tierOneAdmin) Plugins() []app.PluginInfo {
 	for _, r := range recs {
 		pi := app.PluginInfo{
 			Name:      r.Name,
-			Source:    "binary",
 			Transport: "in-process",
 			Provides:  r.Provides,
 			Enabled:   r.State == tierone.StateActive,
 			Status:    r.State.String(),
+		}
+		if r.Dynamic {
+			pi.Source = "plugins"
+			pi.Transport = "dynamic"
+		} else {
+			pi.Source = "binary"
 		}
 		if r.Err != nil {
 			pi.LastErr = r.Err.Error()
@@ -275,6 +306,15 @@ func (a tierOneAdmin) Logs(string) (string, error) {
 	return i18n.T("plugin.t1.logs_note"), nil
 }
 
+// Reload 重扫动态插件目录（/plugin reload，dynamic-plugin-design.md §7.2）。返回给
+// 用户看的摘要行；编译期插件不参与。
+func (a tierOneAdmin) Reload(ctx context.Context) (string, error) {
+	if a.w.plugins1 == nil {
+		return "", errors.New(i18n.T("plugin.t1.unwired"))
+	}
+	return a.w.reloadTierOne(ctx)
+}
+
 // has 名字是否属于 Tier-1：组合面据此决定把请求交给哪一边。
 func (a tierOneAdmin) has(name string) bool {
 	if a.w.plugins1 == nil {
@@ -322,6 +362,12 @@ func (a pluginAdminAll) Logs(name string) (string, error) {
 // 属于 Tier-1 就是「没有这个插件」。
 func (a pluginAdminAll) Views(name string) ([]app.PluginViewSpec, error) {
 	return a.t1.Views(name)
+}
+
+// Reload 重扫动态插件（Tier-3 语义，D357）。MCP 声明来自 config 与目录扫描（D31），
+// 改声明走重启，没有运行期重载，这里只有 Tier-1 一侧。
+func (a pluginAdminAll) Reload(ctx context.Context) (string, error) {
+	return a.t1.Reload(ctx)
 }
 
 // setTierOne 启停的唯一入口（命令面与启动期共用）。persist 区分两种来源：用户操作要写回
@@ -378,6 +424,76 @@ func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) 
 		return fmt.Errorf("%s: %w", i18n.T("plugin.t1.persist_failed"), err)
 	}
 	return nil
+}
+
+// reloadTierOne /plugin reload 的编排（dynamic-plugin-design.md §7.2）：重扫目录，
+// 目录还在的动态插件换装（tierone.Swap）、目录删了的摘条目（tierone.Unregister）、
+// 新目录注册（tierone.Register）；之后全部动态插件按 config 恢复启停（persist=false，
+// 与启动扫描同一语义）。编译期插件不参与。返回给用户看的摘要行。
+func (w *wiring) reloadTierOne(ctx context.Context) (string, error) {
+	loaded := yaeplug.Load(yaeplug.Options{Dir: w.pluginsDir(), Log: w.logFrom})
+	fresh := make(map[string]bool, len(loaded))
+	for _, p := range loaded {
+		fresh[p.Name] = true
+	}
+	// 目录已删除的动态插件：先经启停路径摘净挂载面（工具源、消费面、命令表），再摘条目。
+	for _, rec := range w.plugins1.List() {
+		if !rec.Dynamic || fresh[rec.Name] {
+			continue
+		}
+		if rec.State == tierone.StateActive {
+			if err := w.setTierOne(ctx, rec.Name, false, false); err != nil {
+				w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
+					"log.act.continue", "name", rec.Name, "err", err)
+			}
+		}
+		if err := w.plugins1.Unregister(ctx, rec.Name); err != nil {
+			w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
+				"log.act.continue", "name", rec.Name, "err", err)
+		}
+	}
+	// 目录还在的：活实例先停（挂载面同上摘净），换装或新注册。拒载条目（p.Err）没有
+	// 工厂可进注册表，报因已由装载器记日志，这里跳过。
+	var swapped, added int
+	for _, p := range loaded {
+		if p.Factory == nil {
+			continue
+		}
+		rec, exists := w.plugins1.Record(p.Name)
+		if exists && rec.Dynamic && rec.State == tierone.StateActive {
+			if err := w.setTierOne(ctx, p.Name, false, false); err != nil {
+				w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
+					"log.act.continue", "name", p.Name, "err", err)
+			}
+		}
+		var err error
+		if exists && rec.Dynamic {
+			err = w.plugins1.Swap(ctx, p.Factory)
+			swapped++
+		} else {
+			err = w.plugins1.Register(p.Factory)
+			added++
+		}
+		if err != nil {
+			w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
+				"log.act.skip", "name", p.Name, "err", err)
+		}
+	}
+	// 按 config 恢复启停。摘除与换装之后的条目都是 Stopped，可启用者回到 config 态。
+	var restored int
+	for _, rec := range w.plugins1.List() {
+		if !rec.Dynamic || rec.Err != nil || !w.cfg.Plugins[rec.Name].IsEnabled() {
+			continue
+		}
+		if err := w.setTierOne(ctx, rec.Name, true, false); err != nil {
+			w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t1_refused",
+				"log.act.plugin_off", "name", rec.Name, "err", err)
+			continue
+		}
+		restored++
+	}
+	return i18n.Tf("plugin.reload.done", "added", strconv.Itoa(added),
+		"swapped", strconv.Itoa(swapped), "restored", strconv.Itoa(restored)), nil
 }
 
 // hasPort 清单里是否声明了某个供给面。

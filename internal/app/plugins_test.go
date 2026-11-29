@@ -302,3 +302,36 @@ func TestPluginViewCommand(t *testing.T) {
 		t.Fatalf("用法报因不对：%v", err)
 	}
 }
+
+// reloadAdmin 实现 PluginReloader 的替身（fakeAdmin 本体不带重载面，探测要走失败分支）。
+type reloadAdmin struct {
+	fakeAdmin
+	calls int
+}
+
+func (r *reloadAdmin) Reload(context.Context) (string, error) {
+	r.calls++
+	return i18n.T("plugin.reload.done_stub"), nil
+}
+
+// TestSessionPluginReload /plugin reload：可重载面转发并返回摘要；不支持重载的宿主报因；
+// 参数个数不符报用法。
+func TestSessionPluginReload(t *testing.T) {
+	ctx := context.Background()
+	admin := &reloadAdmin{}
+	s := &Session{plugins: admin}
+	out, err := s.execPlugin(ctx, []string{"reload"})
+	if err != nil || out != i18n.T("plugin.reload.done_stub") {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+	if admin.calls != 1 {
+		t.Fatalf("Reload 调用次数 = %d", admin.calls)
+	}
+	// fakeAdmin 不实现 PluginReloader：报因。
+	if _, err := (&Session{plugins: &fakeAdmin{}}).execPlugin(ctx, []string{"reload"}); err == nil {
+		t.Fatal("无重载面应报因")
+	}
+	if _, err := s.execPlugin(ctx, []string{"reload", "extra"}); err == nil {
+		t.Fatal("多余参数应报用法")
+	}
+}

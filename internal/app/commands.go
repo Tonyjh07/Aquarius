@@ -318,7 +318,7 @@ func configCommands() []commandEntry {
 		{Names: []string{"quit", "exit"}, Desc: "cmd.quit.desc", Run: quitCommand},
 		{Names: []string{"plugin"}, Usage: "cmd.plugin.usage", Desc: "cmd.plugin.desc",
 			Params: []port.CommandParam{
-				{Name: "cmd.plugin.p1.name", Kind: port.ParamChoice, Values: []string{"list", "enable", "disable", "logs"}, Desc: "cmd.plugin.p1.desc"},
+				{Name: "cmd.plugin.p1.name", Kind: port.ParamChoice, Values: []string{"list", "enable", "disable", "logs", "reload"}, Desc: "cmd.plugin.p1.desc"},
 				{Name: "cmd.plugin.p2.name", Kind: port.ParamText, Desc: "cmd.plugin.p2.desc"},
 			},
 			Run: argsOnly((*Session).execPlugin)},

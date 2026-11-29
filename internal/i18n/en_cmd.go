@@ -357,7 +357,7 @@ var enCmdTexts = map[string]string{
 
 	// /plugin
 	"cmd.plugin.desc":    "Plugin management (list, enable, disable, logs, panels)",
-	"cmd.plugin.usage":   "[list|enable <name>|disable <name>|logs [name]|view <name> [id]]",
+	"cmd.plugin.usage":   "[list|enable <name>|disable <name>|logs [name]|view <name> [id]|reload]",
 	"cmd.plugin.p1.name": "subcommand",
 	"cmd.plugin.p1.desc": "omitted = list",
 	"cmd.plugin.p2.name": "<name>",

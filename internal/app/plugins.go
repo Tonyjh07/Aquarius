@@ -54,6 +54,14 @@ type PluginAdmin interface {
 	Logs(name string) (string, error)
 }
 
+// PluginReloader 可选扩展：运行期重扫动态插件（/plugin reload，Tier-3 语义，D357）。
+// 组合面按 type assertion 探测——MCP 声明来自 config 与目录扫描（D31），改声明走重启，
+// 没有运行期重载，只有 Tier-3 宿主实现这个接口。
+type PluginReloader interface {
+	// Reload 重扫插件目录，返回给用户看的摘要行。
+	Reload(ctx context.Context) (string, error)
+}
+
 // execPlugin /plugin [list|enable <name>|disable <name>]（§7.3 / D31）。
 func (s *Session) execPlugin(ctx context.Context, args []string) (string, error) {
 	if s.plugins == nil {
@@ -105,6 +113,15 @@ func (s *Session) execPlugin(ctx context.Context, args []string) (string, error)
 		return out, nil
 	case "view":
 		return s.openPluginView(ctx, args[1:])
+	case "reload":
+		if len(args) != 1 {
+			return "", errors.New(i18n.T("plugin.usage.reload"))
+		}
+		rl, ok := s.plugins.(PluginReloader)
+		if !ok {
+			return "", errors.New(i18n.T("plugin.reload.unsupported"))
+		}
+		return rl.Reload(ctx)
 	default:
 		return "", errors.New(i18n.T("plugin.usage"))
 	}
