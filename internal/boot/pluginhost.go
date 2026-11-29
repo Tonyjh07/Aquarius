@@ -20,6 +20,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/plugin/tierone"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
@@ -422,6 +423,15 @@ func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) 
 	}
 	if err := w.persist.persistPluginEnabled(name, on); err != nil {
 		return fmt.Errorf("%s: %w", i18n.T("plugin.t1.persist_failed"), err)
+	}
+	// 内存态 config 同步（reload 的恢复启停读的是它，磁盘与内存不一致会按旧值回退）。
+	if w.cfg != nil {
+		if w.cfg.Plugins == nil {
+			w.cfg.Plugins = map[string]plugin.State{}
+		}
+		st := w.cfg.Plugins[name]
+		st.Enabled = &on
+		w.cfg.Plugins[name] = st
 	}
 	return nil
 }
