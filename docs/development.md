@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-11-28 @ d106c4f -->
+<!-- docs-sync: 2026-11-29 @ af86dfe -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -107,7 +107,8 @@ sudo apt-get install -y golang-go xorg-dev libx11-xcb-dev libxkbcommon-dev \
 ## 代码分层速查
 
 ```
-cmd/aquarius      组装根（唯一知道"具体实现"的地方）
+cmd/aquarius      入口薄壳（version 注入、flag 解析、pluginext 编译期接入口、Windows 资源）
+internal/boot     装配根包（唯一知道"具体实现"的地方，见下节）
 internal/app      agent(Turn 循环) · prompt(装配/水位/记忆注入) · session(命令) · est(token 计数链)
 internal/port     端口 = 接口 + DTO（消费方定义、1–3 方法、ctx 首参）
 internal/domain   conversation(树) · tool(值对象) · perm(权限矩阵) —— 零依赖
@@ -132,6 +133,20 @@ pluginapi         对外稳定契约（独立 go.mod、只增不改；作者面 
 就编译不过**。平台向 UI 回传只经 `platform.Host` 的动作枚举（菜单命令 ID / 显隐 / 退出 /
 选中文件 / 系统主题变化），业务语义留在 `uigui`。headless 测试装假平台（`fakeplat_test.go`），
 不触真 Win32/真外壳。
+
+## 装配根包（internal/boot）
+
+`internal/boot` 是可 import 的装配根：配置加载与写入、profile 与 bootstrap、端口装配
+（含装饰器叠加）、插件宿主（Tier-2 MCP 与 Tier-1）接线、doctor/crash/notify 等杂项、
+UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
+
+- **对外只暴露 `Run(opts)` 与 `Opts`**：装配细节不外泄，其余符号一律非导出。
+- **依赖方向**：`boot → port/app/adapter/domain` 单向；`cmd/aquarius` 是唯一调用方。
+- **cmd/aquarius 只留四样**：`var version`（`-ldflags -X main.version` 的注入目标，
+  经 opts 传给 Run）、flag 解析（`bootflags.go`，flag 名是契约）、`pluginext.go`
+  （cmd/aqbuild 的 overlay 替换目标，路径硬编码在 aqbuild 里，不能搬；工厂经 opts 传入）、
+  `resources.go` + `winres/` + `*.syso`（链接器按包目录纳入资源）。
+- 多 Agent 装配（plan.md 的 MA 条目）在此包上扩，单实例行为不变是它的前置验收。
 
 ## 测试手段（按层选）
 
