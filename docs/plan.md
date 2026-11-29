@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-29 @ 060e20f -->
+<!-- docs-sync: 2026-11-29 @ f557f86 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -45,8 +45,9 @@ pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传
 - **T2 · tierone 动态注册**（S-M）：Registry 增加运行期注册工厂的入口（内部包只增不改），
   状态机、启停写回 config、`/plugin` 管理面、记忆独占校验全部复用 Tier-1。
 - **T3 · 装载器**（M）：`adapter/yaeplug`——目录扫描、yaegi Interp 装配（stdlib 全量减
-  `os.Exit`/`syscall`/`unsafe` 黑名单 + pluginapi 导出表）、按清单 `entry` 取工厂、panic
-  recover 边界、拒载报因。
+  `os.Exit`/`syscall`/`unsafe` 黑名单 + pluginapi 导出表；`os/exec` 放行，D357 细化口径）、
+  预注册第三方符号表的首批清单（逐库评估）、按清单 `entry` 取工厂、panic recover 边界、
+  拒载报因。
 - **T4 · boot 接线**（S）：externalFactories 静态 + 动态合流进 tierone；启动扫描 + 恢复
   启停 + `/plugin reload`；宿主服务经 `pluginHostFor` 同权注入（D356 消费语义照抄）。
 - **T5 · 验收**（M）：testdata 动态插件（工具 + 命令 + 面板）回放测试；os.Exit 被黑名单
@@ -289,6 +290,8 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 
 > 登记但没排期的事：记下来是为了不再重复讨论，不是承诺。排期时从本节挑走，做完即删。
 
+- **插件仓库安装入口**：宿主内置「输入仓库链接安装插件」（动态插件的获取方式从手动放
+  目录升级为内置安装面；连带版本与更新检查）。启用插件即信任的口径不变（D357）。
 - MCP sampling（server 借用宿主模型）
 - **厂商私有思考块回传**：GPT-OSS/vLLM 系回传键名 `reasoning`（D42 现发 `reasoning_content`，
   vLLM 兼容两者）——接入此类提供商时由适配器做键名映射
