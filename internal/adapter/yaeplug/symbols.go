@@ -63,5 +63,29 @@ func buildSymbols() {
 			}
 		}
 	}
+	// 预注册第三方符号表（thirdparty.go，首批清单见该文件头注释）。
+	for _, lib := range thirdPartySymbols() {
+		tab[lib.key] = lib.pkg
+	}
 	symbolsTab = tab
+}
+
+// thirdPartySymbols 首批入表的库（键 = 插件源码写的 import 路径）。
+func thirdPartySymbols() []struct {
+	key string
+	pkg map[string]reflect.Value
+} {
+	return []struct {
+		key string
+		pkg map[string]reflect.Value
+	}{
+		{"gopkg.in/yaml.v3/yaml", t_gopkg_in_yaml_v3_Symbols["gopkg.in/yaml.v3/yaml"]},
+		{"github.com/BurntSushi/toml/toml", t_github_com_BurntSushi_toml_Symbols["github.com/BurntSushi/toml/toml"]},
+		{"github.com/google/uuid/uuid", t_github_com_google_uuid_Symbols["github.com/google/uuid/uuid"]},
+		{"golang.org/x/net/html/html", t_golang_org_x_net_html_Symbols["golang.org/x/net/html/html"]},
+		{"golang.org/x/text/encoding/simplifiedchinese/simplifiedchinese", t_golang_org_x_text_encoding_simplifiedchinese_Symbols["golang.org/x/text/encoding/simplifiedchinese/simplifiedchinese"]},
+		{"golang.org/x/text/encoding/encoding", t_golang_org_x_text_encoding_Symbols["golang.org/x/text/encoding/encoding"]},
+		{"golang.org/x/text/transform/transform", t_golang_org_x_text_transform_Symbols["golang.org/x/text/transform/transform"]},
+		{"golang.org/x/crypto/ssh/ssh", t_golang_org_x_crypto_ssh_Symbols["golang.org/x/crypto/ssh/ssh"]},
+	}
 }
