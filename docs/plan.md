@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-29 @ 0465c47 -->
+<!-- docs-sync: 2026-11-29 @ c12fb54 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -18,25 +18,42 @@
 
 ---
 
-## 装配根抽包（已完成 2026-11-29）
+## v1.1.0 主线（在排）
 
-> 把 `cmd/aquarius` 的装配根抽成可 import 的包。独立立项：它与多 Agent（下节）无关也迟早
-> 要做，且是多 Agent 的唯一硬前置；同为装配根大改，按既有口径不进发版窗口，排在
-> v1.0.0 收口之后。
->
-> 已完成（2026-11-29，internal/boot）：全部装配代码平移，`cmd/aquarius` 只剩 version 注入、
-> pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传 `os.Args[1:]`）；包职责
-> 与边界见 development.md「装配根包」。全门禁绿、`-version` 输出逐字不变；实机行为验收
-> （启动、对话、语音、插件、设置、退出删除数据目录）待过。
+> 本版两块：① 装配根抽包——多 Agent 的唯一硬前置，已完成主体（见下）；② Tier-3 WASM
+> 插件——沙箱形态的第三级插件，与 Tier-1 共用发现/启停/管理面。先收抽包的验收尾巴，
+> 再按 T1→T6 推进；批间可独立回退。
 
-- **抽包范围**（L）：`cmd/aquarius` 全是 `package main`（wiring 结构体、bootstrap 与
-  profile、assemble_* 装配函数族、UI/命令/设置管理面、插件宿主接线，约 5-8k 行非测试
-  代码，另有约 1.1 万行测试），另一个 cmd 入口无法 import。抽成 `internal/boot`：上述
-  全部搬家，`cmd/aquarius` 改成薄壳调 `boot.Run(opts)`，剩下的代码只做 flag 解析与
-  opts 组装。
-- **验收**：行为不变——启动、对话、语音、插件、设置、退出删除数据目录逐项过一遍；
-  全门禁绿；`boot` 包对外只暴露 Run 与 opts，装配细节不外泄。
-- **先文档后码**：development.md 先记 `internal/boot` 的包职责与边界，再动码。
+### 装配根抽包（已完成主体 2026-11-29）
+
+已完成（2026-11-29，`internal/boot`）：全部装配代码平移，`cmd/aquarius` 只剩 version 注入、
+pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传 `os.Args[1:]`）；包职责
+与边界见 [development.md](development.md)「装配根包」。全门禁绿、`-version` 输出逐字不变；
+已完成的事实记录见 [roadmap.md](roadmap.md)。
+
+**剩余**：实机行为验收——启动、对话、语音、插件、设置窗、退出删除数据目录逐项过一遍
+（左侧导航点选不串滚的修复已随抽包批次交付）。
+
+### Tier-3 WASM 插件（T1–T6）
+
+> 规格见 [wasm-plugin-design.md](wasm-plugin-design.md)，动机与否决见 D344。只做工具面；
+> 沙箱边界（`/data` + 无网络 + 无密钥）已写死，施工时不再讨论。
+
+- **T1 · guest SDK**（S）：`pluginapi/wasm/v1`，只依赖标准库——请求 / 响应类型、`Serve`
+  辅助（挂住缓冲、导出 `aq_alloc` / `aq_invoke`、包 `aquarius.log`）。独立性测试照
+  `pluginapi` 的既有做法加一条。
+- **T2 · 装载器**（M）：`adapter/wasmplug`——wazero runtime（wasip1 + 宿主模块）、实例化
+  （`WithStartFunctions("_initialize")`、`WithDirMount` 到 `/data`、64 MiB 内存上限）、
+  `invoke`（写请求缓冲 → 读响应 → 解信封）、单实例串行化、30 秒超时即关模块。
+- **T3 · 工具面**（S）：实例包成 `port.ToolSet`（名字 `w3:<插件>:<工具>`、`params` 直接
+  转 `tool.Spec`、`risk` 映射到确认链）；故障（trap / 超时 / 坏 JSON）与业务失败分开报。
+- **T4 · 发现与启停**（S）：`plugin.json` 的 `wasm` 段解析（与 `mcp` 段互斥、`module`
+  禁绝对路径与 `..`、名字须等于目录名）；config `plugins.<name>.enabled` 启停、启动恢复、
+  崩溃重建限次退避（沿用 Tier-2 的常量）；Tier-2 的发现扫描静默跳过 wasm 清单。
+- **T5 · 管理面**（S）：`/plugin` 合并第三个来源（`source: plugins`、`transport: wasm`），
+  list / enable / disable 与写回 config 一套；设置窗插件页只读展示。
+- **T6 · 验收**（M）：测试内 `go build` 编 testdata guest（不依赖网络），覆盖 ABI 端到端、
+  `/data` 越界、超时打断、崩溃重建、两插件同名工具不互相覆盖。
 
 ## 多 Agent 协作装配根（2.0 方向，backlog，未排期）
 
@@ -49,8 +66,8 @@
 > Agent 间沟通可在它上面扩。要动的只有：装配根抽包、Session 的「单一活动会话」外壳、
 > 输出扇出与 UI 的会话寻址。
 
-条目编号 `MA<n>`，执行顺序即编号序。硬前置是「装配根抽包」（独立条目，见上文），
-其余在它之后按序推进、批间可独立回退。
+条目编号 `MA<n>`，执行顺序即编号序。硬前置「装配根抽包」已完成（2026-11-29，
+见上文 v1.1.0 主线），其余在它之后按序推进、批间可独立回退。
 
 - **MA1 · 多实例装配外壳**（L）：per-agent 一份 (Agent, Session, presenter) 的装配与生命周期。
   - `Agent.setPending` 收进实例（agent.go 现注释「一个进程只有一个在跑的 Session」，
@@ -99,29 +116,6 @@
 **动手前待拍板**：① MA4 的协作深度（只互发消息 vs 带委托工具面）；② 入口形态最终确认
 （独立 cmd 还是 `-mode=multi`）；③ MA3a 设计稿里的主窗形态与「单 agent 时退回哪个形态」；
 ④ 命令面要不要跨 agent 寻址（第一版建议不做——每 agent 的命令只打自己的树，跨控走 MA4）。
-
-## Tier-3 WASM 插件（在排）
-
-> 规格见 [wasm-plugin-design.md](wasm-plugin-design.md)，动机与否决见 D344。只做工具面；
-> 沙箱边界（`/data` + 无网络 + 无密钥）已写死，施工时不再讨论。
-
-- **T1 · guest SDK**（S）：`pluginapi/wasm/v1`，只依赖标准库——请求 / 响应类型、`Serve`
-  辅助（挂住缓冲、导出 `aq_alloc` / `aq_invoke`、包 `aquarius.log`）。独立性测试照
-  `pluginapi` 的既有做法加一条。
-- **T2 · 装载器**（M）：`adapter/wasmplug`——wazero runtime（wasip1 + 宿主模块）、实例化
-  （`WithStartFunctions("_initialize")`、`WithDirMount` 到 `/data`、64 MiB 内存上限）、
-  `invoke`（写请求缓冲 → 读响应 → 解信封）、单实例串行化、30 秒超时即关模块。
-- **T3 · 工具面**（S）：实例包成 `port.ToolSet`（名字 `w3:<插件>:<工具>`、`params` 直接
-  转 `tool.Spec`、`risk` 映射到确认链）；故障（trap / 超时 / 坏 JSON）与业务失败分开报。
-- **T4 · 发现与启停**（S）：`plugin.json` 的 `wasm` 段解析（与 `mcp` 段互斥、`module`
-  禁绝对路径与 `..`、名字须等于目录名）；config `plugins.<name>.enabled` 启停、启动恢复、
-  崩溃重建限次退避（沿用 Tier-2 的常量）；Tier-2 的发现扫描静默跳过 wasm 清单。
-- **T5 · 管理面**（S）：`/plugin` 合并第三个来源（`source: plugins`、`transport: wasm`），
-  list / enable / disable 与写回 config 一套；设置窗插件页只读展示。
-- **T6 · 验收**（M）：测试内 `go build` 编 testdata guest（不依赖网络），覆盖 ABI 端到端、
-  `/data` 越界、超时打断、崩溃重建、两插件同名工具不互相覆盖。
-
----
 
 ## 测试并行的剩余部分（backlog，未排期）
 

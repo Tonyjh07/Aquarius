@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-11-28 @ d7b5f77 -->
+<!-- docs-sync: 2026-11-29 @ c12fb54 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -50,6 +50,14 @@ v0.7.0 2026-11-12。每版交付了什么、对应哪些决策：逐项事实见
   样例插件 aq-memory-plugin（store/工具面/命令面/面板/迁移/参数页）、四层验收端到端测试
   （`plugin_e2e_test.go`）、设置窗「工具与 MCP」页三件改造、确认条折叠、internal/arch 四条
   架构守门与三笔共享层收敛重构（uicommon / 音频骨架 / 注入重试）。
+
+- **v1.1.0（进行中，2026-11-29 起）**：装配根抽包——`cmd/aquarius` 全部装配代码（wiring、
+  bootstrap/profile、config IO、assemble_* 端口装配、插件宿主接线、管理面、doctor/crash/notify、
+  UI 选择与主循环）平移进 `internal/boot`，对外只暴露 `Run(Opts)`；`cmd/aquarius` 改薄壳
+  （version 注入 + pluginext 编译期接入口 + Windows 资源，flag 名契约归 boot）。行为不变：
+  全门禁绿、`-version` 输出逐字一致；同批次修复设置窗左栏点选把选中页滚到顶（gio ScrollTo
+  对可见项会把项对齐视口开头，改按可见性判定）。包职责与边界见 development.md「装配根包」；
+  排期与 Tier-3 WASM 主线见 plan.md。
 
 ---
 
