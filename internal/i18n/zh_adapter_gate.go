@@ -176,6 +176,7 @@ var zhAdapterGateTexts = map[string]string{
 	"plugin.t1.view_draining":        "插件「{name}」正在停用，面板暂时打不开",
 	"plugin.t1.view_unsupported":     "插件「{name}」没有声明任何面板",
 	"plugin.t1.settings_unsupported": "插件「{name}」没有声明可调参数",
+	"plugin.t1.swap_static":          "插件「{name}」是编译进二进制的插件，不能重载或摘除",
 
 	// ---- plugin/tierone：Tier-1 状态机（校验、启停、独占）。契约版本与 provides 词表
 	// 都是英文枚举，留在译文里不翻。 ----

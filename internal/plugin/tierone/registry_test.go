@@ -582,3 +582,116 @@ func TestRegisterNilFactoryAndNameless(t *testing.T) {
 		t.Fatalf("不该有条目进表，List=%d", got)
 	}
 }
+
+// ———— 重载语义（/plugin reload，dynamic-plugin-design.md §7.2）———
+
+// TestSwapReplacesDynamicEntry 换工厂：条目还在、Dynamic 保持、新清单生效、状态归
+// Stopped，旧实例先停掉（Shutdown 走一次）。
+func TestSwapReplacesDynamicEntry(t *testing.T) {
+	old := &fakePlugin{name: "dyn", provides: []string{PortTool}}
+	r := newRegistry(t)
+	if err := r.Register(factory{p: old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetEnabled(context.Background(), "dyn", true); err != nil {
+		t.Fatal(err)
+	}
+	fresh := &fakePlugin{name: "dyn", provides: []string{PortTool}}
+	if err := r.Swap(context.Background(), factory{p: fresh}); err != nil {
+		t.Fatalf("Swap 失败：%v", err)
+	}
+	if old.shutdowns != 1 {
+		t.Fatalf("旧实例没停（shutdowns=%d）", old.shutdowns)
+	}
+	rec, _ := r.Record("dyn")
+	if rec.State != StateStopped || !rec.Dynamic {
+		t.Fatalf("state=%v dynamic=%v", rec.State, rec.Dynamic)
+	}
+	if err := r.SetEnabled(context.Background(), "dyn", true); err != nil {
+		t.Fatalf("换装后启用失败：%v", err)
+	}
+	if fresh.started != 1 || old.started != 1 {
+		t.Fatalf("新实例没被用到：fresh=%d old=%d", fresh.started, old.started)
+	}
+}
+
+// TestSwapRegistersUnknownName Swap 未注册过的名字：转成注册语义。
+func TestSwapRegistersUnknownName(t *testing.T) {
+	r := newRegistry(t)
+	p := &fakePlugin{name: "new", provides: []string{PortTool}}
+	if err := r.Swap(context.Background(), factory{p: p}); err != nil {
+		t.Fatalf("Swap 失败：%v", err)
+	}
+	rec, ok := r.Record("new")
+	if !ok || !rec.Dynamic || rec.State != StateStopped {
+		t.Fatalf("rec=%+v ok=%v", rec, ok)
+	}
+}
+
+// TestSwapRejectsStaticEntry 编译期条目换不了：报因且条目原样。
+func TestSwapRejectsStaticEntry(t *testing.T) {
+	p := &fakePlugin{name: "compiled", provides: []string{PortMemory}}
+	r := newRegistry(t, p)
+	err := r.Swap(context.Background(), factory{p: &fakePlugin{name: "compiled", provides: []string{PortMemory}}})
+	if err == nil {
+		t.Fatal("编译期条目应拒绝 Swap")
+	}
+	rec, _ := r.Record("compiled")
+	if rec.State != StateStopped {
+		t.Fatalf("条目被动了：%v", rec.State)
+	}
+}
+
+// TestSwapInvalidManifest 新清单非法：条目留表、Stopted + 报因，启用被拒。
+func TestSwapInvalidManifest(t *testing.T) {
+	r := newRegistry(t)
+	if err := r.Register(factory{p: &fakePlugin{name: "dyn", provides: []string{PortTool}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Swap(context.Background(), factory{p: &fakePlugin{name: "dyn", api: 99}}); err != nil {
+		t.Fatalf("Swap 本身该成功（报因记在条目上）：%v", err)
+	}
+	rec, _ := r.Record("dyn")
+	if rec.State != StateStopped || rec.Err == nil {
+		t.Fatalf("state=%v err=%v", rec.State, rec.Err)
+	}
+	if err := r.SetEnabled(context.Background(), "dyn", true); err == nil {
+		t.Fatal("新清单非法不该启用成功")
+	}
+}
+
+// TestUnregisterRemovesDynamicEntry 摘除动态条目：活实例停掉、条目与顺序都摘掉；
+// 未知名幂等。
+func TestUnregisterRemovesDynamicEntry(t *testing.T) {
+	p := &fakePlugin{name: "gone", provides: []string{PortTool}}
+	r := newRegistry(t)
+	if err := r.Register(factory{p: p}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetEnabled(context.Background(), "gone", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Unregister(context.Background(), "gone"); err != nil {
+		t.Fatalf("Unregister 失败：%v", err)
+	}
+	if p.shutdowns != 1 {
+		t.Fatalf("活实例没停（shutdowns=%d）", p.shutdowns)
+	}
+	if _, ok := r.Record("gone"); ok {
+		t.Fatal("条目还在表里")
+	}
+	if err := r.Unregister(context.Background(), "gone"); err != nil {
+		t.Fatalf("未知名应幂等：%v", err)
+	}
+}
+
+// TestUnregisterRejectsStaticEntry 编译期条目拒绝摘除。
+func TestUnregisterRejectsStaticEntry(t *testing.T) {
+	r := newRegistry(t, &fakePlugin{name: "compiled", provides: []string{PortMemory}})
+	if err := r.Unregister(context.Background(), "compiled"); err == nil {
+		t.Fatal("编译期条目应拒绝摘除")
+	}
+	if _, ok := r.Record("compiled"); !ok {
+		t.Fatal("编译期条目不该被摘掉")
+	}
+}

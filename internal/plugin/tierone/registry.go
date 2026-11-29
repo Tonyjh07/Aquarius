@@ -121,6 +121,71 @@ func (r *Registry) Register(f v1.Factory) error {
 	return e.err
 }
 
+// Swap 换掉一个动态条目的工厂与清单（/plugin reload 用）：停掉活实例（若在跑）、
+// 换上新工厂、按新清单重新校验、状态归 Stopped——之后的启用走既有 SetEnabled，由
+// 调用方按配置态决定。未注册过的名字转成 Register 语义（先注册再启用）。编译期条目
+// 换不了源码，swap_static 拒绝。
+func (r *Registry) Swap(ctx context.Context, f v1.Factory) error {
+	if f == nil {
+		return errors.New("plugin factory is nil")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := f.Manifest()
+	e, ok := r.entries[m.Name]
+	if !ok {
+		ne := r.register(f)
+		if ne == nil {
+			return errors.New("plugin factory has no name")
+		}
+		ne.dynamic = true
+		return ne.err
+	}
+	if !e.dynamic {
+		return errors.New(i18n.Tf("plugin.t1.swap_static", "name", m.Name))
+	}
+	// 活实例就地停掉（reload 编排通常已先经启停路径摘过挂载面，这里对仍 Active 的
+	// 条目兜底）。Shutdown 失败不拦换工厂：旧实例反正已从表里摘除，卡死的调用不因
+	// 一次失败的收尾而让整个重载卡住。
+	if e.state == StateActive || e.state == StateDraining {
+		_ = r.disable(ctx, e)
+	}
+	e.factory, e.manifest = f, m
+	e.inst, e.guard = nil, nil
+	e.state = StateStopped
+	e.err, e.validateErr = nil, nil
+	if err := validateManifest(m, r.opts.Taken); err != nil {
+		e.validateErr = err
+		e.err = err
+	}
+	return nil
+}
+
+// Unregister 摘除一个动态条目（reload 后目录已删除的插件）：停掉活实例并从表里摘掉，
+// /plugin 不再显示。对未知名幂等返回 nil；编译期条目拒绝摘除。
+func (r *Registry) Unregister(ctx context.Context, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.entries[name]
+	if !ok {
+		return nil
+	}
+	if !e.dynamic {
+		return errors.New(i18n.Tf("plugin.t1.swap_static", "name", name))
+	}
+	if e.state == StateActive || e.state == StateDraining {
+		_ = r.disable(ctx, e)
+	}
+	delete(r.entries, name)
+	for i, n := range r.order {
+		if n == name {
+			r.order = append(r.order[:i], r.order[i+1:]...)
+			break
+		}
+	}
+	return nil
+}
+
 // List 按登记顺序给出全部插件的快照。
 func (r *Registry) List() []Record {
 	r.mu.Lock()

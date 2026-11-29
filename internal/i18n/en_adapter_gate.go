@@ -170,6 +170,7 @@ var enAdapterGateTexts = map[string]string{
 	"plugin.t1.view_draining":        "plugin \"{name}\" is shutting down; its panel cannot open right now",
 	"plugin.t1.view_unsupported":     "plugin \"{name}\" declares no panel",
 	"plugin.t1.settings_unsupported": "plugin \"{name}\" declares no settings",
+	"plugin.t1.swap_static":          "plugin \"{name}\" is compiled into the binary and cannot be reloaded or removed",
 
 	// ---- plugin/tierone: the Tier-1 state machine (validation, enable/disable, exclusivity). ----
 
