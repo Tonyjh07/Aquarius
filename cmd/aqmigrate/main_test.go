@@ -103,6 +103,12 @@ func TestMigrateFlattens(t *testing.T) {
 	if len(m.Provides) != 2 || m.Provides[0] != "tool" || m.Provides[1] != "command" {
 		t.Errorf("provides 应取代码里 Manifest 的声明，得到 %v", m.Provides)
 	}
+	if len(m.Locales) != 2 || m.Locales[0] != "zh" || m.Locales[1] != "en" {
+		t.Errorf("locales 应取代码里 Manifest 的声明，得到 %v", m.Locales)
+	}
+	if len(m.Capabilities) != 1 || m.Capabilities[0] != "network" {
+		t.Errorf("capabilities 应取代码里 Manifest 的声明，得到 %v", m.Capabilities)
+	}
 }
 
 func TestMigrateRejectsNonEmptyOut(t *testing.T) {
@@ -244,5 +250,26 @@ func writeSrc(t *testing.T, dir, name, content string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestMigrateRenamesClashingEntry 源包里已有 `func New() pluginapi.Factory`（Tier-1
+// 骨架惯例）时，生成的入口必须换名：同一包里两个 New 会让 go build 报重复声明，
+// 解释装载则按文件序悄悄覆盖，两种结果都不能交给作者。
+func TestMigrateRenamesClashingEntry(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "conflict")
+	if _, err := captureRun(t, "-src", fixture("conflict"), "-out", out); err != nil {
+		t.Fatalf("迁移失败：%v", err)
+	}
+	entry := read(t, findSuffix(t, out, "_tier3_entry.go"))
+	if !strings.Contains(entry, "func NewFaceSet(host *pluginapi.Host)") {
+		t.Errorf("撞名时入口应改名为 NewFaceSet：\n%s", entry)
+	}
+	if strings.Contains(entry, "func New(host *pluginapi.Host)") {
+		t.Error("仍生成了与源包同名的 New")
+	}
+	m := readManifest(t, filepath.Join(out, "plugin.json"))
+	if m.Entry.Func != "NewFaceSet" {
+		t.Errorf("清单应指向改后的入口名，得到 %q", m.Entry.Func)
 	}
 }

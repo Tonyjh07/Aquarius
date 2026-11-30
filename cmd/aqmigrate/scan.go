@@ -58,6 +58,39 @@ type job struct {
 	merged map[string]bool // 已被 -merge 覆盖的 import 路径
 }
 
+// entryTaken 这个名字在合并后的包里已被占用（主包或任一 -merge 包）。
+func (j *job) entryTaken(name string) bool {
+	if j.main.scope[name] {
+		return true
+	}
+	for _, m := range j.merges {
+		if m.scope[name] {
+			return true
+		}
+	}
+	return false
+}
+
+// freeEntryName 给生成的入口取一个不撞名的名字。Tier-1 插件普遍有
+// `func New() pluginapi.Factory` 这个惯例，直接生成 New 会让 go build 报重复声明，
+// 解释装载则按文件序悄悄覆盖——两种结果都不该出现。
+func (j *job) freeEntryName(want string) string {
+	if !j.entryTaken(want) {
+		return want
+	}
+	for _, alt := range []string{want + "FaceSet", "NewPlugin", "Tier3Entry"} {
+		if !j.entryTaken(alt) {
+			return alt
+		}
+	}
+	for n := 2; ; n++ {
+		alt := fmt.Sprintf("%s%d", want, n)
+		if !j.entryTaken(alt) {
+			return alt
+		}
+	}
+}
+
 func scan(opt options) (*job, error) {
 	main, err := readPkg(opt.src)
 	if err != nil {

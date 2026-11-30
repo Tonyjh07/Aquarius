@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-11-30 @ c7f631a -->
+<!-- docs-sync: 2026-11-30 @ d75e6ac -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -726,8 +726,18 @@ go run ./cmd/aqmigrate -src ../aq-memory-plugin/memplug \
 迁移做四件事：把主包与 `-merge` 的包合成一个 `plugin.go`（`_test.go` 不拷、import 去重、
 去掉 `store.` 这类限定符）、写 `plugin.json`、生成入口骨架。
 
+`plugin.json` 里的 `provides` / `locales` / `capabilities` 抄自代码里 `Manifest` 的字面量
+（`provides` 没声明时退回按方法集推断），`name` 取 `-name`，不给就用目标目录名。所以
+**输出目录名就是插件名**：想让它叫 `memory`，就 `-out <profile>/plugins/memory`，跟编译期
+的目录一致，别让它在 `/plugin` 里换个名字。
+
 **为什么合成一个文件**：装载器逐文件解释，跨文件的前向引用与文件互相引用都装不上。
 合成一份源码后没有顺序问题，代价是丢掉文件边界——你维护的是 Tier-1 源码，改完重跑工具。
+
+源包里已经有同名函数时（Tier-1 骨架普遍有 `func New() pluginapi.Factory`），工具不跟你抢
+这个名字：入口改叫 `NewFaceSet`，`plugin.json` 的 `entry.func` 跟着改，并打一行提示。
+同一个包里两个 `New` 会让 `go build` 报重复声明，解释装载则会按文件序悄悄覆盖，两种都不该
+交给你。
 
 **工具不猜构造**。生成的入口里留一行：
 
@@ -737,6 +747,20 @@ i := &inst{} // TODO: 换成你的构造（要 host 或配置就用构造函数�
 
 要传什么、初始化顺序对不对，只有你知道。填完把整个目录拷到 `plugins/`，在 `/plugin`
 里启用。
+
+如果你的编译期入口本来就是 `Factory` + `Create` 那套（大多数 Tier-1 插件都是），不必手抄
+初始化，直接复用它：
+
+```go
+inst, err := Factory{}.Create(*host)
+if err != nil {
+	return pluginapi.FaceSet{}, err
+}
+i := inst.(*plugin) // 同一个包里的具体类型，解释器内断言成立
+```
+
+这样一来迁移只剩两行改动，`Manifest` 与 `Create` 的逻辑也留在原处，不会再出现「编译期入口
+与动态入口初始化路径不一致」的分叉。
 
 ## 11. 能力边界：能做、不能做、自己负责
 

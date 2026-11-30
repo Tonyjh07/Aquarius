@@ -19,9 +19,11 @@ type plug struct {
 // Manifest 编译期清单。
 func (p *plug) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		Name:     "demo",
-		API:      pluginapi.APIVersion,
-		Provides: []string{"tool", "command"},
+		Name:         "demo",
+		API:          pluginapi.APIVersion,
+		Provides:     []string{"tool", "command"},
+		Capabilities: []string{"network"},
+		Locales:      []string{"zh", "en"},
 	}
 }
 

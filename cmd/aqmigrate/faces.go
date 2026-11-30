@@ -149,12 +149,16 @@ func (p *pkg) bestEntryType() (*typeInfo, []face, bool) {
 
 // declaredProvides 读代码里 Manifest 的 `Provides: []string{...}` 字面量。它比方法集
 // 推断更接近作者的意图（作者可能实现了某个面但选择性声明），所以优先用它。
-func (p *pkg) declaredProvides() []string {
+func (p *pkg) declaredProvides() []string { return p.declaredStrings("Provides") }
+
+// declaredStrings 读 Manifest 字面量里某个 `[]string{...}` 字段。provides / locales /
+// capabilities 三处同一种写法，用同一把铲子，免得每加一个字段就抄一遍遍历。
+func (p *pkg) declaredStrings(field string) []string {
 	for _, f := range p.files {
 		var got []string
 		ast.Inspect(f.ast, func(n ast.Node) bool {
 			kv, ok := n.(*ast.KeyValueExpr)
-			if !ok || !isIdent(kv.Key, "Provides") {
+			if !ok || !isIdent(kv.Key, field) {
 				return true
 			}
 			lit, ok := kv.Value.(*ast.CompositeLit)

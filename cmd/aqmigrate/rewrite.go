@@ -36,14 +36,18 @@ func migrate(o options, j *job) error {
 	if err != nil {
 		return err
 	}
+	entryName := o.entry
+	renamed := false
 	if !j.main.hasEntry(o.entry) {
-		path, err := writeEntry(out, j.main, pkgName, o.entry)
+		entryName = j.freeEntryName(o.entry)
+		renamed = entryName != o.entry
+		path, err := writeEntry(out, j.main, pkgName, entryName)
 		if err != nil {
 			return err
 		}
 		written = append(written, path)
 	}
-	if err := writeManifest(out, o, j, pkgName); err != nil {
+	if err := writeManifest(out, o, j, pkgName, entryName); err != nil {
 		return err
 	}
 	names := make([]string, 0, len(written))
@@ -53,8 +57,11 @@ func migrate(o options, j *job) error {
 	fmt.Fprintf(stdout, "已写入 %s（%d 个文件）：%s\n", out, len(names), strings.Join(names, "、"))
 	fmt.Fprintln(stdout, "后续三步：")
 	fmt.Fprintln(stdout, "  1. 改 zz_tier3_entry.go 里标了 TODO 的那行，指向你自己的构造函数；")
-	fmt.Fprintln(stdout, "  2. 核对 plugin.json 的 provides（按代码里的声明猜的，未必等于实际挂载的面）；")
+	fmt.Fprintln(stdout, "  2. 核对 plugin.json 的 provides / locales / capabilities（按代码里的声明猜的，未必等于实际挂载的面）；")
 	fmt.Fprintf(stdout, "  3. 把整个目录拷到 <profile>/plugins/%s/，在 /plugin 里启用。\n", filepath.Base(out))
+	if renamed {
+		fmt.Fprintf(stdout, "注意：源包里已有 %s，生成的入口改叫 %s（同名会让 go build 报重复声明），plugin.json 已按它写。\n", o.entry, entryName)
+	}
 	return nil
 }
 
@@ -316,8 +323,10 @@ func lineStartOf(src []byte, pos int) int {
 }
 
 // writeManifest 写 plugin.json。provides 优先取代码里 Manifest 的声明，退而用方法集
-// 推断——两者都可能与运行时的实际挂载不同，所以输出里提示作者核对。
-func writeManifest(out string, o options, j *job, pkgName string) error {
+// 推断——两者都可能与运行时的实际挂载不同，所以输出里提示作者核对。locales 与
+// capabilities 只能从 Manifest 字面量里搬：它们是给管理面看的声明，推不出来，缺了
+// 设置页与面板就说不出自己带哪些语种（或声明了未实现的能力）。
+func writeManifest(out string, o options, j *job, pkgName, entryName string) error {
 	name := o.name
 	if name == "" {
 		name = filepath.Base(out)
@@ -331,10 +340,12 @@ func writeManifest(out string, o options, j *job, pkgName string) error {
 		}
 	}
 	m := manifestFile{
-		Name:     name,
-		Entry:    entryJSON{Pkg: pkgName, Func: o.entry},
-		Provides: provides,
-		Risk:     "confirm",
+		Name:         name,
+		Entry:        entryJSON{Pkg: pkgName, Func: entryName},
+		Provides:     provides,
+		Capabilities: j.main.declaredStrings("Capabilities"),
+		Locales:      j.main.declaredStrings("Locales"),
+		Risk:         "confirm",
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -345,10 +356,12 @@ func writeManifest(out string, o options, j *job, pkgName string) error {
 }
 
 type manifestFile struct {
-	Name     string    `json:"name"`
-	Entry    entryJSON `json:"entry"`
-	Provides []string  `json:"provides"`
-	Risk     string    `json:"risk,omitempty"`
+	Name         string    `json:"name"`
+	Entry        entryJSON `json:"entry"`
+	Provides     []string  `json:"provides"`
+	Capabilities []string  `json:"capabilities,omitempty"`
+	Locales      []string  `json:"locales,omitempty"`
+	Risk         string    `json:"risk,omitempty"`
 }
 
 type entryJSON struct {
