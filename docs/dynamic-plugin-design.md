@@ -1,5 +1,5 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-11-30 @ 2015da6 -->
+<!-- docs-sync: 2026-11-30 @ 3e3c397 -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
 > 三级模型的总形状见 [contracts.md](contracts.md) §6.2；Tier-1 的完整契约见
@@ -43,8 +43,9 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
 
 ## 3. 宿主侧形状
 
-- **解释器**：yaegi `interp.Interp`，每插件一个实例。符号表 = stdlib 全量
-  **减**黑名单子集（§4）+ pluginapi 导出表（`pluginapi.Exports()`，v1 新增文件）
+- **解释器**：yaegi `interp.Interp`，每插件一个实例。符号表 = 标准库**子集**
+  （`internal/adapter/yaeplug/stdlibsub`，范围与取舍见 §4 第 2 条）+ pluginapi 导出表
+  （`pluginapi.Exports()`，v1 新增文件）
   + 接口包装表：yaegi extract 为 pluginapi 生成的 `_X` 包装类型（实例的供给面要
   以二元接口穿出解释边界，包装类型只被宿主装载器持有，放 `adapter/yaeplug`，
   冻结模块不背这坨生成代码）。
@@ -62,14 +63,32 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
    `interp.Eval`，最后按清单入口取工厂。逐文件意味着同一包里「后面文件定义的符号，
    前面的文件看不见」——被引用的文件文件名要排在前面（作者侧的迁移工具把整包合成一个
    文件，绕开这条）。
-2. **符号边界**：stdlib 符号表剔除 `os.Exit`、`syscall`、`unsafe` 及同类（yaegi 的
-   restricted stdlib 思路）；`os/exec` 与 `os/signal` 均**放行**（用户拍板 2026-11-29）——
-   动态插件可以拉起本地子进程、走 stdio/TCP/HTTP 与外部程序通信，也可以注册自己的信号
-   处理器、覆盖宿主的 Ctrl+C 语义（signal.Notify 多订阅者并存——插件与宿主都会收到
-   通知，插件可自行消化或调 signal.Reset 回退默认行为，宿主语义被谁改了由启用行为本身
-   背书）。这与「装 = 信任」口径一致（Tier-1 同样做得到）。这不是安全边界
-   ——解释代码仍可做进程内任何 Go 能做的事——只是防「写坏」：误调 `os.Exit` 不至于带走
-   宿主。
+2. **符号边界与标准库范围**：符号表 = **标准库子集**（`internal/adapter/yaeplug/stdlibsub`）
+   + pluginapi 导出表 + 预注册第三方表，不用 yaegi 的全量 `stdlib.Symbols`。原因在体积：
+   全量表用 `reflect.ValueOf` 引用 317 个包的导出符号，链接器的死代码消除一个都删不掉，
+   `database/sql`、`debug/elf`、`net/http/httptest` 这些插件永远走不到的包会全进二进制
+   （同一份源码实测 81 → 72 MiB；只 import 解释器的空程序 31.5 → 8.0 MiB）。yaegi 作者
+   在 traefik/yaegi#1555 给的口径也是「自己写一份只含需要的包的 stdlib」。
+
+   清单（30 个）：`bufio` `bytes` `context` `crypto/rand` `encoding/base64` `encoding/hex`
+   `encoding/json` `errors` `fmt` `io` `maps` `math` `net` `net/http` `net/url` `os`
+   `os/exec` `os/signal` `path` `path/filepath` `regexp` `slices` `sort` `strconv` `strings`
+   `sync` `sync/atomic` `time` `unicode` `unicode/utf8`。加一个包：从 yaegi 同版本的
+   stdlib 目录拷 `go1_22_<名字>.go`、把 package 行改掉、同步本节清单——清单同时是
+   `SupportedImports()` 的内容，所以迁移检查工具与装载器永远同口径。
+
+   排除项：`unsafe` / `syscall`（yaegi 的受限 stdlib 本就不提供）；`os.Exit` 从 `os`
+   包里剔除（yaegi 自己也把它换成了 panic wrapper，剔除让缺符号在装载期就报出来，
+   而不是等调用才炸）。
+
+   **`os/exec` 是手写表**：yaegi 的生成清单里根本没有它（只有 `os os/signal os/user`），
+   没有 `go1_22_*.go` 可拷，`stdlibsub/exec.go` 是一张十来行的 `reflect.ValueOf` 表
+   （类型 + 包级函数，`Cmd` 的方法由解释器反射自动获得）。这张表不随 gofmt / vet
+   校验，标准库增删导出符号时它不会报错——加符号要手工补一行，`TestExecSubprocess`
+   真跑一次子进程把「能拉起、能取回 stdout」钉住。
+
+   这不是安全边界——解释代码仍可做进程内任何 Go 能做的事——只是防「写坏」与体积取舍：
+   全量表的代价是每个用户都背十几兆自己用不到的代码。
 3. **预注册第三方符号表**：stdlib 之外，宿主可把精选第三方库的符号表（yaegi extract
    生成，contrib 形状）编进二进制，动态插件即可 import 该库。逐库评估后只增不改：纯 Go、
    许可入 THIRD-PARTY-NOTICES、体积与安全面过审才进表；插件作者不能自带依赖——表里没有
@@ -190,14 +209,16 @@ func New(cfg *v1.Host) (v1.FaceSet, error) {
 
 ## 9. 能力边界清单
 
-**能做（信任模型内不设限）**：pluginapi/v1 的全部供给面；拉起本地子进程（`os/exec`）
-并经 stdio/TCP/HTTP 与外部程序通信；自由联网（HTTP/任意 stdlib 客户端）；拿宿主注入的
-密钥与附件库；对 `<profile>/plugin-data/<name>` 做持久化；本地化文案。
+**能做（信任模型内不设限）**：pluginapi/v1 的全部供给面；预注册范围内的标准库与第三方库
+（§4 第 2 条清单）；自由联网（`net/http`，可自建客户端）；拉起本地子进程并经
+stdio/TCP/HTTP 与外部程序通信（`os/exec`）；拿宿主注入的密钥与附件库；
+对 `<profile>/plugin-data/<name>` 做持久化；本地化文案；注册信号处理器覆盖宿主的
+Ctrl+C 语义（`os/signal` 多订阅者并存，`signal.Reset` 可回退）。
 
 **做不到 / 不承诺**：进程隔离（崩溃伤宿主——panic 有边界但资源不隔离）；卸载杀
 goroutine（作者自管）；强沙箱（要隔离走 Tier-2）；性能敏感的纯计算（解释慢，走 Tier-1
 编译期）；`unsafe` / `syscall`（符号黑名单挡掉）；自带第三方依赖（符号表里没有的库
-import 即报因，可用面见 §4 预注册表）。
+import 即报因，可用面见 §4 预注册表与标准库清单）。
 
 ## 10. 验收
 

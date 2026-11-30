@@ -18,8 +18,9 @@ func TestSupportedImportsCoversSymbols(t *testing.T) {
 	for _, p := range list {
 		have[p] = true
 	}
-	// 每一类各抽一条：stdlib 无斜杠、stdlib 带斜杠、pluginapi、预注册第三方。
-	for _, want := range []string{"os", "net/http", "github.com/Tonyjh07/Aquarius/pluginapi", "gopkg.in/yaml.v3"} {
+	// 每一类各抽一条：stdlib 无斜杠、stdlib 带斜杠、手写表（os/exec 没有上游
+	// go1_22_*.go，最容易被漏掉）、pluginapi、预注册第三方。
+	for _, want := range []string{"os", "path/filepath", "os/exec", "github.com/Tonyjh07/Aquarius/pluginapi", "gopkg.in/yaml.v3"} {
 		if !have[want] {
 			t.Errorf("清单缺 %q", want)
 		}

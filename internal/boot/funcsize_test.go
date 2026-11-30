@@ -5,6 +5,7 @@ package boot
 // 减少；确实要新增长函数，先拆，再在提交说明里写明理由。
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -57,6 +58,11 @@ func TestLongFunctionsDoNotGrow(t *testing.T) {
 			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return nil
 			}
+			// 生成文件不设闸门：yaegi extract 产出的符号表是「一行一个符号」的清单
+			// （stdlibsub 的 init 最长 298 行），拆开只会让「符号有没有全进表」更难核对。
+			if isGenerated(path) {
+				return nil
+			}
 			fset := token.NewFileSet()
 			f, perr := parser.ParseFile(fset, path, nil, 0)
 			if perr != nil {
@@ -100,4 +106,17 @@ func TestLongFunctionsDoNotGrow(t *testing.T) {
 	if maxLines > longFuncMaxLines {
 		t.Errorf("最长函数 %d 行，超过上限 %d", maxLines, longFuncMaxLines)
 	}
+}
+
+// isGenerated 认 Go 惯例的生成标记（`// Code generated ... DO NOT EDIT.`，须在 package
+// 声明之前）。stdlib 子集的 go1_22_*.go 都是这样开头的，改它们等于下次同步时白改。
+func isGenerated(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, 2048)
+	n, _ := f.Read(buf)
+	return bytes.Contains(buf[:n], []byte("// Code generated"))
 }

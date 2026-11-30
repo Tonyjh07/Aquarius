@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-11-30 @ d75e6ac -->
+<!-- docs-sync: 2026-11-30 @ 3e3c397 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -678,8 +678,13 @@ go run ./cmd/aqbuild -plugin ../aq-memory-plugin -plugin ../aq-notes -hook multi
 
 1. **一个目录一个包**：源码平铺，子目录不进装载。拆成 `memplug/` + `store/` 这种要并进
    同一个目录。
-2. **只能用符号表里的库**：标准库的受限集、`pluginapi`、宿主预注册的几个第三方库。表外
-   的库 import 即拒载——动态插件不能自带依赖。
+2. **只能用符号表里的库**：`pluginapi`、宿主预注册的几个第三方库，以及一份标准库子集——
+   `bufio` `bytes` `context` `crypto/rand` `encoding/base64` `encoding/hex` `encoding/json`
+   `errors` `fmt` `io` `maps` `math` `net` `net/http` `net/url` `os` `os/exec` `os/signal`
+   `path` `path/filepath` `regexp` `slices` `sort` `strconv` `strings` `sync` `sync/atomic`
+   `time` `unicode` `unicode/utf8`。表外的库 import 即拒载——动态插件不能自带依赖。清单是宿主
+   编译期定的：`unsafe` / `syscall` 不在（解释器本就不提供），`os.Exit` 也不在（会带走宿主
+   进程）；插件要用清单外的库得先让宿主把它加进符号表，改插件没用。
 3. **入口返回 FaceSet，逐面赋值**：
 
 ```go

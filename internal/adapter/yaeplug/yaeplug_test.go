@@ -217,19 +217,13 @@ func TestCreateEntryPanicRecovered(t *testing.T) {
 	}
 }
 
-// TestOsExitBlacklisted 符号黑名单在解释器里没有 os.Exit：引用它的源码装载不报错
-// （缺符号要到调用点才暴露），Create 时入口解释失败、panic 被收成报因，宿主活着。
+// TestOsExitBlacklisted 符号黑名单在解释器里没有 os.Exit：引用它的源码在装载期就被
+// 拒载。yaegi 在 Eval 函数体时就解析引用的符号，所以不是「装上等调用才炸」——这比
+// 让插件带着一颗雷跑起来要好。
 func TestOsExitBlacklisted(t *testing.T) {
 	p := find(t, loadAll(t), "osexit")
-	if p.Err != nil {
-		t.Fatalf("装载期不报因（缺符号调用期才暴露）：%v", p.Err)
-	}
-	if p.Factory == nil {
-		t.Fatal("osexit 应给出工厂（拒因在 Create）")
-	}
-	_, err := p.Factory.Create(fakeHost{})
-	if err == nil || !strings.Contains(err.Error(), "os.Exit") {
-		t.Fatalf("Create 应报 os.Exit 不可用：%v", err)
+	if p.Err == nil || !strings.Contains(p.Err.Error(), "no symbol Exit") {
+		t.Fatalf("装载期应报 os.Exit 不可用：%v", p.Err)
 	}
 }
 
@@ -261,4 +255,29 @@ type faceMemoryStub struct{}
 
 func (faceMemoryStub) Recall(context.Context, v1.MemoryRequest) (v1.MemoryContext, error) {
 	return v1.MemoryContext{}, errors.New("stub")
+}
+
+// TestExecSubprocess 手写的 os/exec 符号表要真能拉起子进程。这张表没有上游
+// go1_22_*.go 可拷（yaegi 的生成清单里就没有 os/exec），靠人维护，所以得用一次
+// 真调用钉住：只验「符号在表里」查不出 Cmd 的方法有没有被解释器正确反射。
+func TestExecSubprocess(t *testing.T) {
+	p := find(t, loadAll(t), "execplug")
+	if p.Err != nil {
+		t.Fatalf("execplug 拒载：%v", p.Err)
+	}
+	inst, err := p.Factory.Create(fakeHost{})
+	if err != nil {
+		t.Fatalf("Create 失败：%v", err)
+	}
+	tp, ok := inst.(v1.ToolProvider)
+	if !ok {
+		t.Fatal("实例给不出工具面")
+	}
+	res, err := tp.Execute(context.Background(), v1.ToolCall{Name: "exec"})
+	if err != nil || !res.OK {
+		t.Fatalf("执行失败：res=%+v err=%v", res, err)
+	}
+	if !strings.Contains(res.Output, "exec-ok") {
+		t.Fatalf("子进程输出不符：%q", res.Output)
+	}
 }
