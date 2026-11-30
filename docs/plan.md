@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-30 @ 651c790 -->
+<!-- docs-sync: 2026-11-30 @ c4c9731 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -316,6 +316,22 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   字段名与位置逐一一致），不是判「版本相等」——这样宿主末尾加字段时不必重跑每个插件的
   `go mod vendor`；破坏性变更（改名、换序、删字段、改类型）一律开新类型名。这个负担为 v2
   独有：v0 下插件 `import pluginapi` 拿的是宿主符号表里的符号，目录里没有副本，不会出现版本不一致。
+- **Tier-3 可用依赖的边界**（v2 实测，给作者指南定口径）：体积按依赖树**整包**拷——空插件带
+  `pluginapi` 68 KB / 16 文件；`protobuf/proto` + `protojson` 623 KB / 88 文件；
+  `prometheus/client_golang` 10.4 MB / 589 文件 / 10 个模块；`k8s.io/client-go` 14.9 MB /
+  909 文件 / 26 个模块（八成以上是传递依赖）。`vendor/` 必须入库，插件仓库 clone 下来就是十几兆。
+  装载：空插件 87 ms、堆增 16 MiB；protobuf 插件 464 ms、堆增 29 MiB（约每 KB 源码 0.6 ms）；
+  十个插件全装多等 3–5 秒，默认上限（64 MiB 源码 / 5 万文件 / 5000 包）不算瓶颈。执行：紧循环
+  累加 300 万次，解释 38 ms 对 native 3.1 ms，12.4 倍（有 AOT 副本的库约 1/4.9）。重库多数
+  **装不上**：`unsafe` 要 `UseUnsafe`，`syscall`/`expvar`/`os/exec` 要 `Unrestricted` 与
+  `RealProcess`（D357 的「装即信任」已覆盖），真正的墙是汇编——`x/sys/windows` 的
+  `syscall_loadlibrary` 没有 Go 函数体，`StubAssembly` 只过装载、过不了 preflight，于是
+  k8s / prometheus / docker / gopsutil 在 Windows 上都不能用。IPC：标准库 `net`（UDS、TCP、
+  `net/rpc` + `jsonrpc`）通；插件用 `os.OpenFile("\\.\pipe\<name>")` 连命名管道也通（`os` 是
+  标准库，走 native 的 `CreateFile`）；建管道要 `CreateNamedPipe`，标准库没暴露，得宿主
+  `RegisterNativePackage` + `Options.Modes` 钉 `ModeNative`、插件 vendor 一份声明（实测通）；
+  gRPC（13.2 MB）与 `go-winio`（1.7 MB）都撞汇编墙。口径：Tier-3 适合「自写的逻辑 + 小依赖 +
+  标准库 IPC」，需要重型 SDK 或依赖里带汇编的走 Tier-1。
 - MCP sampling（server 借用宿主模型）
 - **厂商私有思考块回传**：GPT-OSS/vLLM 系回传键名 `reasoning`（D42 现发 `reasoning_content`，
   vLLM 兼容两者）——接入此类提供商时由适配器做键名映射
