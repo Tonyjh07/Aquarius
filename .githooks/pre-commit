@@ -1,0 +1,40 @@
+#!/bin/sh
+# 提交前拦三类常见问题：Go 未格式化、文档只改了标记、新增文档缺标记。
+# 启用：git config core.hooksPath .githooks
+# 这是本机拦截，不替代门禁（go run ./cmd/ci）；绕开用 --no-verify，但别习惯这么干。
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+
+# 1. staged 的 Go 文件必须已 gofmt
+go_files=$(printf '%s\n' "$staged" | grep -E '\.go$' || true)
+if [ -n "$go_files" ]; then
+	bad=$(gofmt -l $go_files || true)
+	if [ -n "$bad" ]; then
+		echo "gofmt 未通过，先格式化这几个文件："
+		printf '%s\n' "$bad"
+		exit 1
+	fi
+fi
+
+# 2. 只动文档头标记、正文没变 —— 标记记录的是内容的最近一次改动，空刷会让它失去意义
+md_files=$(printf '%s\n' "$staged" | grep -E '\.md$' || true)
+for f in $md_files; do
+	changed=$(git diff --cached -U0 -- "$f" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' || true)
+	[ -z "$changed" ] && continue
+	other=$(printf '%s\n' "$changed" | grep -vE '^[+-][[:space:]]*<!-- docs-sync: ' || true)
+	if [ -z "$other" ]; then
+		echo "只改了文档头标记，正文没变：$f"
+		echo "标记是「内容最近一次改动」的注记，不是每次提交的邮戳；要改就改正文，否则撤回这一行。"
+		exit 1
+	fi
+done
+
+# 3. 动过文档就检查标记是否齐全
+if [ -n "$md_files" ]; then
+	if ! go run ./cmd/docsync -check >/dev/null 2>&1; then
+		go run ./cmd/docsync -check
+		exit 1
+	fi
+fi
+
+exit 0
