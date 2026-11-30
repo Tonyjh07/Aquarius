@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-29 @ 8cb8ec3 -->
+<!-- docs-sync: 2026-11-30 @ 96fd626 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -284,6 +284,20 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 
 - **插件仓库安装入口**：宿主内置「输入仓库链接安装插件」（动态插件的获取方式从手动放
   目录升级为内置安装面；连带版本与更新检查）。启用插件即信任的口径不变（D357）。
+- **yaegi v2 迁移评估**（等上游 API 冻结，非「发版」）：Tier-3 的入口形态至今没有对外承诺——
+  `pluginapi/v1.0.0` 只冻结 Tier-1 契约，`FaceSet` 在其后新增（[plugin-design.md](plugin-design.md)
+  §1）。因此可以整条线换掉，不必维护 v0/v2 双轨或写兼容层；省的是兼容与用户迁移成本，
+  改造的工作量不变。
+  实测 v2.0.1 的这些环节都通：`New(*Host) (FaceSet, error)` 原样可用、`FaceSet` 能转回 Go
+  原类型、`Commands()`/`Run`、同 module 子包、插件 panic 收成 `error`；
+  `yaegiwrap.go` 的 wrapper 形态与 v2 的 `Package.Wrappers` 一致，可直接复用；
+  `aqmigrate` 的「合成单文件」可废弃（v2 按 Go 包做类型检查，跨文件与子包原生支持）。
+  三条硬成本让现在不值得切：① 体积翻倍——空程序 vm 43.9 / host 57.4 MiB，主程序预计
+  107–121 MiB，且 D361 的 30 包子集裁剪在 v2 上失效（`stdtypes` 要完整导出数据，少一个包，
+  插件 import 这个包就是类型错误）；② 上游明称 experimental，API 还会动；③ AOT 副本要求同
+  patch 版本，与「跟 Go 漏洞补丁升级」的节奏冲突（升 patch 要重跑 `scripts/aotgen.sh`）。
+  另有 8 个预注册第三方库在 v2 的 24 个 AOT 副本里覆盖不全（缺 `uuid`、`x/net/html`、
+  `x/crypto/ssh`），这些只能让插件 vendor 源码走解释模式，是迁移中最大的不确定项。
 - MCP sampling（server 借用宿主模型）
 - **厂商私有思考块回传**：GPT-OSS/vLLM 系回传键名 `reasoning`（D42 现发 `reasoning_content`，
   vLLM 兼容两者）——接入此类提供商时由适配器做键名映射
