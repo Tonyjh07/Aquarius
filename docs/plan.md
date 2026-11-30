@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-30 @ 261d74b -->
+<!-- docs-sync: 2026-11-30 @ a055431 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -292,10 +292,12 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   原类型、`Commands()`/`Run`、同 module 子包、插件 panic 收成 `error`；
   `yaegiwrap.go` 的 wrapper 形态与 v2 的 `Package.Wrappers` 一致，可直接复用；
   `aqmigrate` 的「合成单文件」可废弃（v2 按 Go 包做类型检查，跨文件与子包原生支持）。
-  三条硬成本让现在不值得切：① 体积翻倍——空程序 vm 43.9 / host 57.4 MiB，主程序预计
-  107–121 MiB，且 D361 的 30 包子集裁剪在 v2 上失效（`stdtypes` 要完整导出数据，少一个包，
-  插件 import 这个包就是类型错误）；② 上游明称 experimental，API 还会动；③ AOT 副本要求同
-  patch 版本，与「跟 Go 漏洞补丁升级」的节奏冲突（升 patch 要重跑 `scripts/aotgen.sh`）。
+  三条硬成本让现在不值得切：① 体积——release 构建（`-s -w -trimpath`）从 51.5 MiB 涨到
+  约 67 MiB（带 AOT 副本）或约 57 MiB（只 `vm`、不带 AOT，标准库走源码解释）；开发构建
+  从 81 MiB 涨到约 107 MiB。且 D361 的 30 包子集裁剪在 v2 上失效（`stdtypes` 要完整导出
+  数据，少一个包，插件 import 这个包就是类型错误）；② 上游明称 experimental，API 还会动；
+  ③ AOT 副本要求同 patch 版本，与「跟 Go 漏洞补丁升级」的节奏冲突（升 patch 要重跑
+  `scripts/aotgen.sh`）。
   另有 4 个库（`uuid`、`x/net/html`、`x/text` 三条 path、`x/crypto/ssh`）不在 v2 的 AOT
   清单里，只能自己跑 `aotgen` 补副本、改用 native 注册，或放开让插件 vendor 源码走解释
   模式——三条路都要重新定「插件能不能自带依赖」这条口径（v0 的答案是「不能」）。这项可以
