@@ -1,5 +1,5 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-11-29 @ 6970db5 -->
+<!-- docs-sync: 2026-11-30 @ c7f631a -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
 > 三级模型的总形状见 [contracts.md](contracts.md) §6.2；Tier-1 的完整契约见
@@ -58,7 +58,10 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
 
 ## 4. 解释器装配与黑名单
 
-1. **加载**：读插件目录全部 `.go` 文件，`interp.Eval` 出 `Factory`（入口约定见 §6）。
+1. **加载**：读插件目录的非测试 `.go` 文件（`_test.go` 跳过），按文件名序逐个
+   `interp.Eval`，最后按清单入口取工厂。逐文件意味着同一包里「后面文件定义的符号，
+   前面的文件看不见」——被引用的文件文件名要排在前面（作者侧的迁移工具把整包合成一个
+   文件，绕开这条）。
 2. **符号边界**：stdlib 符号表剔除 `os.Exit`、`syscall`、`unsafe` 及同类（yaegi 的
    restricted stdlib 思路）；`os/exec` 与 `os/signal` 均**放行**（用户拍板 2026-11-29）——
    动态插件可以拉起本地子进程、走 stdio/TCP/HTTP 与外部程序通信，也可以注册自己的信号
@@ -117,6 +120,9 @@ func New(cfg *v1.Host) (v1.FaceSet, error) {
 	return fs, nil
 }
 ```
+
+作者侧把已有插件改造成这个入口（检查、摊平目录、生成骨架）见
+[plugin-guide.md](plugin-guide.md)「同一个插件，换成动态形态」，工具是 `cmd/aqmigrate`。
 
 装载器对 FaceSet 与清单 `provides` 做一致性校验（声明了面但字段为 nil、或赋了未声明的
 面，都拒载并报因），然后把 FaceSet 装进一个固定转发适配器交给 tierone——tierone 的
