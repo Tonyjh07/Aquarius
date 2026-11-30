@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-30 @ 3289ef4 -->
+<!-- docs-sync: 2026-11-30 @ 651c790 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -305,6 +305,17 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   清单里，只能自己跑 `aotgen` 补副本、改用 native 注册，或放开让插件 vendor 源码走解释
   模式——三条路都要重新定「插件能不能自带依赖」这条口径（v0 的答案是「不能」）。这项可以
   不阻塞迁移：现有唯一真实插件 `aq-memory-plugin` 零第三方依赖，8 个库至今没有真实使用者。
+  v2 还把插件分发形态改成完整 Go module，依赖必须 vendor：装载器只认「module 自己的目录」与
+  「`vendor/`」两处，`replace` 不参与定位源码，包目录也不许跑出 module。于是每个插件多一份
+  `pluginapi` 源码（16 个非测试文件，68 KB）；第三方库按包粒度整包拷入，只 import
+  `x/text/encoding/simplifiedchinese` 就会带进近 1 MB。磁盘代价可忽略，麻烦在版本不一致的后果：
+  v2 只对 AOT 副本校验「module 版本 + 源码哈希」，native 表不校验，而跨边界转换按 struct
+  字段**位置**做。实测三种错配——插件少字段：成功，新字段零值；插件多字段：
+  `reflect: Field index out of range`；同位置改字段名：**静默错位**（插件填 `Title`，宿主
+  读到 `Name`）。所以装载前的检查要判「形状兼容」（宿主形状是插件形状的同前缀超集，共有
+  字段名与位置逐一一致），不是判「版本相等」——这样宿主末尾加字段时不必重跑每个插件的
+  `go mod vendor`；破坏性变更（改名、换序、删字段、改类型）一律开新类型名。这个负担为 v2
+  独有：v0 下插件 `import pluginapi` 拿的是宿主符号表里的符号，目录里没有副本，不会出现版本不一致。
 - MCP sampling（server 借用宿主模型）
 - **厂商私有思考块回传**：GPT-OSS/vLLM 系回传键名 `reasoning`（D42 现发 `reasoning_content`，
   vLLM 兼容两者）——接入此类提供商时由适配器做键名映射
