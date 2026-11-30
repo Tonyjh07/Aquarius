@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-30 @ 96fd626 -->
+<!-- docs-sync: 2026-11-30 @ 261d74b -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -296,8 +296,10 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   107–121 MiB，且 D361 的 30 包子集裁剪在 v2 上失效（`stdtypes` 要完整导出数据，少一个包，
   插件 import 这个包就是类型错误）；② 上游明称 experimental，API 还会动；③ AOT 副本要求同
   patch 版本，与「跟 Go 漏洞补丁升级」的节奏冲突（升 patch 要重跑 `scripts/aotgen.sh`）。
-  另有 8 个预注册第三方库在 v2 的 24 个 AOT 副本里覆盖不全（缺 `uuid`、`x/net/html`、
-  `x/crypto/ssh`），这些只能让插件 vendor 源码走解释模式，是迁移中最大的不确定项。
+  另有 4 个库（`uuid`、`x/net/html`、`x/text` 三条 path、`x/crypto/ssh`）不在 v2 的 AOT
+  清单里，只能自己跑 `aotgen` 补副本、改用 native 注册，或放开让插件 vendor 源码走解释
+  模式——三条路都要重新定「插件能不能自带依赖」这条口径（v0 的答案是「不能」）。这项可以
+  不阻塞迁移：现有唯一真实插件 `aq-memory-plugin` 零第三方依赖，8 个库至今没有真实使用者。
 - MCP sampling（server 借用宿主模型）
 - **厂商私有思考块回传**：GPT-OSS/vLLM 系回传键名 `reasoning`（D42 现发 `reasoning_content`，
   vLLM 兼容两者）——接入此类提供商时由适配器做键名映射
