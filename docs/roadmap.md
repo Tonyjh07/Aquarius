@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-11-29 @ 54f4421 -->
+<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -28,8 +28,8 @@
 | M6 底座与跨平台 | **执行序**：① 配置底座破坏性改造（profile 目录化 + provider 列表化 + fallback）→ ② GUI 跨平台抽象层（平台接口 + `uigui` 去平台化 + 非 Windows 降级实现）→ ③ 对话树 UI（relation-map，形态规格见 [relation-map-design.md](relation-map-design.md)：整树快照 + 左栏会话 + 关系图自绘 + 内核删除任意会话/改名补洞） | 三门禁全绿；① 旧 config 报清晰提示、profile 切换重启生效且数据隔离；② `GOOS=linux go build ./...` 通过、非 Windows Gio 常规窗可交互（降级非桩）、Windows 行为零回归；③ relation-map 正确呈现树/版本链（层号色带、形状=Role、主干可辨，公理集自检清单逐条过）、左栏切会话、点节点 `/goto`、任意会话删除与改名可用 | 已完成 |
 | M11 屏幕捕获与语音 | `port.Capture` + `screencap`（`PrintWindow`/`BitBlt`）；`window_list` / `screen_capture` 内置工具；`port.Transcriber`/`Synthesizer` 实现 + `micwin` 采集 + `audioplay` 播放；`/mic` 命令与 GUI 语音槽；设置窗「语音」页（含风格控制与试听） | 模型能列窗口、抓全屏、抓**被遮挡窗口**并正确描述画面；语音键说话 → 转写回填输入框 → 发送；`output.tts` 开启后回答自动播报，风格指令与标签实际改变音色表现；非 Windows 明示不支持；全门禁通过 | 已完成（S12/S8/S8b） |
 
-**版本基线**：`v1.0.0` 已于 2026-11-28 发布（tag `v1.0.0`，子模块 tag `pluginapi/v1.0.0`
-指向同一提交），上一版 `v0.9.0` 已于 2026-11-22 发布（tag `v0.9.0`）。各版发布
+**版本基线**：`v1.1.0` 已于 2026-11-30 发布（tag `v1.1.0`，子模块 tag `pluginapi/v1.1.0`
+指向同一提交），上一版 `v1.0.0` 已于 2026-11-28 发布（tag `v1.0.0`）。各版发布
 日期与 tag：v0.1.0 2026-10-23（`3c2767b`）、v0.2.0 2026-10-26（`20cd9f6`）、v0.3.0 2026-10-30
 （`5e14bc8`）、v0.4.0 2026-11-01（`1e671d2`）、v0.5.0 2026-11-06、v0.6.0 2026-11-08、
 v0.7.0 2026-11-12。每版交付了什么、对应哪些决策：逐项事实见 [releases/](releases/) 的发布说明，
@@ -50,14 +50,13 @@ v0.7.0 2026-11-12。每版交付了什么、对应哪些决策：逐项事实见
   样例插件 aq-memory-plugin（store/工具面/命令面/面板/迁移/参数页）、四层验收端到端测试
   （`plugin_e2e_test.go`）、设置窗「工具与 MCP」页三件改造、确认条折叠、internal/arch 四条
   架构守门与三笔共享层收敛重构（uicommon / 音频骨架 / 注入重试）。
-
-- **v1.1.0（进行中，2026-11-29 起）**：装配根抽包——`cmd/aquarius` 全部装配代码（wiring、
+- **v1.1.0**：装配根抽包——`cmd/aquarius` 全部装配代码（wiring、
   bootstrap/profile、config IO、assemble_* 端口装配、插件宿主接线、管理面、doctor/crash/notify、
   UI 选择与主循环）平移进 `internal/boot`，对外只暴露 `Run(Opts)`；`cmd/aquarius` 改薄壳
   （version 注入 + pluginext 编译期接入口 + Windows 资源，flag 名契约归 boot）。行为不变：
   全门禁绿、`-version` 输出逐字一致；同批次修复设置窗左栏点选把选中页滚到顶（gio ScrollTo
   对可见项会把项对齐视口开头，改按可见性判定）。包职责与边界见 development.md「装配根包」。
-- **v1.1.0（续）· Tier-3 动态 Go 插件（2026-11-29 完成）**：D357 yaegi 改道落盘——T1
+- **v1.1.0 · Tier-3 动态 Go 插件（2026-11-29 完成）**：D357 yaegi 改道落盘——T1
   `pluginapi.Exports()` 符号表（v1 新增）、T2 tierone 运行期注册（Register/Swap/Unregister，
   状态机/启停写回/管理面/记忆独占全复用）、T3 `adapter/yaeplug` 装载器（stdlib 减
   `os.Exit` 黑名单、FaceSet 入口契约、panic 逐调用 recover、拒载软启动、预注册第三方表
@@ -65,7 +64,6 @@ v0.7.0 2026-11-12。每版交付了什么、对应哪些决策：逐项事实见
   Tier-2 发现跳过 entry 清单）、T5 e2e 验收（真进程全链：装载/短名调用/命令直达/config
   持久化/reload/目录删除摘除）。配套 D358 统一命名空间：host/plugin/mcp 三级、命令面渐进
   短名（host > mcp > plugin 抢占）、工具面单地址（末段唯一给短名），撞名条目不再静默丢弃。
-  剩余：实机行为验收（plan.md）。
 
 ---
 

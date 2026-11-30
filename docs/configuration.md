@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-11-22 @ 481e52c -->
+<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -17,7 +17,7 @@
 ```
 
 - `--profile <name>`：进程级覆盖指针（**不写回**）；指向不存在的 profile 启动即报错并列出可用名，不自动创建。
-- 指针文件不存在 = 首次运行：写指针（指向 `default`）+ `profiles/default/config.json` 模板后退出；某 profile 的 `config.json` 缺失时同样只写该 profile 的模板。
+- 指针文件不存在 = 首次运行：写指针（指向 `default`）+ `profiles/default/config.json` 模板；模板的 `ui.kind` 是 `gui`，写完直接进引导窗，只有 `tui` / `repl` 打印指引后退出。某 profile 的 `config.json` 缺失时同样只写该 profile 的模板。
 - **切换 = 重启生效**：进程内不热切。设置窗「Profile」区可新建 / 复制当前 / 切换（切换 = 原子写指针）；「复制」仅复制配置（新 profile 以当前 profile 的 config.json 为底，**不带会话/记忆/附件数据**）。
 - 旧单文件 config（目录化之前的布局）启动即显式报 `ErrLegacyConfig` 并给出手工迁移步骤——**不做自动迁移**，沿 storejson `ErrLegacyFormat` 规则。
 
@@ -39,7 +39,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 的 `/doctor`）两个动作参数：这两个参数不出现在覆盖链里，只是让进程做完一件事就退出。
 `-doctor` 不写盘——不建目录、不开日志，也不写根指针。
 
-首次运行会写入一份可运行模板并退出；改好后重新运行。
+首次运行会写入一份可运行模板；桌面形态写完直接进引导窗，终端形态打印指引后退出。
 
 ## 字段全表
 
@@ -207,7 +207,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 |---|---|---|---|
 | `permissions.level` | string | `strict` | `read-only` / `strict` / `permissive` / `full-access`；非法值启动报错；`/permission` 切换**写回**本字段 |
 | `permissions.unattended` | bool | `false` | 无人值守：模型发起的越界操作**当场拒绝**并说明，不再弹确认等人；权限等级本身不变。`/unattended [on|off]`、球/托盘菜单「无人值守」、设置窗「常规」→「权限」勾选都会**写回**本字段并热生效。你自己键入的命令确认（删除会话等）与插件授权照常询问 |
-| `permissions.overrides` | array | `[]` | 按「来源 × 工具」存放行例外，覆盖矩阵两个方向。每项 `{origin, tool, mode}`：`origin` 取 `toolrun`（本地工具）或 `acpgate`（外部代理）；`tool` 只对 `toolrun` 必填，`acpgate` 留空表示整个来源；`mode` 取 `ask` / `assist` / `allow`。**只写改过的条目**，没写的跟矩阵走。「禁用」不在这里，用 `tools.disabled` |
+| `permissions.overrides` | array | `[]` | 按「来源 × 工具」存放行例外，覆盖矩阵两个方向。每项 `{origin, tool, dir, mode}`：`origin` 取 `toolrun`（本地工具）或 `acpgate`（外部代理）；`tool` 只对 `toolrun` 必填，`acpgate` 留空表示整个来源；`dir` 把放行收窄到某个目录（确认框「以后都允许」写进来，非空时必须同时有 `tool`）；`mode` 取 `ask` / `assist` / `allow`。**只写改过的条目**，没写的跟矩阵走。「禁用」不在这里，用 `tools.disabled` |
 
 等级语义（矩阵格 = 免确认范围，矩阵外逐次确认）：
 
@@ -328,7 +328,13 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 - 本机跑法：Ollama ≥ 0.35.1 拉 `clef-flash`，那是含 joint head 的真模型；LM Studio 加载同一份
   GGUF 只会聊天、给不出概率（文件里没有那个头）。
 
-### tools（工具呈现模式，实验性）
+### tools（内置工具开关与呈现模式）
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `tools.disabled` | []string | 见下 | 内置工具禁用清单（含 `think` 草稿工具与 `context_compact`）。键缺失时按 `model.think_tool` 推导：开了就是空集，没开就是 `["think"]`；推导态不写盘，只有开关被动过才落这个键。改动**热生效** |
+
+### tools.mode（工具呈现模式，实验性）
 
 **实验性功能**：默认关闭。除 config 与「高级」页原文件编辑外，设置窗「工具与 MCP」页顶部的
 呈现模式选择行也可切换，保存后重启生效。模板不生成这一段。写了才生效，不写就当没有这个
@@ -418,7 +424,7 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 | `audio.tts.style` | string | — | 自然语言风格指令（如 `语速稍快，语气轻松`） |
 | `audio.tts.tags` | string | — | 风格标签，非空时拼成 `(标签)` 前缀置于正文开头 |
 | `audio.vad.enabled` | bool | `true` | 按说话分段：停顿够长就切成独立的一段，逐段转写 |
-| `audio.vad.threshold` | float | `0.5` | 判为「开始说话」的概率阈值，`0`–`1`；调低更灵敏、也更容易被噪声触发 |
+| `audio.vad.threshold` | float | `0.5` | 判为「开始说话」的概率阈值，`0.05`–`0.95`（`0` = 取缺省 0.5）；调低更灵敏、也更容易被噪声触发 |
 | `audio.vad.min_silence_ms` | int | `100` | 停顿多久算这一句说完，毫秒；调大则断句更少、每段更长 |
 | `audio.vad.min_speech_ms` | int | `250` | 短于这个长度的声音片段丢弃，毫秒；挡住咳嗽、敲键盘这类瞬态 |
 
@@ -626,6 +632,7 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 | `web.search.providers[].from` | string | 同 `kind` | `deepseek` 借哪个 `model.providers` 的 `base_url` 与密钥（只补没填的那项） |
 | `web.search.providers[].key` | string | 见下 | 自己的密钥（`secret:` 引用或明文）；空 = 借 `from` 的，都不借则按侧回落 |
 | `web.search.providers[].base_url` | string | 见下 | 自己的端点（自建网关/镜像）；空 = 借 `from` 的 |
+| `web.search.providers[].count` | int | 同 `web.search.count` | 这一家的缺省条数，覆盖全局值 |
 | `web.search.providers[].country` / `lang` | string | 服务端缺省 | 仅 `brave`：结果国家（`CN`）与语言（`zh-hans`） |
 | `web.search.count` | int | `8` | 缺省条数（1–20，工具参数可逐次覆盖） |
 | `web.fetch.providers` | []object | 模板带 `[{"kind":"local"}]` | 抓取提供商（有序）：`deepseek` / `local` |
@@ -668,6 +675,7 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 | `mcpServers.<name>.risk` | string | `safe` | `safe` / `confirm`：后者工具逐次确认 |
 | `plugins.<name>.enabled` | bool | `true` | 启停；`/plugin enable\|disable` 写回，即时生效 |
 | `plugins.<name>.granted` | []string | `[]` | capability allowlist |
+| `plugins.<name>.trusted` | string | 空 | 启动信任指纹：清单来自 `plugins/` 目录时，在信任门里确认过一次的声明指纹。空 = 没确认过（启动会问一次），与当前声明不符 = 描述被改过，重新问 |
 
 设置窗「MCP 与插件」为只读清单；结构化字段的编辑走「高级」页 raw JSON。
 
@@ -751,7 +759,7 @@ profile 配置 `<data>/profiles/default/config.json`：
       { "name": "deepseek",
         "kind": "openai-chat",
         "base_url": "https://api.deepseek.com/v1",
-        "keys": [ { "label": "主账号", "api_key": "secret:DEEPSEEK_API_KEY" } ],
+        "keys": [ { "label": "main", "api_key": "secret:DEEPSEEK_API_KEY" } ],
         "models": [
           { "name": "deepseek-flash", "caps": ["tools", "reasoning", "vision"], "context_window": 1000000 },
           { "name": "deepseek-v4-pro", "context_window": 1000000 }
@@ -768,37 +776,24 @@ profile 配置 `<data>/profiles/default/config.json`：
     "echo_thinking": true
   },
   "tools": { "disabled": ["think"] },
-  "ui": { "kind": "gui", "lang": "auto", "theme": "system", "scale": 1.0, "font_size": 15, "window_width": 0, "window_height": 0, "welcomed": false },
+  "skills": { "dirs": [] },
+  "ui": { "kind": "gui", "lang": "auto", "log_level": "info", "theme": "system", "scale": 1.0, "font_size": 15, "window_width": 0, "window_height": 0, "welcomed": false },
   "system_prompt": "",
   "prompts": { "modules": {}, "persona": [], "user_name": "User" },
-  "input": { "language": "auto" },
-  "skills": { "dirs": [] },
   "characters": { "prefer_system_prompt": false, "apply_post_history": true,
                   "inject_constant_book": true, "inject_examples": true },
   "title": { "enabled": true },
   "backup": { "keep": 3 },
-  "delegate": { "agents": {}, "timeout_sec": 1800 },
+  "input": { "language": "auto" },
+  "audio": { "asr": {}, "tts": {}, "vad": { "enabled": true } },
   "output": { "tts": false, "notify": true },
-  "audio": {
-    "asr": { "provider": "openai", "model": "mimo-v2.5-asr" },
-    "tts": { "provider": "openai", "model": "mimo-v2.5-tts", "voice": "冰糖" }
-  },
   "web": {
-    "search": {
-      "providers": [
-        { "kind": "deepseek" },
-        { "kind": "brave", "key": "secret:AQUARIUS_BRAVE_API_KEY", "country": "CN", "lang": "zh-hans" }
-      ],
-      "count": 8
-    },
-    "fetch": {
-      "providers": [ { "kind": "deepseek" }, { "kind": "local" } ],
-      "max_chars": 16000,
-      "proxy": "",
-      "respect_robots": true
-    },
+    "search": { "providers": [], "count": 8 },
+    "fetch": { "providers": [ { "kind": "local" } ], "max_chars": 16000 },
     "read_url": { "enabled": true }
   },
+  "delegate": { "agents": [], "timeout_sec": 1800, "max_concurrent": 2, "max_total": 4, "outside_read_max": 8,
+                "terminal": true, "terminal_ask_max": 8 },
   "mcpServers": {},
   "plugins": {},
   "permissions": { "level": "strict", "unattended": false },

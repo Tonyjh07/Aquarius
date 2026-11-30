@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-30 @ c4c9731 -->
+<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -17,33 +17,6 @@
 - 批次记号：`P<n>-<m>` 是执行批次里的条目号，跨文档引用写批次号（如 `P2-4`），不要用节号。
 
 ---
-
-## v1.1.0 主线（代码已完成，剩实机验收）
-
-> 本版两块：① 装配根抽包——多 Agent 的唯一硬前置，已完成主体（见下）；② Tier-3 动态
-> Go 插件——yaegi 解释装载、六供给面与 Tier-1 同权（D357 取代 D344 的 wasm 路线）。先收
-> 抽包的验收尾巴，再按 T1→T5 推进；批间可独立回退。
-
-### 装配根抽包（已完成主体 2026-11-29）
-
-已完成（2026-11-29，`internal/boot`）：全部装配代码平移，`cmd/aquarius` 只剩 version 注入、
-pluginext 接入口与 Windows 资源（flag 名契约也归 boot，shell 直传 `os.Args[1:]`）；包职责
-与边界见 [development.md](development.md)「装配根包」。全门禁绿、`-version` 输出逐字不变；
-已完成的事实记录见 [roadmap.md](roadmap.md)。
-
-**剩余**：实机行为验收——启动、对话、语音、插件、设置窗、退出删除数据目录逐项过一遍
-（左侧导航点选不串滚的修复已随抽包批次交付）。
-
-### Tier-3 动态 Go 插件（T1–T5，已完成 2026-11-29）
-
-> T1–T5 全部落盘（完成记录见 [roadmap.md](roadmap.md)）；规格与验收口径见
-> [dynamic-plugin-design.md](dynamic-plugin-design.md)，动机与否决见 D357。实施中新增的
-> 两块契约：`pluginapi.FaceSet`（解释器边界的供给面集合，入口函数返回它）与 D358 统一
-> 命名空间（host/plugin/mcp 三级 + 命令面渐进短名 + 工具面单地址，撞名不再静默丢弃）。
->
-> **剩余**：实机行为验收——连同装配根抽包的实机清单一起过：启动、对话、语音、设置窗、
-> 退出删除数据目录；Tier-3 专项：往真实 profile 的 plugins 目录放插件、`/plugin` 展示、
-> 对话调用工具（短名）、命令直达、改源码后 `/plugin reload`、删目录 reload 摘除。
 
 ## 多 Agent 协作装配根（2.0 方向，backlog，未排期）
 

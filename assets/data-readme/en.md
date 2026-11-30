@@ -37,12 +37,15 @@ can open and change it. Uninstalling means deleting the program and this directo
 | `audit.log` | Audit trail: one JSON line per model and tool call | program | Yes; history is lost |
 | `attachments/` | Attachment store, file names are content sha256 | program | Yes; references break |
 | `exports/` | Default destination for conversation exports | program | Yes |
+| `import-sources/` | Import ledger: which conversations already came from which source | program | Yes; duplicate detection starts over |
 | `characters/` | Imported character cards, one directory each | program | Yes |
 | `skills/` | Skill directory; drop one in and it is picked up | user / program | Yes; that skill disappears |
 | `skill-cache/`, `skill-installs.json` | Checkout cache and install ledger for skills | program | Yes; reinstalled from the ledger |
-| `plugins/` | MCP plugin declarations, one `plugin.json` each | settings window | Yes; the plugin disappears |
+| `plugins/` | Plugin directory: MCP declarations are a `plugin.json`; dynamic plugins add flat `.go` sources | settings window / user | Yes; the plugin disappears |
+| `plugin-data/` | Persistent data of compiled-in plugins, one directory each | plugin | Yes; its store disappears |
+| `plugin-tmp/` | Scratch directory of compiled-in plugins, cleared before every start | program | Yes |
 | `secrets.bin`, `secrets.key` | Local secret store: ciphertext and its key | program | No; every key must be re-entered |
-| `gui_pos.json`, `config.json.bak*` | Main window geometry, config backups | program | Yes |
+| `gui_pos.json` | Main window geometry | program | Yes |
 
 ### Four things you will actually do
 

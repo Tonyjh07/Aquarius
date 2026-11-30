@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-11-29 @ 54f4421 -->
+<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -108,16 +108,20 @@ sudo apt-get install -y golang-go xorg-dev libx11-xcb-dev libxkbcommon-dev \
 
 ```
 cmd/aquarius      入口薄壳（version 注入、pluginext 编译期接入口、Windows 资源）
+cmd/aqbuild       带编译期插件构建（-plugin 可重复）
+cmd/aqmigrate     编译期插件 → 动态插件的检查与迁移
+cmd/{ci,docsync,linuxgate,iconify}  门禁 / 文档基线 / Linux 门禁 / 图标生成
 internal/boot     装配根包（唯一知道"具体实现"的地方，见下节）
 internal/app      agent(Turn 循环) · prompt(装配/水位/记忆注入) · session(命令) · est(token 计数链)
 internal/port     端口 = 接口 + DTO（消费方定义、1–3 方法、ctx 首参）
 internal/domain   conversation(树) · tool(值对象) · perm(权限矩阵) —— 零依赖
 internal/adapter  llm(含 llm/tokenizer) / repl / storejson / memoryfs / toolbuiltin / toolrun
+                  + Tier-3：yaeplug(动态插件装载器) / plugingo(插件样例)
                   + M3：blobfs / jobproc / ingestfile / ingestclip / notify / atomicfile
                   + M4：decorate(装饰器) / mcpgate(MCP→port) / uitui(TUI)
                   + M5：uigui(Gio 悬浮球 GUI) / uigui/platform(平台能力：纯 Go、不依赖 gio，
                         Windows 实测实现 + 非 Windows 降级实现，D111)
-                  （一个适配器一个目录）
+                  （一个适配器一个目录；其余按字母序排，`ls internal/adapter` 是权威清单）
 pluginapi         对外稳定契约（独立 go.mod、只增不改；作者面 plugin-guide.md，内核侧 plugin-design.md）
 
 接口由消费方定义；错误 `fmt.Errorf("...: %w")` 包装；值对象具名类型；
@@ -137,7 +141,7 @@ pluginapi         对外稳定契约（独立 go.mod、只增不改；作者面 
 ## 装配根包（internal/boot）
 
 `internal/boot` 是可 import 的装配根：配置加载与写入、profile 与 bootstrap、端口装配
-（含装饰器叠加）、插件宿主（Tier-2 MCP 与 Tier-1）接线、doctor/crash/notify 等杂项、
+（含装饰器叠加）、插件宿主（Tier-1 编译期 / Tier-2 MCP / Tier-3 动态）接线、doctor/crash/notify 等杂项、
 UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
 
 - **对外只暴露 `Run(opts)` 与 `Opts`**：装配细节不外泄，其余符号一律非导出。
@@ -379,6 +383,12 @@ go run ./cmd/docsync -check         # 门禁：有文档缺标记即退出 1
 
 - 默认模式逐篇判定：工作区里改过的篇目写「今天 + HEAD」（提交后 HEAD 正好是那笔提交的父
   提交）；工作区干净的篇目去 git 历史里找最近一次内容改动，日期与哈希都取自那次提交。
+- **标记不是邮戳，别空刷**：它记的是这份文档内容的最近一次改动。为了让门禁变绿而逐篇刷新、
+  或习惯性跑 `-all`，会让每篇都声称「今天更新」，标记随之失去意义，真正的改动反而要去翻 git
+  才知道。规矩是：正文没变就别碰标记；真的只想留下痕迹，就写进提交说明。
+- **提交前有钩子拦**：`git config core.hooksPath .githooks` 启用后，`.githooks/pre-commit`
+  会拦三类常见问题——staged 的 Go 文件没 gofmt、某个 `.md` 只改了标记行、动过文档但有篇目
+  缺标记。钩子只做快速拦截，全量检查仍以 `go run ./cmd/ci` 为准。
   两种情形算出来一致，所以提交前跑与事后补跑等价，重复跑不改任何文件。
 - 历史扫描按「去掉标记行之后的内容」比对，只改标记的提交跳过——批量补标记不会把全仓日期
   算成同一天，缺标记的文档也走这条规则补齐。

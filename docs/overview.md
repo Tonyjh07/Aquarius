@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-11-29 @ 060e20f -->
+<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -106,8 +106,8 @@ Go 单二进制交付，数据全在 `~/.aquarius/`。不是编码工作流产�
               internal/boot（装配根：config → 端口 → 会话 → REPL）
 ```
 
-内核另含 `internal/plugin`（插件宿主：发现、grant、崩溃限次重启）——这个包只依赖 `domain`/`port`，
-和 `app` 同层；`mcpgate` 是插件宿主的协议适配器（`mcpgate → plugin` 方向正确）。
+内核另含 `internal/plugin`（插件宿主：发现、grant、崩溃限次重启）——这个包依赖 `domain`/`port`
+与 `i18n`，和 `app` 同层；`mcpgate` 是插件宿主的协议适配器（`mcpgate → plugin` 方向正确）。
 
 铁律（AGENTS.md 全文为准）：
 
@@ -137,16 +137,16 @@ Root(实节点, ID=会话ID, role=root)
 | `internal/domain/conversation` | 会话树：Root/persona/Revise/Prune/水位语义 |
 | `internal/domain/tool` | 工具值对象：Spec / Call / Result / Risk |
 | `internal/domain/perm` | 权限等级与免确认矩阵（纯函数，D22） |
-| `internal/port` | 全部端口：llm/tool/store/memory/blob/modality/ingest/job/ui/misc |
+| `internal/port` | 端口契约：llm / tool / store / memory / blob / modality / ingest / job / ui / skill / web / watch / delegate / exchange / character / settings / decide / files |
 | `internal/app` | 应用层：agent（Turn 循环）、prompt（装配/水位）、session（命令） |
-| `internal/i18n` | 界面文案：`zh` / `en` 两张 Go 表 + 一个取词口（叶子包，谁都能取词，这个包不 import 任何包；D275） |
+| `internal/i18n` | 界面文案：`zh` / `en` 两张 Go 表 + 一个取词口（叶子包，只 import 标准库，谁都能取词，本包不 import 内部包；D275） |
 | `internal/adapter/llm` | OpenAI 兼容流式适配器（SSE）+ `llm/tokenizer`（HF BPE 精确计数，D26②） |
 | `internal/adapter/repl` | REPL Presenter + Prompter（标准输入输出） |
 | `internal/adapter/storejson` | 一会话一 JSON + 一代 .bak |
 | `internal/adapter/memoryfs` | 记忆存储：全局 memories.md + 会话 `<id>.memory.md`（D23） |
-| `internal/adapter/toolbuiltin` | 内置工具：memory_* / file_* / think / term_exec / job_*（经端口契约接入，D13） |
+| `internal/adapter/toolbuiltin` | 内置工具：memory_* / file_* / think / term_exec / job_* / web_search / web_fetch / watch_start / screen_capture / window_list / ask_user / delegate / skill（经端口契约接入，D13） |
 | `internal/adapter/toolrun` | ToolRunner 门面：权限判定 → 确认 → 超时 → 裁剪（D25） |
-| `pluginapi/v1` | 对外稳定契约（独立 go.mod；**D29 后移出 M4，尚未建目录**；与 port 类型互不引用） |
+| `pluginapi/v1` | 对外稳定契约（独立 go.mod，已落位；与 port 类型互不引用） |
 | `docs/` | 文档（本目录）：地图见 [README.md](README.md) |
 
 已落位适配器（M3）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
@@ -155,7 +155,8 @@ Root(实节点, ID=会话ID, role=root)
 `internal/plugin` 宿主（发现/grant/崩溃限次重启）；
 （M5 主体已落位）：`uigui`（Gio 悬浮球 GUI，D43/§15——悬浮球/托盘/快捷键/主题/设置核心档与
 S1/S1b/S1c/S2/S2b 增强均已完成，步骤见 [roadmap.md](roadmap.md)，后续计划见 [plan.md](plan.md)）；
-待落位：`plugingo` + `pluginapi/v1`（D29 后移）；语音侧适配器（`asrchat`/`asrwhisper`/`asropenai`/
+Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源码）随 v1.1.0 落位；`plugingo` 与
+`pluginapi/v1` 也已落位。语音侧适配器（`asrchat`/`asrwhisper`/`asropenai`/
 `asrfunasr`/`mimotts`/`vitstts`/`gptsovitstts`/`zhconv`/`micwin`/`vadsilero`/`audioplay`/`outputtts`）与屏幕
 捕获（`screencap`）已随 M11 与 v0.8.0 落位。
 

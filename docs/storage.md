@@ -1,5 +1,5 @@
 # 数据布局与备份
-<!-- docs-sync: 2026-11-28 @ 75209d4 -->
+<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
 
 > 本文与 `storejson` 的实际写入磁盘行为一致；**磁盘形状以本文为准**。
 > 原则：**本地优先、用户数据主权**——全部明文，卸载 = 删二进制 + 删目录，
@@ -14,7 +14,6 @@
 ├── README.md                    # 数据目录说明（程序生成，中英同文件；手改会被下次启动覆盖）
 └── profiles/<name>/             # profile 整目录隔离（会话/记忆/附件/密钥/技能都在里面）
     ├── config.json              # 主配置（写回 = 随机临时文件 + 原子换入、0600；字段见 configuration.md）
-    ├── config.json.bak          # 上一代配置（每次写回前留）；另有 config.json.bak-<时间戳> 的历史快照
     ├── sandbox/                 # Agent 特权目录（写这里免确认，启动自动创建）
     ├── memories.md              # 全局记忆（markdown 单文件；/memory 直开）
     ├── conversations/           # 会话树，一会话一 JSON
@@ -31,6 +30,7 @@
     ├── audit.log.1              # 上一代审计日志（超过 4 MB 轮转一代）
     ├── attachments/<sha256>     # 内容寻址附件（同内容去重；启动按全量会话引用清扫）
     ├── exports/                 # 会话导出的缺省落点
+    ├── import-sources/          # 导入去重台账（按来源记已导入过哪些会话）
     ├── gui_pos.json             # 主窗位置记忆
     ├── input_history.jsonl      # 输入历史（一行一条已提交的输入；GUI 与 TUI 共用，最近 50 条）
     ├── secrets.bin              # 本机密钥库（密文；另留一代 secrets.bin.bak）
@@ -44,7 +44,10 @@
     │       ├── meta.json        # 显示名 / slug / 来源 / spec / 导入时间 / 警告 / 头像文件名
     │       ├── avatar.png       # 卡内嵌头像（没有则无此文件）
     │       └── source.charx     # 仅 .charx 来源：原压缩包整份留档
-    └── plugins/<name>/plugin.json  # MCP server 声明
+    ├── plugins/<name>/          # 插件目录，两种东西共用一级：MCP server 只放 plugin.json；
+    │                            #   动态插件是 plugin.json + 平铺的 .go 源码（清单带 entry 段才按动态插件装载）
+    ├── plugin-data/<插件>/      # 编译期插件的持久数据（插件自己的库，删声明不影响）
+    └── plugin-tmp/<插件>/       # 编译期插件的临时目录（每次新建实例前清空）
 ```
 
 - **profile 切换**：`--profile <name>` 进程级覆盖，或设置窗切换（原子写根指针）——均重启生效。
@@ -59,7 +62,9 @@
   `.tmp` + 会话记忆），文件名不变；删除时间就是主文件的改动时间（移动不改 mtime）。
   `/trash` 可列、可还原（还原 = 反向改名回 `conversations/`）、可清空；主文件改动时间超过
   30 天的条目在启动时整份清掉。`trash/` 里没有第二种要维护的形状，不建 meta 记录文件。
-- 除 `config.json` / `memories.md` / `secrets.*` 外，其余按需创建（没有后台任务时就可能没有 `jobs/`）。
+- `sandbox/` 与 `skills/` 每次启动都建（用户不必自己找路径）；其余按需创建——没有后台任务时
+  就可能没有 `jobs/`，没装插件就没有 `plugin-data/` 与 `plugin-tmp/`。
+- **`config.json` 不留备份代**：写回只走临时文件原子换入，要留底自己复制（会话文件才有 `.bak` 代）。
 - **外部代理转交的痕迹只有一份台账**：`<profile>/jobs/delegates.json` 记「哪件活、谁去做的、
   何时开始、停在哪一步」（与 `jobs/ledger.json` 同目录、同一套规则：起手记一条、终态只标状态、
   报告落到会话才删）。外部代理的过程不进会话树，也不单独写入磁盘——只有最终报告与一行摘要留在会话里。
