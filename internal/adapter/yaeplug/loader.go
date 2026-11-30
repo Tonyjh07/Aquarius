@@ -59,9 +59,12 @@ func goFiles(dir string) ([]string, error) {
 	}
 	var out []string
 	for _, en := range entries {
-		if !en.IsDir() && strings.HasSuffix(en.Name(), ".go") {
-			out = append(out, filepath.Join(dir, en.Name()))
+		// 测试文件不装载：作者把开发目录原样拷进 plugins 是常见做法，而 _test.go 依赖
+		// testing 与编译期才有的断言，Eval 到它必然报因，把整个插件拖成拒载。
+		if en.IsDir() || !strings.HasSuffix(en.Name(), ".go") || strings.HasSuffix(en.Name(), "_test.go") {
+			continue
 		}
+		out = append(out, filepath.Join(dir, en.Name()))
 	}
 	sort.Strings(out)
 	return out, nil
