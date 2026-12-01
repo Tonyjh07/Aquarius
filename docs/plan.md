@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-01 @ 04165e8 -->
+<!-- docs-sync: 2026-12-01 @ 8b218c5 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -26,9 +26,25 @@
 
 - **MCP-1 · server 管理界面**（M）：设置窗「工具与 MCP」页现在只列已配置的条目
   （`settings_page_tools.go` 只遍历 `tools.Snap.Plugins`），增删改一律要手写 `config.json`。
-  补增 / 改 / 删 / 连通测试 / 信任开关，字段面覆盖 stdio 命令、HTTP 地址与环境变量。
-  **交互照 `delegatePage` 的命令行编辑做**，不另设计一套。**验收**：界面上加一个 stdio
-  server，不碰配置文件就能在对话里调到这个 server 的工具；命令写错时，连通测试给出能读懂的原因。
+  补增 / 改 / 删 / 连通测试，以及信任门的两个入口（撤销之后的回头路）。字段面覆盖 stdio
+  命令与参数、HTTP 地址、env / headers、风险档。**交互照 `delegatePage` 的命令行编辑做**，
+  不另设计一套。**验收**：界面上加一个 stdio server，不碰配置文件就能在对话里调到这个
+  server 的工具；命令写错时，连通测试给出能读懂的原因。
+  - **MCP-1a · 宿主声明的运行期增删改**：`internal/plugin` 的 `decls` 只在 `New` / `Start`
+    建一次，`Enable` 对未知名字直接报错，运行期加不进新 server。补 `Decl(name)`、
+    `AddDecl`、`UpdateDecl`、`RemoveDecl` 与 `Probe`（拨号 → 拉一次工具面 → 关会话）；
+    增删改复用现有信任门、授权与 `saveStates`，工具面靠 `pluginSurfaces.refresh()` 的集合
+    diff 自动跟上。**先做这一层**：下面三层都建在它上面，它单独就能用假 dialer 验。
+  - **MCP-1b · 装配根管理面**：新 `internal/boot/mcpadmin.go` 实现设置窗的消费面：写前先过
+    `MCPServer.Validate`（写坏的 config 会让下次启动 fatal），`persistMCPServers` 增改删
+    `mcpServers` 条目，名字按 Tier-1 插件名与已有 server 查重。
+  - **MCP-1c · 界面**：每行可展开成字段级编辑、测试连接、删除（行内二次确认，照权限页那套
+    确认行）；页底新增区。动作一律走 `toolsAsync`——测试连接会真的起进程，同步调会冻次窗。
+  - **已拍板口径**：保存即生效，不等重启（工具面本来就热刷新）；只有 `source=config` 的条目
+    可编辑可删，`plugins/` 目录来源保持只读（那是磁盘文件定义的，界面改它只会和文件打架）；
+    测试连接测的是**未保存的草稿**；env / headers 里的 `secret:<名>` 界面只当文本存，不解析
+    也不缓存密钥；界面新增的条目不过信任门（自己写的配置即显式信任），要补的是撤销之后的
+    「重新信任」。
 - **MCP-2 · 富内容回传**（M）：`contentText` 现在把 `ImageContent` 降级成
   `[image content omitted: <mime>]`（`internal/adapter/mcpgate/tools.go`）。图片改走附件库：
   管道已经通了——`toolbuiltin` 的 `file` / `screen` 都按 `tool.ImageRef` 返回图片，装配层
