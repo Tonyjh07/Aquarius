@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
+<!-- docs-sync: 2026-12-01 @ 04165e8 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -17,6 +17,38 @@
 - 批次记号：`P<n>-<m>` 是执行批次里的条目号，跨文档引用写批次号（如 `P2-4`），不要用节号。
 
 ---
+
+## v1.2.0：MCP 收口（排期中）
+
+> 1.1.0 之后的第一版。主题是把 MCP 从「能连」做到「好用」：加一个 server 仍要手写 JSON 再
+> 重启，工具返回的图片只能变成一行占位。两项都补在现有管道上，不新开架构。执行顺序
+> MCP-1 → MCP-2；MCP-3 的核对只读不改码，可以随时插进去。
+
+- **MCP-1 · server 管理界面**（M）：设置窗「工具与 MCP」页现在只列已配置的条目
+  （`settings_page_tools.go` 只遍历 `tools.Snap.Plugins`），增删改一律要手写 `config.json`。
+  补增 / 改 / 删 / 连通测试 / 信任开关，字段面覆盖 stdio 命令、HTTP 地址与环境变量。
+  **交互照 `delegatePage` 的命令行编辑做**，不另设计一套。**验收**：界面上加一个 stdio
+  server，不碰配置文件就能在对话里调到这个 server 的工具；命令写错时，连通测试给出能读懂的原因。
+- **MCP-2 · 富内容回传**（M）：`contentText` 现在把 `ImageContent` 降级成
+  `[image content omitted: <mime>]`（`internal/adapter/mcpgate/tools.go`）。图片改走附件库：
+  管道已经通了——`toolbuiltin` 的 `file` / `screen` 都按 `tool.ImageRef` 返回图片，装配层
+  再投影成 tool 应答之后的一条 user 消息；缺的只是把 base64 落进 `AttachmentStore` 再填
+  `Images`。同时把 `EmbeddedResource` 展开为文本、`ResourceLink` 可读一次。
+  **先定规则再动码**：图片落哪个库、超限如何截、正文里还要不要留占位行。
+- **MCP-3 · 协议口径核实**（S）：现行规范是 2026-07-28——无状态核心、去掉 `initialize` 与
+  协议级 session、新增 `server/discover`、服务端发起的请求改由 MRTR（`input_required`）
+  承担。go-sdk 从 v1.7 起支持，本仓 v1.8.0 已在协商，内核自己不声明版本。要核的是代码与
+  会话口径里还剩多少「旧规范假设」（「启动即连接 + 会话生命周期」这一类），核完在
+  contracts 的 MCP 节写明「协议版本由 SDK 协商」。顺带把 SDK 升到 v1.9.0（数值精度与
+  重定向硬化）。
+- **可选 · 健康检查与懒加载**（S）：新规范去掉协议级 session 之后这条比原计划简单。先量一次
+  启动耗时，再决定做不做。
+- **尾巴**（各 S，独立可回退）：非 GBK 代码页识别、厂商思考块键名映射（`reasoning` 与
+  `reasoning_content` 双向）、`think` 参数非空校验、`lipgloss` 换 `v1.1.1` 正式 tag。
+
+**不进这一版**：yaegi v2 迁移（上游 README 仍写 API 不稳定，见「暂缓事项」的判据）、插件
+仓库安装入口（等于内置「下载并执行代码」，要单独走一轮信任面设计）、多 Agent（2.0）、
+唤醒词与声纹（路径未定）。
 
 ## 多 Agent 协作装配根（2.0 方向，backlog，未排期）
 
@@ -109,7 +141,8 @@
 
 4. **多套用户人设**（M）：命名人设表 + 会话绑定，保持「首节点快照」语义。
 5. **`cache_control` 断点**（M）：只在对应适配器做，不动配置面。
-6. **会话全文搜索**（M）：扩会话列表端口的数据面，不改存储格式。
+6. **会话搜索的界面面**（M）：跨会话搜索已随 D322 交付（`/search` 逐树扫，命令行侧够用），
+   剩的是 GUI 里的结果面——命中列表、跳转、按会话分组。扩会话列表端口的数据面，不改存储格式。
 7. **MCP server 管理界面**（M）：设置窗「工具与 MCP」页可添加服务器（stdio 命令 / HTTP 地址 /
    环境变量 / 信任），现在只能手写配置。
 8. **角色头像与会话背景**（M）：观感提升最大、成本最低；不做整套主题包（角色卡侧的头像
@@ -124,7 +157,7 @@
 
 ### 唤醒词：待定，暂不排版本
 
-**现状是两条路都不通**，原因不在代码而在分发许可与运行时：
+**卡在两处，都不在代码**：许可证干净的那条缺运行时，现成模型那条许可证不允许分发。
 
 1. **openWakeWord** 代码 Apache-2.0，但**预训练模型是 CC BY-NC-SA 4.0**（非商业 + 传染），
    不能随二进制分发，也不能靠用户「下载即用」绕过这条限制。
@@ -132,12 +165,16 @@
    模型层面干净，但 microWakeWord 要 TFLite Micro 的 INT8 运行时；Go 侧只找到 cgo 的 `mattn/go-tflite`，
    没有纯 Go 的 INT8 TFLite 解释器。为唤醒词开 cgo 会破坏「无 cgo、单二进制」的交付规则。
 
-**两条未解路径**（要先拍板走哪条，拍完再进本文排期）：
+**三条未解路径**（要先拍板走哪条，拍完再进本文排期）：
 
 - **自训 Apache-2.0 模型**：用开放语料训 microWakeWord 形状的 INT8 模型，许可证可自行选定；
   代价是要补一个纯 Go 的 INT8 推理内核（只覆盖该模型用到的算子），属于「为一项功能写一个引擎」。
 - **外置 openWakeWord 服务**：不进程内跑，唤醒词交给用户自己起的服务，内核只做 HTTP 客户端。
   与下文声纹同一形状，代价是「单二进制开箱可用」降级为「要另起一个服务」。
+- **C++ 编成 WASM 再翻成 Go**（2026-12-01 补）：仓库里已有先例——whisper.cpp 就是这么进来的
+  （`internal/adapter/asrwhisper`，wasm2go 转出 Go 源码，无 cgo、无 wasm 运行时）。microWakeWord
+  要的 TFLite Micro 可走同一条，不必自写推理内核。**代价要先量**：转换后的源码体积，以及逐帧
+  推理能不能跟上音频帧率——这一条没量过，不能算通。
 
 不进入任何版本的边界，也不列验收——**先定路径**。
 
@@ -178,8 +215,11 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
 > 与限额可配）；决策记录在 [decisions.md](decisions.md) 的 D319 / D320，规格在
 > [contracts.md](contracts.md) §4.3，调研结论、引擎实测与首跑通过率在 [roadmap.md](roadmap.md)。
 
-- **PTC-3**（S，带前置判据）：Anthropic 原生 `allowed_callers`——报文里真的出现 `caller`
-  字段才做，否则登记不做。
+- **PTC-3**（登记不做，等设计）：Anthropic 原生 `allowed_callers`。前置判据已满足（2026-12-01
+  复核）——现行文档里每个 `tool_use` 都带 `caller`（直接调用是 `{"type":"direct"}`），
+  `allowed_callers` 也已正式文档化。两者不是同一套东西：脚本在 Anthropic 的服务端
+  容器里跑（要声明 `code_execution` 工具），本地这套是 Starlark 进程内解释。两套并存还是替换，
+  先定这个，再谈接线。
 
 ---
 
@@ -257,10 +297,15 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 
 - **插件仓库安装入口**：宿主内置「输入仓库链接安装插件」（动态插件的获取方式从手动放
   目录升级为内置安装面；连带版本与更新检查）。启用插件即信任的口径不变（D357）。
-- **yaegi v2 迁移评估**（等上游 API 冻结，非「发版」）：Tier-3 的入口形态至今没有对外承诺——
+- **yaegi v2 迁移评估**（等上游撤掉 experimental 标注，非「发版」）：Tier-3 的入口形态至今没有对外承诺——
   `pluginapi/v1.0.0` 只冻结 Tier-1 契约，`FaceSet` 在其后新增（[plugin-design.md](plugin-design.md)
   §1）。因此可以整条线换掉，不必维护 v0/v2 双轨或写兼容层；省的是兼容与用户迁移成本，
   改造的工作量不变。
+  **判据已变（2026-12-01 复核）**：v2.0.0 与 v2.0.1 已于 11-27 发版，但 README 仍写着
+  「Status: experimental. The API is not stable yet」，Traefik 3.8 也只把它做成 opt-in
+  （默认仍是 v0）。所以「等发版」这条已经过了，现在的门是**上游撤掉 experimental 标注，
+  或 Traefik 把 v2 设为默认**。另有新增硬约束：v2.0.0 只接受用 Go 1.26 / 1.27 构建的宿主，
+  其他版本编译期直接失败（本仓 1.27.4，暂时无碍，但升 Go 时要一起看）。
   实测 v2.0.1 的这些环节都通：`New(*Host) (FaceSet, error)` 原样可用、`FaceSet` 能转回 Go
   原类型、`Commands()`/`Run`、同 module 子包、插件 panic 收成 `error`；
   `yaegiwrap.go` 的 wrapper 形态与 v2 的 `Package.Wrappers` 一致，可直接复用；
@@ -305,7 +350,9 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   `RegisterNativePackage` + `Options.Modes` 钉 `ModeNative`、插件 vendor 一份声明（实测通）；
   gRPC（13.2 MB）与 `go-winio`（1.7 MB）都撞汇编墙。口径：Tier-3 适合「自写的逻辑 + 小依赖 +
   标准库 IPC」，需要重型 SDK 或依赖里带汇编的走 Tier-1。
-- MCP sampling（server 借用宿主模型）
+- ~~MCP sampling（server 借用宿主模型）~~：规范 2026-07-28 已弃用 sampling，改由 MRTR
+  （`input_required` 结果 + 带答案重试原请求）承担，给 12 个月移除窗口。原条目作废——要接的是
+  MRTR，届时按新契约单列，不再按 sampling 实现。
 - **厂商私有思考块回传**：GPT-OSS/vLLM 系回传键名 `reasoning`（D42 现发 `reasoning_content`，
   vLLM 兼容两者）——接入此类提供商时由适配器做键名映射
 - 非 GBK 的遗留代码页（CP437/latin-1 等）终端输出识别（D41 内容探测只有 UTF-8/GBK 两档，会误判成乱码中文）
@@ -314,9 +361,10 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - **MCP 富内容回传**：工具结果里的 `ImageContent` 落附件库并回填 `tool.Result.Images`、
   `EmbeddedResource` 的文本展开、`ResourceLink` 可读一次——当前一律降级为 `[image content omitted]` 之类的占位
   （规则落定后再编号）
-- **语音后续**：本地 ASR 引擎（whisper.cpp 类，需 cgo 或外挂二进制，与单二进制规则冲突；
-  TTS 流式合成见上文「DeepSeek 全家桶」一节）；**导出文件输出器**（把每条回答镜像到文件，[contracts.md](contracts.md) §7.2 的
-  `OutputAdapter` 形态）——与 `/export` 的按次整树导出是两件事，后者见 [contracts.md](contracts.md) §5.16
+- **语音后续**：TTS 流式合成（见上文「DeepSeek 全家桶」一节）；**导出文件输出器**（把每条回答
+  镜像到文件，[contracts.md](contracts.md) §7.2 的 `OutputAdapter` 形态）——与 `/export` 的按次
+  整树导出是两件事，后者见 [contracts.md](contracts.md) §5.16。（本地 ASR 已随 D223 交付：
+  whisper.cpp 编成 WASM 再经 wasm2go 转成 Go，无 cgo，本条不再登记。）
 - **备份的后续**：增量与差量备份、归档加密（密钥库那条是另一件事）、把备份做成定时任务
 - **GUI 后续（M5/D43 之外，[gui-design.md](gui-design.md) 预留）**：悬浮球本体转常规窗口形态（D43 只预留设计
   不实现；功能窗用独立常规窗已入正册 D60）、多颜色主题预设（M5 只做品牌色
