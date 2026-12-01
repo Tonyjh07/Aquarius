@@ -668,6 +668,10 @@ func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image
 		return func(gtx layout.Context) layout.Dimensions {
 			return mdTableLayout(gtx, th, b.grid, rs, k, off)
 		}
+	case mdMath: // MATH-1a：块级公式按目标像素现画一张图，1:1 贴（不做二次仿射，125% 下不发虚）
+		return func(gtx layout.Context) layout.Dimensions {
+			return mdMathLayout(gtx, th, b.text, rs, k, off)
+		}
 	default: // mdPara / mdListItem：正文（列表前缀已在文本）
 		return func(gtx layout.Context) layout.Dimensions {
 			return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {

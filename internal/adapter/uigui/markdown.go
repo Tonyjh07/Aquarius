@@ -33,6 +33,7 @@ const (
 	mdQuote                  // 引用（前缀已在 text）
 	mdRule                   // 分隔线
 	mdTable                  // 表格（D325：grid 携内容，text 不参与渲染）
+	mdMath                   // 块级公式（MATH-1a：text = $$ 之间的 LaTeX 源）
 )
 
 // mdBlock markdown 结构块。
@@ -74,6 +75,11 @@ func appendBlock(blocks []mdBlock, n gmast.Node, src []byte) []mdBlock {
 		return append(blocks, mdBlock{kind: mdHeading, level: n.Level,
 			text: mdTrimNL(mdInlineText(n, src))})
 	case *gmast.Paragraph, *gmast.TextBlock:
+		// 独占一段的 $$…$$ 是块级公式（MATH-1a）：markdown 本身没有这条规则，goldmark
+		// 把它当普通段落，这里按原文再认一次。
+		if tex, ok := mdMathSource(mdCodeLines(n, src)); ok {
+			return append(blocks, mdBlock{kind: mdMath, text: tex})
+		}
 		return append(blocks, mdBlock{kind: mdPara,
 			text: mdTrimNL(mdInlineText(n, src))})
 	case *gmast.FencedCodeBlock:
@@ -89,6 +95,9 @@ func appendBlock(blocks []mdBlock, n gmast.Node, src []byte) []mdBlock {
 			blocks = appendBlock(blocks, c, src)
 		}
 		for i := start; i < len(blocks); i++ {
+			if blocks[i].kind == mdMath {
+				continue // 公式块里的 text 是 LaTeX 源，加竖线前缀会把它写坏（MATH-1a）
+			}
 			blocks[i].kind = mdQuote
 			blocks[i].text = "▏ " + strings.ReplaceAll(blocks[i].text, "\n", "\n▏ ")
 		}
@@ -287,6 +296,22 @@ func mdUnescape(src []byte) string {
 	}
 	flush(limit)
 	return b.String()
+}
+
+// mdMathSource 段落原文是否是「整段一个 $$…$$」（MATH-1a）：是则返回里面的 LaTeX 源。
+// 只认独占一段的两端定界符——夹在句子里的 $…$（价格、变量名）不动，那是行内公式的另一
+// 笔活（MATH-1b）；一段里出现两组 $$ 的（`$$a$$ 和 $$b$$`）也不按块级处理，否则会把中间
+// 那句话吞进公式里。
+func mdMathSource(raw string) (string, bool) {
+	t := strings.TrimSpace(raw)
+	if len(t) < 5 || !strings.HasPrefix(t, "$$") || !strings.HasSuffix(t, "$$") {
+		return "", false
+	}
+	inner := strings.TrimSpace(t[2 : len(t)-2])
+	if inner == "" || strings.Contains(inner, "$$") {
+		return "", false
+	}
+	return inner, true
 }
 
 // mdCodeLines 代码/HTML 块行原值拼接（逐字保真，不解转义）。

@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-01 @ 7b000b5 -->
+<!-- docs-sync: 2026-12-01 @ c900599 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -40,11 +40,13 @@
   重定向硬化）。
 - **MATH-1 · 正文公式渲染**（M；按 AI 实做口径 8–10 小时）：助手正文的 `$$…$$` 目前原样显示
   成源码（markdown 只出结构块、行内剥标记，D65；`$…$` 同样不识别）。分两批：
-  - **1a 块级**：解析层多一个 `mdMath` 块（独占一段的 `$$…$$`），渲染层画成一条复合行。
-    排版用 `github.com/luo-studio/go-tex`（KaTeX 的 Go 移植，伪版本固定到提交），取它的
-    display list（字形码位 + 位置 + 横线 + 路径）自己光栅成 alpha 掩码——`golang.org/x/image/vector`
-    已在依赖里——再按主题色贴 `paint.ImageOp`；缓存键是「公式源 + 像素字号 + 主题色」三元组，
-    照 `logo.go` 那套按像素尺寸预缩放。
+  - **1a 块级**：**已落地**（D362）。解析层多一个 `mdMath` 块（独占一段的 `$$…$$`），渲染层
+    画成一条复合行。排版用 `github.com/luo-studio/go-tex`（KaTeX 的 Go 移植，伪版本固定到提交），
+    取它的 display list（字形码位 + 位置 + 横线 + 路径）自己光栅成 alpha 掩码——`golang.org/x/image`
+    的 `sfnt` 取轮廓、`vector` 光栅，已在依赖里——再按主题色贴 `paint.ImageOp`。缓存键是「公式源
+    + 每 em 像素数 + 可用宽 + 主题色」四元组。光栅层单独落在 `internal/adapter/textmask`，
+    MERMAID-1 共用。**实测二进制只 +1.7 MiB**（54.24 → 56.03 MiB，`-s -w`）：只 import
+    parser/layout/fonts，PNG 与 PDF 两条出口带的 canvas/fpdf 根本不进依赖图。
   - **1b 行内**：段落块从单条 `material.Label` 改成「文本 run + 公式 run」的横向流——跨 run
     折行要自己算（按现有字宽估算，不引入测量层），公式 run 沿用 1a 的掩码图；行选键仍按块计
     （一次选整段），不动行机制。这一批比 1a 麻烦，可与 1a 拆成两笔提交。
@@ -52,8 +54,9 @@
     recover 兜底）；流式草稿不解析（D33），定稿才渲染；宽度超气泡等比缩到 0.6 为止，再超就裁；
     CLI 出口保持源码。
   - 选型代价（2026-12-01 实测）：只新增一个模块（`go-tex` 与间接的 `dlclark/regexp2`），带 19 套
-    KaTeX 字体（553 KB）与度量表，空程序 2.49 MB → 7.64 MB，**约 +5 MB**；解析加布局 63 µs/式，
-    缓存后不构成开销。否决的两条：`codeberg.org/go-latex/latex`（mtex 不处理 `ast.Sub`/`ast.Sup`，
+    KaTeX 字体（553 KB）与度量表，空程序 2.49 MB → 7.64 MB，**约 +5 MB**——那是**带 PNG 出口**
+    的链接结果；只取排版结果时实测 +1.7 MiB（见上）。解析加布局 63 µs/式，缓存后不构成开销。
+    否决的两条：`codeberg.org/go-latex/latex`（mtex 不处理 `ast.Sub`/`ast.Sup`，
     上下标直接 panic，`\text` 也没有 handler）；`tdewolff/canvas`（star-tex 不认 `\text`，带进
     20 个模块，二进制 17.7 MB）。
   - **验收**：贴一段含 `\frac`、`\sqrt`、上下标、`\begin{aligned}` 的回复，气泡里出公式；未知宏

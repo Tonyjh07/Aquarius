@@ -321,3 +321,54 @@ func TestMdHeadingSp(t *testing.T) {
 		prev = sp
 	}
 }
+
+// TestParseMarkdownMath 块级公式（MATH-1a）：整段一个 $$…$$ → mdMath（text 是里面的
+// LaTeX 源，两端定界符去掉）；夹在句子里的 $$、行内 $、一段里两组 $$ 都不算块级。
+func TestParseMarkdownMath(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		src    string
+		kind   mdKind
+		text   string
+		reason string
+	}{
+		{"$$\\frac{a}{b}$$", mdMath, "\\frac{a}{b}", "独占一段"},
+		{"$$\n\\sum_{i=1}^{n} i\n$$", mdMath, "\\sum_{i=1}^{n} i", "多行也认"},
+		{"   $$x^2$$   ", mdMath, "x^2", "两侧空白不算"},
+		{"前文 $$x$$", mdPara, "前文 $$x$$", "不是独占一段"},
+		{"$$a$$ 和 $$b$$", mdPara, "$$a$$ 和 $$b$$", "一段两组不吞中间的话"},
+		{"价格 $5 元", mdPara, "价格 $5 元", "行内 $ 归 MATH-1b"},
+		{"$$ $$", mdPara, "$$ $$", "空公式不认"},
+	}
+	for _, c := range cases {
+		blocks := blocksOf(t, c.src)
+		if len(blocks) != 1 {
+			t.Fatalf("%q → %d 块, want 1: %+v", c.src, len(blocks), blocks)
+		}
+		if blocks[0].kind != c.kind || blocks[0].text != c.text {
+			t.Fatalf("%q → %+v, want kind=%v text=%q（%s）", c.src, blocks[0], c.kind, c.text, c.reason)
+		}
+	}
+}
+
+// TestParseMarkdownMathInQuote 引用里的公式：仍是公式块，但不加竖线前缀（前缀会把
+// LaTeX 源写坏）。
+func TestParseMarkdownMathInQuote(t *testing.T) {
+	t.Parallel()
+	blocks := blocksOf(t, "> $$a+b$$")
+	if len(blocks) != 1 || blocks[0].kind != mdMath || blocks[0].text != "a+b" {
+		t.Fatalf("blocks = %+v, want 单个公式块 text=a+b", blocks)
+	}
+}
+
+// TestMdKeysMath 公式块占一枚行选键（与其它非表格块一致），块种类不能让键序漂移。
+func TestMdKeysMath(t *testing.T) {
+	t.Parallel()
+	blocks := blocksOf(t, "正文\n\n$$x$$\n\n正文二")
+	if len(blocks) != 3 || blocks[1].kind != mdMath {
+		t.Fatalf("blocks = %+v", blocks)
+	}
+	if n := mdKeys(blocks[1]); n != 1 {
+		t.Fatalf("公式块键数 = %d, want 1", n)
+	}
+}

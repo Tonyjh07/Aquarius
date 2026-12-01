@@ -16,6 +16,7 @@ require (
 	github.com/gomutex/godocx v0.1.5
 	github.com/google/uuid v1.6.0
 	github.com/ledongthuc/pdf v0.0.0-20260907135840-6c8c28e0e8a0
+	github.com/luo-studio/go-tex v0.0.0-20260508060552-b7c9142615cd
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/mpyw/whisper.go v0.1.1
 	github.com/temoto/robotstxt v1.1.2
