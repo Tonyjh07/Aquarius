@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-11-29 @ 824a824 -->
+<!-- docs-sync: 2026-12-01 @ 7598816 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1532,6 +1532,8 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 ### 6.4 插件宿主职责（`internal/plugin`）
 
 1. **发现**：扫描 `plugins/*/plugin.json` + config 启停（启停与授权状态统一存 config `plugins.<name>`，两种发现源共用，D31）；Tier-1 由 main 注册。
+   声明也可在**运行期增删改**（设置窗「工具与 MCP」页）：config 来源的条目由界面写入 `mcpServers`
+   并立即登记、连接、断开，工具面无须重启；`plugins/` 目录来源只读（它由磁盘文件定义）。
 2. **校验**：manifest schema、API 版本协商、provides 自检。
 3. **授权（grant）**：`capabilities` 首次使用弹确认 → 写入 config `plugins.<name>.granted`（D31）；
    `risk=confirm` 工具逐次走 `Confirmer`；
@@ -1542,6 +1544,8 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
    宿主密钥不随继承外泄给插件；PATH/TEMP 等系统变量照常继承（审查修复）。
 4. **生命周期**：启动即按状态连接（软启动，单插件失败只记状态）→ 被动健康
    （会话终止感知 `Wait`）→ 崩溃自动重启（限次 + 退避）→ 关机优雅 `shutdown`；
+   改一条声明一律断开重连（env / 能力 / 风险都不在信任指纹里，比对差量会留下「配置改了、
+   进程还是老的」）；删除即断开，其工具与 `/mcp:<server>:<prompt>` 由工具面的集合 diff 摘掉。
    主动健康检查与按需懒加载未实现，见 §14。
 5. **可观测**：记录每个调用的 插件名/耗时/结果状态，供 `/plugin` 命令查看（同源数据进审计日志，§8）。
 6. **管理面（S6/D143）**：设置窗「工具与 MCP」页与 `/plugin` 命令共用宿主管理面——
@@ -1549,7 +1553,9 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
    并清除 `granted`**——capability 在能力 spawn 时注入、无法从运行中会话回收，不清会留悬挂态；
    再启用即重走确认）/ `RevokeTrust`（撤销插件目录来源的启动信任：清 D138 指纹 + 断开，仅
    `source=plugins`；config 来源 = 用户显式信任，不提供撤销）/ `Logs`（tail `audit.log` 的
-   `kind=tool` + `mcp:<name>:` 行，行数上限 200）。
+   `kind=tool` + `mcp:<name>:` 行，行数上限 200）；另有声明管理（新增 / 编辑 / 删除）与
+   探针（拨号 → 拉一次工具面 → 关会话，只测不登记）。撤销信任之后可重新走一遍信任门
+   （等价于再启用一次），不必重启。
 
 ### 6.5 Tier-1 供给面的消费语义（D356）
 

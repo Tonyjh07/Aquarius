@@ -213,6 +213,8 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.tool.dir_revoked":       "目录级放宽已撤销",
 	"ui.settings.tool.plugin_updated":    "插件状态已更新",
 	"ui.settings.tool.trust_revoked":     "信任已撤销（下次启用重新确认）",
+	"ui.settings.tool.retrust":           "重新信任",
+	"ui.settings.tool.retrusted":         "{name} 已重新确认信任并连接",
 	"ui.settings.tool.cap_revoked":       "已撤销能力并停用插件（再启用即重走确认）",
 	"ui.settings.tool.cap_granted":       "已预授权（省一次确认，不等于绕过风险）",
 	"ui.settings.tool.hint.think":        "思考草稿工具：模型用原生思考草稿空间",

@@ -154,6 +154,9 @@ type Options struct {
 	// Tools 工具与 MCP 管理面（S6/D143）：设置窗「工具与 MCP」页数据面 + 异步动作
 	// （内置启停热生效 / 插件启停 / 授权撤销与预授权 / 信任撤销 / 日志）；nil = 该页只读占位。
 	Tools ToolsAdmin
+	// MCP MCP server 声明的管理面（v1.2.0）：设置窗「工具与 MCP」页的新增 / 编辑 / 删除 /
+	// 连通测试；nil = 该区只读（只列当前盘上的声明）。
+	MCP MCPAdmin
 	// Delegates 外部代理管理面（D270）：设置窗「外部代理」页数据面 + 三个写 config 的动作
 	// （命令行 / 启停 / 缺省，均重启生效）；nil = 该页只读占位。
 	Delegates DelegateAdmin

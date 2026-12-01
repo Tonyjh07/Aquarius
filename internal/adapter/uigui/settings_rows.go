@@ -117,6 +117,21 @@ const (
 	rowToolsHard    // 硬名单说明（text 忽略；文案在 Body 内）
 	rowToolsConfirm // 执行类自动放行的行内二次确认（field = 内置工具下标）
 	rowToolsDir     // 目录级放宽一条（field = 快照 DirRules 下标；带撤销钮）
+	// MCP server 声明管理（v1.2.0）：config 来源的条目可展开成字段级编辑，页底是新增区。
+	// 动作与表单状态在 settings_mcp.go，渲染在 mcp_admin.go。
+	rowMCPTools     // 一条 server 的动作行（编辑 / 测试连接 / 删除；field = 快照下标）
+	rowMCPConfirm   // 删除行内确认（name = server 名）
+	rowMCPTransport // 传输方式（选择器：stdio / streamable-http）
+	rowMCPCommand   // 启动命令（stdio；单行）
+	rowMCPArgs      // 参数（stdio；多行，一行一个）
+	rowMCPEnv       // 环境变量（stdio；多行 KEY=VALUE）
+	rowMCPURL       // 端点地址（streamable-http；单行）
+	rowMCPHeaders   // 请求头（streamable-http；多行 KEY=VALUE）
+	rowMCPRisk      // 风险档（选择器：safe / confirm）
+	rowMCPCaps      // 能力声明（逗号分隔）
+	rowMCPSave      // 保存 / 测试连接（field = 快照下标）
+	rowMCPAdd       // 新增区：名字 + 传输方式 + 启动命令 + 添加
+	rowMCPStatus    // 动作反馈（不落卡）
 	// 外部代理页（D270）：清单逐条（命令行编辑 + 启用/设缺省）+ 页级「重新检测」。
 	// A1 起每条可展开为字段级编辑（命令 / 参数 / 环境 / 工作目录 / 根集 + 测试连接）。
 	rowDlgItem    // 一个代理的头部（field = Agents 下标）

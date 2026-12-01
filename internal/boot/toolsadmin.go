@@ -23,6 +23,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/plugin"
 )
 
 // pluginLogLines 日志尾行上限（/plugin logs 与设置窗同源）。
@@ -156,13 +157,21 @@ func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
 		return s
 	}
 	for _, p := range a.w.host.List() {
-		s.Plugins = append(s.Plugins, uigui.PluginToolState{
+		st := uigui.PluginToolState{
 			Name: p.Name, Source: p.Source, Transport: p.Transport,
 			Status: string(p.Status), Enabled: p.Enabled, Risk: p.Risk,
 			Capabilities: p.Capabilities, Granted: p.Granted, Trusted: p.Trusted,
 			Restarts: p.Restarts, LastErr: p.LastErr,
 			Calls: p.Stats.Calls, Errors: p.Stats.Errors, LastMS: p.Stats.LastMS,
-		})
+		}
+		// 只有 config 来源可编辑：plugins 目录里的条目由 plugin.json 定义，界面改它等于
+		// 让两处说法不一致（见插件仓库与声明分离的口径）。
+		if d, ok := a.w.host.Decl(p.Name); ok && d.Source == plugin.SourceConfig {
+			st.Editable = true
+			st.Command, st.Args, st.Env = d.Command, d.Args, d.Env
+			st.URL, st.Headers = d.URL, d.Headers
+		}
+		s.Plugins = append(s.Plugins, st)
 	}
 	return s
 }

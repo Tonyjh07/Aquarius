@@ -46,9 +46,37 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_mcp")))
 	for i := range f.toolsSnap.Plugins {
 		rows = append(rows, rowDesc{kind: rowPlugin, field: i})
+		p := f.toolsSnap.Plugins[i]
+		if !p.Editable {
+			continue // plugins 目录来源由磁盘文件定义，界面只读
+		}
+		rows = append(rows, rowDesc{kind: rowMCPTools, field: i})
+		if f.mcpConfirm == p.Name {
+			rows = append(rows, rowDesc{kind: rowMCPConfirm, name: p.Name})
+		}
+		if f.mcpOpen != p.Name {
+			continue
+		}
+		rows = append(rows,
+			rowDesc{kind: rowMCPTransport, name: p.Name},
+			rowDesc{kind: rowMCPCommand, name: p.Name},
+			rowDesc{kind: rowMCPArgs, name: p.Name},
+			rowDesc{kind: rowMCPEnv, name: p.Name},
+			rowDesc{kind: rowMCPURL, name: p.Name},
+			rowDesc{kind: rowMCPHeaders, name: p.Name},
+			rowDesc{kind: rowMCPRisk, name: p.Name},
+			rowDesc{kind: rowMCPCaps, name: p.Name},
+			rowDesc{kind: rowMCPSave, field: i},
+		)
 	}
 	if len(f.toolsSnap.Plugins) == 0 {
 		rows = append(rows, rowDesc{kind: rowToolsEmpty, text: i18n.T("ui.page.tools.no_plugins")})
+	}
+	if f.mcp != nil {
+		rows = append(rows, sec(i18n.T("ui.page.mcp.section_add")), rowDesc{kind: rowMCPAdd})
+	}
+	if f.mcpStatus != "" {
+		rows = append(rows, rowDesc{kind: rowMCPStatus})
 	}
 	// 目录级放宽（D282）：确认框里点「以后都允许」写进来的条目，只在某个目录内生效，
 	// 不落在任何一行工具档位里——单独列出来，撤销出口也在这里。
@@ -198,6 +226,9 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		}
 		return toolGroupRow(gtx, th, btn, r.text, f.toolsFold[r.name]), true
 	default:
+		if d, ok := f.mcpRow(gtx, th, r); ok {
+			return d, true
+		}
 		if d, ok := f.decideRow(gtx, th, r.kind); ok {
 			return d, true
 		}
@@ -286,6 +317,18 @@ func (toolsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	// 注册点击（与常规页 perm/uiLang 同一模式）。
 	f.openPicker(gtx, i18n.T("ui.page.tools.mode_label"), &f.toolsMode)
 	f.openPicker(gtx, i18n.T("ui.page.tools.decide_mode_label"), &f.decideMode)
+	// MCP 区的选择器（每条展开的传输方式 / 风险档，以及新增区的传输方式）：模态全窗唯一，
+	// 谁的按钮被点谁就得在这里注册。
+	for _, p := range f.toolsSnap.Plugins {
+		if p.Editable && f.mcpOpen == p.Name {
+			fm := f.mcpFormFor(p.Name)
+			f.openPicker(gtx, i18n.T("ui.page.mcp.transport_label"), &fm.transport)
+			f.openPicker(gtx, i18n.T("ui.page.mcp.risk_label"), &fm.risk)
+		}
+	}
+	if f.mcp != nil {
+		f.openPicker(gtx, i18n.T("ui.page.mcp.transport_label"), &f.mcpAddT)
+	}
 	// 行内档位分段（D282）：点中即落值；执行类选「允许」先立确认态。
 	for _, b := range f.toolsSnap.Builtins {
 		if idx := f.polSegFor(b.Name).clicked(gtx); idx >= 0 {

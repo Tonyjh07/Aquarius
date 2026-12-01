@@ -56,7 +56,11 @@ var zhCmdAdminTexts = map[string]string{
 	"cmd.delegate.err.disabled_default":    "停用的代理不能设为缺省：先启用这个代理",
 	"cmd.delegate.err.persist_config":      "写回 config",
 	"cmd.delegate.err.not_in_config":       "config 里没有代理 {name}",
-	"cmd.delegate.err.unclosed_quote":      "引号没有闭合",
+	// MCP server 声明管理（v1.2.0，设置窗工具页）
+	"cmd.mcp.err.persist_config":      "写回 config",
+	"cmd.mcp.err.not_config":          "{name} 来自 plugins 目录，改它请改那个目录里的清单",
+	"cmd.mcp.err.name_taken":          "{name} 已经被一个插件占用，换个名字",
+	"cmd.delegate.err.unclosed_quote": "引号没有闭合",
 
 	// 密钥库（读链、写入口与「密钥库」页；值永不进表）
 	"cmd.secrets.warn.store_unreadable":  "警告：本机密钥库 {path} 读不出（换机拷来、账户不同或文件损坏），已忽略；本次启动只用同名环境变量取密钥。原文件仍在，未做任何改写。",

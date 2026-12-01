@@ -41,6 +41,18 @@ type settingsForm struct {
 	toolsStatus string                       // 反馈文案（状态行）
 	toolsErr    bool                         // 反馈是否为错误
 
+	// MCP server 声明管理（v1.2.0）：数据面见 settings_mcp.go。动作要拨号（最长十几秒），
+	// 与工具页共用同一条异步通道，结果回灌 mcpStatus。
+	mcp        MCPAdmin            // nil = 只读清单（未接线）
+	mcpOpen    string              // 展开编辑的 server 名（"" = 全部收起）
+	mcpForms   map[string]*mcpForm // 编辑档（按名字 get-or-create）
+	mcpAddN    widget.Editor       // 新增：名字
+	mcpAddT    selectField         // 新增：传输方式
+	mcpAddC    widget.Editor       // 新增：启动命令 / 端点地址
+	mcpConfirm string              // 待删除的 server 名（"" = 无；行内二次确认）
+	mcpStatus  string              // 反馈文案
+	mcpErr     bool                // 反馈是否为错误
+
 	// 放行档位（D280/D282）：挂在工具行上，所以状态与工具页共用一张表。
 	// polSegs 按工具名缓存分段控件（外部代理用空串）；polConfirm 是执行类待二次确认
 	// 的工具名（"" = 无）——确认态不落快照，故不随 Revision 走。
@@ -374,7 +386,11 @@ func newSettingsForm(u *UI) *settingsForm {
 		f.loadProviders(snap)    // D110②：provider 编辑区
 		f.loadChainChoices(snap) // D176 规则三：降级链的 provider 选项
 	}
-	f.tools = u.opts.Tools         // S6/D143：工具与 MCP 管理面（nil = 只读占位）
+	f.tools = u.opts.Tools          // S6/D143：工具与 MCP 管理面（nil = 只读占位）
+	f.mcp = u.opts.MCP              // v1.2.0：MCP 声明管理面（nil = 只读清单）
+	f.mcpAddT = mcpTransportField() // 新增区的传输方式选择器（选项随语言走，构造时才定）
+	f.mcpAddN.SingleLine = true
+	f.mcpAddC.SingleLine = true
 	f.delegates = u.opts.Delegates // D270：外部代理管理面（nil = 只读占位）
 	f.syncDelegateSnapshot()       // 开窗即取一次（含一次 PATH 探测）
 	f.delegateAddN.SingleLine = true

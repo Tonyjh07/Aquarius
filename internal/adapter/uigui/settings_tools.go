@@ -95,21 +95,42 @@ type PluginToolState struct {
 	Calls        int
 	Errors       int
 	LastMS       int64
+	// Editable 只有 config 来源可编辑/可删（plugins 目录来源由磁盘上的 plugin.json 定义，
+	// 界面改它只会和文件打架）。
+	Editable bool
+	// 声明字段（展开编辑时预填；plugins 目录来源留空）。
+	Command string
+	Args    []string
+	Env     map[string]string
+	URL     string
+	Headers map[string]string
 }
 
-// toolActionResult 工具页异步动作结果（回灌状态行）。
+// toolActionResult 工具页异步动作结果（回灌状态行）。mcp 标记这条结果属于 MCP 区，
+// 回灌到它自己的状态行——同一页两处动作，混进一条状态行会让人不知道是哪件事的结果。
 type toolActionResult struct {
 	status string
 	err    error
+	mcp    bool
 }
 
 // toolsAsync 工具页动作统一异步执行（S6/D143）：do 在旁路 goroutine 运行，返回
 // 完成文案与错误；结果经通道回灌，完成即 Invalidate 重绘。任何路径都不阻塞次窗。
 func (u *UI) toolsAsync(f *settingsForm, do func() (string, error)) {
+	u.settingsAsync(f, false, do)
+}
+
+// mcpAsync MCP 区动作异步执行：拨号最长十几秒，与工具页同一个通道与同一套不阻塞规则。
+func (u *UI) mcpAsync(f *settingsForm, do func() (string, error)) {
+	u.settingsAsync(f, true, do)
+}
+
+// settingsAsync 设置窗异步动作的公共实现（工具页与 MCP 区共用）。
+func (u *UI) settingsAsync(f *settingsForm, mcp bool, do func() (string, error)) {
 	f.toolWait++
 	go func() {
 		status, err := do()
-		f.toolRes <- toolActionResult{status: status, err: err}
+		f.toolRes <- toolActionResult{status: status, err: err, mcp: mcp}
 		if f.win != nil {
 			f.win.Invalidate()
 		}
@@ -122,10 +143,15 @@ func (f *settingsForm) drainToolResults() {
 		select {
 		case r := <-f.toolRes:
 			f.toolWait--
-			f.toolsStatus, f.toolsErr = r.status, r.err != nil
+			status, failed := r.status, r.err != nil
 			if r.err != nil {
-				f.toolsStatus = i18n.Tf("ui.common.failed", "err", r.err.Error())
+				status = i18n.Tf("ui.common.failed", "err", r.err.Error())
 			}
+			if r.mcp {
+				f.mcpStatus, f.mcpErr = status, failed
+				continue
+			}
+			f.toolsStatus, f.toolsErr = status, failed
 		default:
 			return
 		}
@@ -150,6 +176,8 @@ func (f *settingsForm) syncToolsSnapshot() {
 func (u *UI) dispatchToolAction(f *settingsForm, key string) {
 	snap := f.toolsSnap
 	switch {
+	case strings.HasPrefix(key, "m:"): // MCP 声明管理（新增 / 编辑保存 / 删除 / 测试连接）
+		u.dispatchMCPAction(f, key)
 	case strings.HasPrefix(key, "d:"):
 		// 目录级放宽的撤销（D282）：key = "d:<工具>:<目录>"。目录里带冒号（盘符后面那个），
 		// 所以只按**首个**冒号切工具名——同插件那一段的理由。
@@ -208,6 +236,16 @@ func (u *UI) dispatchToolAction(f *settingsForm, key string) {
 					return "", err
 				}
 				return i18n.T("ui.settings.tool.trust_revoked"), nil
+			})
+		case "retrust":
+			if f.mcp == nil {
+				return
+			}
+			u.toolsAsync(f, func() (string, error) {
+				if err := f.mcp.Retrust(name); err != nil {
+					return "", err
+				}
+				return i18n.Tf("ui.settings.tool.retrusted", "name", name), nil
 			})
 		default: // "cap:<cap>"：已授权 = 撤销；未授权 = 手动预授权
 			if !strings.HasPrefix(act, "cap:") {
@@ -339,14 +377,58 @@ func pluginStatusLabel(status string) string {
 	return status
 }
 
-// pluginToolRow 插件行：名称/状态/来源传输/能力授权/动作按钮（启停、日志、撤销信任、
-// 逐能力撤销或预授权）。撤销信任仅 source=plugins 且已信任时显示。
+// pluginToolRow 插件行：名称/状态/来源传输/能力授权/动作按钮（启停、日志、信任两个方向、
+// 逐能力撤销或预授权）。行体拆成四块：头、元信息与能力、按钮、逐能力——整段塞进一个函数
+// 会越过行数闸门，也让「哪一行在说什么」更难改。
 func (f *settingsForm) pluginToolRow(gtx layout.Context, th *material.Theme, p PluginToolState) layout.Dimensions {
+	action := i18n.T("ui.common.disable")
+	if !p.Enabled {
+		action = i18n.T("ui.common.enable")
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return f.pluginHeadRow(gtx, th, p)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return f.pluginMetaRow(gtx, th, p)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return f.pluginButtonsRow(gtx, th, p, action)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return f.pluginCapRow(gtx, th, p)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if p.LastErr == "" {
+				return layout.Dimensions{}
+			}
+			l := material.Body2(th, p.LastErr)
+			l.Color = tok().textError
+			return l.Layout(gtx)
+		}),
+	)
+}
+
+// pluginHeadRow 名称 + 状态徽标。
+func (f *settingsForm) pluginHeadRow(gtx layout.Context, th *material.Theme, p PluginToolState) layout.Dimensions {
+	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return material.Body1(th, p.Name).Layout(gtx)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Body2(th, "["+pluginStatusLabel(p.Status)+"]")
+			l.Color = tok().textDim
+			return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, l.Layout)
+		}),
+	)
+}
+
+// pluginMetaRow 来源 / 传输 / 重启与调用计数，以及能力授权一览。
+func (f *settingsForm) pluginMetaRow(gtx layout.Context, th *material.Theme, p PluginToolState) layout.Dimensions {
 	source := i18n.T("ui.settings.tool.source.plugins")
 	if p.Source == "config" {
 		source = "config"
 	}
-	status := pluginStatusLabel(p.Status)
 	meta := i18n.Tf("ui.settings.tool.meta", "source", source, "transport", orDashCN(p.Transport))
 	if p.Restarts > 0 {
 		meta += i18n.Tf("ui.settings.tool.meta.restarts", "n", strconv.Itoa(p.Restarts))
@@ -357,25 +439,7 @@ func (f *settingsForm) pluginToolRow(gtx layout.Context, th *material.Theme, p P
 			meta += i18n.Tf("ui.settings.tool.meta.errors", "n", strconv.Itoa(p.Errors))
 		}
 	}
-	action := i18n.T("ui.common.disable")
-	if !p.Enabled {
-		action = i18n.T("ui.common.enable")
-	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return material.Body1(th, p.Name).Layout(gtx)
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					l := material.Body2(th, "["+status+"]")
-					l.Color = tok().textDim
-					return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return l.Layout(gtx)
-					})
-				}),
-			)
-		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			l := material.Body2(th, meta)
 			l.Color = tok().textMuted
@@ -399,60 +463,66 @@ func (f *settingsForm) pluginToolRow(gtx layout.Context, th *material.Theme, p P
 			l.Color = tok().textMuted
 			return l.Layout(gtx)
 		}),
+	)
+}
+
+// pluginButtonsRow 启停 / 日志 / 信任（撤销或重新确认）。config 来源不过信任门，所以
+// 那一格只有 plugins 目录来源才有；撤销之后给一条回头路，不必重启等它再问一次。
+func (f *settingsForm) pluginButtonsRow(gtx layout.Context, th *material.Theme, p PluginToolState, action string) layout.Dimensions {
+	pad := func(w layout.Widget) layout.Dimensions {
+		return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, w)
+	}
+	return layout.Flex{Axis: layout.Horizontal, Spacing: layout.SpaceStart}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Spacing: layout.SpaceStart}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.toolActionButton(gtx, th, "p:"+p.Name+":toggle", action)
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.toolActionButton(gtx, th, "p:"+p.Name+":logs", i18n.T("ui.settings.tool.logs"))
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if p.Source != "plugins" || !p.Trusted {
-						return layout.Dimensions{}
-					}
-					return f.toolActionButton(gtx, th, "p:"+p.Name+":trust", i18n.T("ui.settings.tool.revoke_trust"))
-				}),
-			)
+			return pad(func(gtx layout.Context) layout.Dimensions {
+				return f.toolActionButton(gtx, th, "p:"+p.Name+":toggle", action)
+			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if len(p.Capabilities) == 0 {
-				return layout.Dimensions{}
-			}
-			children := make([]layout.FlexChild, 0, len(p.Capabilities))
-			for _, c := range p.Capabilities {
-				capName := c
-				granted := false
-				for _, g := range p.Granted {
-					if g == capName {
-						granted = true
-					}
-				}
-				label := i18n.Tf("ui.settings.tool.grant_prefix", "cap", capName)
-				if granted {
-					label = i18n.Tf("ui.settings.tool.revoke_prefix", "cap", capName)
-				}
-				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.toolActionButton(gtx, th, "p:"+p.Name+":cap:"+capName, label)
-					})
-				}))
-			}
-			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
+			return pad(func(gtx layout.Context) layout.Dimensions {
+				return f.toolActionButton(gtx, th, "p:"+p.Name+":logs", i18n.T("ui.settings.tool.logs"))
+			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if p.LastErr == "" {
+			if p.Source != "plugins" {
 				return layout.Dimensions{}
 			}
-			l := material.Body2(th, p.LastErr)
-			l.Color = tok().textError
-			return l.Layout(gtx)
+			if p.Trusted {
+				return f.toolActionButton(gtx, th, "p:"+p.Name+":trust", i18n.T("ui.settings.tool.revoke_trust"))
+			}
+			if f.mcp == nil {
+				return layout.Dimensions{}
+			}
+			return f.toolActionButton(gtx, th, "p:"+p.Name+":retrust", i18n.T("ui.settings.tool.retrust"))
 		}),
 	)
+}
+
+// pluginCapRow 逐能力的授权 / 撤销按钮（能力在会话 spawn 时注入，撤销只能停用重连）。
+func (f *settingsForm) pluginCapRow(gtx layout.Context, th *material.Theme, p PluginToolState) layout.Dimensions {
+	if len(p.Capabilities) == 0 {
+		return layout.Dimensions{}
+	}
+	children := make([]layout.FlexChild, 0, len(p.Capabilities))
+	for _, c := range p.Capabilities {
+		capName := c
+		granted := false
+		for _, g := range p.Granted {
+			if g == capName {
+				granted = true
+			}
+		}
+		label := i18n.Tf("ui.settings.tool.grant_prefix", "cap", capName)
+		if granted {
+			label = i18n.Tf("ui.settings.tool.revoke_prefix", "cap", capName)
+		}
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return f.toolActionButton(gtx, th, "p:"+p.Name+":cap:"+capName, label)
+			})
+		}))
+	}
+	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
 }
 
 // orDashCN 空值显示为 "-"。

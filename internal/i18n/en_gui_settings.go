@@ -212,6 +212,8 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.tool.dir_revoked":       "Directory allowance revoked",
 	"ui.settings.tool.plugin_updated":    "Plugin state updated",
 	"ui.settings.tool.trust_revoked":     "Trust revoked (confirmation is required on the next enable)",
+	"ui.settings.tool.retrust":           "Trust again",
+	"ui.settings.tool.retrusted":         "{name} is trusted again and connected",
 	"ui.settings.tool.cap_revoked":       "Capability revoked and plugin disabled (re-enabling runs confirmation again)",
 	"ui.settings.tool.cap_granted":       "Pre-authorized (saves one confirmation; does not bypass the risk)",
 	"ui.settings.tool.hint.think":        "Draft-thinking tool: the model uses native reasoning scratch space",

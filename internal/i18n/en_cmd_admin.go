@@ -56,7 +56,11 @@ var enCmdAdminTexts = map[string]string{
 	"cmd.delegate.err.disabled_default":    "A disabled agent cannot be the default: enable it first",
 	"cmd.delegate.err.persist_config":      "Write config",
 	"cmd.delegate.err.not_in_config":       "No agent {name} in config",
-	"cmd.delegate.err.unclosed_quote":      "Unclosed quote",
+	// MCP server declaration management (v1.2.0, tools page)
+	"cmd.mcp.err.persist_config":      "writing config",
+	"cmd.mcp.err.not_config":          "{name} comes from the plugins directory; edit the manifest there instead",
+	"cmd.mcp.err.name_taken":          "{name} is already used by a plugin; pick another name",
+	"cmd.delegate.err.unclosed_quote": "Unclosed quote",
 
 	// Secret store (read chain, write path, "Secrets" page; values never enter the table)
 	"cmd.secrets.warn.store_unreadable":  "Warning: secret store {path} cannot be read (copied from another machine, different account, or damaged file); ignored. This run uses same-name environment variables only. The original file is untouched, nothing was rewritten.",

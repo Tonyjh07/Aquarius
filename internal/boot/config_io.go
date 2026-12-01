@@ -476,6 +476,24 @@ func (c *cfgWriter) persistPlugins(states map[string]plugin.State) error {
 	})
 }
 
+// persistMCPServer 写回 config `mcpServers.<name>`（v1.2.0）：srv == nil = 删掉这条。
+// 写前校验归调用方（写坏的条目会让下次启动 fail-fast）。删最后一条时保留空表：模板里
+// `mcpServers: {}` 就是这个形态，「删光了」与「没这个键」在语义上是一回事。
+func (c *cfgWriter) persistMCPServer(name string, srv *plugin.MCPServer) error {
+	return persistConfig(c.path, func(generic map[string]any) {
+		servers, _ := generic["mcpServers"].(map[string]any)
+		if servers == nil {
+			servers = map[string]any{}
+			generic["mcpServers"] = servers
+		}
+		if srv == nil {
+			delete(servers, name)
+			return
+		}
+		servers[name] = srv // 结构体按 json tag 展开，与手写的键同形
+	})
+}
+
 // persistModel 实现 /model 切换写回 config 的 model.name（D32）。
 func (c *cfgWriter) persistModel(name string) error {
 	return persistConfig(c.path, func(generic map[string]any) {

@@ -120,10 +120,11 @@ func TestSettingsNativeRowsCoveredEveryPage(t *testing.T) {
 	secretsAdmin.rev = 1 // 让开窗/帧首同步即采纳（Revision 变了）
 	u := newHeadless(t, Options{
 		Settings: func() SettingsSnapshot { return promptSnapshot() },
+		MCP:      &fakeMCPAdmin{}, // MCP 区（新增区行型）一并覆盖
 		Tools: &fakeToolsAdmin{snap: ToolsSnapshot{
 			Revision: 1,
 			Builtins: []BuiltinToolState{{Name: "think", Enabled: true}},
-			Plugins:  []PluginToolState{{Name: "p", Source: "config", Enabled: true}},
+			Plugins:  []PluginToolState{{Name: "p", Source: "config", Enabled: true, Editable: true}},
 			DirRules: []DirRule{{Tool: "file_write", Label: "写文件", Dir: "/proj"}},
 		}},
 		ProviderMgr: &fakeProviderMgr{snap: []ProviderSnapshot{{Name: "a", Primary: true}}},
@@ -153,6 +154,10 @@ func TestSettingsNativeRowsCoveredEveryPage(t *testing.T) {
 	f.page = pageTools
 	f.syncToolsSnapshot() // 帧首同款：同步工具快照（铺出内置/插件行）
 	f.toolsStatus = "ok"  // 让状态行也进行表（覆盖 rowToolsStatus 行型）
+	// MCP 区（v1.2.0）：展开一条可编辑的 server + 删除确认 + 状态行，把该区行型也铺出来。
+	f.mcpOpen = "p"
+	f.mcpConfirm = "p"
+	f.mcpStatus = "ok"
 	f.page = pageSecrets
 	f.syncSecretsSnapshot() // 同步密钥库快照（铺出条目行）
 	f.secretsStatus = "ok"  // 覆盖 rowSecretStatus 行型
