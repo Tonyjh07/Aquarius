@@ -23,11 +23,12 @@ type fakeSession struct {
 	mu     sync.Mutex
 	closes int
 	waitCh chan error
+	tools  []port.Tool // tools/list 回执（探针与工具面测试用；nil = 空清单）
 }
 
 func newFakeSession() *fakeSession { return &fakeSession{waitCh: make(chan error, 1)} }
 
-func (f *fakeSession) Tools(context.Context) ([]port.Tool, error)    { return nil, nil }
+func (f *fakeSession) Tools(context.Context) ([]port.Tool, error)    { return f.tools, nil }
 func (f *fakeSession) Memory() port.MemoryStore                      { return nil }
 func (f *fakeSession) Prompts(context.Context) ([]PromptInfo, error) { return nil, nil }
 func (f *fakeSession) RenderPrompt(context.Context, string, []string) (string, error) {
@@ -51,12 +52,20 @@ func (f *fakeSession) Close() error {
 // crash 模拟异常终止（不经 Close）。
 func (f *fakeSession) crash() { f.waitCh <- errors.New("boom") }
 
+// closedCount 被关过几次（探针必须收掉自己起的会话）。
+func (f *fakeSession) closedCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closes
+}
+
 // fakeDial 记录拨号次数并维护存活会话列表（崩溃测试逐个击落最新会话）。
 type fakeDial struct {
 	mu      sync.Mutex
 	calls   int
 	live    []*fakeSession
 	dialErr error
+	tools   []port.Tool // 每个新会话的 tools/list 回执
 }
 
 func (d *fakeDial) dialer() Dialer {
@@ -68,6 +77,7 @@ func (d *fakeDial) dialer() Dialer {
 			return nil, d.dialErr
 		}
 		s := newFakeSession()
+		s.tools = d.tools
 		d.live = append(d.live, s)
 		return s, nil
 	}

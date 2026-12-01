@@ -211,6 +211,10 @@ var zhAdapterGateTexts = map[string]string{
 	"plugin.host.err_revoke_persist":   "{name} 已在本次运行停用并撤销能力 {cap}，但状态写回 config 失败",
 	"plugin.host.err_trust_config":     "{name} 来自 config（用户显式信任），不提供撤销信任",
 	"plugin.host.err_trust_persist":    "{name} 已在本次运行断开并撤销信任，但状态写回 config 失败",
+	"plugin.host.err_exists":           "已经有一条叫「{name}」的声明，换个名字或者改那一条",
+	"plugin.host.err_missing":          "没有叫「{name}」的声明",
+	"plugin.host.err_add_persist":      "{name} 已在本次运行连接，但状态写回 config 失败",
+	"plugin.host.err_remove_persist":   "{name} 已在本次运行移除，但状态写回 config 失败",
 
 	// ---- domain/conversation：会话树的不变量报错（经 app 的 wrapSession 冒到界面）。
 	// append / revise / prune / reparent / undo 是方法名，留在译文里不翻。 ----

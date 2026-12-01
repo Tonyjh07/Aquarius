@@ -173,15 +173,7 @@ func (h *Host) Start(ctx context.Context) {
 			h.setStatus(name, StatusDisabled, "")
 			continue
 		}
-		if !h.trustGate(ctx, d) {
-			h.setStatus(name, StatusRevoked, i18n.T("plugin.host.status_untrusted"))
-			continue
-		}
-		if h.grant(ctx, d) {
-			h.connect(ctx, name)
-		} else {
-			h.setStatus(name, StatusRevoked, i18n.T("plugin.host.status_ungranted"))
-		}
+		h.activate(ctx, d)
 	}
 	h.changed()
 }

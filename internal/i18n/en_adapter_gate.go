@@ -205,6 +205,10 @@ var enAdapterGateTexts = map[string]string{
 	"plugin.host.err_revoke_persist":   "{name} was disabled and capability {cap} revoked this run, but the state could not be written back to config",
 	"plugin.host.err_trust_config":     "{name} comes from config (trusted explicitly by the user), so its trust cannot be revoked",
 	"plugin.host.err_trust_persist":    "{name} was disconnected and its trust revoked this run, but the state could not be written back to config",
+	"plugin.host.err_exists":           "a declaration named \"{name}\" already exists; rename it or edit that one",
+	"plugin.host.err_missing":          "no declaration named \"{name}\"",
+	"plugin.host.err_add_persist":      "{name} is connected this run, but the state could not be written back to config",
+	"plugin.host.err_remove_persist":   "{name} is removed this run, but the state could not be written back to config",
 
 	// ---- domain/conversation：会话树的不变量报错（经 app 的 wrapSession 冒到界面）。
 	// append / revise / prune / reparent / undo 是方法名，留在译文里不翻。 ----
