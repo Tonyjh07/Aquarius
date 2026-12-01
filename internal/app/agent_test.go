@@ -792,7 +792,7 @@ func TestBuildRequestConfigFallbackWithoutPersona(t *testing.T) {
 func TestBuildRequestFallbackSystemIncludesEnv(t *testing.T) {
 	llm := &scriptLLM{t: t}
 	rec := &recorder{}
-	persona := NewPersonaComposer(PromptSpec{}, RuntimeEnv{Platform: "linux/amd64", Terminal: "repl"}, nil)
+	persona := NewPersonaComposer(PromptSpec{}, RuntimeEnv{Platform: "linux/amd64", TERM: "xterm-256color"}, nil)
 	a := newAgent(t, llm, rec, Deps{}, Config{Persona: persona})
 	c := conversation.New(conversation.ID("envp"), "envp")
 	commitNode(t, c, conversation.MessageID(c.ID), conversation.RoleUser, "hi")

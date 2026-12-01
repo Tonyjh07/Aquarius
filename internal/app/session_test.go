@@ -124,14 +124,14 @@ func TestSessionPersonaIncludesEnv(t *testing.T) {
 		IDs:   &seqIDs{},
 		Clock: fixedClock{testTime},
 		Persona: NewPersonaComposer(PromptSpec{}, RuntimeEnv{Platform: "windows/amd64",
-			Terminal: "tui", SandboxDir: `C:\data\sandbox`}, func() time.Time { return testTime }),
+			TERM: "xterm-256color", SandboxDir: `C:\data\sandbox`}, func() time.Time { return testTime }),
 	})
 	if err != nil {
 		t.Fatalf("new session: %v", err)
 	}
 	persona := s.Current().Path()[1]
 	text := persona.Content[0].Text
-	for _, want := range []string{"Runtime environment:", "Platform: windows/amd64", "Terminal: tui"} {
+	for _, want := range []string{"Runtime environment:", "Platform: windows/amd64", "Terminal: TERM=xterm-256color"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("persona missing %q:\n%s", want, text)
 		}

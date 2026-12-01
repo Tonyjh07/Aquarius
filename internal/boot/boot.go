@@ -177,6 +177,21 @@ func uiKindDefault(kind string) string {
 	return kind
 }
 
+// hostSurface 界面形态的一句话自述（HOST-1）。由装配根写整句：三种界面「输出长什么样」
+// 的答案不同（气泡里的 Markdown / 终端里的 Markdown / 纯文本），这个判断只在这里做得了。
+//
+// 只说界面与渲染结果，不写渲染库也不写操作系统：Gio 是实现细节，系统名归 `@env.platform`。
+func hostSurface(kind string) string {
+	switch kind {
+	case "gui":
+		return "desktop app; replies render as Markdown inside a chat bubble, tool output and file contents as plain text"
+	case "tui":
+		return "terminal UI; replies render as Markdown, wide tables and long lines wrap"
+	default:
+		return "plain text terminal; Markdown markers are shown as typed"
+	}
+}
+
 // uiLangSetting 选出真正生效的 `ui.lang` 写法：`AQUARIUS_UI_LANG` 环境变量 > 配置 > 空
 // （空 = auto，D275/§7.8）。环境变量这一层不长在配置里，是因为首跑路径还没有配置文件，
 // 而界面语言必须在写模板之前就定下来；便携安装也用 `AQUARIUS_UI_LANG` 临时换语言而不改配置。
@@ -506,6 +521,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	runtimeEnv := w.runtimeEnv()
 	// 人格模块树（D144/S7）：Agent 兜底提示（每请求展开）与会话 persona（创建时展开，@env.date = 当天）。
 	personaSpec := w.cfg.promptSpec()
+	// HOST-1：宿主自述是内置模块 `@host`（默认人格引用它，用户自定义人格可引用或忽略）。
+	// 只写「这条构建里为真」的——写错比不写更糟，模型据此决定用图还是用文字、把结果塞
+	// 气泡还是写文件。Render 此刻是「只渲染 Markdown 结构块」，渲染落地后换成能力表。
+	personaSpec.Host = app.HostFacts{
+		Surface: hostSurface(w.cfg.UI.Kind),
+		Render: []string{"Markdown structure blocks only; math and diagram fences show as source text, " +
+			"so prefer prose over diagram syntax"},
+		DataDir: w.profileDir,
+	}
 	agentPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, nil)
 	sessPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, systemClock{}.Now)
 	if _, missing := agentPersona.Compose(); len(missing) > 0 {

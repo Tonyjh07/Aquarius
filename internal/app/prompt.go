@@ -19,8 +19,7 @@ import (
 // 让模型开局就知道平台语义、终端形态、特权沙盒位置，而不必踩坑后才学。
 type RuntimeEnv struct {
 	Platform   string // 如 "windows/amd64"
-	Terminal   string // UI 形态：tui / repl（cfg.UI.Kind）
-	TERM       string // 终端 TERM 环境变量（可空）
+	TERM       string // 终端 TERM 环境变量（可空；界面形态不在这里，归 HostFacts.Surface）
 	SandboxDir string // 特权沙盒目录（仅绝对路径才附提示，139d585 规则）
 	// ToolTimeoutSec 缺省单次调用超时（D38）；0 = 不附超时说明行。
 	ToolTimeoutSec int
@@ -47,6 +46,10 @@ type PromptSpec struct {
 	Character *CharacterPrompt
 	// UserName {{user}} 的取值（config `prompts.user_name`）；空则按 "User"。
 	UserName string
+	// Host 宿主自述（HOST-1）：界面形态、数据目录、本构建能渲染什么。装配根按当前构建与
+	// profile 填。零值 = `@host` 整组不出（空组不出这条规则兜底），所以直接构造组合器的
+	// 测试与嵌入方保持旧形状。
+	Host HostFacts
 }
 
 // CharacterPrompt 一张卡在装配时需要的取值（§5.17/D247）。
@@ -65,7 +68,7 @@ type CharacterPrompt struct {
 }
 
 // DefaultPersonaRefs prompts.persona 为空时的默认顶层引用（D144）。
-var DefaultPersonaRefs = []string{"@default", "@env"}
+var DefaultPersonaRefs = []string{"@default", "@env", "@host"}
 
 // reservedModulePrefix 内置模块名保留前缀（用户模块不得占用，引擎侧一律以内置为准）。
 const reservedModulePrefix = "@"
@@ -76,6 +79,13 @@ const ReservedModulePrefix = reservedModulePrefix
 // builtinEnvRefs 内置 @env 组模块的子模块顺序（@env.date 恒出，其余按事实是否有值）。
 var builtinEnvRefs = []string{"@env.platform", "@env.terminal", "@env.sandbox", "@env.timeout", "@env.date"}
 
+// builtinHostRefs 内置 @host 组模块的子模块顺序（HOST-1）：没有值的子模块不出行，整组
+// 全空即整组不出——与 @env 同一套规则。
+//
+// 拆成子模块而不是一条整块，是为了让 `prompts.persona` 能只引用其中一段：
+// 用户自己写「输出形式」那段时，只丢 `@host.render` 即可，不必整块抄一遍。
+var builtinHostRefs = []string{"@host.surface", "@host.render", "@host.storage", "@host.help"}
+
 // builtinCharRefs 内置 @char 组模块的子模块（§4.1/D247）：卡的角色描述三件套 + 身份行；
 // `@char.system` / `@char.book` 是平级叶子，不在组里（可以单独作顶层引用）。
 var builtinCharRefs = []string{"@char.identity", "@char.description", "@char.personality", "@char.scenario", "@char.system", "@char.book"}
@@ -83,9 +93,11 @@ var builtinCharRefs = []string{"@char.identity", "@char.description", "@char.per
 // BuiltinModuleNames 内置模块引用名（含 `@` 前缀，展示序：@default → @env → 各子模块 →
 // @char → 各子模块）。设置窗用这份清单列出「可引用的内置模块」（S7/D144）；返回副本，调用方可安全改写。
 func BuiltinModuleNames() []string {
-	out := make([]string, 0, 3+len(builtinEnvRefs)+len(builtinCharRefs))
+	out := make([]string, 0, 5+len(builtinEnvRefs)+len(builtinHostRefs)+len(builtinCharRefs))
 	out = append(out, "@default", "@env")
 	out = append(out, builtinEnvRefs...)
+	out = append(out, "@host")
+	out = append(out, builtinHostRefs...)
 	out = append(out, "@char")
 	return append(out, builtinCharRefs...)
 }
@@ -153,12 +165,12 @@ func (c *PersonaComposer) userPersona(base map[string]PromptModule) string {
 	return composeText(base, userOnlyRefs(refs))
 }
 
-// userOnlyRefs 算 U 用的顶层引用：去掉 @env 与 @char.*（§5.17/D247）——U 只是用户写下的
-// 人格正文，运行环境与会话提示都不算在内（替换模式下 U 要给 `{{original}}` 填值）。
+// userOnlyRefs 算 U 用的顶层引用：去掉 @env、@host 与 @char.*（§5.17/D247）——U 只是用户写下的
+// 人格正文，运行环境、宿主事实与会话提示都不算在内（替换模式下 U 要给 `{{original}}` 填值）。
 func userOnlyRefs(refs []string) []string {
 	out := make([]string, 0, len(refs))
 	for _, r := range refs {
-		if isEnvRef(r) || isCharRef(r) {
+		if isEnvRef(r) || isHostRef(r) || isCharRef(r) {
 			continue
 		}
 		out = append(out, r)
@@ -166,21 +178,23 @@ func userOnlyRefs(refs []string) []string {
 	return out
 }
 
-// isEnvRef / isCharRef 判定一个引用是否落在内置 @env / @char 名下（含其子模块）。
+// isEnvRef / isHostRef / isCharRef 判定一个引用是否落在内置 @env / @host / @char 名下（含子模块）。
 func isEnvRef(r string) bool  { return r == "@env" || strings.HasPrefix(r, "@env.") }
+func isHostRef(r string) bool { return r == "@host" || strings.HasPrefix(r, "@host.") }
 func isCharRef(r string) bool { return r == "@char" || strings.HasPrefix(r, "@char.") }
 
 // effectiveRefs 组装时真正展开的顶层引用（§5.17/D247）：
 //   - 不带卡：用户引用原样（空则 DefaultPersonaRefs），不追加 —— 输出与改动前逐字节相同；
 //   - 默认模式：用户引用原样保留，再追加 `["@char.book","@char","@char.system"]`（去重）；
-//   - 替换模式（prefer_system_prompt 且 S 非空）：用户人格引用整体让位，`@env` 保留。
+//   - 替换模式（prefer_system_prompt 且 S 非空）：用户人格引用整体让位，`@env` 与 `@host`
+//     保留——运行环境与宿主事实不是人格，卡的提示词顶不掉它们。
 func (c *PersonaComposer) effectiveRefs(userRefs []string) []string {
 	cp := c.spec.Character
 	if cp == nil {
 		return userRefs
 	}
 	if replacementMode(cp) {
-		return []string{"@char.system", "@char.book", "@char", "@env"}
+		return []string{"@char.system", "@char.book", "@char", "@env", "@host"}
 	}
 	out := append([]string(nil), userRefs...)
 	for _, r := range []string{"@char.book", "@char", "@char.system"} {
@@ -313,6 +327,7 @@ func (c *PersonaComposer) baseModules() map[string]PromptModule {
 	mods := map[string]PromptModule{
 		"@default": {Text: c.expandPromptText(defaultPersonaText(c.spec.Legacy))},
 		"@env":     {Text: "Runtime environment:", Children: builtinEnvRefs},
+		"@host":    {Text: "Host facts for this build:", Children: builtinHostRefs},
 	}
 	for name, text := range envLines(c.env) {
 		mods[name] = PromptModule{Text: text}
@@ -324,6 +339,15 @@ func (c *PersonaComposer) baseModules() map[string]PromptModule {
 		}
 	}
 	mods["@env.date"] = PromptModule{Text: "- Current date: " + c.now().Format("2006-01-02")}
+	// @host 同规则：没有值的子模块置空，整组没有一行时整组不出。
+	for name, text := range hostLines(c.spec.Host) {
+		mods[name] = PromptModule{Text: text}
+	}
+	for _, name := range builtinHostRefs {
+		if _, ok := mods[name]; !ok {
+			mods[name] = PromptModule{}
+		}
+	}
 	for name, m := range c.spec.Modules {
 		if strings.HasPrefix(name, reservedModulePrefix) {
 			continue
@@ -362,12 +386,10 @@ func envLines(env RuntimeEnv) map[string]string {
 	if env.Platform != "" {
 		lines["@env.platform"] = "- Platform: " + env.Platform
 	}
-	if env.Terminal != "" {
-		term := "TERM unset"
-		if env.TERM != "" {
-			term = "TERM=" + env.TERM
-		}
-		lines["@env.terminal"] = fmt.Sprintf("- Terminal: %s (%s)", env.Terminal, term)
+	// 界面形态由 `@host.surface` 报（那是「这条构建怎么显示」），这里只剩终端能力：同一份
+	// ui.kind 写两处必然漂移，而 gui 下也没有终端可报。TERM 为空即不出行。
+	if env.TERM != "" {
+		lines["@env.terminal"] = "- Terminal: TERM=" + env.TERM
 	}
 	// 沙盒提示必须是绝对路径——不能建议一个会被同一规则再拒的相对路径（139d585）。
 	if filepath.IsAbs(env.SandboxDir) {

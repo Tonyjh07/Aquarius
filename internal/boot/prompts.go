@@ -29,6 +29,11 @@ func builtinModuleLabels() map[string]string {
 		"@env.sandbox":      i18n.T("cmd.prompt.mod.env_sandbox"),
 		"@env.timeout":      i18n.T("cmd.prompt.mod.env_timeout"),
 		"@env.date":         i18n.T("cmd.prompt.mod.env_date"),
+		"@host":             i18n.T("cmd.prompt.mod.host"),
+		"@host.surface":     i18n.T("cmd.prompt.mod.host_surface"),
+		"@host.render":      i18n.T("cmd.prompt.mod.host_render"),
+		"@host.storage":     i18n.T("cmd.prompt.mod.host_storage"),
+		"@host.help":        i18n.T("cmd.prompt.mod.host_help"),
 		"@char":             i18n.T("cmd.prompt.mod.char"),
 		"@char.identity":    i18n.T("cmd.prompt.mod.char_identity"),
 		"@char.description": i18n.T("cmd.prompt.mod.char_description"),
@@ -163,7 +168,6 @@ func (w *wiring) applyPromptTemplate(p uigui.PromptTemplatePatch) error {
 func (w *wiring) runtimeEnv() app.RuntimeEnv {
 	return app.RuntimeEnv{
 		Platform:       runtime.GOOS + "/" + runtime.GOARCH,
-		Terminal:       w.cfg.UI.Kind,
 		TERM:           os.Getenv("TERM"),
 		SandboxDir:     w.sandboxDir,
 		ToolTimeoutSec: int(w.toolTimeout.Seconds()),

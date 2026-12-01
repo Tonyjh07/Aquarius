@@ -238,8 +238,11 @@ func TestSessionSummaryWaterlineApplies(t *testing.T) {
 	if !strings.Contains(txt, "模型摘要") || !strings.Contains(txt, "继续") {
 		t.Fatalf("装配缺摘要/新往来:\n%s", txt)
 	}
-	if strings.Contains(txt, "hi") {
-		t.Fatalf("摘要之上的历史仍被回传（水位未生效）:\n%s", txt)
+	// 按消息判定而不是扫子串：常驻宿主块里满是 "this"，子串扫描会误伤。
+	for _, m := range llm.requests[len(llm.requests)-1].Messages {
+		if m.Role == port.PromptUser && len(m.Content) > 0 && m.Content[0].Text == "hi" {
+			t.Fatalf("摘要之上的历史仍被回传（水位未生效）:\n%s", txt)
+		}
 	}
 }
 

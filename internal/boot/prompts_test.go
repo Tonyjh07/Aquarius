@@ -213,7 +213,7 @@ func TestPreviewPromptsCompose(t *testing.T) {
 	if !strings.HasPrefix(got, "HOUSE:\nIDENT\nSTYLE") {
 		t.Errorf("组展开 = %q, want 组头 + 子模块换行接续", got)
 	}
-	for _, want := range []string{"\n\nRuntime environment:", "- Platform: ", "- Terminal: gui (",
+	for _, want := range []string{"\n\nRuntime environment:", "- Platform: ",
 		"- Privileged sandbox directory: ", "- Tool timeout: default 60s"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("预览缺 %q:\n%s", want, got)

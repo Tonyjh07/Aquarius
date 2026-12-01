@@ -41,7 +41,6 @@ func TestPersonaComposerEnv(t *testing.T) {
 	sandbox := filepath.Join(t.TempDir(), "sandbox")
 	full := RuntimeEnv{
 		Platform:   "windows/amd64",
-		Terminal:   "tui",
 		TERM:       "xterm-256color",
 		SandboxDir: sandbox,
 	}
@@ -49,7 +48,7 @@ func TestPersonaComposerEnv(t *testing.T) {
 	for _, want := range []string{
 		"Runtime environment:",
 		"- Platform: windows/amd64",
-		"- Terminal: tui (TERM=xterm-256color)",
+		"- Terminal: TERM=xterm-256color",
 		"- Privileged sandbox directory: " + strconv.Quote(sandbox),
 		"skip confirmation from the strict permission level upward",
 	} {
@@ -58,10 +57,10 @@ func TestPersonaComposerEnv(t *testing.T) {
 		}
 	}
 
-	// TERM 缺省显示 unset；非绝对沙盒不附提示。
-	got = compose(RuntimeEnv{Platform: "linux/amd64", Terminal: "repl", SandboxDir: "relative/dir"})
-	if !strings.Contains(got, "- Terminal: repl (TERM unset)") {
-		t.Fatalf("TERM unset missing:\n%s", got)
+	// TERM 为空 ⇒ 这一行不出（界面形态归 @host.surface，不在 env 里复述）；非绝对沙盒不附提示。
+	got = compose(RuntimeEnv{Platform: "linux/amd64", SandboxDir: "relative/dir"})
+	if strings.Contains(got, "- Terminal:") {
+		t.Fatalf("TERM 为空不该出终端行:\n%s", got)
 	}
 	if strings.Contains(got, "sandbox directory") {
 		t.Fatalf("relative sandbox must not be hinted:\n%s", got)

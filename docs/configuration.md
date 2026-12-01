@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-01 @ 7598816 -->
+<!-- docs-sync: 2026-12-01 @ 7b000b5 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -165,7 +165,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `prompts.modules` | object | `{}` | **模块树**：`name → { text?, children?[] }`。叶 = 仅 `text`（命名片段）；组 = `children`（子模块名有序列表，可多级嵌套），也可以带 `text` 作组头 |
-| `prompts.persona` | string[] | `[]` | **人格** = 有序顶层引用列表；空 = 默认 `["@default","@env"]` |
+| `prompts.persona` | string[] | `[]` | **人格** = 有序顶层引用列表；空 = 默认 `["@default","@env","@host"]` |
 | `prompts.user_name` | string | `User` | `{{user}}` / `<USER>` 的取值（角色卡投影用）：你希望在角色卡里被怎么称呼。空 = 回落 `User`；改动只影响之后新建的角色会话，已在树里的人格不会被改写 |
 
 **展开（组装最终 system 人格）**：深度优先——组自身 `text` 在前、子模块文本换行接续（子模块间以空行
@@ -177,15 +177,26 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 | `@default` | 默认人格正文 = 顶层 `system_prompt` 或内置默认 |
 | `@env` | **环境信息组**（组头 `Runtime environment:`），子模块见下 |
 | `@env.platform` | `- Platform: <os/arch>` |
-| `@env.terminal` | `- Terminal: <ui 形态> (TERM=… \| TERM unset)` |
+| `@env.terminal` | `- Terminal: TERM=…`（`TERM` 为空时不出行；界面形态不在这里，见 `@host.surface`） |
 | `@env.sandbox` | `- Privileged sandbox directory: …`（仅绝对路径时出） |
 | `@env.timeout` | `- Tool timeout: …`（仅配置了超时时出） |
 | `@env.date` | `- Current date: YYYY-MM-DD`（**会话创建当天**；隔天再聊时会另落一条日期说明把日期改正，见 [contracts.md](contracts.md) 的装配一节） |
+| `@host` | **宿主信息组**（组头 `Host facts for this build:`），子模块见下；这是「这条构建是什么」 |
+| `@host.surface` | 界面形态与回复的显示方式（`ui.kind` 决定：桌面应用 / 终端界面 / 纯文本终端） |
+| `@host.render` | 本构建**实际能渲染**什么（如公式、图表；能力随构建走，同一进程内不变） |
+| `@host.storage` | `- Data directory: …`（会话、`config.json`、技能与附件所在目录） |
+| `@host.help` | 末行指向可用的说明工具与内置技能（两者都存在时才全列） |
 | `@char` | **角色卡组**（组头无文本），子模块见下；**只在角色会话里有内容** |
 | `@char.identity` | `You are <角色显示名>.` |
 | `@char.description` / `@char.personality` / `@char.scenario` | 卡的对应字段，各带一个英文标签 |
 | `@char.system` | 卡里的 `system_prompt`（`{{original}}` 在此展开） |
 | `@char.book` | 卡的**常驻**世界书条目（`constant` 且 `enabled`，按卡内顺序） |
+
+**`@env` 与 `@host` 的分界是作用对象，不是「值从哪来」**：两边都有来自配置文件的值
+（`@env.timeout`、`@env.sandbox`、`@host.surface` 都是）。`@env.*` 约束**工具执行**——平台、
+终端能力、超时、可写目录、日期；`@host.*` 约束**回复的呈现**——在哪显示、能渲染什么、数据在哪、
+还能问谁。一条可操作的判据：同一份二进制明天换个终端再跑，`@env` 会变、`@host` 不变；重新构建
+或换数据目录，`@host` 才变。所以 `ui.kind` 只在 `@host.surface` 里出现一次。
 
 `@char.*` 是**条件内置**：非角色会话、或卡里对应字段为空时，`@char.*` 是空模块、**不计「缺失模块」**
 警告。所以把 `@char.*` 留在 `prompts.persona` 里不会改变任何普通会话的输出——你可以一直带着，
