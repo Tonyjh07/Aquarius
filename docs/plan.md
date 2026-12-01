@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-01 @ 0e729ab -->
+<!-- docs-sync: 2026-12-01 @ d660904 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -18,11 +18,12 @@
 
 ---
 
-## v1.2.0：MCP 收口与公式渲染（排期中）
+## v1.2.0：MCP 收口与正文渲染（排期中）
 
-> 1.1.0 之后的第一版。MCP 这边剩下的一项是工具返回的图片只能变成一行占位；另加一项正文公式
-> 渲染——模型写的 `$$…$$` 现在原样落在气泡里。两项都补在现有管道上，不新开架构。MCP-3 的
-> 核对只读不改码，可以随时插进去。
+> 1.1.0 之后的第一版。MCP 这边剩下的一项是工具返回的图片只能变成一行占位；另加两项正文渲染
+> ——模型写的 `$$…$$` 和围栏标 mermaid 的代码块现在都原样落在气泡里，前者是源码，后者是等宽卡片。
+> 三项都补在现有管道上，不新开架构。MCP-3 的核对只读不改码，可以随时插进去。两项渲染共用
+> 一套「排版结果 → alpha 掩码 → `paint.ImageOp`」的栅格化，别写成两份。
 
 - **MCP-2 · 富内容回传**（M）：`contentText` 现在把 `ImageContent` 降级成
   `[image content omitted: <mime>]`（`internal/adapter/mcpgate/tools.go`）。图片改走附件库：
@@ -57,6 +58,51 @@
   - **验收**：贴一段含 `\frac`、`\sqrt`、上下标、`\begin{aligned}` 的回复，气泡里出公式；未知宏
     显示原文且不崩；浅/深主题颜色跟随；125% 缩放下不发虚；`go test ./...` 与 `-race` 全绿；
     二进制增量记进 roadmap，选型理由补一条 decisions。
+- **MERMAID-1 · mermaid 图渲染**（M；按 AI 实做口径 8–10 小时）：围栏标 mermaid 的代码块现在落进
+  `mdCode` 的等宽卡片（`markdown.go` 的 `FencedCodeBlock` 只看语言标签），图只能自己脑补。
+  - **布局**：`github.com/luo-studio/go-mermaid`（与 MATH-1 的 `go-tex` 同一作者，伪版本固定），
+    `ParseAndLayout` 出 display list——`Shape`（含 `diamond` 等种类与多边形路径）、`Edge`（折线 +
+    两端箭头）、`Text`（已换行的行数组 + 锚点 + 对齐）、`Cluster`、`Marker`，全是几何坐标，不含
+    字体引用。覆盖 flowchart / sequence / class / er / state 五类，够覆盖模型实际会写的图。
+  - **度量必须换成宿主字体**：库的默认 Measurer 用内嵌 Inter 度量，中文标签按它排会溢出节点框
+    （Inter 无 CJK）。传 `LayoutOptions.Measurer`，用与正文同一份**字体候选表**（平台已经提供
+    `SystemFontCandidates()`，不要另建一套选字逻辑）经 `sfnt` 取宽高。字号统一由 `FontSize` 定
+    一档（≈13dp），栅格化按同一字号缩放，两者必须同源。
+  - **光栅**：与 MATH-1 共用 `internal/adapter/textmask`（sfnt 取轮廓 + `x/image/vector` 光栅成
+    alpha 掩码，主题色后贴），新增的只有「怎么把 display list 的图元画进掩码」：矩形/圆/菱形走
+    路径填充，边线走描边 + 箭头三角。`Text` 的行已经排好，逐行按锚点与对齐摆放即可，不再折行。
+  - **接入**：解析层多一个 `mdDiagram` 块（围栏语言是 mermaid 且首关键字受支持），渲染层照
+    `mdCode` 的画法画一张图（栅格后 `paint.ImageOp`），缓存键「图源 + 像素字号 + 主题色 + 宽度档」。
+    实测解析加布局 54 µs/图，光栅是毫秒级，缓存后翻页无感。
+  - 边界：**不支持的图类型**（mindmap / pie / gantt / journey / timeline / quadrant / sankey /
+    xychart / block / packet / C4 等，库只认前五类，报的却都是同一句 `unrecognized diagram type`）
+    回落代码块并加一行「该图类型暂不支持渲染」——**不能**当成语法错去触发 MERMAID-2 的重写；语法
+    错同样回落代码块；空块不渲染；流式草稿不解析（D33），定稿才画；超宽等比缩到 0.6 为止，
+    再超就裁；CLI / TUI 出口保持源码。
+  - 选型代价（2026-12-01 实测）：只新增 `github.com/Luo-Studio/autog`（布局，`nulab/autog` 的
+    分叉）一个模块，`x/image`、`x/text` 已在依赖里；空程序 2.49 MB → 5.61 MB，**约 +3.1 MB**
+    （其中 1.2 MB 是库内嵌的三套 Inter，换宿主字体后能否不链接待实现时确认）。同作者、同样
+    无 tag，升级不承诺。
+  - **验收**：贴一段带中文标签的 flowchart、一段 sequenceDiagram、一段 classDiagram，气泡里出图；
+    mindmap 显示「暂不支持」而不是空白；深浅主题下框线与文字颜色跟随；125% 缩放不发虚；
+    与公式同屏不互相挤；`go test ./...` 与 `-race` 全绿；二进制增量记进 roadmap。
+- **MERMAID-2 · 图错就回写一段**（S–M；2–3 小时）：语法错的图现在只是难看，用户得自己发现再
+  说一句「重画」。改成自动回写。
+  - **通道已经现成**：`port.Injection`（D150）+ `Trigger` 起一轮，`Trust: port.TrustHost` 让它在
+    `projectInjection` 里投影成 `system` 而不是围栏里的 user——「图解析失败」是宿主事实，不是
+    外部内容。新增来源前缀 `diagram`，并在 `port.InjectSourceLabel` 补一条「图重写」措辞。
+  - **检测点**：`runTurn` 里 `agent.Run` 提交之后、`takeFirst` 之前，只扫本轮新提交的那条
+    assistant 节点；围栏扫描自己写（不引 markdown 库），命中的块交给注入的 `DiagramLint`——
+    **app 不 import mermaid**，端口背后是 `internal/adapter/diagram`，测试给假件。
+  - **回写内容**：第几个块、首关键字、库给的行号与原因（实测报得出 `flowchart: line 2: empty node
+    declaration` 这种，够模型改），加一句「只用 flowchart/sequence/class/er/state 重写这一段」。
+  - **守门**（缺一条就会变成刷 token 的死循环）：同一处最多回写 2 次，第 2 次仍错就停手并在块上
+    标「重写失败，仍可手动要求」；不支持的类型与空块不触发；只扫 assistant 节点，用户手写的图不动；
+    配置项 `ui.diagram.repair`（`auto` | `off`，默认 `auto`）；停止键能中断这一轮。
+  - **手动入口**：块角上一个「让 AI 重写」，走同一条注入（不受 2 次上限约束，但同样单次触发）。
+  - **验收**：让模型写一个 `flowchart TB` 加孤零零的 `-->`，界面上能看到一条来源为「图重写」的
+    注入节点、模型自动重写、图出得来；连续两次写错时停手且只多 2 条节点；`ui.diagram.repair=off`
+    时一次都不触发；`-race` 下注入与轮末并发不丢节点。
 - **可选 · 健康检查与懒加载**（S）：新规范去掉协议级 session 之后这条比原计划简单。先量一次
   启动耗时，再决定做不做。
 - **尾巴**（各 S，独立可回退）：非 GBK 代码页识别、厂商思考块键名映射（`reasoning` 与
