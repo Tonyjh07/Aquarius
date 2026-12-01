@@ -157,3 +157,20 @@ func BenchmarkMathDraw(b *testing.B) {
 		}
 	}
 }
+
+// TestMdMathCenter 居中偏移：可用宽减去图宽的一半；图比可用宽宽、或无界约束时不动。
+func TestMdMathCenter(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ avail, w, want int }{
+		{600, 200, 200},
+		{600, 600, 0},
+		{600, 700, 0}, // 已缩到 0.6 仍超宽：左缘对齐，不往左溢出
+		{0, 200, 0},   // 无界约束
+		{1 << 21, 200, 0},
+	}
+	for _, c := range cases {
+		if got := mdMathCenter(c.avail, c.w); got != c.want {
+			t.Fatalf("mdMathCenter(%d, %d) = %d, want %d", c.avail, c.w, got, c.want)
+		}
+	}
+}

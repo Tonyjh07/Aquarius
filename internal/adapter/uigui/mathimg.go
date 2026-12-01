@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/widget/material"
@@ -319,8 +320,14 @@ func mathFace(id string) *sfnt.Font {
 	return f
 }
 
-// mdMathLayout 块级公式的绘制：算图 → 1:1 贴 → 排不出来就回落源码卡片（同 mdCode 观感，
-// 这样未知宏/超宽超预算时用户看到的是原始 LaTeX，而不是空气泡）。
+// mdMathLayout 块级公式的绘制：算图 → 居中 1:1 贴 → 排不出来就回落源码卡片（同 mdCode
+// 观感，这样未知宏/超宽超预算时用户看到的是原始 LaTeX，而不是空气泡）。
+//
+// 居中而不是左对齐：块级公式是「一段显示数学」，与正文段落并列，左齐会让它看起来像多
+// 出来的一张图；KaTeX/MathJax 的 display 模式与论文排版都是居中。参照系是**气泡可用宽**
+// 而不是图宽——图宽恒等于内容宽，拿它居中等于不居中。图比可用宽还宽时（已按 mathFit 缩
+// 到 0.6 再裁）左缘对齐，不再往左溢出。
+//
 // 公式图不参与文本选择（没有字形可框选），但占一枚行选键——键序不能因块的种类漂移。
 func mdMathLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel, k int, off image.Point) layout.Dimensions {
 	em := float64(gtx.Sp(th.TextSize))
@@ -329,9 +336,22 @@ func mdMathLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel
 		return mdBlockWidgetTh(th, mdBlock{kind: mdCode, text: "$$" + src + "$$"}, rs, k, off)(gtx)
 	}
 	return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		// 返回尺寸仍是图宽（块高度只由图决定），水平位置由偏移决定：外面那层 vstack
+		// 按返回的 Size 推进纵向游标，横向它不看。
+		dx := mdMathCenter(gtx.Constraints.Max.X, sz.X)
+		o := op.Offset(image.Pt(dx, 0)).Push(gtx.Ops)
+		defer o.Pop()
 		defer clip.Rect{Max: sz}.Push(gtx.Ops).Pop()
 		img.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
 		return layout.Dimensions{Size: sz}
 	}, k, off, image.Point{})
+}
+
+// mdMathCenter 居中偏移：可用宽未知（无界约束）或图比它宽时返回 0。
+func mdMathCenter(avail, w int) int {
+	if avail <= 0 || avail > 1<<20 || w >= avail {
+		return 0
+	}
+	return (avail - w) / 2
 }
