@@ -328,24 +328,37 @@ func mathFace(id string) *sfnt.Font {
 // 而不是图宽——图宽恒等于内容宽，拿它居中等于不居中。图比可用宽还宽时（已按 mathFit 缩
 // 到 0.6 再裁）左缘对齐，不再往左溢出。
 //
-// 公式图不参与文本选择（没有字形可框选），但占一枚行选键——键序不能因块的种类漂移。
+// 公式图是一枚**原子行选键**：没有字形可框选，整块要么全选要么不选，复制出来是原始
+// `$$…$$`（粘回文档还是公式）。它仍占一枚键——键序不能因块的种类漂移，否则跨块选择会错位。
 func mdMathLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel, k int, off image.Point) layout.Dimensions {
 	em := float64(gtx.Sp(th.TextSize))
 	img, sz, ok := mathImage(src, em, float64(gtx.Constraints.Max.X), th.Palette.Fg)
 	if !ok {
 		return mdBlockWidgetTh(th, mdBlock{kind: mdCode, text: "$$" + src + "$$"}, rs, k, off)(gtx)
 	}
-	return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		// 返回尺寸仍是图宽（块高度只由图决定），水平位置由偏移决定：外面那层 vstack
-		// 按返回的 Size 推进纵向游标，横向它不看。
-		dx := mdMathCenter(gtx.Constraints.Max.X, sz.X)
+	// 返回尺寸仍是图宽（块高度只由图决定），水平位置由偏移决定：外面那层 vstack
+	// 按返回的 Size 推进纵向游标，横向它不看。
+	dx := mdMathCenter(gtx.Constraints.Max.X, sz.X)
+	draw := func(gtx layout.Context) layout.Dimensions {
 		o := op.Offset(image.Pt(dx, 0)).Push(gtx.Ops)
 		defer o.Pop()
 		defer clip.Rect{Max: sz}.Push(gtx.Ops).Pop()
 		img.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
 		return layout.Dimensions{Size: sz}
-	}, k, off, image.Point{})
+	}
+	if rs == nil || rs.u.revealQuiet {
+		return draw(gtx) // 半隐正文期不建选键（与文本键的 sel() 返回 nil 同规则）
+	}
+	// 与 mdCode 同序：先录图 → 记几何 → 画高亮（垫在图下）→ 重放图。图是透明底，
+	// 高亮色从字缝里透出来，观感与文本选区一致。
+	m := op.Record(gtx.Ops)
+	d := draw(gtx)
+	shot := m.Stop()
+	rs.noteAtom(k, off, image.Pt(dx, 0), sz, "$$"+src+"$$")
+	rs.paint(gtx, k, image.Point{})
+	shot.Add(gtx.Ops)
+	return d
 }
 
 // mdMathCenter 居中偏移：可用宽未知（无界约束）或图比它宽时返回 0。

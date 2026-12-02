@@ -47,6 +47,8 @@ type selPoint struct {
 // rect 空、不参与命中；结构指纹按 laid/text 逐键入哈希（fp 变即清选，D91 ④）。
 type selGeom struct {
 	laid   bool
+	atom   bool   // 键是原子（公式图）：选区只有全选/未选，复制文本取 text
+	text   string // 原子键的文本（文本键取 Text() 现值，这里只给原子用）
 	origin image.Point
 	rect   image.Rectangle
 	lines  []image.Rectangle
@@ -95,8 +97,13 @@ type rowSel struct {
 
 // selKeyGeom 单键量期记录：off 相对行内容原点（bgRect.Min+pad），lines 相对键原点；
 // nrunes/text 供 paint 期译几何与结构指纹（text 只入哈希，复制取 Text() 现值）。
+//
+// atom = 该键不是文本控件而是原子（块级公式图）：几何只有一枚矩形、选区只有「全选/未选」
+// 两态，复制取 text 本身（LaTeX 源）。原子与文本键走同一套键序与跨度机制——键的次序不
+// 能因为块种类而漂移，否则跨块选择会错位。
 type selKeyGeom struct {
 	laid   bool
+	atom   bool
 	off    image.Point
 	lines  []widget.Region
 	nrunes int
@@ -132,6 +139,33 @@ func (r *rowSel) note(k int, off image.Point) {
 		nrunes: n,
 		text:   txt,
 	}
+}
+
+// noteAtom 量期记录原子键几何（公式图之类）：at = 图相对键原点的偏移（居中会让它非零），
+// sz = 图尺寸，text = 复制与指纹用的文本。原子没有行盒可跑，整块一枚矩形。
+func (r *rowSel) noteAtom(k int, off, at, sz image.Point, text string) {
+	if r == nil || r.u.revealQuiet || k < 0 || k >= r.n {
+		return
+	}
+	for len(r.keys) <= k {
+		r.keys = append(r.keys, selKeyGeom{})
+	}
+	r.keys[k] = selKeyGeom{
+		laid:   true,
+		atom:   true,
+		off:    off,
+		lines:  []widget.Region{{Bounds: image.Rectangle{Min: at, Max: at.Add(sz)}}},
+		nrunes: utf8.RuneCountInString(text),
+		text:   text,
+	}
+}
+
+// keyAt 本帧已 note 的键几何；未 note 返回零值（laid=false）。
+func (r *rowSel) keyAt(k int) selKeyGeom {
+	if r == nil || k < 0 || k >= len(r.keys) {
+		return selKeyGeom{}
+	}
+	return r.keys[k]
 }
 
 // vstack 手排纵列（D91 ②）：等价 layout.Flex{Axis: Vertical} 的 Rigid 路径——量期
@@ -210,6 +244,20 @@ func (r *rowSel) paint(gtx layout.Context, k int, inset image.Point) {
 	if !ok {
 		return
 	}
+	col := selColor(r.u.th.Palette.ContrastBg)
+	if sk := r.keyAt(k); sk.atom {
+		// 原子没有行内几何可分：跨度沾到一点就整块高亮（选区只有全选/未选两态）。
+		if sp.end <= sp.start {
+			return
+		}
+		for _, b := range sk.lines {
+			if b.Bounds.Empty() {
+				continue
+			}
+			paint.FillShape(gtx.Ops, col, clip.Rect(b.Bounds.Add(inset)).Op())
+		}
+		return
+	}
 	s := r.u.selFor(abs)
 	n := utf8.RuneCountInString(s.Text())
 	if sp.start >= n {
@@ -223,7 +271,6 @@ func (r *rowSel) paint(gtx layout.Context, k int, inset image.Point) {
 		return
 	}
 	r.u.selScratch = s.Regions(sp.start, end, r.u.selScratch[:0])
-	col := selColor(r.u.th.Palette.ContrastBg)
 	for _, b := range r.u.selScratch {
 		if b.Bounds.Empty() {
 			continue
@@ -534,6 +581,14 @@ func (u *UI) caretIn(k int, p image.Point) int {
 	if g.nrunes == 0 || len(g.lines) == 0 {
 		return 0
 	}
+	if g.atom {
+		// 原子只有两个 caret 位：落在左半 → 块前（0），右半 → 块后（n）。中间不存在
+		// 「选了半个公式」这种位置，拖到哪都是整块进出。
+		if p.X < (g.rect.Min.X+g.rect.Max.X)/2 {
+			return 0
+		}
+		return g.nrunes
+	}
 	s := u.selFor(k)
 	scr := u.selScratch
 	defer func() { u.selScratch = scr }()
@@ -643,9 +698,16 @@ func selSpansOf(a, f selPoint, nrunes func(key int) int) []selSpan {
 
 // selText 当前选区文本（D91/D92）：逐键 Text() rune 切片、键间 `\n` 拼接；空选区 = ""。
 // selCopy 与气泡右键「复制选区」（D92 复用 D91 选态）共用此拼接规则。
+// 原子按整块复制（`$$\frac{a}{b}$$`）：它没有「选了一部分」的状态，切片会切出半截 LaTeX。
 func (u *UI) selText() string {
 	var parts []string
 	for _, sp := range u.selSpansBuf {
+		if u.isAtomKey(sp.key) {
+			if t := u.keyText(sp.key); t != "" {
+				parts = append(parts, t)
+			}
+			continue
+		}
 		r := []rune(u.selFor(sp.key).Text())
 		if sp.start >= len(r) {
 			continue
@@ -674,12 +736,26 @@ func (u *UI) selCopy(gtx layout.Context) {
 	})
 }
 
-// blockText 整条气泡的渲染文本（D92）：[base, base+n) 行选键逐键 Text()、键间
+// isAtomKey 该键是否原子（未铺开/越界按非原子处理，交回文本路径）。
+func (u *UI) isAtomKey(k int) bool {
+	return k >= 0 && k < len(u.keyRects) && u.keyRects[k].atom
+}
+
+// keyText 键的复制文本：原子取量期记下的源，文本键取 Selectable 现值（流式改文本帧
+// 与跨度可能差一帧，取现值才是用户在屏幕上看到的那份）。
+func (u *UI) keyText(k int) string {
+	if u.isAtomKey(k) {
+		return u.keyRects[k].text
+	}
+	return u.selFor(k).Text()
+}
+
+// blockText 整条气泡的渲染文本（D92）：[base, base+n) 行选键逐键文本、键间
 // `\n` 拼接（与 selCopy 同拼接规则；未铺开键无文本、跳过）。
 func (u *UI) blockText(base, n int) string {
 	var parts []string
 	for k := base; k < base+n; k++ {
-		if t := u.selFor(k).Text(); t != "" {
+		if t := u.keyText(k); t != "" {
 			parts = append(parts, t)
 		}
 	}
@@ -695,13 +771,15 @@ func (u *UI) writeKeyRects(rs *rowSel, content image.Point, h hash.Hash64) {
 			u.keyRects = append(u.keyRects, selGeom{})
 		}
 		g := &u.keyRects[idx]
-		g.laid, g.rect, g.nrunes, g.lines = false, image.Rectangle{}, 0, g.lines[:0]
+		g.laid, g.atom, g.text = false, false, ""
+		g.rect, g.nrunes, g.lines = image.Rectangle{}, 0, g.lines[:0]
 		var sk selKeyGeom
 		if k < len(rs.keys) {
 			sk = rs.keys[k]
 		}
 		if sk.laid {
 			g.laid = true
+			g.atom, g.text = sk.atom, sk.text
 			g.origin = content.Add(sk.off)
 			g.nrunes = sk.nrunes
 			for _, lb := range sk.lines {

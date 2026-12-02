@@ -605,3 +605,55 @@ func TestSelEdgeAutoScroll(t *testing.T) {
 		t.Fatalf("松手应停止推进: %d → %d", p3, u.scrollPx)
 	}
 }
+
+// TestSelMathAtom 块级公式是一枚原子行选键：几何 = 图的矩形（含居中偏移），caret 只有
+// 两端，复制出来是整段 `$$…$$`——它没有「选了一部分」的状态，切片会切出半截 LaTeX。
+func TestSelMathAtom(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.m.add(blockAssistant, "前文\n\n$$a+b$$\n\n后文")
+	q := new(input.Router)
+	selFrame(q, u)
+	if len(u.keyRects) != 3 {
+		t.Fatalf("键数 = %d, want 3（段落 / 公式 / 段落）", len(u.keyRects))
+	}
+	g := u.keyRects[1]
+	if !g.laid || !g.atom || g.rect.Empty() {
+		t.Fatalf("公式键几何 = %+v, want 原子且铺开", g)
+	}
+	if want := len([]rune("$$a+b$$")); g.nrunes != want {
+		t.Fatalf("nrunes = %d, want %d", g.nrunes, want)
+	}
+	if g.text != "$$a+b$$" {
+		t.Fatalf("复制文本 = %q, want 原始定界符", g.text)
+	}
+	// 居中：矩形应落在段落左缘之内，不与键原点左缘重合。
+	if g.rect.Min.X <= g.origin.X {
+		t.Fatalf("公式未居中：rect.Min.X=%d origin.X=%d", g.rect.Min.X, g.origin.X)
+	}
+	// caret 只有两端：左半 → 0，右半 → n。
+	if got := u.caretIn(1, image.Pt(g.rect.Min.X+1, g.rect.Min.Y+1)); got != 0 {
+		t.Fatalf("左半落点 = %d, want 0", got)
+	}
+	if got := u.caretIn(1, image.Pt(g.rect.Max.X-1, g.rect.Max.Y-1)); got != g.nrunes {
+		t.Fatalf("右半落点 = %d, want %d", got, g.nrunes)
+	}
+
+	// 部分跨度（1..3）仍整块复制。
+	u.sel.active = true
+	u.sel.anchor = selPoint{key: 1, rune: 1}
+	u.sel.focus = selPoint{key: 1, rune: 3}
+	u.selSpansBuf = u.selSpans()
+	if got := u.selText(); got != "$$a+b$$" {
+		t.Fatalf("部分跨度复制 = %q, want 整块", got)
+	}
+
+	// 跨块：从段落开头拖进公式，两键各按自己的规则出文本（段落切片、公式整块）。
+	u.sel.anchor = selPoint{key: 0, rune: 0}
+	u.sel.focus = selPoint{key: 1, rune: 2}
+	u.selSpansBuf = u.selSpans()
+	got := u.selText()
+	if lines := strings.Split(got, "\n"); len(lines) != 2 || lines[1] != "$$a+b$$" {
+		t.Fatalf("跨块复制 = %q, want 第二行为整块公式", got)
+	}
+}
