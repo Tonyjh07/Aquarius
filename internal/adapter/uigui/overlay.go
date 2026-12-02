@@ -113,6 +113,9 @@ type overlayState struct {
 	card        image.Rectangle // 本帧卡片盒（窗口系；点空白关闭按卡片盒判内外）
 	focusNeeded bool            // 源码页签要把键盘焦点交给编辑器
 	focusSink   bool            // 呈现页签要把键盘焦点交给遮罩自身（Esc 落点）
+	// cards 呈现页签里代码卡的复制钮状态（D365）：与源文框的复制按钮同一语义，
+	// 给的是那一段源码本身；按块序缓存，重解析（blocksKey 变）即整份复位。
+	cards codeCards
 }
 
 // openOverlay 开遮罩（D139）：正文经 port.TreeView.NodeText 取**全文**（摘要不能用来
@@ -428,6 +431,7 @@ func (ov *overlayState) shown() []mdBlock {
 	if ov.blocksKey != ov.src {
 		ov.blocks = mdBlocksCached(ov.src, &ov.cache)
 		ov.blocksKey = ov.src
+		ov.cards.reset() // 块数随新源码重排，卡交互态不能跨内容继承（D365）
 	}
 	return ov.blocks
 }

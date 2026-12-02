@@ -279,7 +279,11 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 					vs.gap(mdBlockGapDp)
 				}
 				off := image.Pt(0, vs.y) // add 的 offY 即当前 y（先 gap 后取）
-				vs.add(u.mdBlockWidget(b, rs, k, off))
+				var cc *codeCard
+				if b.kind == mdCode {
+					cc = u.codeCards.card(codeKey{bi: it.bi, i: i})
+				}
+				vs.add(u.mdBlockWidget(b, rs, k, off, cc))
 				k += mdKeys(b)
 			}
 			if len(imgs) > 0 {
@@ -607,12 +611,13 @@ const mdCodeInsetDp unit.Dp = 6
 // 件与块序，off = 块原点相对行内容原点（vstack 量期已知，供 note；高亮坐标走
 // ops 局部变换——vstack 的 Offset 已在变换内，D91 ②③）。**主题显式传入**：次窗各有
 // 独立主题实例（§15.7 并发模型），遮罩层渲染（D139）不能用主窗的 u.th。
-func (u *UI) mdBlockWidget(b mdBlock, rs *rowSel, k int, off image.Point) layout.Widget {
-	return mdBlockWidgetTh(u.th, b, rs, k, off)
+func (u *UI) mdBlockWidget(b mdBlock, rs *rowSel, k int, off image.Point, cc *codeCard) layout.Widget {
+	return mdBlockWidgetTh(u.th, b, rs, k, off, cc)
 }
 
 // mdBlockWidgetTh 同 mdBlockWidget，主题由调用方给（主窗传 u.th；遮罩层传本窗 th）。
-func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image.Point) layout.Widget {
+// cc = 代码卡顶栏的交互态（非代码块传 nil）。
+func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image.Point, cc *codeCard) layout.Widget {
 	switch b.kind {
 	case mdHeading: // 大字求粗（D65 阶梯；粗体由系统字面提供，见 D147）
 		// SemiBold 在 CJK 字体族里吸附到 Bold（无 Medium 面）——层级主要靠字号阶梯，
@@ -621,25 +626,9 @@ func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image
 		return func(gtx layout.Context) layout.Dimensions {
 			return mdParaLayout(gtx, th, b, st, rs, k, off)
 		}
-	case mdCode: // 等宽小卡：录宏量高 → 画底 →（高亮，卡内衬偏移）→ 重放（同 paintRow 次序，卡嵌气泡内）
+	case mdCode: // 等宽小卡 + 顶栏（D365：语言标签与复制钮，正文在分隔线之下）
 		return func(gtx layout.Context) layout.Dimensions {
-			s := material.Body2(th, mdTabbed(b.text))
-			s.Font = codeFont()
-			s.TextSize = th.TextSize * 13.0 / 16.0
-			s.State = rs.sel(k)
-			m := op.Record(gtx.Ops)
-			dims := layout.UniformInset(mdCodeInsetDp).Layout(gtx, s.Layout)
-			txt := m.Stop()
-			st := clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(radiusDp)).Push(gtx.Ops)
-			paint.Fill(gtx.Ops, tok().cardTool)
-			st.Pop()
-			inset := gtx.Dp(mdCodeInsetDp)
-			if rs != nil {
-				rs.note(k, off.Add(image.Pt(inset, inset))) // 文本在内衬原点（内容系）
-				rs.paint(gtx, k, image.Pt(inset, inset))    // 高亮局部 = 盒 + 内衬（文本回放前落 ops）
-			}
-			txt.Add(gtx.Ops)
-			return dims
+			return mdCodeCard(gtx, th, b, rs, k, off, cc)
 		}
 	case mdQuote: // 引用：暗色正文（前缀已在文本）
 		st := paraStyle{size: th.TextSize * 14.0 / 16.0, col: tok().textDim}

@@ -70,15 +70,20 @@ func TestShowcase(t *testing.T) {
 	}{
 		{"wide", 900, 1180, false, false},
 		{"narrow", 460, 1180, false, true},
+		{"dark", 900, 1180, true, false},
 	}
 	for _, c := range cases {
-		shotShowcase(t, filepath.Join(dir, c.name+".png"), c.w, c.h)
+		shotShowcase(t, filepath.Join(dir, c.name+".png"), c.w, c.h, c.dark)
 	}
 }
 
-func shotShowcase(t *testing.T, path string, w, h int) {
+func shotShowcase(t *testing.T, path string, w, h int, dark bool) {
 	t.Helper()
 	u := newFrameUI()
+	if dark {
+		u.wins = newWinHost(nil) // applyTheme 会广播到次窗宿主（无窗口时是个空宿主）
+		u.applyTheme("dark")
+	}
 	u.followTail = false // 从顶部开始看，不贴底
 	u.m.add(blockUser, showcaseAsk)
 	u.m.add(blockAssistant, showcaseReply)

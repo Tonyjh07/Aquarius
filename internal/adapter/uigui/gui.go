@@ -493,6 +493,10 @@ type UI struct {
 	thinkOpen   map[int]bool
 	thinkClicks []*widget.Clickable
 
+	// 代码卡顶栏的复制钮（D365）：按「消息块序 + 段内块序」缓存，规则同 thinkOpen——
+	// 只存视图态、不进 model、清屏复位。仅事件循环 goroutine 读写。
+	codeCards codeCards
+
 	// 命令折叠条视图态（D265）：连续命令默认折成一行，点开才铺命令行与输出。同规则
 	// 按块序缓存、不进 model、清屏复位。
 	cmdOpen   map[int]bool
@@ -636,10 +640,11 @@ func newUI(opts Options, window bool) *UI {
 	u.representLadder = defaultRepresentLadder // 揭示补提交梯次拍距（D115/D135）
 	u.editor.Submit = true                     // Enter → SubmitEvent（Shift+Enter 仍换行，§15.2）
 	u.editor.SingleLine = true
-	u.followTail = true   // 初始尾随贴底（新内容贴输入栏，§15.1）
-	u.pressHitBI = -1     // 右键未按：无命中（D324）
-	u.alpha = semiAlpha   // 整窗不透明度起点（D62：随首帧 ULW 生效；D50 动画在其上插值）
-	u.focusPending = true // 初始焦点入输入栏（D63：编辑器不再每帧回投常驻焦点）
+	u.followTail = true                                                           // 初始尾随贴底（新内容贴输入栏，§15.1）
+	u.pressHitBI = -1                                                             // 右键未按：无命中（D324）
+	u.codeCards.later = func(d time.Duration) { time.AfterFunc(d, u.invalidate) } // D365：勾号回落
+	u.alpha = semiAlpha                                                           // 整窗不透明度起点（D62：随首帧 ULW 生效；D50 动画在其上插值）
+	u.focusPending = true                                                         // 初始焦点入输入栏（D63：编辑器不再每帧回投常驻焦点）
 	u.wins = newWinHost(nil)
 	u.skillPicks = make(chan skillPathPick, 4)
 	u.charPicks = make(chan charPathPick, 4)
