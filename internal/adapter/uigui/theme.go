@@ -47,10 +47,16 @@ type palette struct {
 	cardThinking color.NRGBA
 	cardTool     color.NRGBA
 	cardLine     color.NRGBA // 代码卡顶栏与正文之间的分隔线（D365）：同卡底压一档，不抢字
-	cardCmd      color.NRGBA // 命令折叠条底（D266）：带 alpha 的深色薄层，构成见 cmd.go
-	cardNotice   color.NRGBA
-	cardError    color.NRGBA
-	cardSystem   color.NRGBA
+	// 代码高亮四色（D366）：只标「关键字 / 字符串 / 数字 / 注释」，其余走正文色。四个色相
+	// 在卡底（cardTool）上互不相混，深色版各自提亮一档——两版都要能一眼分出字面量与注释。
+	codeKw     color.NRGBA
+	codeStr    color.NRGBA
+	codeNum    color.NRGBA
+	codeCom    color.NRGBA
+	cardCmd    color.NRGBA // 命令折叠条底（D266）：带 alpha 的深色薄层，构成见 cmd.go
+	cardNotice color.NRGBA
+	cardError  color.NRGBA
+	cardSystem color.NRGBA
 	// 注入卡片（D166）：两版都用暗底 + 亮字——注入是「旁白」，与用户气泡（品牌色）、
 	// 助手气泡（浅白）在视觉上分档。底色带 alpha（浅色版更透）：卡片浮在桌面之上、
 	// 不带底板边缘，半透明让注入卡片读作「附注」而不是又一条消息；深色版透得少一档，
@@ -112,6 +118,10 @@ func lightPalette() palette {
 		cardThinking:  color.NRGBA{R: 0xE9, G: 0xEB, B: 0xF0, A: 0xFF},
 		cardTool:      color.NRGBA{R: 0xE7, G: 0xEA, B: 0xEF, A: 0xFF},
 		cardLine:      color.NRGBA{R: 0xD2, G: 0xD7, B: 0xDF, A: 0xFF},
+		codeKw:        color.NRGBA{R: 0x7A, G: 0x3E, B: 0x9D, A: 0xFF},
+		codeStr:       color.NRGBA{R: 0x2E, G: 0x7D, B: 0x32, A: 0xFF},
+		codeNum:       color.NRGBA{R: 0xA8, G: 0x5B, B: 0x00, A: 0xFF},
+		codeCom:       color.NRGBA{R: 0x74, G: 0x7A, B: 0x84, A: 0xFF},
 		cardCmd:       color.NRGBA{R: 0x22, G: 0x28, B: 0x32, A: 0x24}, // 深墨 14%：比同档 cardTool 更沉，仍透出桌面
 		cardNotice:    color.NRGBA{R: 0xFD, G: 0xF2, B: 0xDC, A: 0xFF},
 		cardError:     color.NRGBA{R: 0xFB, G: 0xE4, B: 0xE4, A: 0xFF},
@@ -164,6 +174,10 @@ func darkPalette() palette {
 		cardThinking:  color.NRGBA{R: 0x23, G: 0x26, B: 0x2B, A: 0xFF},
 		cardTool:      color.NRGBA{R: 0x21, G: 0x24, B: 0x2A, A: 0xFF},
 		cardLine:      color.NRGBA{R: 0x35, G: 0x3A, B: 0x42, A: 0xFF},
+		codeKw:        color.NRGBA{R: 0xC7, G: 0x92, B: 0xEA, A: 0xFF},
+		codeStr:       color.NRGBA{R: 0x9C, G: 0xC7, B: 0x7C, A: 0xFF},
+		codeNum:       color.NRGBA{R: 0xE0, G: 0xA3, B: 0x5C, A: 0xFF},
+		codeCom:       color.NRGBA{R: 0x6E, G: 0x77, B: 0x81, A: 0xFF},
 		cardCmd:       color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: 0x59}, // 纯黑 35%：深底上再压暗一档，与深底糊成一片
 		cardNotice:    color.NRGBA{R: 0x34, G: 0x2D, B: 0x1E, A: 0xFF},
 		cardError:     color.NRGBA{R: 0x35, G: 0x24, B: 0x24, A: 0xFF},

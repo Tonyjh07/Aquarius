@@ -581,9 +581,11 @@ func TestCompositeAssistantBubble(t *testing.T) {
 
 	gtx, _ := frameGtx(input.Source{})
 	u.transcript(gtx, 600, 400)
-	// 行选键：用户 1 + 助手复合行 4 块 = 5。
-	if len(u.selRows) != 5 {
-		t.Fatalf("selRows 键数 = %d, want 5（D66 双键挂接）", len(u.selRows))
+	// 行选键：用户 1 + 助手复合行 4 块 = 5。键数以 selCount 为准，不数 Selectable——
+	// 自绘键（段落 / 公式 / 代码）按 D366 不再建 Selectable，几何自己出。
+	items := u.frameItems()
+	if n := u.itemSelCount(items[0]) + u.itemSelCount(items[1]); n != 5 {
+		t.Fatalf("行选键数 = %d, want 5（D66 双键挂接）", n)
 	}
 	// 形状：每消息一个矩形（用户气泡 + 助手气泡），复合行不再逐块拆底板。
 	if len(u.shapes) != 2 {

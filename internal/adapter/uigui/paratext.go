@@ -42,15 +42,18 @@ import (
 const mathAtomRune = '\uFFFC'
 
 // paraStyle 段落样式：与 material.LabelStyle 同源（同 shaper、同字号、同字重、同颜色）。
+// face 留空 = 主题正文字面；代码块传等宽面（D365 起代码正文也走这套组装器，D366）。
 type paraStyle struct {
 	size   unit.Sp
 	weight font.Weight
 	col    color.NRGBA
+	face   font.Typeface
 }
 
 // flowItem 行内一项：一段字形，或一枚公式图。x/w 是段落系横向位置与宽度。
 type flowItem struct {
 	glyphs []text.Glyph
+	col    color.NRGBA   // 字形颜色（代码高亮逐段不同；公式图自己带色）
 	runes  []image.Point // 逐 rune 的横向范围（x0,x1），与 txt 的 rune 顺序一一对应
 	img    paint.ImageOp
 	sz     image.Point
@@ -87,7 +90,7 @@ func newParaFlow(gtx layout.Context, th *material.Theme, st paraStyle) *paraFlow
 		gtx: gtx,
 		sh:  th.Shaper,
 		base: text.Parameters{
-			Font:      font.Font{Typeface: th.Face, Weight: st.weight},
+			Font:      font.Font{Typeface: faceOf(th, st), Weight: st.weight},
 			PxPerEm:   fixed.I(px),
 			Alignment: text.Start,
 			Locale:    gtx.Locale,
@@ -101,6 +104,14 @@ func newParaFlow(gtx layout.Context, th *material.Theme, st paraStyle) *paraFlow
 	}
 	f.probePitch()
 	return f
+}
+
+// faceOf 样式里的字面（空 = 主题正文）。
+func faceOf(th *material.Theme, st paraStyle) font.Typeface {
+	if st.face != "" {
+		return st.face
+	}
+	return th.Face
 }
 
 // probePitch 量行距：shaper 的行距 = 整段最大字面高 × 1.2，两项都不在 glyph 上直接暴露，
@@ -192,7 +203,7 @@ func (f *paraFlow) segment(s string) {
 		if consumed > len(rs) {
 			consumed = len(rs)
 		}
-		f.addText(glyphs, string(rs[:consumed]), rs[:consumed])
+		f.addText(glyphs, string(rs[:consumed]), rs[:consumed], f.col)
 		rs = rs[consumed:]
 		if len(rs) > 0 {
 			f.flush() // shaper 已在这一行断过（或被我们吃掉一个 rune）：收行
@@ -231,8 +242,9 @@ func (f *paraFlow) shapeLine(p text.Parameters, s string, truncate bool) ([]text
 }
 
 // addText 把一行里的一段字形记成一项：宽度来自末字形右缘，逐 rune 盒来自字形簇。
-func (f *paraFlow) addText(glyphs []text.Glyph, s string, rs []rune) {
-	item := flowItem{x: f.x}
+// col 是这一段的颜色（代码高亮逐记号不同；普通段落整段同色）。
+func (f *paraFlow) addText(glyphs []text.Glyph, s string, rs []rune, col color.NRGBA) {
+	item := flowItem{x: f.x, col: col}
 	if len(glyphs) > 0 {
 		base := glyphs[0].X
 		start := 0.0
@@ -325,7 +337,7 @@ func (f *paraFlow) flush() {
 		st := op.Affine(f32.Affine2D{}.Offset(f32.Pt(float32(it.x), float32(baseline)))).Push(f.gtx.Ops)
 		path := f.sh.Shape(it.glyphs)
 		outline := clip.Outline{Path: path}.Op().Push(f.gtx.Ops)
-		paint.ColorOp{Color: f.col}.Add(f.gtx.Ops)
+		paint.ColorOp{Color: it.col}.Add(f.gtx.Ops)
 		paint.PaintOp{}.Add(f.gtx.Ops)
 		outline.Pop()
 		if call := f.sh.Bitmaps(it.glyphs); call != (op.CallOp{}) {
@@ -362,4 +374,47 @@ func mdParaLayout(gtx layout.Context, th *material.Theme, b mdBlock, st paraStyl
 	rs.paint(gtx, k, image.Point{})
 	shot.Add(gtx.Ops)
 	return d
+}
+
+// —— 代码块（D366）：按行排、不折行，超宽的部分交给卡内横向滚动 ——
+
+// codeLines 代码块排版入口：每行一段记号序列，行与行之间在 txt 里记一个 '\n'。
+// 与段落共用同一套组装器——字形、颜色、复制文本都从这条路径出。
+func (f *paraFlow) codeLines(lines [][]codeSpan) layout.Dimensions {
+	for i, ln := range lines {
+		if len(ln) == 0 {
+			f.blankRow()
+		} else {
+			for _, sp := range ln {
+				p := f.base
+				p.MaxWidth = 1 << 20 // 不折行：宽窄由调用方按可视宽裁，超出靠横向滚动
+				glyphs, _ := f.shapeLine(p, sp.text, false)
+				f.addText(glyphs, sp.text, []rune(sp.text), codeTokColor(sp.tok, f.col))
+			}
+			f.flush()
+		}
+		if i < len(lines)-1 {
+			// 换行符在文本里占一个 rune（复制要还原），盒子贴在行尾，1px 宽。
+			f.txt.WriteByte('\n')
+			f.nrune++
+			if n := len(f.lines); n > 0 {
+				b := f.lines[n-1].Bounds
+				f.boxes = append(f.boxes, image.Rect(b.Max.X-1, b.Min.Y, b.Max.X, b.Max.Y))
+			}
+		}
+	}
+	return layout.Dimensions{Size: image.Pt(f.width, f.bottom)}
+}
+
+// blankRow 空行：没有字形也要占一行高（那个 '\n' 由 codeLines 记账）。
+func (f *paraFlow) blankRow() {
+	asc, desc := int(f.em*0.8), int(f.em*0.2)
+	if f.nline == 0 {
+		f.firstAsc = asc
+	}
+	baseline := f.firstAsc + f.nline*f.pitch
+	top, bottom := baseline-asc, baseline+desc
+	f.lines = append(f.lines, widget.Region{Bounds: image.Rect(0, top, 0, bottom)})
+	f.bottom = bottom
+	f.nline++
 }

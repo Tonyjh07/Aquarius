@@ -50,7 +50,7 @@ $$
 | 缩放点积 | $\sqrt{d_k}$ | 论文默认 |
 | 加性注意力 | — | 复杂度更高 |
 
-` + "```go\nfunc scaledDot(q, k []float64) float64 {\n\treturn dot(q, k) / math.Sqrt(float64(len(q)))\n}\n```" + `
+` + "```go\n// scaledDot 缩放点积：除以 sqrt(d_k)，把方差拉回 1。\nfunc scaledDot(q, k []float64) (score float64) {\n\tif len(q) != len(k) {\n\t\tpanic(\"dimension mismatch\")\n\t}\n\treturn dot(q, k) / math.Sqrt(float64(len(q))) // 这一行故意写得非常长：超出卡片宽度就横向滚动，折行会把缩进结构拆散，所以宁可不折\n}\n```" + `
 
 价格 $5 与 $ 空白都不该被当成公式；$x^2+y^2=z^2$ 这种才是行内公式。
 `
