@@ -255,8 +255,8 @@ func TestFrameItemsInsertBranch(t *testing.T) {
 	// 行选键总数 = 问 1 + 答 1 + 分叉条 0 = 2（与不插分叉条时一致）。
 	gtx, _ := frameGtx(input.Source{})
 	u.transcript(gtx, 600, 400)
-	if len(u.selRows) != 2 {
-		t.Fatalf("selRows = %d, want 2（分叉条不占键）", len(u.selRows))
+	if len(u.keyRects) != 2 {
+		t.Fatalf("keyRects = %d, want 2（分叉条不占键）", len(u.keyRects))
 	}
 }
 

@@ -372,3 +372,53 @@ func TestMdKeysMath(t *testing.T) {
 		t.Fatalf("公式块键数 = %d, want 1", n)
 	}
 }
+
+// TestParseInlineMath 行内公式的切分规则（MATH-1b）：`$…$` 切成独立 run，识别沿用
+// pandoc 那套——`$` 后紧跟空白不算、前贴数字不算、公式里不能出现 `$`、`$$` 归块级。
+func TestParseInlineMath(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		src  string
+		want []mdRun
+	}{
+		{"没有公式的一段话", nil},
+		{"前 $x$ 后", []mdRun{{text: "前 "}, {text: "x", math: true}, {text: " 后"}}},
+		{"两项 $a$ 与 $b$", []mdRun{{text: "两项 "}, {text: "a", math: true},
+			{text: " 与 "}, {text: "b", math: true}}},
+		{"价格 $5 元", nil},      // 没有配对
+		{"价格 $5 与 $ 空白", nil}, // 候选 `$` 前是空白：不配，且不跨过它继续找
+		{"$ 空白开头$", nil},      // 开头 `$` 后是空白
+		{"$$x$$", nil},        // `$$` 归块级
+		{"公式 $x$ 里带 $ 的段", []mdRun{{text: "公式 "}, {text: "x", math: true},
+			{text: " 里带 $ 的段"}}}, // 首个配对成立，末尾那个 `$` 是字面
+	}
+	for _, c := range cases {
+		got := mdInlineRuns(c.src)
+		if len(got) != len(c.want) {
+			t.Fatalf("%q → %+v, want %+v", c.src, got, c.want)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Fatalf("%q 第 %d 段 = %+v, want %+v", c.src, i, got[i], c.want[i])
+			}
+		}
+	}
+}
+
+// TestMdTabbed 制表符按 4 列展开（等宽卡里 Tab 没有字形，会画成一个方框）。
+func TestMdTabbed(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"no tab":      "no tab",
+		"a\tb":        "a   b",
+		"\treturn x":  "    return x",
+		"ab\tc":       "ab  c",
+		"a\n\tb":      "a\n    b",
+		"abcdefgh\tz": "abcdefgh    z",
+	}
+	for in, want := range cases {
+		if got := mdTabbed(in); got != want {
+			t.Fatalf("mdTabbed(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

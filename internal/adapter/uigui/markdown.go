@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/yuin/goldmark"
 	gmast "github.com/yuin/goldmark/ast"
@@ -43,8 +44,17 @@ type mdBlock struct {
 	level int    // 标题级别 / 列表嵌套深度
 	order int    // 有序列表编号（0 = 无序）
 	lang  string // 代码块语言标签
+	// runs 段内内容序列（MATH-1b）：文本 run 与行内公式 run 交替。nil = 整块一条文本
+	// （无 `$`，或该种类不走行内排版）。text 始终是剥标记后的纯文本，复制与回落用。
+	runs []mdRun
 	// grid 仅表格块使用（D325）：表头 + 表体，单元格已行内剥标记。
 	grid *mdGrid
+}
+
+// mdRun 段内一段同质内容：math = 行内公式（text 存 LaTeX 源），否则是普通文本。
+type mdRun struct {
+	text string
+	math bool
 }
 
 // mdGrid 一张表格（D325）：head 一行、body 若干行，列数以 head 为准（缺列补空）。
@@ -64,6 +74,14 @@ func parseMarkdown(src string) []mdBlock {
 	var blocks []mdBlock
 	for c := doc.FirstChild(); c != nil; c = c.NextSibling() {
 		blocks = appendBlock(blocks, c, source)
+	}
+	// 行内公式在此切开（MATH-1b）：放在最后，等引用/列表把前缀拼进 text 之后再切，
+	// 免得前缀（`▏ `、`• `）和公式源混在一起判断。没 `$` 的块保持 runs=nil。
+	for i := range blocks {
+		switch blocks[i].kind {
+		case mdPara, mdHeading, mdListItem, mdQuote:
+			blocks[i].runs = mdInlineRuns(blocks[i].text)
+		}
 	}
 	return blocks
 }
@@ -298,6 +316,71 @@ func mdUnescape(src []byte) string {
 	return b.String()
 }
 
+// mdInlineRuns 段内文本 → 文本 run 与行内公式 run 的序列（MATH-1b）。没有 `$` 返回 nil
+// （调用方按整块一条文本处理，与本功能落地前逐字节相同）。
+//
+// 识别规则沿用 pandoc / markdown-it-texmath：开头 `$` 后紧跟空白不算（`$ 5`）、前一个
+// 字符是数字不算（`价格 $5`）；结尾 `$` 前紧贴空白不算、后一个字符是数字不算（`$5` 不是
+// 公式开头）；`$$` 归块级（解析层已拿走），这里不认。找不到配对就按字面 `$` 输出。
+func mdInlineRuns(s string) []mdRun {
+	rs := []rune(s)
+	if len(rs) < 3 || !strings.ContainsRune(s, '$') {
+		return nil
+	}
+	var out []mdRun
+	var txt strings.Builder
+	flush := func() {
+		if txt.Len() > 0 {
+			out = append(out, mdRun{text: txt.String()})
+			txt.Reset()
+		}
+	}
+	for i := 0; i < len(rs); i++ {
+		if rs[i] != '$' {
+			txt.WriteRune(rs[i])
+			continue
+		}
+		j, ok := mdInlineClose(rs, i)
+		if !ok {
+			txt.WriteRune('$')
+			continue
+		}
+		flush()
+		out = append(out, mdRun{text: string(rs[i+1 : j]), math: true})
+		i = j
+	}
+	flush()
+	if len(out) == 1 && !out[0].math {
+		return nil // 切完还是纯文本：交回单段路径
+	}
+	return out
+}
+
+// mdInlineClose 从 i 处的 `$` 找配对的结尾 `$`（返回下标，找不到 ok=false）。
+func mdInlineClose(rs []rune, i int) (int, bool) {
+	if i+1 >= len(rs) || rs[i+1] == '$' || unicode.IsSpace(rs[i+1]) {
+		return 0, false
+	}
+	if i > 0 && unicode.IsDigit(rs[i-1]) {
+		return 0, false
+	}
+	for j := i + 1; j < len(rs); j++ {
+		if rs[j] != '$' {
+			continue
+		}
+		if j+1 < len(rs) && rs[j+1] == '$' {
+			return 0, false // `$$` 归块级，行内不跨过它配对
+		}
+		// 公式内容里不能出现 `$`：不成立的候选直接判失败，别一路扫到下一个能配上的 `$`
+		// 去——那会把「价格 $5 与 $ 空白」整段吞成一条公式。
+		if unicode.IsSpace(rs[j-1]) || (j+1 < len(rs) && unicode.IsDigit(rs[j+1])) {
+			return 0, false
+		}
+		return j, true
+	}
+	return 0, false
+}
+
 // mdMathSource 段落原文是否是「整段一个 $$…$$」（MATH-1a）：是则返回里面的 LaTeX 源。
 // 只认独占一段的两端定界符——夹在句子里的 $…$（价格、变量名）不动，那是行内公式的另一
 // 笔活（MATH-1b）；一段里出现两组 $$ 的（`$$a$$ 和 $$b$$`）也不按块级处理，否则会把中间
@@ -312,6 +395,34 @@ func mdMathSource(raw string) (string, bool) {
 		return "", false
 	}
 	return inner, true
+}
+
+// mdTabbed 制表符展开成空格（按 4 列对齐）：等宽卡里 Tab 没有字形，原样画出来是一个
+// 方框。只用于显示——缩进语义不会被改掉，展开后列位也与编辑器里一致。
+func mdTabbed(s string) string {
+	if !strings.ContainsRune(s, '\t') {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	col := 0
+	for _, r := range s {
+		switch r {
+		case '\t':
+			n := 4 - col%4
+			for i := 0; i < n; i++ {
+				b.WriteByte(' ')
+			}
+			col += n
+		case '\n':
+			b.WriteRune(r)
+			col = 0
+		default:
+			b.WriteRune(r)
+			col++
+		}
+	}
+	return b.String()
 }
 
 // mdCodeLines 代码/HTML 块行原值拼接（逐字保真，不解转义）。

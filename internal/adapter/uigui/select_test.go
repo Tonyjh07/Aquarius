@@ -12,6 +12,7 @@ import (
 	"image"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/io/input"
@@ -312,20 +313,19 @@ func selLineGroups(t *testing.T, u *UI, k int) [][]int {
 	if !g.laid || len(g.lines) < 2 {
 		t.Fatalf("前提：键 %d 折成多行 laid=%v lines=%d", k, g.laid, len(g.lines))
 	}
-	s := u.selFor(k)
 	topOf := map[int]int{} // 行带顶（widget 系）→ 行序
 	for i, ln := range g.lines {
 		topOf[ln.Min.Y-g.origin.Y] = i
 	}
 	groups := make([][]int, len(g.lines))
 	for m := 0; m < g.nrunes; m++ {
-		b := s.Regions(m, m+1, nil)
-		if len(b) == 0 {
+		b := u.runeBox(k, m)
+		if b.Empty() {
 			continue
 		}
-		li, ok := topOf[b[0].Bounds.Min.Y]
+		li, ok := topOf[b.Min.Y]
 		if !ok {
-			t.Fatalf("rune %d 盒顶 %d 不在任何行带上（几何规则破裂）", m, b[0].Bounds.Min.Y)
+			t.Fatalf("rune %d 盒顶 %d 不在任何行带上（几何规则破裂）", m, b.Min.Y)
 		}
 		groups[li] = append(groups[li], m)
 	}
@@ -655,5 +655,50 @@ func TestSelMathAtom(t *testing.T) {
 	got := u.selText()
 	if lines := strings.Split(got, "\n"); len(lines) != 2 || lines[1] != "$$a+b$$" {
 		t.Fatalf("跨块复制 = %q, want 第二行为整块公式", got)
+	}
+}
+
+// TestSelInlineMathOwn 行内公式在段落文本里占一个 U+FFFC：选择按字符走、复制换回 LaTeX
+// 源。它不能把占位符本身复制出去，也不能因为换回源而让 caret 位置漂移。
+func TestSelInlineMathOwn(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.m.add(blockAssistant, "缩放因子是 $\\sqrt{d_k}$ 不是别的。")
+	q := new(input.Router)
+	selFrame(q, u)
+	g := u.keyRects[0]
+	if !g.own || g.rect.Empty() {
+		t.Fatalf("段落键几何 = %+v, want 自绘且铺开", g)
+	}
+	if !strings.ContainsRune(g.text, mathAtomRune) {
+		t.Fatalf("键文本里没有占位符: %q", g.text)
+	}
+	want := "缩放因子是 \\sqrt{d_k} 不是别的。"
+	if got := u.keyText(0); got != want {
+		t.Fatalf("整块文本 = %q, want %q", got, want)
+	}
+	// 整段选中：复制展开成 LaTeX 源，不出现占位符。
+	u.sel.active = true
+	u.sel.anchor = selPoint{key: 0, rune: 0}
+	u.sel.focus = selPoint{key: 0, rune: g.nrunes}
+	u.selSpansBuf = u.selSpans()
+	if got := u.selText(); got != want {
+		t.Fatalf("选区文本 = %q, want %q", got, want)
+	}
+	// 只选公式那一个字符：同样展开成完整源（原子的边界感）。
+	bi := strings.IndexRune(g.text, mathAtomRune)
+	if bi < 0 {
+		t.Fatal("找不到占位符位置")
+	}
+	at := utf8.RuneCountInString(g.text[:bi])
+	u.sel.anchor = selPoint{key: 0, rune: at}
+	u.sel.focus = selPoint{key: 0, rune: at + 1}
+	u.selSpansBuf = u.selSpans()
+	if got := u.selText(); got != "\\sqrt{d_k}" {
+		t.Fatalf("选公式 = %q, want 源", got)
+	}
+	// caret：左缘落在段首。
+	if got := u.caretIn(0, image.Pt(g.rect.Min.X, g.rect.Min.Y+1)); got != 0 {
+		t.Fatalf("左缘 caret = %d, want 0", got)
 	}
 }

@@ -47,11 +47,14 @@ type selPoint struct {
 // rect 空、不参与命中；结构指纹按 laid/text 逐键入哈希（fp 变即清选，D91 ④）。
 type selGeom struct {
 	laid   bool
-	atom   bool   // 键是原子（公式图）：选区只有全选/未选，复制文本取 text
-	text   string // 原子键的文本（文本键取 Text() 现值，这里只给原子用）
+	atom   bool   // 键是原子（块级公式图）：选区只有全选/未选，复制文本取 text
+	own    bool   // 键是自绘段落：几何与文本来自组装器，不来自 widget.Selectable
+	text   string // 原子/自绘键的文本（文本键取 Text() 现值）
 	origin image.Point
 	rect   image.Rectangle
-	lines  []image.Rectangle
+	lines  []image.Rectangle // 视觉行带（行定位用）
+	boxes  []image.Rectangle // 逐 rune 盒（自绘段落；行内定位用）
+	atoms  map[int]string    // 自绘段落里第几个 rune 是行内公式（复制换回 LaTeX 源）
 	nrunes int
 }
 
@@ -104,8 +107,11 @@ type rowSel struct {
 type selKeyGeom struct {
 	laid   bool
 	atom   bool
+	own    bool
 	off    image.Point
 	lines  []widget.Region
+	boxes  []image.Rectangle // 自绘段落：逐 rune 盒（键原点系）
+	atoms  map[int]string
 	nrunes int
 	text   string
 }
@@ -155,6 +161,27 @@ func (r *rowSel) noteAtom(k int, off, at, sz image.Point, text string) {
 		atom:   true,
 		off:    off,
 		lines:  []widget.Region{{Bounds: image.Rectangle{Min: at, Max: at.Add(sz)}}},
+		nrunes: utf8.RuneCountInString(text),
+		text:   text,
+	}
+}
+
+// noteOwn 量期记录自绘段落的几何：lines = 视觉行带、boxes = 逐 rune 盒（都在键原点系），
+// text 里的行内公式已折成一个 U+FFFC（atoms 记着换回什么）。
+func (r *rowSel) noteOwn(k int, off image.Point, lines []widget.Region, boxes []image.Rectangle, text string, atoms map[int]string) {
+	if r == nil || r.u.revealQuiet || k < 0 || k >= r.n {
+		return
+	}
+	for len(r.keys) <= k {
+		r.keys = append(r.keys, selKeyGeom{})
+	}
+	r.keys[k] = selKeyGeom{
+		laid:   true,
+		own:    true,
+		off:    off,
+		lines:  append([]widget.Region(nil), lines...),
+		boxes:  append([]image.Rectangle(nil), boxes...),
+		atoms:  atoms,
 		nrunes: utf8.RuneCountInString(text),
 		text:   text,
 	}
@@ -245,6 +272,15 @@ func (r *rowSel) paint(gtx layout.Context, k int, inset image.Point) {
 		return
 	}
 	col := selColor(r.u.th.Palette.ContrastBg)
+	if sk := r.keyAt(k); sk.own {
+		// 自绘段落：逐 rune 盒直接来自组装器（同一帧，比缓存新）。
+		for i := max(sp.start, 0); i < sp.end && i < len(sk.boxes); i++ {
+			if b := sk.boxes[i]; !b.Empty() {
+				paint.FillShape(gtx.Ops, col, clip.Rect(b.Add(inset)).Op())
+			}
+		}
+		return
+	}
 	if sk := r.keyAt(k); sk.atom {
 		// 原子没有行内几何可分：跨度沾到一点就整块高亮（选区只有全选/未选两态）。
 		if sp.end <= sp.start {
@@ -589,24 +625,17 @@ func (u *UI) caretIn(k int, p image.Point) int {
 		}
 		return g.nrunes
 	}
-	s := u.selFor(k)
-	scr := u.selScratch
-	defer func() { u.selScratch = scr }()
 	n := g.nrunes
-	if nc := utf8.RuneCountInString(s.Text()); nc < n {
-		n = nc // 流式缩水防越界（指纹下帧自愈）
+	if !g.own {
+		if nc := utf8.RuneCountInString(u.selFor(k).Text()); nc < n {
+			n = nc // 流式缩水防越界（指纹下帧自愈）
+		}
 	}
 	if n == 0 {
 		return 0
 	}
 	local := p.Sub(g.origin)
-	box := func(m int) image.Rectangle {
-		scr = s.Regions(m, m+1, scr[:0])
-		if len(scr) == 0 {
-			return image.Rectangle{}
-		}
-		return scr[0].Bounds
-	}
+	box := func(m int) image.Rectangle { return u.runeBox(k, m) }
 	// ① 视觉行：首个行带底越过 p.Y 的行（行带写入磁盘即窗口系，与 p 同系；越出底部取
 	// 末行、顶部取首行）——定行后转 widget 系与 Regions 盒（widget 系）同系比较。
 	li := sort.Search(len(g.lines), func(i int) bool { return g.lines[i].Max.Y > p.Y })
@@ -643,6 +672,23 @@ func (u *UI) caretIn(k int, p image.Point) int {
 		r = n
 	}
 	return r
+}
+
+// runeBox 键内第 m 个 rune 的盒（键原点系）：自绘段落取量期快照（同一帧刚记下），
+// 文本键问 Selectable。caretIn 与几何测试共用这一处，两条来源才不会各算一套。
+func (u *UI) runeBox(k, m int) image.Rectangle {
+	g := &u.keyRects[k]
+	if g.own {
+		if m < 0 || m >= len(g.boxes) {
+			return image.Rectangle{}
+		}
+		return g.boxes[m]
+	}
+	u.selScratch = u.selFor(k).Regions(m, m+1, u.selScratch[:0])
+	if len(u.selScratch) == 0 {
+		return image.Rectangle{}
+	}
+	return u.selScratch[0].Bounds
 }
 
 // selSpanFor 本帧选区跨度按绝对键取用（measure/paint 期读消费者阶段预计算的缓冲）。
@@ -708,6 +754,12 @@ func (u *UI) selText() string {
 			}
 			continue
 		}
+		if u.isOwnKey(sp.key) {
+			if t := u.ownSlice(sp.key, sp.start, sp.end); t != "" {
+				parts = append(parts, t)
+			}
+			continue
+		}
 		r := []rune(u.selFor(sp.key).Text())
 		if sp.start >= len(r) {
 			continue
@@ -741,11 +793,44 @@ func (u *UI) isAtomKey(k int) bool {
 	return k >= 0 && k < len(u.keyRects) && u.keyRects[k].atom
 }
 
-// keyText 键的复制文本：原子取量期记下的源，文本键取 Selectable 现值（流式改文本帧
-// 与跨度可能差一帧，取现值才是用户在屏幕上看到的那份）。
+// isOwnKey 该键是否自绘段落（几何来自组装器）。
+func (u *UI) isOwnKey(k int) bool {
+	return k >= 0 && k < len(u.keyRects) && u.keyRects[k].own
+}
+
+// ownSlice 自绘段落的 [start,end) rune 文本：行内公式按 atoms 换回 LaTeX 源（它在段落
+// 文本里只占一个占位符，直接切会切出 U+FFFC）。
+func (u *UI) ownSlice(k, start, end int) string {
+	g := &u.keyRects[k]
+	r := []rune(g.text)
+	if start < 0 {
+		start = 0
+	}
+	if end > len(r) {
+		end = len(r)
+	}
+	if start >= end {
+		return ""
+	}
+	var b strings.Builder
+	for i := start; i < end; i++ {
+		if src, ok := g.atoms[i]; ok {
+			b.WriteString(src)
+			continue
+		}
+		b.WriteRune(r[i])
+	}
+	return b.String()
+}
+
+// keyText 键的复制文本：原子取量期记下的源，自绘段落展开行内公式，文本键取 Selectable
+// 现值（流式改文本帧与跨度可能差一帧，取现值才是用户在屏幕上看到的那份）。
 func (u *UI) keyText(k int) string {
-	if u.isAtomKey(k) {
+	switch {
+	case u.isAtomKey(k):
 		return u.keyRects[k].text
+	case u.isOwnKey(k):
+		return u.ownSlice(k, 0, u.keyRects[k].nrunes)
 	}
 	return u.selFor(k).Text()
 }
@@ -771,15 +856,17 @@ func (u *UI) writeKeyRects(rs *rowSel, content image.Point, h hash.Hash64) {
 			u.keyRects = append(u.keyRects, selGeom{})
 		}
 		g := &u.keyRects[idx]
-		g.laid, g.atom, g.text = false, false, ""
-		g.rect, g.nrunes, g.lines = image.Rectangle{}, 0, g.lines[:0]
+		g.laid, g.atom, g.own, g.text = false, false, false, ""
+		g.rect, g.nrunes, g.lines, g.boxes, g.atoms = image.Rectangle{}, 0, g.lines[:0], g.boxes[:0], nil
 		var sk selKeyGeom
 		if k < len(rs.keys) {
 			sk = rs.keys[k]
 		}
 		if sk.laid {
 			g.laid = true
-			g.atom, g.text = sk.atom, sk.text
+			g.atom, g.own, g.text = sk.atom, sk.own, sk.text
+			g.boxes = append(g.boxes, sk.boxes...)
+			g.atoms = sk.atoms
 			g.origin = content.Add(sk.off)
 			g.nrunes = sk.nrunes
 			for _, lb := range sk.lines {

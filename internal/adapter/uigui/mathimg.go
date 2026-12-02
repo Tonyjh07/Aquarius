@@ -29,6 +29,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/textmask"
 	gtexfonts "github.com/luo-studio/go-tex/tex/fonts"
 	gtexlayout "github.com/luo-studio/go-tex/tex/layout"
+	"github.com/luo-studio/go-tex/tex/mathstyle"
 	"github.com/luo-studio/go-tex/tex/parser"
 	"github.com/luo-studio/go-tex/tex/path"
 )
@@ -47,12 +48,13 @@ const (
 	mathCacheLimit = 128
 )
 
-// mathKey 一张公式图的身份：源 + 像素字号 + 可用宽 + 字色。
+// mathKey 一张公式图的身份：源 + 像素字号 + 可用宽 + 字色 + 样式（display / inline）。
 type mathKey struct {
-	src  string
-	em   int // 每 em 的像素数（已含 DPI 与主题字号，取整避免亚像素键抖动）
-	maxW int // 可用宽（像素）
-	tint uint32
+	src    string
+	em     int // 每 em 的像素数（已含 DPI 与主题字号，取整避免亚像素键抖动）
+	maxW   int // 可用宽（像素）
+	tint   uint32
+	inline bool // 行内（mathstyle.Text）：同一条公式在两种样式下排版结果不同
 }
 
 // mathEntry 一张已光栅的公式图。ok=false 表示「这条渲染不出来」（解析失败/超预算），
@@ -60,6 +62,8 @@ type mathKey struct {
 type mathEntry struct {
 	op   paint.ImageOp
 	size image.Point
+	asc  int // 基线以上高度（行内对齐用；块级不看）
+	desc int // 基线以下深度
 	used uint64
 	ok   bool
 }
@@ -73,12 +77,24 @@ var mathCache struct {
 // mathImage 公式源 → 可贴的图（ok=false 时调用方回落源码）。
 // em = 每 em 的像素数；maxW = 可用宽（像素，≤0 表示不限制）。
 func mathImage(src string, em, maxW float64, tint color.NRGBA) (paint.ImageOp, image.Point, bool) {
+	op, size, _, _, ok := mathImageStyle(src, em, maxW, tint, false)
+	return op, size, ok
+}
+
+// mathImageInline 行内公式：同样出图，另给基线上下沿（对齐文字基线用）。排版走
+// mathstyle.Text——行内样式的上下限在右侧、字号小一档，与把 display 结果缩小不是一回事。
+func mathImageInline(src string, em, maxW float64, tint color.NRGBA) (paint.ImageOp, image.Point, int, int, bool) {
+	return mathImageStyle(src, em, maxW, tint, true)
+}
+
+// mathImageStyle 样式化的取图（缓存按样式分键）。
+func mathImageStyle(src string, em, maxW float64, tint color.NRGBA, inline bool) (paint.ImageOp, image.Point, int, int, bool) {
 	if strings.TrimSpace(src) == "" {
-		return paint.ImageOp{}, image.Point{}, false
+		return paint.ImageOp{}, image.Point{}, 0, 0, false
 	}
-	key := mathKey{src: src, em: int(em + 0.5), maxW: int(maxW), tint: mathTintKey(tint)}
+	key := mathKey{src: src, em: int(em + 0.5), maxW: int(maxW), tint: mathTintKey(tint), inline: inline}
 	if key.em <= 0 {
-		return paint.ImageOp{}, image.Point{}, false
+		return paint.ImageOp{}, image.Point{}, 0, 0, false
 	}
 	mathCache.Lock()
 	if e, ok := mathCache.m[key]; ok {
@@ -86,20 +102,20 @@ func mathImage(src string, em, maxW float64, tint color.NRGBA) (paint.ImageOp, i
 		e.used = mathCache.tk
 		mathCache.m[key] = e
 		mathCache.Unlock()
-		return e.op, e.size, e.ok
+		return e.op, e.size, e.asc, e.desc, e.ok
 	}
 	mathCache.Unlock()
 
-	op, size, ok := mathRaster(src, float64(key.em), float64(key.maxW), tint)
+	op, size, asc, desc, ok := mathRaster(src, float64(key.em), float64(key.maxW), tint, inline)
 	mathCache.Lock()
 	if mathCache.m == nil {
 		mathCache.m = map[mathKey]mathEntry{}
 	}
 	mathCache.tk++
-	mathCache.m[key] = mathEntry{op: op, size: size, used: mathCache.tk, ok: ok}
+	mathCache.m[key] = mathEntry{op: op, size: size, asc: asc, desc: desc, used: mathCache.tk, ok: ok}
 	mathCacheEvict()
 	mathCache.Unlock()
-	return op, size, ok
+	return op, size, asc, desc, ok
 }
 
 // mathCacheEvict 超限后按最近使用淘汰到 3/4（调用方持锁）。整表清空的写法更短，但会把
@@ -124,16 +140,22 @@ func mathCacheEvict() {
 
 // mathRaster 解析 → 排版 → 光栅 → 建纹理。失败返回 ok=false，由调用方显示源码——
 // 公式排不出来不该让气泡空一块。
-func mathRaster(src string, em, maxW float64, tint color.NRGBA) (op paint.ImageOp, size image.Point, ok bool) {
-	img, ok := mathDraw(src, em, maxW, tint)
+func mathRaster(src string, em, maxW float64, tint color.NRGBA, inline bool) (op paint.ImageOp, size image.Point, asc, desc int, ok bool) {
+	img, asc, desc, ok := mathDrawStyle(src, em, maxW, tint, inline)
 	if !ok {
-		return paint.ImageOp{}, image.Point{}, false
+		return paint.ImageOp{}, image.Point{}, 0, 0, false
 	}
-	return paint.NewImageOp(img), img.Bounds().Size(), true
+	return paint.NewImageOp(img), img.Bounds().Size(), asc, desc, true
 }
 
 // mathDraw 光栅出图（还没建纹理）。拆出来是为了测试能直接看像素——paint.ImageOp 读不回来。
 func mathDraw(src string, em, maxW float64, tint color.NRGBA) (img *image.RGBA, ok bool) {
+	img, _, _, ok = mathDrawStyle(src, em, maxW, tint, false)
+	return img, ok
+}
+
+// mathDrawStyle 光栅出图并回报基线上下沿。inline 决定 display 还是 text 样式。
+func mathDrawStyle(src string, em, maxW float64, tint color.NRGBA, inline bool) (img *image.RGBA, asc, desc int, ok bool) {
 	defer func() {
 		// 库自带 recover 的地方不多（排版遇到没实现的节点可能直接崩），帧循环不能挂。
 		if recover() != nil {
@@ -142,21 +164,25 @@ func mathDraw(src string, em, maxW float64, tint color.NRGBA) (img *image.RGBA, 
 	}()
 	nodes, err := parser.Parse(src)
 	if err != nil {
-		return nil, false
+		return nil, 0, 0, false
 	}
-	dl := gtexlayout.ToDisplayList(gtexlayout.Layout(nodes, gtexlayout.DefaultOptions()))
+	opts := gtexlayout.DefaultOptions()
+	if inline {
+		opts.Style = mathstyle.Text
+	}
+	dl := gtexlayout.ToDisplayList(gtexlayout.Layout(nodes, opts))
 	if len(dl.Items) == 0 || dl.Width <= 0 {
-		return nil, false
+		return nil, 0, 0, false
 	}
 	em, pad := mathFit(dl.Width, em, maxW)
 	w := int(math.Ceil(dl.Width*em + 2*pad))
 	h := int(math.Ceil((dl.Height+dl.Depth)*em + 2*pad))
 	if w <= 0 || h <= 0 || w*h > mathMaxPixels {
-		return nil, false
+		return nil, 0, 0, false
 	}
 	m := textmask.New(w, h)
 	mathPaint(m, dl, em, pad)
-	return m.Image(tint), true
+	return m.Image(tint), int(math.Ceil(dl.Height*em + pad)), int(math.Ceil(dl.Depth*em + pad)), true
 }
 
 // mathFit 按可用宽决定每 em 像素数与留白：放不下就等比缩，缩到 mathMinScale 为止。

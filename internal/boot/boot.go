@@ -523,13 +523,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	personaSpec := w.cfg.promptSpec()
 	// HOST-1：宿主自述是内置模块 `@host`（默认人格引用它，用户自定义人格可引用或忽略）。
 	// 只写「这条构建里为真」的——写错比不写更糟，模型据此决定用图还是用文字、把结果塞
-	// 气泡还是写文件。渲染能力一栏跟着实际落地的能力走（MATH-1a 之后块级公式成真），
-	// 图（MERMAID-1）落地前仍按源码显示。
+	// 气泡还是写文件。渲染能力一栏跟着实际落地的能力走（MATH-1a 块级、MATH-1b 行内公式
+	// 都已成真），图（MERMAID-1）落地前仍按源码显示。
 	personaSpec.Host = app.HostFacts{
 		Surface: hostSurface(w.cfg.UI.Kind),
-		Render: []string{"Markdown structure blocks and block math: a paragraph that is exactly " +
-			"$$...$$ is typeset, inline $...$ and diagram fences still show as source text, " +
-			"so prefer prose over diagram syntax"},
+		Render: []string{"Markdown structure blocks, block math (a paragraph that is exactly " +
+			"$$...$$) and inline math ($...$ inside a sentence) are typeset; diagram fences " +
+			"still show as source text, so prefer prose over diagram syntax"},
 		DataDir: w.profileDir,
 	}
 	agentPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, nil)

@@ -56,6 +56,8 @@ var testDataLiterals = map[string][]string{
 	"internal/boot/pluginview_test.go":          {"帧内容", "记忆树"},
 	"internal/adapter/plugingo/view_test.go":    {"记忆树", "甲", "开始"},
 	"internal/adapter/uigui/pluginview_test.go": {"甲", "用户输入"},
+	// MATH-1b：断言的是「段落文本复制出来是什么」——模型输出的 markdown 正文，不随界面语言变。
+	"internal/adapter/uigui/select_test.go": {"缩放因子是 "},
 	// D351 面板窗：窗标题取插件声明，是被测对象（换界面语言也还是插件给的那串）。
 	"internal/adapter/uigui/winmgr_view_test.go": {"记忆树"},
 	// D347 设置页：分区标题、说明与用户提交的正文都是**被测对象**——它们由插件声明或

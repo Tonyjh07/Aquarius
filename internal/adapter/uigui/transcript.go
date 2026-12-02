@@ -615,20 +615,15 @@ func (u *UI) mdBlockWidget(b mdBlock, rs *rowSel, k int, off image.Point) layout
 func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image.Point) layout.Widget {
 	switch b.kind {
 	case mdHeading: // 大字求粗（D65 阶梯；粗体由系统字面提供，见 D147）
+		// SemiBold 在 CJK 字体族里吸附到 Bold（无 Medium 面）——层级主要靠字号阶梯，
+		// 字重只做「正文/强调」的二元区分（D147）。
+		st := paraStyle{size: mdHeadingSp(th, b.level), weight: font.SemiBold, col: th.Palette.Fg}
 		return func(gtx layout.Context) layout.Dimensions {
-			return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				s := material.Body1(th, b.text)
-				s.TextSize = mdHeadingSp(th, b.level)
-				// SemiBold 在 CJK 字体族里吸附到 Bold（无 Medium 面）——层级主要靠
-				// 上面的字号阶梯，字重只做「正文/强调」的二元区分（D147）。
-				s.Font.Weight = font.SemiBold
-				s.State = rs.sel(k)
-				return s.Layout(gtx)
-			}, k, off, image.Point{})
+			return mdParaLayout(gtx, th, b, st, rs, k, off)
 		}
 	case mdCode: // 等宽小卡：录宏量高 → 画底 →（高亮，卡内衬偏移）→ 重放（同 paintRow 次序，卡嵌气泡内）
 		return func(gtx layout.Context) layout.Dimensions {
-			s := material.Body2(th, b.text)
+			s := material.Body2(th, mdTabbed(b.text))
 			s.Font = codeFont()
 			s.TextSize = th.TextSize * 13.0 / 16.0
 			s.State = rs.sel(k)
@@ -647,22 +642,14 @@ func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image
 			return dims
 		}
 	case mdQuote: // 引用：暗色正文（前缀已在文本）
+		st := paraStyle{size: th.TextSize * 14.0 / 16.0, col: tok().textDim}
 		return func(gtx layout.Context) layout.Dimensions {
-			return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				s := material.Body2(th, b.text)
-				s.Color = tok().textDim
-				s.State = rs.sel(k)
-				return s.Layout(gtx)
-			}, k, off, image.Point{})
+			return mdParaLayout(gtx, th, b, st, rs, k, off)
 		}
 	case mdRule: // 分隔线：暗点行
+		st := paraStyle{size: th.TextSize * 12.0 / 16.0, col: tok().textDim}
 		return func(gtx layout.Context) layout.Dimensions {
-			return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l := material.Caption(th, "· · · · · ·")
-				l.Color = tok().textDim
-				l.State = rs.sel(k)
-				return l.Layout(gtx)
-			}, k, off, image.Point{})
+			return mdParaLayout(gtx, th, mdBlock{text: "· · · · · ·"}, st, rs, k, off)
 		}
 	case mdTable: // D325：网格（表头加粗 + 横竖细线、列宽按内容权重；键 = 每单元格一枚）
 		return func(gtx layout.Context) layout.Dimensions {
@@ -673,12 +660,9 @@ func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image
 			return mdMathLayout(gtx, th, b.text, rs, k, off)
 		}
 	default: // mdPara / mdListItem：正文（列表前缀已在文本）
+		st := paraStyle{size: th.TextSize * 14.0 / 16.0, col: th.Palette.Fg}
 		return func(gtx layout.Context) layout.Dimensions {
-			return rs.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				s := material.Body2(th, b.text)
-				s.State = rs.sel(k)
-				return s.Layout(gtx)
-			}, k, off, image.Point{})
+			return mdParaLayout(gtx, th, b, st, rs, k, off)
 		}
 	}
 }
@@ -768,7 +752,6 @@ func mdTableRecord(gtx layout.Context, th *material.Theme, rows [][]string, widt
 		Left: unit.Dp(cellInX), Right: unit.Dp(cellInX),
 		Top: unit.Dp(cellInY), Bottom: unit.Dp(cellInY),
 	}
-	cellPt := image.Pt(cellInX, cellInY)
 	rowY := 0
 	for i, cells := range rows {
 		x := 0
@@ -781,26 +764,24 @@ func mdTableRecord(gtx layout.Context, th *material.Theme, rows [][]string, widt
 			cgx := gtx
 			cgx.Constraints.Min.X, cgx.Constraints.Max.X = widths[j], widths[j]
 			cgx.Constraints.Min.Y = 0
+			// 单元格与正文同一套自绘排版：表格里的 `$\sqrt{d_k}$` 也是行内公式
+			// （MATH-1b），用 Label 只会把源码原样印出来。
+			blk := mdBlock{text: cell, runs: mdInlineRuns(cell)}
+			st := paraStyle{size: th.TextSize * 14.0 / 16.0, col: th.Palette.Fg}
+			if i == 0 {
+				st.weight = font.Bold
+			}
+			cellOff := off.Add(image.Pt(x+cellInX, rowY+cellInY))
 			draw := func(cg layout.Context) layout.Dimensions {
 				return inset.Layout(cg, func(cg layout.Context) layout.Dimensions {
-					l := material.Body2(th, cell)
-					if i == 0 {
-						l.Font.Weight = font.Bold
-					}
-					l.State = rs.sel(key)
-					return l.Layout(cg)
+					return mdParaLayout(cg, th, blk, st, rs, key, cellOff)
 				})
 			}
 			// 格原点显式施加（Gio 不因手动累加 x/y 而挪笔——不施偏移全部文本
 			// 会叠在块原点，2026-11-22 截图实测踩中）。
-			st := op.Offset(image.Pt(x, rowY)).Push(cgx.Ops)
-			var d layout.Dimensions
-			if rs != nil {
-				d = rs.layout(cgx, draw, key, off.Add(image.Pt(x+cellInX, rowY+cellInY)), cellPt)
-			} else {
-				d = draw(cgx)
-			}
-			st.Pop()
+			pos := op.Offset(image.Pt(x, rowY)).Push(cgx.Ops)
+			d := draw(cgx)
+			pos.Pop()
 			x += widths[j]
 			if d.Size.Y > rowH[i] {
 				rowH[i] = d.Size.Y
