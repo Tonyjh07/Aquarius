@@ -79,14 +79,24 @@ func TestShowcase(t *testing.T) {
 
 func shotShowcase(t *testing.T, path string, w, h int, dark bool) {
 	t.Helper()
+	shotChat(t, path, w, h, dark, showcaseAsk, showcaseReply)
+}
+
+// shotChat 一段问答离屏出图：窗口高度按实际内容裁，不贴底。
+func shotChat(t *testing.T, path string, w, h int, dark bool, ask, reply string) {
+	t.Helper()
 	u := newFrameUI()
+	// 主题是进程级状态（activeTokens 是包级 atomic）：上一条用例切过深色，这里不显式
+	// 复位就会带着它出图。先装个空宿主，applyTheme 会广播给它。
+	u.wins = newWinHost(nil)
 	if dark {
-		u.wins = newWinHost(nil) // applyTheme 会广播到次窗宿主（无窗口时是个空宿主）
 		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
 	}
 	u.followTail = false // 从顶部开始看，不贴底
-	u.m.add(blockUser, showcaseAsk)
-	u.m.add(blockAssistant, showcaseReply)
+	u.m.add(blockUser, ask)
+	u.m.add(blockAssistant, reply)
 	q := new(input.Router)
 	// 两帧：首帧落几何（行高、内容总高），次帧按最终布局重排，避免截到半成品。
 	for i := 0; i < 2; i++ {
@@ -95,7 +105,7 @@ func shotShowcase(t *testing.T, path string, w, h int, dark bool) {
 		q.Frame(ops)
 	}
 	// 转写区是贴底排的（聊天观感）：窗口按实际内容高度裁一次，别留一大片空白。
-	if ch := int(u.contentH) + 110; ch < h {
+	if ch := int(u.contentH) + 260; ch < h {
 		h = max(ch, 320)
 	}
 	gtx, ops := frameGtxSize(q.Source(), w, h)

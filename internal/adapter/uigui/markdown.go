@@ -449,8 +449,9 @@ func (u *UI) mdBlocks(src string) []mdBlock {
 }
 
 // mdBlocksCached 按原文缓存的解析（缓存由调用方持有 ⇒ 每个窗口/goroutine 一份）。
-// 空文本块剔除（空围栏等不占气泡空间）；解析 panic 或空结果回退单段落原文
-// （帧循环不可挂，goldmark 虽经模糊测试仍兜底）。
+// 空文本块剔除，但空代码块留下——围栏是模型显式写出来的结构，整块消失会让「呈现」比
+// 「原文」少一块；画一张只有顶栏的卡，至少语言标签还在。解析 panic 或空结果回退单段落
+// 原文（帧循环不可挂，goldmark 虽经模糊测试仍兜底）。
 func mdBlocksCached(src string, cache *map[string][]mdBlock) (blocks []mdBlock) {
 	if *cache == nil {
 		*cache = map[string][]mdBlock{}
@@ -470,7 +471,7 @@ func mdBlocksCached(src string, cache *map[string][]mdBlock) (blocks []mdBlock) 
 	parsed := parseMarkdown(src)
 	blocks = parsed[:0]
 	for _, b := range parsed {
-		if b.kind == mdRule || b.kind == mdTable || strings.TrimSpace(b.text) != "" {
+		if b.kind == mdRule || b.kind == mdTable || b.kind == mdCode || strings.TrimSpace(b.text) != "" {
 			blocks = append(blocks, b)
 		}
 	}

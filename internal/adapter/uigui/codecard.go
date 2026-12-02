@@ -48,9 +48,11 @@ const (
 	mdCodeGapDp unit.Dp = 8
 	// mdCodeBarDp 横向滚动条的高；mdCodeBarGapDp 是它离卡底内衬的距离。
 	mdCodeBarDp    unit.Dp = 3
-	mdCodeBarGapDp unit.Dp = 2
+	mdCodeBarGapDp unit.Dp = 5
 	// mdCodeThumbMinDp 滑块最短一截：比例再悬殊也要留个看得见的宽。
 	mdCodeThumbMinDp unit.Dp = 24
+	// mdCodeMinDp 空代码块的最小卡宽（没有正文可依时别塌成一颗方块）。
+	mdCodeMinDp unit.Dp = 120
 	// mdCodeWheelMax 滚动事件的放行范围（Gio 的零值 ScrollRange 只放行零距离，等于把
 	// 滚轮全滤掉；compl.go 同一处坑）。
 	mdCodeWheelMax = 1 << 10
@@ -282,6 +284,11 @@ func mdCodeCard(gtx layout.Context, th *material.Theme, b mdBlock, rs *rowSel, k
 	if headMin := langW + gap + hit; headMin > visibleW {
 		visibleW = min(headMin, maxInner)
 	}
+	// 空块（围栏里什么都没有）没有正文可依，按顶栏撑出来的宽度只有按钮那么大，
+	// 看起来像一颗方块。给个最小宽，它才像「一张空的卡」。
+	if body.Size.X == 0 {
+		visibleW = max(visibleW, min(gtx.Dp(mdCodeMinDp), maxInner))
+	}
 	maxX := max(body.Size.X-visibleW, 0)
 	scrollX := 0
 	if cc != nil {
@@ -400,8 +407,9 @@ func mdCodeCopyButton(gtx layout.Context, cc *codeCard, src string, x, y, hit, i
 }
 
 // mdCodeScrollbar 底部细条：轨道 = 可视宽，滑块长度 = 可视占比，位置 = 滚动进度。
-// 只做指示，拖动仍交给滚轮——选择与滚动共用同一块正文，再塞一条可拖的条只会让
-// 「想选字」变成「把条拖歪了」。
+// 条本身可拖（命中面比 3dp 的条上下各放宽一圈，见下面的 hit），但它的命中面在正文
+// 裁切区之外——选择和滚动共用同一块正文，条必须落在这块外面才不会把「想选字」变成
+// 「把条拖歪了」。
 func mdCodeScrollbar(gtx layout.Context, cc *codeCard, cardW, cardH, inset, visibleW, contentW, scrollX, maxX int, textOff image.Point) {
 	trackX := inset + gtx.Dp(mdCodeBarGapDp)
 	trackW := cardW - 2*trackX

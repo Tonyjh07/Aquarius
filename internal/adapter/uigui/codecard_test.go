@@ -5,6 +5,7 @@ package uigui
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	"gioui.org/f32"
@@ -12,6 +13,8 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/text"
+	"golang.org/x/image/math/fixed"
 )
 
 // TestCodeCardHeadOnlyWhenNeeded 顶栏的高度只留给「有语言标签」或「有复制钮」的卡：
@@ -107,8 +110,10 @@ func TestCodeCardScrollsLongLines(t *testing.T) {
 	if n := len(u.keyRects); n != 1 || len(u.keyRects[0].boxes) == 0 {
 		t.Fatalf("代码块应有自产几何, keyRects = %d", n)
 	}
-	at := rectCenterI(u.keyRects[0].rect)
-	before := u.keyRects[0].boxes[0].Min.X
+	// 落在正文第一行里（rect 中心可能落在顶栏或分隔线上，那里不是正文命中面）。
+	kr := u.keyRects[0]
+	at := kr.origin.Add(kr.boxes[0].Min).Add(image.Pt(2, 2))
+	before := kr.boxes[0].Min.X
 
 	// 竖轮、不按 Shift：不动横向（那是转写区的滚动）。
 	q.Queue(pointer.Event{Kind: pointer.Scroll, Position: f32.Pt(float32(at.X), float32(at.Y)),
@@ -225,7 +230,8 @@ func TestCodeCardMiddleDrag(t *testing.T) {
 	if cc == nil || cc.maxX <= 0 {
 		t.Fatalf("长行应可横向滚, maxX = %d", cc.maxX)
 	}
-	at := rectCenterI(u.keyRects[0].rect)
+	kr := u.keyRects[0]
+	at := kr.origin.Add(kr.boxes[0].Min).Add(image.Pt(2, 2))
 	start := f32.Pt(float32(at.X), float32(at.Y))
 
 	q.Queue(pointer.Event{Kind: pointer.Press, Position: start,
@@ -244,5 +250,101 @@ func TestCodeCardMiddleDrag(t *testing.T) {
 	bubbleFrame(q, u)
 	if cc.pan {
 		t.Fatal("抬手后应退出拖动态")
+	}
+}
+
+// TestCodeCardIndentIsLinear Tab 展开成 4 列：每多一层缩进，行首就右移同样的距离。
+// 这条钉子钉的是「Tab 没有字形」那个老毛病——一旦退回原样画 Tab，行首会画成方框，
+// 而且各行的横向位置不再按列对齐。
+func TestCodeCardIndentIsLinear(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	src := "```go\nif a {\n" +
+		"\tif b {\n" +
+		"\t\tif c {\n" +
+		"\t\t\tif d {\n" +
+		"\t\t\t\tif e {\n" +
+		"\t\t\t\t\tif f {\n" +
+		"\t\t\t\t\t\treturn deep\n```"
+	u.m.addMsg(blockAssistant, src, "a1")
+	q := new(input.Router)
+	bubbleFrame(q, u)
+
+	kr := u.keyRects[0]
+	if len(kr.boxes) == 0 {
+		t.Fatal("代码块应有逐 rune 几何")
+	}
+	// 行首 = 该行第一个非空格 rune 的盒子（空格自己也有盒子，从 x=0 起排）。
+	rows := strings.Split(kr.text, "\n")
+	if len(rows) != 7 {
+		t.Fatalf("文本行数 = %d, want 7: %q", len(rows), kr.text)
+	}
+	var lead []int
+	idx := 0
+	for _, ln := range rows {
+		pad := len(ln) - len(strings.TrimLeft(ln, " "))
+		lead = append(lead, kr.boxes[idx+pad].Min.X)
+		idx += len(ln) + 1
+	}
+	step := lead[1] - lead[0]
+	if step <= 0 {
+		t.Fatalf("第一层缩进没生效: %v", lead)
+	}
+	// 逐字取整会让步长差 1px（4 个空格的 advance 未必是整数），差 2px 以上才算没对齐。
+	for i := 2; i < len(lead); i++ {
+		if got := lead[i] - lead[i-1]; got < step-1 || got > step+1 {
+			t.Fatalf("第 %d 层缩进步长 = %d, want ≈%d（各层等距）: %v", i, got, step, lead)
+		}
+	}
+}
+
+// TestCodeCardKeepsEmptyBlock 围栏里什么都没有也画一张卡：围栏是模型显式写出来的结构，
+// 整块消失会让「呈现」比「原文」少一块。卡按顶栏撑开，并有一个最小宽（不然只有复制钮
+// 那么大，看起来像一颗方块）。
+func TestCodeCardKeepsEmptyBlock(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	src := "```go\n\n\n```"
+	u.m.addMsg(blockAssistant, src, "a1")
+	q := new(input.Router)
+	bubbleFrame(q, u)
+
+	blocks := u.mdBlocks(src)
+	if len(blocks) != 1 || blocks[0].kind != mdCode {
+		t.Fatalf("空围栏应保留成 mdCode 块, got %d 块", len(blocks))
+	}
+	if len(u.keyRects) != 1 {
+		t.Fatalf("空代码块也应建行选键, keyRects = %d", len(u.keyRects))
+	}
+	if cc := u.codeCards.card(codeKey{bi: 0, i: 0}); cc == nil {
+		t.Fatal("空代码块应有复制钮")
+	}
+	// 空块没有字形，键的几何退化（宽 0）；能锁的是「它还在」：块没被解析层剔掉、
+	// 键建了、复制钮在。卡的最小宽与高度由 mdCodeCard 自己撑（人眼看图验收）。
+	if !u.keyRects[0].laid {
+		t.Fatal("空代码块的键应已落几何")
+	}
+}
+
+// TestCodeFontBoxDrawingAdvance 等宽面里框线字符的 advance 必须与普通字符相同：代码里
+// 贴的框线表格靠「每个字符占一格」对齐，一旦这些字符回落到全角设计的 CJK 面（advance
+// 翻倍），竖线立刻错位。相邻两段 ─ 之间那 1px 的缝是字形自带的边距，不是排版问题。
+func TestCodeFontBoxDrawingAdvance(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	sh := u.th.Shaper
+	met := func(r rune) (adv, w, h int) {
+		p := text.Parameters{Font: codeFont(), PxPerEm: fixed.I(13), MaxLines: 1}
+		sh.LayoutString(p, string(r))
+		for g, ok := sh.NextGlyph(); ok; g, ok = sh.NextGlyph() {
+			return int(g.Advance), g.Bounds.Max.X.Round() - g.Bounds.Min.X.Round(), g.Bounds.Max.Y.Round() - g.Bounds.Min.Y.Round()
+		}
+		return 0, 0, 0
+	}
+	advA, _, _ := met('a')
+	for _, r := range []rune{'─', '│', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼'} {
+		if adv, _, _ := met(r); adv != advA {
+			t.Errorf("%q advance = %d, want %d（与 'a' 同宽，列才对得齐）", r, adv, advA)
+		}
 	}
 }
