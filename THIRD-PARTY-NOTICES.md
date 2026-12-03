@@ -56,7 +56,7 @@
 | `github.com/mattn/go-localereader` | `v0.0.1` | MIT（README 声明，模块内无 LICENSE 文件） | README「License: MIT」，作者 Yasuhiro Matsumoto |
 | `github.com/mattn/go-runewidth` | `v0.0.17` | MIT | `Copyright (c) 2016 Yasuhiro Matsumoto` |
 | `github.com/microcosm-cc/bluemonday` | `v1.0.27` | BSD-3-Clause | `Copyright (c) 2014, David Kitchen <david@buro9.com>` |
-| `github.com/modelcontextprotocol/go-sdk` | `v1.8.0` | Apache-2.0 / MIT（过渡期，见 §3.6） | `Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.` |
+| `github.com/modelcontextprotocol/go-sdk` | `v1.9.0` | Apache-2.0 / MIT（过渡期，见 §3.6） | `Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.` |
 | `github.com/mpyw/whisper.go` | `v0.1.1` | MIT | `Copyright (c) 2026 mpyw` |
 | `github.com/mpyw/whisper.go-wasm` | `v0.1.1` | MIT（另含内嵌运行时，见 §3.8） | `Copyright (c) 2026 mpyw` |
 | `github.com/muesli/ansi` | `v0.0.0-20230316100256-276c6243b2f6` | MIT | `Copyright (c) 2021 Christian Muehlhaeuser` |
@@ -311,7 +311,7 @@ For more information, please refer to <https://unlicense.org/>
 
 ### 3.6 Apache-2.0 / MIT 过渡期（1 个组件：`github.com/modelcontextprotocol/go-sdk`）
 
-该组件的 `LICENSE` 载有过渡声明：项目正从 MIT 迁移至 Apache License 2.0——已取得再许可同意的贡献与新贡献按 Apache-2.0；未明确授权的早期贡献仍按 MIT；文档（规范除外）按 CC-BY-4.0。`github.com/modelcontextprotocol/go-sdk@v1.8.0/LICENSE` 逐字如下：
+该组件的 `LICENSE` 载有过渡声明：项目正从 MIT 迁移至 Apache License 2.0——已取得再许可同意的贡献与新贡献按 Apache-2.0；未明确授权的早期贡献仍按 MIT；文档（规范除外）按 CC-BY-4.0。`github.com/modelcontextprotocol/go-sdk@v1.9.0/LICENSE` 逐字如下：
 
 ```text
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.

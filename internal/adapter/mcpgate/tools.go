@@ -80,6 +80,9 @@ func (t *Tool) Execute(ctx context.Context, call tool.Call) (tool.Result, error)
 	res, err := t.server.cs.CallTool(ctx, &mcp.CallToolParams{Name: t.orig, Arguments: args})
 	if err != nil {
 		t.server.recordCall(time.Since(start), false)
+		if msg, ok := inputRequiredError(err); ok {
+			return tool.Result{}, toolFailure(msg)
+		}
 		return tool.Result{}, fmt.Errorf("MCP call %s failed (plugin %s): %w", t.orig, t.server.name, err)
 	}
 	text, images := t.server.contentParts(ctx, res.Content, t.orig)
@@ -97,6 +100,20 @@ func (t *Tool) Execute(ctx context.Context, call tool.Call) (tool.Result, error)
 
 // toolFailure 构造工具级失败错误（runner 转 OK:false 回填模型）。
 func toolFailure(msg string) error { return errors.New(msg) }
+
+// inputRequiredError 把「服务端想反问一句、宿主不接」的失败翻成人话。
+//
+// 新协议把服务端发起的交互收进 MRTR：tools/call 的结果可以带 InputRequests，
+// sdk 客户端拿着它去调 elicitation / sampling / roots —— 本宿主三个都不声明
+// （§6.3），于是整个调用以 sdk 的 multi round-trip 错误收场。对模型来说这不是
+// 「工具坏了」而是「它需要一句补充，但这条路不通」；原样抛错误串只会让它反复重试
+// 同一个调用。按错误串识别，认不出就原样报，不吞别的错。
+func inputRequiredError(err error) (string, bool) {
+	if !strings.Contains(err.Error(), "multi-round-trip") {
+		return "", false
+	}
+	return "The MCP tool asked for an extra interaction (a question for the user, a sampling call, or a roots listing) and this client does not support it; put the missing information in the arguments and call again", true
+}
 
 // contentParts MCP 内容 → 结果正文 + 图片引用。
 //

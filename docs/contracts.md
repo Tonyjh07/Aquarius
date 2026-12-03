@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-03 @ acd0fae -->
+<!-- docs-sync: 2026-12-03 @ 60295d5 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1491,8 +1491,24 @@ Tier-1 的作者面（接口语义、Host 能力、界面词汇、生命周期�
 | `tools/list` / `tools/call` | `port.Tool` 注册表 | 命名 `mcp:<server>:<tool>`；错误翻译为 `Result{OK:false}` |
 | `resources/list` / `read` | `MemoryStore` 只读投影 | 资源进上下文索引；写仍走自有记忆 |
 | `prompts/list` / `get` | `CommandHandler` | 暴露为 `/mcp:<server>:<prompt>` |
-| `initialize` | 插件宿主校验 | 版本协商不兼容 → 拒载并报因 |
+| `initialize` / `server/discover` | 插件宿主校验 | 版本协商全在 SDK：新协议先探 `server/discover`，落不到再退 `initialize`；不兼容 → 拒载并报因 |
 | sampling 反向调用 | **拒绝**（v1） | server 借用宿主模型的能力暂不支持 |
+
+**协议版本与能力面**：版本由 SDK 协商，内核不声明版本、不写死日期。现行规范是 2026-07-28（无
+状态核心、去掉 `initialize` 与协议级 session、新增 `server/discover`、服务端发起的交互改由 MRTR
+——结果的 `input_required` 加 `InputRequests` ——承担），SDK 已按这个口径先探 `server/discover`、
+落不到再退 `initialize`；内核只管「连上了没有」。`plugin.Session` 是应用层的「一条连接实例」
+（重连、退避、崩溃重启都在这一层），与传输层的 `Mcp-Session-Id` 没有关系。
+
+客户端能力面**显式清空**：不声明 roots（本仓没有工作区，服务端要来也拿不到东西）、不声明
+sampling（D5）、不声明 elicitation（推回宿主没人接）。SDK 在 `Capabilities` 为空时默认声明
+`roots.listChanged`，那是历史默认值——声明一个自己没有的能力，等于请对方发一个注定失败的请求。
+服务端仍按 MRTR 要求交互时，SDK 转去调对应 handler，最终以 multi-round-trip 失败收场；这一步
+**翻成一句可执行的说明**（「补上缺的信息，在参数里一次给全」）再交给模型，不把 SDK 的错误串丢
+过去——模型对着错误串只会重试同一个调用。
+
+独立 SSE 流关闭，只做请求-响应：`prompts/list` 因此在 `Dial` 时拉一次即定格，
+`prompts/list_changed` 收不到，变化靠重连刷新（这是刻意的，v1 不消费服务端主动消息面）。
 
 **结果内容的映射**：`tools/call` 返回的 `content` 逐项转成结果——文本直接进正文；图片
 （`image` 项，以及内嵌资源里 MIME 为 `image/*` 的 blob）字节经 `port.AttachmentStore` 落库、

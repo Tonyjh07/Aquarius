@@ -40,6 +40,13 @@ func newTestServer() *mcp.Server {
 		func(_ context.Context, _ *mcp.CallToolRequest, _ any) (*mcp.CallToolResult, any, error) {
 			return nil, nil, errors.New("intentional failure")
 		})
+	mcp.AddTool(s, &mcp.Tool{Name: "ask", Description: "needs an interaction the host does not provide"},
+		func(_ context.Context, _ *mcp.CallToolRequest, _ any) (*mcp.CallToolResult, any, error) {
+			// 新协议的服务端发起交互：结果里带 InputRequests，客户端要么回填、要么整个调用失败。
+			return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{
+				"who": &mcp.ElicitParams{Message: "who are you?"},
+			}}, nil, nil
+		})
 	mcp.AddTool(s, &mcp.Tool{Name: "hang", Description: "blocks until canceled"},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ any) (*mcp.CallToolResult, any, error) {
 			// 有界阻塞：等客户端取消；兜底 2s 自行返回，避免拖死测试收尾。
@@ -491,4 +498,45 @@ func TestDialStdio(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
+}
+
+// TestClientCapabilitiesStayEmpty 守住「不声明自己没有的能力」：sdk 为空时默认带
+// roots+listChanged，那是历史默认值，与本仓（没有工作区概念）无关。
+func TestClientCapabilitiesStayEmpty(t *testing.T) {
+	t.Parallel()
+	if clientOptions.Capabilities == nil {
+		t.Fatal("Capabilities 为 nil：sdk 会退回默认的 roots 声明")
+	}
+	if c := clientOptions.Capabilities; c.RootsV2 != nil || c.Sampling != nil || c.Elicitation != nil {
+		t.Fatalf("能力面 = %+v，want 全空", c)
+	}
+}
+
+// TestInputRequiredIsExplained 服务端要一次交互、宿主不接时，模型看到一句能照着做的说明，
+// 而不是 sdk 的 multi round-trip 错误串。
+func TestInputRequiredIsExplained(t *testing.T) {
+	t.Parallel()
+	s, err := Dial(context.Background(), nil, nil, httpDecl(t, nil))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	tools, err := s.Tools(context.Background())
+	if err != nil {
+		t.Fatalf("tools: %v", err)
+	}
+	for _, tl := range tools {
+		if tl.Spec().Name != "mcp:fake:ask" {
+			continue
+		}
+		_, err = tl.Execute(context.Background(), tool.Call{Name: tl.Spec().Name})
+		if err == nil {
+			t.Fatal("要求交互的调用居然成功了")
+		}
+		if !strings.Contains(err.Error(), "extra interaction") {
+			t.Fatalf("错误 = %q，want 一句「需要额外交互」的说明", err)
+		}
+		return
+	}
+	t.Fatal("找不到工具 mcp:fake:ask")
 }

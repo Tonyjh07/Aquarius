@@ -18,8 +18,8 @@ import (
 const (
 	maxRestarts     = 3
 	baseRestartWait = time.Second
-	// dialTimeout 单次拨号（含 initialize 握手）上限：防"能建连但不回
-	// initialize"的 server 挂死启动（§10 软启动哲学，审查修复）。
+	// dialTimeout 单次拨号（含握手）上限：防"能建连但不回
+	// 握手"的 server 挂死启动（§10 软启动哲学，审查修复）。
 	dialTimeout = 15 * time.Second
 )
 
@@ -357,7 +357,7 @@ func (h *Host) grant(ctx context.Context, d Decl) bool {
 }
 
 // connect 拉起一个 server 并挂崩溃观察（§6.4 #4）；已就绪则短路（幂等）。
-// 拨号带超时（防"能建连但不回 initialize"的 server 挂死启动，§10 软启动哲学）；
+// 拨号带超时（防"能建连但不回握手"的 server 挂死启动，§10 软启动哲学）；
 // 拨号返回后的临界区复检启停状态——停用/关闭期间的在途拨号一律收掉（审查修复）。
 func (h *Host) connect(ctx context.Context, name string) {
 	h.mu.Lock()

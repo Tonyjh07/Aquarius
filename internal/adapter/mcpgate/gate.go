@@ -27,9 +27,16 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// clientIdentity 宿主在 initialize 自报的身份（§6.3 版本协商由 sdk 完成，
-// 不兼容在 Connect 处报因 → 拒载并报因）。
+// clientIdentity 宿主自报的身份（§6.3：协议版本由 sdk 协商，内核不声明版本）。
 var clientIdentity = &mcp.Implementation{Name: "aquarius", Version: "0.1.0"}
+
+// clientOptions 连接参数：能力面显式清空。
+//
+// sdk 为空时默认声明 roots（带 listChanged），那是历史默认值，不是我们提供的东西——
+// 本仓没有工作区概念，服务端真要 roots 只能拿到空表或错误。声明一个自己没有的能力，
+// 等于请对方发一个注定失败的请求；两边都不体面。清空后只保留「会说 JSON-RPC」这件事，
+// sampling 与 elicitation 也不声明，服务端据此不会把交互推回来（判据见 §6.3）。
+var clientOptions = &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}}
 
 // Server 一个已连接的 MCP server（plugin.Session 实现）。
 type Server struct {
@@ -37,7 +44,7 @@ type Server struct {
 	risk    tool.Risk
 	cli     *mcp.Client
 	cs      *mcp.ClientSession
-	prompts []*mcp.Prompt // prompts/list 快照（Dial 时拉取；变化待重连生效）
+	prompts []*mcp.Prompt // prompts/list 快照（Dial 时拉一次；无独立通知流，变化待重连生效）
 	// blobs 附件库（§4.2）：工具返回的图片落这里再回填引用，与内置工具同一条口子。
 	// nil = 该构建没有附件库（图片退回一行说明，不阻断调用）。
 	blobs port.AttachmentStore
@@ -55,8 +62,9 @@ func NewDialer(secrets port.Secrets, blobs port.AttachmentStore) plugin.Dialer {
 	}
 }
 
-// Dial 连接声明的 server：stdio 起子进程 / streamable-http 拨端点；
-// initialize 握手与能力协商由 sdk 完成，失败原样报因（拒载）。
+// Dial 连接声明的 server：stdio 起子进程 / streamable-http 拨端点。
+// 握手（新协议先探 server/discover，落不到再退 initialize）与版本协商全在 sdk 里，
+// 失败原样报因（拒载）。
 func Dial(ctx context.Context, secrets port.Secrets, blobs port.AttachmentStore, d plugin.Decl) (*Server, error) {
 	if err := d.MCPConfig.Validate(d.Name); err != nil {
 		return nil, err
@@ -65,7 +73,7 @@ func Dial(ctx context.Context, secrets port.Secrets, blobs port.AttachmentStore,
 	if err != nil {
 		return nil, err
 	}
-	cli := mcp.NewClient(clientIdentity, nil)
+	cli := mcp.NewClient(clientIdentity, clientOptions)
 	cs, err := cli.Connect(ctx, t, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.Tf("mcp.err.connect", "name", d.Name), err)
