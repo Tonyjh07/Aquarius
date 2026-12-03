@@ -48,6 +48,9 @@ type fileConfig struct {
 	// Files 文档交给服务端解析（D315）：DeepSeek Files API 的 purpose 档与服务端保留时长。
 	// Clock Agent 时间感知（D317）：mode 三档，键缺失 = live。
 	Clock clockConfig `json:"clock"`
+	// Context 上下文注入的开关（2026-12-03）：`disabled` 收 `note` / `date_note`，
+	// 键缺失 = 全开。开关只作用于之后新加进来的内容，已入树的节点不回溯清理。
+	Context contextConfig `json:"context"`
 	// Files 文档交给服务端解析（D315）：DeepSeek Files API 的 purpose 档与服务端保留时长。
 	Files filesConfig `json:"files"`
 	// Delegate 外部代理转交（§5.18/D244）：agents 是唯一事实源（不内置预设）。
@@ -91,6 +94,33 @@ func (c *fileConfig) clockMode() (string, error) {
 	default:
 		return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.clock_mode", "value", *c.Clock.Mode))
 	}
+}
+
+// contextConfig 上下文注入的开关（`context.disabled`）：只收词表里的短名。
+//
+// 与 `tools.disabled` 那类清单不同，拼错的名字在这里**启动报错**而不是忽略：这一位管的是
+// 「外部内容是数据还是指令」的边界，静默忽略等于让用户以为关了、其实还开着。
+type contextConfig struct {
+	Disabled []string `json:"disabled,omitempty"`
+}
+
+// contextOff 解析 `context.disabled`：键缺失 = 全开（请求体与从前逐字节相同）。
+// 名字大小写不敏感、去空白、去重；词表外报错并列出可选值。
+func (c *fileConfig) contextOff() (app.ContextOff, error) {
+	var off app.ContextOff
+	for _, raw := range c.Context.Disabled {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "":
+			continue
+		case "note":
+			off.Note = true
+		case "date_note":
+			off.DateNote = true
+		default:
+			return app.ContextOff{}, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_part", "value", raw))
+		}
+	}
+	return off, nil
 }
 
 // backupConfig 备份轮转（D254）。只有会话树用这段配置——密钥库按自己的单代规则走。

@@ -111,6 +111,22 @@ type Config struct {
 	// ClockMode 时间感知档位（D317）：off | live | tree。**零值 = off**——直接构造 Agent
 	// 的路径（测试与嵌入方）保持旧形状；装配根显式传解析后的档位（文件层缺键 = live）。
 	ClockMode string
+	// ContextOff 关掉的上下文注入（config `context.disabled`）。零值 = 全开：直接构造
+	// Agent 的路径（测试与嵌入方）保持旧形状。开关只作用于**之后新加进来的**内容——
+	// 已入树的节点不回溯清理，树是回溯与审计的依据。
+	ContextOff ContextOff
+}
+
+// ContextOff 关闭的上下文注入位（config `context.disabled` 的词表见装配根）。
+//
+// 与 `limits` 那类旋钮不同，这几位管的是「数据与指令的边界」和「每轮固定追加的文案」，
+// 所以关掉一个就少一段可解释的内容，代价要写在配置文档里而不是藏在这里。
+type ContextOff struct {
+	// Note 常驻数据声明（untrustedDataNote）：关掉后首条 system 不再有那一句。
+	// 注入围栏前的说明句（injectFenceNote）不跟着关——它属于注入本身。
+	Note bool
+	// DateNote 跨日日期说明：关掉后 noteDateChange 直接返回，不落节点、不发事件。
+	DateNote bool
 }
 
 // Agent Turn 循环：一次"模型生成 + 0..n 次工具执行"（§7.1，内核唯一的编排）。

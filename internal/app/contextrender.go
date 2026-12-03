@@ -16,6 +16,32 @@ import (
 // previewRunes 概览里每条消息的正文预览长度（超出的部分不显示，全文用 `/context <n>`）。
 const previewRunes = 60
 
+// contextOffNames 已关闭的上下文注入（固定顺序，配置里怎么写都不影响输出）。
+//
+// 只报这一段管的东西：压缩与截断属上下文管理，由各自那一行说。名字与 `context.disabled`
+// 的词表逐字一致——视图里另起一套叫法，用户回头就对不上配置文件。
+func (a *Agent) contextOffNames() []string {
+	var out []string
+	if a.cfg.ContextOff.Note {
+		out = append(out, "note")
+	}
+	if a.cfg.ContextOff.DateNote {
+		out = append(out, "date_note")
+	}
+	return out
+}
+
+// writeContextOff 「已关闭」一行：有则写、无则跳过。
+//
+// 不为关掉的段伪造空段——「一段 = 实际有内容」是 `/context full` 逐字比对的依据，
+// 空壳会把这条判据弄坏；改为在这里一句说清，概览与整份 dump 都带上。
+func (a *Agent) writeContextOff(b *strings.Builder) {
+	if off := a.contextOffNames(); len(off) > 0 {
+		b.WriteByte('\n')
+		b.WriteString(i18n.Tf("session.ctx.off", "parts", strings.Join(off, ", ")))
+	}
+}
+
 // renderContextSummary 概览。
 func (a *Agent) renderContextSummary(rep ContextReport) string {
 	var b strings.Builder
@@ -34,6 +60,7 @@ func (a *Agent) renderContextSummary(rep ContextReport) string {
 	} else {
 		b.WriteString(i18n.T("session.ctx.src_live"))
 	}
+	a.writeContextOff(&b)
 	if rep.StabilityOK {
 		pct := 0.0
 		if rep.StabilityTotal > 0 {
@@ -192,6 +219,7 @@ func (a *Agent) renderContextDump(rep ContextReport) string {
 	} else {
 		b.WriteString(i18n.T("session.ctx.src_live"))
 	}
+	a.writeContextOff(&b)
 	if rep.StabilityOK {
 		pct := 0.0
 		if rep.StabilityTotal > 0 {

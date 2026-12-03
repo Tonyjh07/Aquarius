@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-03 @ 2496a8d -->
+<!-- docs-sync: 2026-12-03 @ 7d0c233 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -145,15 +145,22 @@
 > 调用的结果，关掉那个工具、或那个代理，它们就不再产生；同一个效果不做两个入口。
 > `/skill` 载入的正文属已入树的指令，同样不追。三项已拒绝的登记在这里，免得下轮又当缺口重扫。
 
-- **CTX-1 · `note` / `date_note` 两个开关**（M ≈ 1 小时）：配置统一一个键
+- **CTX-1 · `note` / `date_note` 两个开关**（**已完成** 2026-12-03）：配置统一一个键
   `context.disabled`，名字取内部件的短名；词表外的名字**启动报错**——拼错就是「以为关了其实
   开着」，而这一项管的是数据与指令的边界，不该靠运气。`note` 关掉后首条 system 不再追加
   `untrustedDataNote`，技能正文的例外句随之消失（同一段文本），`injectFenceNote` 不跟着关——
   它属于注入本身，没有围栏说明的围栏没有意义。`date_note` 关掉后 `noteDateChange` 直接返回，
-  不落节点、不发 `HistoryEvent`；门放在该函数内部，而不是三个调用点各写一遍；`clock.mode=off`
-  时也不再落日期说明（时间感知关了却补一条日期是自相矛盾）。`/context` 概览头部加一行
-  `sources: …`，关掉的段从列表里消失，**不伪造空段**——「一段 = 实际有内容」是 `/context full`
-  逐字比对的依据。
+  不落节点、不发 `HistoryEvent`；门放在该函数内部，而不是三个调用点各写一遍。`/context` 概览
+  与整份 dump 各多一行「已关闭（context.disabled）：…」，关掉的段从列表里消失，**不伪造空段**
+  ——「一段 = 实际有内容」是 `/context full` 逐字比对的依据。
+  - **落点**：`boot/config.go`（`contextOff`：词表校验与大小写/空白/重复处理）、`boot/boot.go`
+    接线、`app/agent.go` 的 `ContextOff` 位、`app/lore_wire.go` 与 `app/date_note.go` 两处门、
+    `app/contextrender.go` 的 `contextOffNames` / `writeContextOff`；测试
+    `boot/config_context_test.go`、`app/contextview_test.go`、`app/date_note_test.go`。
+  - **与原计划的一处偏差**：不再与 `clock.mode` 联动。原以为「时间感知关了却补一条日期」自相
+    矛盾，实作时确认 `@env.date` 是 persona 快照里的**恒在**事实，`clock.mode=off` 只关掉每轮
+    时间戳、不会删掉那句日期；跟着关只会让模型把今天当过昨天。日期说明修的是过期事实，
+    不是时间感知。
   - **验收**：键缺失时请求体与旧形状逐字节相同；`["note"]` 时概览、全文、实发三处都没有那句话，
     `injectFenceNote` 仍在；`["date_note"]` 跨午夜树不变、已有旧节点仍在；词表外名字启动报错
     并列出词表。

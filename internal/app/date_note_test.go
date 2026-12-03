@@ -165,3 +165,22 @@ func TestNoteDateChangeSkipsZeroTimeHead(t *testing.T) {
 		t.Fatal("不该落节点")
 	}
 }
+
+// TestNoteDateChangeDisabled 开关关掉后整条不落：连判据都不看，也不会发 HistoryEvent。
+// 「只作用于之后新加进来的」——树里已有的旧日期说明不因此删除（那个由别的测试守着）。
+func TestNoteDateChangeDisabled(t *testing.T) {
+	c := datedConv(t)
+	rec := &recorder{}
+	a := dateAgent(t, at(11, 10, 9), rec)
+	a.cfg.ContextOff.DateNote = true
+	before := c.Head
+
+	a.noteDateChange(context.Background(), c)
+
+	if c.Head != before {
+		t.Fatalf("关了还落节点: head %q -> %q", before, c.Head)
+	}
+	if len(rec.events) != 0 {
+		t.Fatalf("关了还发事件: %v", eventNames(rec.events))
+	}
+}

@@ -260,3 +260,54 @@ func TestContextSnapshotAfterCompact(t *testing.T) {
 
 // 编译期锚：拼接正文的消息类型不随视图改动。
 var _ = conversation.Message{}
+
+// TestContextNoteSwitch 常驻声明可关（`context.disabled` 含 note）：关掉后首条 system 不再有
+// 那一句，也不记标签——视图里「一段 = 实际有内容」，关掉的段不留空壳。键缺失时照旧（默认开）。
+func TestContextNoteSwitch(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		rec := &recorder{}
+		a := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{ContextOff: ContextOff{Note: off}})
+		a.memory = &fakeSource{text: "note body", detail: "session"}
+		rep, err := a.ContextReport(context.Background(), newConv(t))
+		if err != nil {
+			t.Fatalf("ContextReport: %v", err)
+		}
+		var text strings.Builder
+		hasNote := false
+		for _, sec := range rep.Sections {
+			if sec.Kind == labelNote {
+				hasNote = true
+			}
+			text.WriteString(sec.Text)
+		}
+		if got := strings.Contains(text.String(), untrustedDataNote); got == off {
+			t.Fatalf("off=%v：正文含常驻声明 = %v", off, got)
+		}
+		if hasNote == off {
+			t.Fatalf("off=%v：note 标签 = %v", off, hasNote)
+		}
+	}
+}
+
+// TestContextOffLine 关掉的注入在 `/context` 头部一行说清；键缺失时这一行不出现，
+// 概览与从前逐字节相同。
+func TestContextOffLine(t *testing.T) {
+	render := func(off ContextOff) string {
+		rec := &recorder{}
+		a := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{ContextOff: off})
+		rep, err := a.ContextReport(context.Background(), newConv(t))
+		if err != nil {
+			t.Fatalf("ContextReport: %v", err)
+		}
+		return a.renderContextSummary(rep)
+	}
+	if out := render(ContextOff{}); strings.Contains(out, "context.disabled") {
+		t.Fatalf("全开时不该出现「已关闭」一行：\n%s", out)
+	}
+	out := render(ContextOff{Note: true, DateNote: true})
+	for _, want := range []string{"context.disabled", "note", "date_note"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("「已关闭」一行缺 %q：\n%s", want, out)
+		}
+	}
+}

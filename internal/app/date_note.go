@@ -35,7 +35,16 @@ func localDay(t time.Time) string {
 //
 // 判据只看「Head 是哪天的」：一天最多一条，第二天再开口自然会再落一条。失败一律吞掉——
 // 这条是辅助信息，为这条辅助信息挡下用户这句话或整轮生成不划算；树真出问题时后续那次 Append 会报。
+//
+// 开关在函数内部判，三个调用点不再各写一遍（`context.disabled` 含 date_note 时关）。
+//
+// 不跟 `clock.mode` 联动：`@env.date` 是 persona 快照里的**恒在**事实，`clock.mode=off`
+// 只关掉每轮的时间戳、并不会把 persona 里那天删掉。跟着关只会让模型把今天当过昨天——
+// 这个开关修的是过期事实，不是时间感知。
 func (a *Agent) noteDateChange(ctx context.Context, c *conversation.Conversation) {
+	if a.cfg.ContextOff.DateNote {
+		return
+	}
 	today := localDay(a.clock.Now())
 	path := c.Path()
 	if today == "" || len(path) == 0 {

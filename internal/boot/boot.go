@@ -564,6 +564,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return w.abort("%v", err)
 	}
+	contextOff, err := w.cfg.contextOff() // context.disabled：词表外启动报错
+	if err != nil {
+		return w.abort("%v", err)
+	}
 	agent, err := app.New(
 		app.Deps{
 			LLM: gen, UI: w.presenter, IDs: ids, Clock: systemClock{},
@@ -580,6 +584,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			ServerCaps:   w.cfg.Model.chainServerCaps(),
 			TitleEnabled: w.cfg.titleEnabled(),   // D309：标题由模型顺带生成（键缺失 = 开）
 			ClockMode:    clockMode,              // D317：装配根显式传（app 零值 = off）
+			ContextOff:   contextOff,             // context.disabled：键缺失 = 全开
 			ReadURL:      w.cfg.readURLEnabled(), // D310：本地抓不到正文时改由服务端读
 			// §5.17/D247：会话尾部指令（卡的 post_history_instructions）是否随每轮装配发出。
 			ApplyPostHistory: w.cfg.applyPostHistory(),

@@ -87,8 +87,12 @@ func (a *Agent) attachSystemNotes(ctx context.Context, c *conversation.Conversat
 	}
 	// 宿主自述不在这里：它是内置人格模块 `@host`（可被 prompts.persona 引用或忽略），
 	// 随 persona 快照进树，不走每轮重算这条路径。
-	marks = append(marks, sectionMark{Msg: 0, Part: len(msgs[0].Content), Kind: labelNote})
-	msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + untrustedDataNote})
+	// 常驻声明可关（`context.disabled` 含 note）：关掉后这一段整段不出现，标签也不记——
+	// 视图里「一段 = 实际有内容」，不为关掉的段留空壳。
+	if !a.cfg.ContextOff.Note {
+		marks = append(marks, sectionMark{Msg: 0, Part: len(msgs[0].Content), Kind: labelNote})
+		msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + untrustedDataNote})
+	}
 	return msgs, marks
 }
 
