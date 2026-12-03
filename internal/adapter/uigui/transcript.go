@@ -648,6 +648,10 @@ func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image
 		return func(gtx layout.Context) layout.Dimensions {
 			return mdMathLayout(gtx, th, b.text, rs, k, off)
 		}
+	case mdDiagram: // MERMAID-1：同理，图也按目标像素现画（矢量 → 掩码，无二次缩放）
+		return func(gtx layout.Context) layout.Dimensions {
+			return mdDiagramLayout(gtx, th, b.text, rs, k, off)
+		}
 	default: // mdPara / mdListItem：正文（列表前缀已在文本）
 		st := paraStyle{size: th.TextSize * 14.0 / 16.0, col: th.Palette.Fg}
 		return func(gtx layout.Context) layout.Dimensions {

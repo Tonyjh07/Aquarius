@@ -95,34 +95,6 @@
   - **验收**：贴一段含 `\frac`、`\sqrt`、上下标、`\begin{aligned}` 的回复，气泡里出公式；未知宏
     显示原文且不崩；浅/深主题颜色跟随；125% 缩放下不发虚；`go test ./...` 与 `-race` 全绿；
     二进制增量记进 roadmap，选型理由补一条 decisions。
-- **MERMAID-1 · mermaid 图渲染**（M；按 AI 实做口径 8–10 小时）：围栏标 mermaid 的代码块现在落进
-  `mdCode` 的等宽卡片（`markdown.go` 的 `FencedCodeBlock` 只看语言标签），图只能自己脑补。
-  - **布局**：`github.com/luo-studio/go-mermaid`（与 MATH-1 的 `go-tex` 同一作者，伪版本固定），
-    `ParseAndLayout` 出 display list——`Shape`（含 `diamond` 等种类与多边形路径）、`Edge`（折线 +
-    两端箭头）、`Text`（已换行的行数组 + 锚点 + 对齐）、`Cluster`、`Marker`，全是几何坐标，不含
-    字体引用。覆盖 flowchart / sequence / class / er / state 五类，够覆盖模型实际会写的图。
-  - **度量必须换成宿主字体**：库的默认 Measurer 用内嵌 Inter 度量，中文标签按它排会溢出节点框
-    （Inter 无 CJK）。传 `LayoutOptions.Measurer`，用与正文同一份**字体候选表**（平台已经提供
-    `SystemFontCandidates()`，不要另建一套选字逻辑）经 `sfnt` 取宽高。字号统一由 `FontSize` 定
-    一档（≈13dp），栅格化按同一字号缩放，两者必须同源。
-  - **光栅**：与 MATH-1 共用 `internal/adapter/textmask`（sfnt 取轮廓 + `x/image/vector` 光栅成
-    alpha 掩码，主题色后贴），新增的只有「怎么把 display list 的图元画进掩码」：矩形/圆/菱形走
-    路径填充，边线走描边 + 箭头三角。`Text` 的行已经排好，逐行按锚点与对齐摆放即可，不再折行。
-  - **接入**：解析层多一个 `mdDiagram` 块（围栏语言是 mermaid 且首关键字受支持），渲染层照
-    `mdCode` 的画法画一张图（栅格后 `paint.ImageOp`），缓存键「图源 + 像素字号 + 主题色 + 宽度档」。
-    实测解析加布局 54 µs/图，光栅是毫秒级，缓存后翻页无感。
-  - 边界：**不支持的图类型**（mindmap / pie / gantt / journey / timeline / quadrant / sankey /
-    xychart / block / packet / C4 等，库只认前五类，报的却都是同一句 `unrecognized diagram type`）
-    回落代码块并加一行「该图类型暂不支持渲染」——**不能**当成语法错去触发 MERMAID-2 的重写；语法
-    错同样回落代码块；空块不渲染；流式草稿不解析（D33），定稿才画；超宽等比缩到 0.6 为止，
-    再超就裁；CLI / TUI 出口保持源码。
-  - 选型代价（2026-12-01 实测）：只新增 `github.com/Luo-Studio/autog`（布局，`nulab/autog` 的
-    分叉）一个模块，`x/image`、`x/text` 已在依赖里；空程序 2.49 MB → 5.61 MB，**约 +3.1 MB**
-    （其中 1.2 MB 是库内嵌的三套 Inter，换宿主字体后能否不链接待实现时确认）。同作者、同样
-    无 tag，升级不承诺。
-  - **验收**：贴一段带中文标签的 flowchart、一段 sequenceDiagram、一段 classDiagram，气泡里出图；
-    mindmap 显示「暂不支持」而不是空白；深浅主题下框线与文字颜色跟随；125% 缩放不发虚；
-    与公式同屏不互相挤；`go test ./...` 与 `-race` 全绿；二进制增量记进 roadmap。
 - **MERMAID-2 · 图错就回写一段**（S–M；2–3 小时）：语法错的图现在只是难看，用户得自己发现再
   说一句「重画」。改成自动回写。
   - **通道已经现成**：`port.Injection`（D150）+ `Trigger` 起一轮，`Trust: port.TrustHost` 让它在
@@ -145,7 +117,8 @@
   **内容会不会随这次构建或这份配置变——会变就生成，不变才写字。**
   - **HOST-1 · 常驻宿主块**：**已落地**为内置人格模块 `@host`（不每轮重算、随 persona 快照进树；
     自定义人格可引用单段或整组不引），见 [roadmap.md](roadmap.md) 的 v1.2.0-HOST1。剩下的只是
-    `@host.render` 的正文——此刻是「只渲染 Markdown 结构块」，MATH-1 / MERMAID-1 落地后换成能力表。
+    `@host.render` 的正文——此刻是「只渲染 Markdown 结构块」，MATH-1 与 MERMAID-1 都已落地，
+    换成能力表（块级/行内公式 + 五类 mermaid 图）。
   - **HOST-2 · `host_help` 工具**（4 小时，`internal/adapter/toolbuiltin/hosthelp.go`）：
     topic 页 `commands`（直接渲染 `port.CommandInfo`，与 `/help` 同源，不另抄一份）/
     `render`（渲染约定 + 受支持类型 + 正例反例）/ `storage`（目录树 + 哪些能删）/
@@ -161,8 +134,9 @@
     `List` 与 `Load` 都过滤——模型看不见也载不到，效果等同没装；设置窗技能页给内置条目一个
     「隐藏 / 恢复」开关，`/skill list` 标 `[内置]` 与 `[已隐藏]`。**不做**「导出内置技能给用户
     改」：那会立刻产生一份与二进制内版本分叉的副本，改的人以为改的是内置的那份。
-  - 依赖：HOST-2/3/4 相互可并行；`@host.render` 的正文要等 MERMAID-1 定下受支持类型表。它与渲染同版发，
-    否则「做了渲染但模型不会用」这半截会跨版本挂着。
+  - 依赖：HOST-2/3/4 相互可并行；`@host.render` 的正文要等 MERMAID-1 定下受支持类型表（已定：
+    flowchart / sequence / class / er / state）。它与渲染同版发，否则「做了渲染但模型不会用」
+    这半截会跨版本挂着。
 - **可选 · 健康检查与懒加载**（S）：新规范去掉协议级 session 之后这条比原计划简单。先量一次
   启动耗时，再决定做不做。
 - **尾巴**（各 S，独立可回退）：非 GBK 代码页识别、厂商思考块键名映射（`reasoning` 与

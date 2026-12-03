@@ -13,6 +13,8 @@ github.com/JohannesKaufmann/dom v0.3.1 h1:J16l9JAHWgkFPR3VIPbQ1gvS0cWab6laK1q7PF
 github.com/JohannesKaufmann/dom v0.3.1/go.mod h1:BZPkf8ZeYrBgABjwJn9iiKt8aiCtkxpHkevms+Yp2DE=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2 h1:XFJZFWESIWlUEHHjzBuv8RvrtCWnSGlimEX17ysSDb8=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2/go.mod h1:BHWO8lJzttJLqwuV8Rb1B3OG2OSzLbssZDI1FRg2eAA=
+github.com/Luo-Studio/autog v0.0.0-20260508203614-f636a4d3219d h1:Q9uwhtu/z4mjigavisWUiHAxR2GizsGolykvjWsWkkE=
+github.com/Luo-Studio/autog v0.0.0-20260508203614-f636a4d3219d/go.mod h1:LULWiVeV/lka49Nzo5+QDh4NkYrpONQlzYOn2CSCPs8=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
 github.com/alecthomas/assert/v2 v2.11.0/go.mod h1:Bze95FyfUr7x34QZrjL+XP+0qgp/zg8yS+TtBj1WA3k=
 github.com/alecthomas/chroma/v2 v2.20.0 h1:sfIHpxPyR07/Oylvmcai3X/exDlE8+FA820NTz+9sGw=
@@ -82,6 +84,8 @@ github.com/ledongthuc/pdf v0.0.0-20260907135840-6c8c28e0e8a0 h1:7Q+xNAZFmnfYOMwe
 github.com/ledongthuc/pdf v0.0.0-20260907135840-6c8c28e0e8a0/go.mod h1:1fEHWurg7pvf5SG6XNE5Q8UZmOwex51Mkx3SLhrW5B4=
 github.com/lucasb-eyer/go-colorful v1.4.0 h1:UtrWVfLdarDgc44HcS7pYloGHJUjHV/4FwW4TvVgFr4=
 github.com/lucasb-eyer/go-colorful v1.4.0/go.mod h1:R4dSotOR9KMtayYi1e77YzuveK+i7ruzyGqttikkLy0=
+github.com/luo-studio/go-mermaid v0.0.0-20260508212710-eb047516855e h1:D5ywgIUfo+EeCtlQnsT8qG1cJkwMDw8EpRpaHVsCiTU=
+github.com/luo-studio/go-mermaid v0.0.0-20260508212710-eb047516855e/go.mod h1:w0wU7i9+diXM7jymObO22esr20B9khB7rpam8FmG3LI=
 github.com/luo-studio/go-tex v0.0.0-20260508060552-b7c9142615cd h1:KR0Edyh6bGh9AReZbML9PmJo1g4MztEt5DZbzbmgAy4=
 github.com/luo-studio/go-tex v0.0.0-20260508060552-b7c9142615cd/go.mod h1:LzADBfUU6BPvbNMWtXpFlzB22HTHvg1ihgowX7PUwuA=
 github.com/mattn/go-isatty v0.0.22 h1:j8l17JJ9i6VGPUFUYoTUKPSgKe/83EYU2zBC7YNKMw4=

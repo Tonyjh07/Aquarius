@@ -91,6 +91,9 @@ func newTheme(candidates, symbols []string) *material.Theme {
 	th := material.NewTheme()
 	faces := sharedFaces(candidates, symbols)
 	setCodeFont(pickMonoFace(faces))
+	// 图内文字也用这份候选表（D367）：库默认的内嵌 Inter 没有 CJK 字形，中文标签会
+	// 按它量出偏窄的框并直接溢出。这里只记路径，第一次要画图时才解析。
+	setDiagramFontPaths(candidates)
 	th.Shaper = text.NewShaper(text.WithCollection(faces))
 	return th
 }

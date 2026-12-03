@@ -16,6 +16,7 @@ require (
 	github.com/gomutex/godocx v0.1.5
 	github.com/google/uuid v1.6.0
 	github.com/ledongthuc/pdf v0.0.0-20260907135840-6c8c28e0e8a0
+	github.com/luo-studio/go-mermaid v0.0.0-20260508212710-eb047516855e
 	github.com/luo-studio/go-tex v0.0.0-20260508060552-b7c9142615cd
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/mpyw/whisper.go v0.1.1
@@ -37,6 +38,7 @@ require (
 require (
 	gioui.org/shader v1.0.9 // indirect
 	github.com/JohannesKaufmann/dom v0.3.1 // indirect
+	github.com/Luo-Studio/autog v0.0.0-20260508203614-f636a4d3219d // indirect
 	github.com/alecthomas/chroma/v2 v2.20.0 // indirect
 	github.com/andybalholm/cascadia v1.3.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect

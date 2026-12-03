@@ -17,6 +17,10 @@ import (
 	gmeast "github.com/yuin/goldmark/extension/ast"
 	gmtext "github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"github.com/luo-studio/go-mermaid"
+
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // mdParser CommonMark 解析器 + GFM Table 单项扩展（D325：表格网格渲染；D65 对 GFM
@@ -35,6 +39,7 @@ const (
 	mdRule                   // 分隔线
 	mdTable                  // 表格（D325：grid 携内容，text 不参与渲染）
 	mdMath                   // 块级公式（MATH-1a：text = $$ 之间的 LaTeX 源）
+	mdDiagram                // mermaid 图（MERMAID-1：text = 围栏里的图源，lang = mermaid）
 )
 
 // mdBlock markdown 结构块。
@@ -49,6 +54,8 @@ type mdBlock struct {
 	runs []mdRun
 	// grid 仅表格块使用（D325）：表头 + 表体，单元格已行内剥标记。
 	grid *mdGrid
+	// note 块脚的一行说明（MERMAID-1：不支持的图类型）。空 = 不画。
+	note string
 }
 
 // mdRun 段内一段同质内容：math = 行内公式（text 存 LaTeX 源），否则是普通文本。
@@ -101,8 +108,18 @@ func appendBlock(blocks []mdBlock, n gmast.Node, src []byte) []mdBlock {
 		return append(blocks, mdBlock{kind: mdPara,
 			text: mdTrimNL(mdInlineText(n, src))})
 	case *gmast.FencedCodeBlock:
-		return append(blocks, mdBlock{kind: mdCode, lang: string(n.Language(src)),
-			text: mdTrimNL(mdCodeLines(n, src))})
+		lang := string(n.Language(src))
+		text := mdTrimNL(mdCodeLines(n, src))
+		// 围栏标 mermaid：认得出图类型就出图块，认不出（mindmap / pie 之类库不支持的）
+		// 仍按源码卡显示，另加一行说明——别让用户以为是自己写错了语法（plan 的边界）。
+		if mdMermaidLang(lang) && strings.TrimSpace(text) != "" {
+			if mermaid.DetectDiagramType(text) != "" {
+				return append(blocks, mdBlock{kind: mdDiagram, lang: "mermaid", text: text})
+			}
+			return append(blocks, mdBlock{kind: mdCode, lang: lang, text: text,
+				note: i18n.T("ui.chat.diagram_unsupported")})
+		}
+		return append(blocks, mdBlock{kind: mdCode, lang: lang, text: text})
 	case *gmast.CodeBlock:
 		return append(blocks, mdBlock{kind: mdCode, text: mdTrimNL(mdCodeLines(n, src))})
 	case *gmast.ThematicBreak:
@@ -113,8 +130,9 @@ func appendBlock(blocks []mdBlock, n gmast.Node, src []byte) []mdBlock {
 			blocks = appendBlock(blocks, c, src)
 		}
 		for i := start; i < len(blocks); i++ {
-			if blocks[i].kind == mdMath {
-				continue // 公式块里的 text 是 LaTeX 源，加竖线前缀会把它写坏（MATH-1a）
+			switch blocks[i].kind {
+			case mdMath, mdDiagram:
+				continue // 公式/图源的 text 是原文，加竖线前缀会把它写坏（MATH-1a、MERMAID-1）
 			}
 			blocks[i].kind = mdQuote
 			blocks[i].text = "▏ " + strings.ReplaceAll(blocks[i].text, "\n", "\n▏ ")
@@ -160,11 +178,19 @@ func mdParseTable(n *gmeast.Table, src []byte) mdBlock {
 }
 
 // mdKeys 该结构块占用的行选键数（D325：表格 = 行 × 列，单元格各自可选；其余恒 1）。
+// mdKeys 该块占几枚行选键（表格按格拆，其余一块一枚）。
 func mdKeys(b mdBlock) int {
 	if b.kind == mdTable && b.grid != nil {
 		return (len(b.grid.rows) + 1) * b.grid.cols()
 	}
 	return 1
+}
+
+// mdMermaidLang 围栏语言是不是 mermaid（大小写不敏感；`mmd` 是 mermaid 的老别名，
+// 模型偶尔会写）。
+func mdMermaidLang(lang string) bool {
+	l := strings.ToLower(strings.TrimSpace(lang))
+	return l == "mermaid" || l == "mmd"
 }
 
 // mdAppendList 列表 → 平铺列表项块（嵌套列表紧随父项、深度缩进；软换行的续行对齐前缀）。

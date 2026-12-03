@@ -364,14 +364,19 @@ func mdMathLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel
 	}
 	// 返回尺寸仍是图宽（块高度只由图决定），水平位置由偏移决定：外面那层 vstack
 	// 按返回的 Size 推进纵向游标，横向它不看。
-	dx := mdMathCenter(gtx.Constraints.Max.X, sz.X)
+	//
+	// 块**宽**却要按可用宽报（不是图宽）：气泡宽度 = 最宽的那块，若这里只报图宽，居中
+	// 偏移就以「比气泡还宽的行宽」为参照系，把图推到气泡外面——一条只有公式的消息里
+	// 公式整块看不见，就是这么来的。
+	blockW := mdWide(sz.X, gtx.Constraints.Max.X)
+	dx := mdMathCenter(blockW, sz.X)
 	draw := func(gtx layout.Context) layout.Dimensions {
 		o := op.Offset(image.Pt(dx, 0)).Push(gtx.Ops)
 		defer o.Pop()
 		defer clip.Rect{Max: sz}.Push(gtx.Ops).Pop()
 		img.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
-		return layout.Dimensions{Size: sz}
+		return layout.Dimensions{Size: image.Pt(blockW, sz.Y)}
 	}
 	if rs == nil || rs.u.revealQuiet {
 		return draw(gtx) // 半隐正文期不建选键（与文本键的 sel() 返回 nil 同规则）
@@ -393,4 +398,13 @@ func mdMathCenter(avail, w int) int {
 		return 0
 	}
 	return (avail - w) / 2
+}
+
+// mdWide 块宽：图窄于可用宽时按可用宽报（图块/公式块要占满一行并在其中居中），
+// 可用宽无界或不可信时退回图宽。
+func mdWide(w, avail int) int {
+	if avail <= 0 || avail > 1<<20 || w >= avail {
+		return w
+	}
+	return avail
 }

@@ -51,8 +51,10 @@ const (
 	mdCodeBarGapDp unit.Dp = 5
 	// mdCodeThumbMinDp 滑块最短一截：比例再悬殊也要留个看得见的宽。
 	mdCodeThumbMinDp unit.Dp = 24
-	// mdCodeMinDp 空代码块的最小卡宽（没有正文可依时别塌成一颗方块）。
+	// 空代码块的最小卡宽（没有正文可依时别塌成一颗方块）。
 	mdCodeMinDp unit.Dp = 120
+	// mdCodeNoteGapDp 卡脚说明（不支持的图类型）与正文之间的间距。
+	mdCodeNoteGapDp unit.Dp = 6
 	// mdCodeWheelMax 滚动事件的放行范围（Gio 的零值 ScrollRange 只放行零距离，等于把
 	// 滚轮全滤掉；compl.go 同一处坑）。
 	mdCodeWheelMax = 1 << 10
@@ -270,6 +272,7 @@ func mdCodeCard(gtx layout.Context, th *material.Theme, b mdBlock, rs *rowSel, k
 	flow, txt, body := mdCodeFlow(gtx, th, b)
 	lang := strings.TrimSpace(b.lang)
 	langOps, langW, langH := mdCodeHead(gtx, th, lang, maxInner-gap-hit)
+	noteOps, noteW, noteH := mdCodeNote(gtx, th, b.note, maxInner)
 
 	// 没有交互态又没有语言：这条顶栏只是空白，不如不画（公式排不出来时的源码回落卡）。
 	hasHead := cc != nil || lang != ""
@@ -283,6 +286,10 @@ func mdCodeCard(gtx layout.Context, th *material.Theme, b mdBlock, rs *rowSel, k
 	visibleW := min(body.Size.X, maxInner)
 	if headMin := langW + gap + hit; headMin > visibleW {
 		visibleW = min(headMin, maxInner)
+	}
+	// 卡脚那行说明也得装得下：短代码配一句长说明时，卡宽按说明撑开（仍不超可用宽）。
+	if noteW > visibleW {
+		visibleW = min(noteW, maxInner)
 	}
 	// 空块（围栏里什么都没有）没有正文可依，按顶栏撑出来的宽度只有按钮那么大，
 	// 看起来像一颗方块。给个最小宽，它才像「一张空的卡」。
@@ -306,22 +313,13 @@ func mdCodeCard(gtx layout.Context, th *material.Theme, b mdBlock, rs *rowSel, k
 	}
 	cardW := visibleW + 2*inset
 	cardH := headH + divH + body.Size.Y + 2*inset + barPad
-
-	card := clip.UniformRRect(image.Rectangle{Max: image.Pt(cardW, cardH)}, gtx.Dp(radiusDp)).Push(gtx.Ops)
-	paint.Fill(gtx.Ops, tok().cardTool)
-	card.Pop()
-
-	if hasHead {
-		paint.FillShape(gtx.Ops, tok().cardLine, clip.Rect(image.Rectangle{
-			Min: image.Pt(inset, headH),
-			Max: image.Pt(cardW-inset, headH+divH),
-		}).Op())
-		if lang != "" {
-			lp := op.Offset(image.Pt(inset, (headH-langH)/2)).Push(gtx.Ops)
-			langOps.Add(gtx.Ops)
-			lp.Pop()
-		}
+	// 卡脚说明占一行：正文之下、内衬之上。
+	noteTop := headH + divH + body.Size.Y + gtx.Dp(mdCodeNoteGapDp)
+	if noteH > 0 {
+		cardH = noteTop + noteH + inset + barPad
 	}
+
+	mdCodeFrame(gtx, cardW, cardH, inset, hasHead, headH, divH, lang != "", langOps, langH)
 
 	// 行选：正文原点在顶栏与分隔线之下；几何随滚动量左移，高亮与命中同源。
 	textOff := image.Pt(inset, headH+divH+inset)
@@ -349,7 +347,49 @@ func mdCodeCard(gtx layout.Context, th *material.Theme, b mdBlock, rs *rowSel, k
 	if maxX > 0 {
 		mdCodeScrollbar(gtx, cc, cardW, cardH, inset, visibleW, body.Size.X, scrollX, maxX, textOff)
 	}
+	if noteH > 0 {
+		np := op.Offset(image.Pt(inset, noteTop)).Push(gtx.Ops)
+		noteOps.Add(gtx.Ops)
+		np.Pop()
+	}
 	return layout.Dimensions{Size: image.Pt(cardW, cardH)}
+}
+
+// mdCodeFrame 画卡的壳：圆角底、顶栏下的 hairline、顶栏左端的语言标签。
+// 只画框不排版内容——正文怎么裁、怎么滚由调用方管。
+func mdCodeFrame(gtx layout.Context, cardW, cardH, inset int, hasHead bool, headH, divH int,
+	hasLang bool, langOps op.CallOp, langH int) {
+	bg := clip.UniformRRect(image.Rectangle{Max: image.Pt(cardW, cardH)}, gtx.Dp(radiusDp)).Push(gtx.Ops)
+	paint.Fill(gtx.Ops, tok().cardTool)
+	bg.Pop()
+
+	if !hasHead {
+		return
+	}
+	paint.FillShape(gtx.Ops, tok().cardLine, clip.Rect(image.Rectangle{
+		Min: image.Pt(inset, headH),
+		Max: image.Pt(cardW-inset, headH+divH),
+	}).Op())
+	if hasLang {
+		lp := op.Offset(image.Pt(inset, (headH-langH)/2)).Push(gtx.Ops)
+		langOps.Add(gtx.Ops)
+		lp.Pop()
+	}
+}
+
+// mdCodeNote 卡脚说明（不支持的图类型）：暗色小字，单行截断。空说明不占位。
+func mdCodeNote(gtx layout.Context, th *material.Theme, note string, maxW int) (op.CallOp, int, int) {
+	if note == "" {
+		return op.CallOp{}, 0, 0
+	}
+	l := material.Caption(th, note)
+	l.Color = tok().textMuted
+	l.MaxLines, l.Truncator = 1, "…"
+	lg := gtx
+	lg.Constraints.Max.X = max(maxW, gtx.Dp(24))
+	rec := op.Record(gtx.Ops)
+	d := l.Layout(lg)
+	return rec.Stop(), d.Size.X, d.Size.Y
 }
 
 // mdCodeFlow 排正文并把它录成一段 ops（先录后放：卡宽与滚动量要等排完才知道）。
