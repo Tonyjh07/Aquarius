@@ -59,6 +59,7 @@ func (s skillActions) install(source string) (skillfs.InstallReport, error) {
 		return rep, err
 	}
 	cat.Rescan()
+	s.restoreInstalled(cat, rep)
 	s.w.skillsRev.Add(1)
 	return rep, nil
 }
@@ -194,17 +195,20 @@ func (s skillActions) removeDir(dir string) error {
 	return nil
 }
 
-// setBuiltinEnabled 隐藏 / 恢复一个内置技能（HOST-4）：写回 config `skills.disabled` 再生效。
+// setSkillEnabled 隐藏 / 恢复一个技能：写回 config `skills.disabled` 再生效。
+//
+// 内置与磁盘技能同一套规则（HOST-4 / 2026-12-03 扩到磁盘）：名字必须真的在清单或隐藏区
+// 里，拼错的直接拒——名单里攒下谁也不认的名字，设置页对此毫无显示，用户只会以为开关坏了。
 //
 // 当前名单从清单里读（`Hidden()`），不在 wiring 上另存一份：两份状态一旦分叉，开关就会
 // 在「页上显示已隐藏、实际还能载入」这种状态下僵住。
-func (s skillActions) setBuiltinEnabled(name string, enabled bool) error {
-	if !skillfs.IsBuiltin(name) {
-		return errors.New(i18n.Tf("cmd.skills.err.not_builtin", "name", name))
-	}
+func (s skillActions) setSkillEnabled(name string, enabled bool) error {
 	cat, err := s.catalog()
 	if err != nil {
 		return err
+	}
+	if !cat.Has(name) {
+		return errors.New(i18n.Tf("cmd.skills.err.not_found", "name", name))
 	}
 	next := make([]string, 0, 2)
 	for _, h := range cat.Hidden() {
@@ -222,6 +226,43 @@ func (s skillActions) setBuiltinEnabled(name string, enabled bool) error {
 	cat.SetDisabled(next)
 	s.w.skillsRev.Add(1)
 	return nil
+}
+
+// restoreInstalled 安装后把这份技能的隐藏标记撤掉（2026-12-03）：安装是明确意图，
+// 「装完还看不见」只会让人以为装失败，然后去查一个根本不存在的故障。
+//
+// 只做安装，不做 `update`（无参那次是批量）：批量更新时悄悄把隐藏的都恢复，是替用户
+// 做决定，而用户更新的是「已经装着的那些」，不是「我想看哪些」。
+func (s skillActions) restoreInstalled(cat *skillfs.Catalog, rep skillfs.InstallReport) {
+	if len(rep.Installed) == 0 {
+		return
+	}
+	next := make([]string, 0, len(rep.Installed))
+	restored := false
+	for _, h := range cat.Hidden() {
+		if !containsInstalled(rep.Installed, h.Name) {
+			next = append(next, h.Name)
+			continue
+		}
+		restored = true
+	}
+	if !restored {
+		return
+	}
+	if err := s.w.persistSkillDisabled(next); err != nil {
+		return // 写盘失败不打断安装：这次运行里已经可见，下次启动还按旧名单
+	}
+	cat.SetDisabled(next)
+}
+
+// containsInstalled 报告里有没有这个名字。
+func containsInstalled(list []skillfs.InstalledSkill, name string) bool {
+	for _, it := range list {
+		if it.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // samePath 路径等价判定（Windows 大小写不敏感；其余平台按字面）。
@@ -293,13 +334,15 @@ func (a *skillsAdmin) Snapshot() uigui.SkillsSnapshot {
 	for _, d := range a.w.skills.Dirs() {
 		s.Dirs = append(s.Dirs, uigui.SkillDir{Path: d, Fallback: samePath(d, fallback)})
 	}
-	// 隐藏的内置技能也要进快照（HOST-4）：行留在页上才能恢复，只是标 [已隐藏]。
+	// 隐藏的条目也要进快照（HOST-4）：行留在页上才能恢复，只是标 [已隐藏]。磁盘技能在这里
+	// 只给「恢复」——它隐藏时不算安装面的一部分，先恢复再谈卸载，免得一屏上两种动作打架。
 	for _, info := range a.w.skills.Hidden() {
 		s.Skills = append(s.Skills, uigui.SkillState{
 			Name:        info.Name,
 			Description: info.Description,
+			Dir:         info.Dir,
 			Source:      info.Source,
-			Builtin:     true,
+			Builtin:     info.Builtin,
 			Hidden:      true,
 		})
 	}
@@ -331,8 +374,8 @@ func (a *skillsAdmin) AddDir(dir string) error { return a.actions().addDir(dir) 
 
 func (a *skillsAdmin) RemoveDir(dir string) error { return a.actions().removeDir(dir) }
 
-func (a *skillsAdmin) SetBuiltinEnabled(name string, enabled bool) error {
-	return a.actions().setBuiltinEnabled(name, enabled)
+func (a *skillsAdmin) SetHidden(name string, hidden bool) error {
+	return a.actions().setSkillEnabled(name, !hidden)
 }
 
 // summarizeSkillReport 安装/更新结果的一行摘要（用户面；跳过条目另起一行）。

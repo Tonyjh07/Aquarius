@@ -32,7 +32,7 @@ var zhCmdAdminTexts = map[string]string{
 	"cmd.skills.err.dir_missing":        "{dir} 不存在或不是文件夹",
 	"cmd.skills.err.builtin_dir_add":    "这一项是内置的兜底技能目录，不需要再添加",
 	"cmd.skills.err.dir_exists":         "技能目录 {dir} 已在清单里",
-	"cmd.skills.err.not_builtin":        "{name} 不是内置技能，只有内置技能可以隐藏",
+	"cmd.skills.err.not_found":          "没有叫 {name} 的技能（拼写错了吗？`/skill list` 能看到全部）",
 	"cmd.skills.err.builtin_dir_remove": "内置的兜底技能目录不可移除",
 	"cmd.skills.err.dir_not_listed":     "技能目录 {dir} 不在清单里（可能已被移除）",
 	"cmd.skills.summary.zero":           "{verb} 0 个技能",

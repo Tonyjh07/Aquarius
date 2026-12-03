@@ -70,11 +70,11 @@ func (f *fakeSkillsAdmin) RemoveDir(dir string) error {
 	return f.err
 }
 
-func (f *fakeSkillsAdmin) SetBuiltinEnabled(name string, enabled bool) error {
-	if enabled {
-		f.restored = append(f.restored, name)
-	} else {
+func (f *fakeSkillsAdmin) SetHidden(name string, hidden bool) error {
+	if hidden {
 		f.hidden = append(f.hidden, name)
+	} else {
+		f.restored = append(f.restored, name)
 	}
 	return f.err
 }
@@ -259,6 +259,10 @@ func TestSkillMetaLine(t *testing.T) {
 		// 隐藏的内置技能（HOST-4）：行还在页上（要给恢复入口），元信息得说清它现在不可见。
 		{SkillState{Builtin: true, Hidden: true, Source: "builtin"},
 			i18n.T("ui.settings.skill.meta.builtin_hidden")},
+		// 隐藏的磁盘技能（2026-12-03）：目录照报，末尾补一句状态——否则这行与普通技能长得
+		// 一模一样，用户会以为它还在模型面前。
+		{SkillState{Dir: "/d", Hidden: true},
+			"手工放置 · /d · " + i18n.T("ui.settings.skill.meta.hidden")},
 	}
 	for _, c := range cases {
 		if got := c.st.metaLine(); got != c.want {

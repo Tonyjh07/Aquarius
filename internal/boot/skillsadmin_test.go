@@ -299,16 +299,16 @@ func TestSkillsAdminRejectsBuiltinName(t *testing.T) {
 	}
 }
 
-// TestSetBuiltinEnabledWritesConfigAndHides 隐藏内置技能（HOST-4）：写回 config 的
+// TestSetHiddenWritesConfigAndHides 隐藏内置技能（HOST-4）：写回 config 的
 // `skills.disabled`、清单与载入立刻看不到、快照里留一行标 Hidden（用户要能恢复），
 // 且**不碰** `skills.dirs`（两把开关同在 `skills` 段里，整段重写就会互相清掉）。
-func TestSetBuiltinEnabledWritesConfigAndHides(t *testing.T) {
+func TestSetHiddenWritesConfigAndHides(t *testing.T) {
 	extra := t.TempDir()
 	w := newSkillsWiring(t, extra)
 	a := &skillsAdmin{w: w}
 	name := skillfs.Builtins()[0].Name
 
-	if err := a.SetBuiltinEnabled(name, false); err != nil {
+	if err := a.SetHidden(name, true); err != nil {
 		t.Fatalf("隐藏：%v", err)
 	}
 	raw, err := os.ReadFile(w.cfgPath)
@@ -343,7 +343,7 @@ func TestSetBuiltinEnabledWritesConfigAndHides(t *testing.T) {
 	}
 
 	// 恢复：config 里那一条消失，技能回到清单。
-	if err := a.SetBuiltinEnabled(name, true); err != nil {
+	if err := a.SetHidden(name, false); err != nil {
 		t.Fatalf("恢复：%v", err)
 	}
 	raw, err = os.ReadFile(w.cfgPath)
@@ -360,14 +360,58 @@ func TestSetBuiltinEnabledWritesConfigAndHides(t *testing.T) {
 	}
 }
 
-// TestSetBuiltinEnabledRejectsUserSkill 只有内置技能能隐藏：用户装的返回错误而不是静默
-// 什么都不做（否则用户点了开关、界面说成功、技能却还在）。
-func TestSetBuiltinEnabledRejectsUserSkill(t *testing.T) {
+// TestSetHiddenRejectsUnknownName 名字必须真的在清单或隐藏区里：拼错的名字不写进名单，
+// 否则设置页上看不到任何变化，用户会以为开关坏了（HOST-4 时只认内置，2026-12-03 起放宽到
+// 任何清单里的名字，但「不存在」仍然要拒）。
+func TestSetHiddenRejectsUnknownName(t *testing.T) {
 	w := newSkillsWiring(t)
 	a := &skillsAdmin{w: w}
-	err := a.SetBuiltinEnabled("user-made-skill", false)
-	want := i18n.Tf("cmd.skills.err.not_builtin", "name", "user-made-skill")
+	err := a.SetHidden("no-such-skill", true)
+	want := i18n.Tf("cmd.skills.err.not_found", "name", "no-such-skill")
 	if err == nil || err.Error() != want {
-		t.Fatalf("err = %v，want %q", err, want)
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+// TestSetHiddenDiskSkill 磁盘技能与内置同一套规则（2026-12-03）：隐藏后清单、载入、候选名
+// 里都没有它，快照留一行标 Hidden 但**不**标 Builtin（标错用户会去内置里找一个不在那儿的
+// 开关），恢复后回到清单。
+func TestSetHiddenDiskSkill(t *testing.T) {
+	extra := t.TempDir()
+	writeSkill(t, filepath.Join(extra, "disk-only"), "disk-only", "A disk skill.")
+
+	w := newSkillsWiring(t, extra)
+	a := &skillsAdmin{w: w}
+
+	if err := a.SetHidden("disk-only", true); err != nil {
+		t.Fatalf("隐藏：%v", err)
+	}
+	if _, err := w.skills.Load(context.Background(), "disk-only"); err == nil {
+		t.Fatal("隐藏的磁盘技能居然载得到")
+	}
+	for _, n := range w.skills.Names() {
+		if n == "disk-only" {
+			t.Fatal("隐藏的磁盘技能还在候选名里")
+		}
+	}
+	var row *uigui.SkillState
+	snap := a.Snapshot()
+	for i := range snap.Skills {
+		if snap.Skills[i].Name == "disk-only" {
+			row = &snap.Skills[i]
+		}
+	}
+	if row == nil || !row.Hidden || row.Builtin {
+		t.Fatalf("快照里那一行 = %+v, want Hidden 且非 Builtin", row)
+	}
+	if row.Dir == "" {
+		t.Fatal("隐藏的磁盘技能丢了目录：用户看不出隐藏的是哪一份")
+	}
+
+	if err := a.SetHidden("disk-only", false); err != nil {
+		t.Fatalf("恢复：%v", err)
+	}
+	if _, err := w.skills.Load(context.Background(), "disk-only"); err != nil {
+		t.Fatalf("恢复后载不到：%v", err)
 	}
 }

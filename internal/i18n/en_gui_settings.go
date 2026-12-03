@@ -143,6 +143,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.skill.meta.manual":         "manually placed",
 	"ui.settings.skill.meta.builtin":        "built in (ships with the app, cannot be removed)",
 	"ui.settings.skill.meta.builtin_hidden": "built in (ships with the app) · hidden, the model cannot see it",
+	"ui.settings.skill.meta.hidden":         "hidden, the model cannot see it",
 	"ui.settings.skill.meta.updated":        "updated {at}",
 	"ui.settings.skill.dir_fallback":        "{path} (fallback, cannot be removed)",
 

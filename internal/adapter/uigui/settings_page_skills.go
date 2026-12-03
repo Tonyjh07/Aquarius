@@ -207,9 +207,10 @@ func (skillsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 					}
 					return i18n.Tf("ui.page.skills.status_uninstalled", "name", name), nil
 				})
-			case strings.HasPrefix(key, "bi:"):
-				// 内置技能的隐藏 / 恢复：行留在页上（隐藏后是「恢复」入口），只换模型侧可见性。
-				name := strings.TrimPrefix(key, "bi:")
+			case strings.HasPrefix(key, "hi:"):
+				// 隐藏 / 恢复（HOST-4，2026-12-03 起磁盘技能同一套）：行留在页上（隐藏后是
+				// 「恢复」入口），只换模型侧可见性。
+				name := strings.TrimPrefix(key, "hi:")
 				hide := true
 				for _, st := range f.skillsSnap.Skills {
 					if st.Name == name {
@@ -218,7 +219,7 @@ func (skillsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 					}
 				}
 				u.skillsAsync(f, func() (string, error) {
-					if err := f.skills.SetBuiltinEnabled(name, !hide); err != nil {
+					if err := f.skills.SetHidden(name, hide); err != nil {
 						return "", err
 					}
 					if hide {
@@ -272,47 +273,54 @@ func (f *settingsForm) skillItemRow(gtx layout.Context, th *material.Theme, st S
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			// 内置技能：只给「隐藏 / 恢复」一个开关（没有卸载，也没有目录）。
-			if st.Builtin {
-				label := i18n.T("ui.page.skills.hide")
-				if st.Hidden {
-					label = i18n.T("ui.page.skills.restore")
-				}
-				return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return f.skillActionButton(gtx, th, "bi:"+st.Name, label, paperBtnSecondary)
-				})
-			}
-			if !st.Managed {
-				return layout.Dimensions{}
-			}
-			if f.skillConfirm == st.Name {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Body2(th, i18n.T("ui.common.confirm_q"))
-						l.Color = paperOf().danger
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, l.Layout)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return f.skillActionButton(gtx, th, "cancel:"+st.Name, i18n.T("ui.common.cancel"), paperBtnSecondary)
-						})
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return f.skillActionButton(gtx, th, "confirm:"+st.Name, i18n.T("ui.page.skills.confirm_uninstall"), paperBtnDanger)
-					}),
-				)
+			// 「隐藏 / 恢复」对所有技能都有（HOST-4；2026-12-03 起磁盘技能同一套规则）：
+			// 隐藏只是把模型侧可见性关掉，行留在页上，否则用户找不到恢复入口。
+			label := i18n.T("ui.page.skills.hide")
+			if st.Hidden {
+				label = i18n.T("ui.page.skills.restore")
 			}
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if !st.Updatable {
-						return layout.Dimensions{}
-					}
-					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.skillActionButton(gtx, th, "up:"+st.Name, i18n.T("ui.page.skills.update"), paperBtnSecondary)
+					return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return f.skillActionButton(gtx, th, "hi:"+st.Name, label, paperBtnSecondary)
 					})
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return f.skillActionButton(gtx, th, "rm:"+st.Name, i18n.T("ui.page.skills.uninstall"), paperBtnDanger)
+					// 隐藏中、内置、非安装副本：都不显示下面那一组。隐藏的磁盘技能先恢复再卸载
+					// ——它此刻不在安装面上，一个行里同时给「恢复」和「卸载」只会让人选错。
+					if st.Hidden || st.Builtin || !st.Managed {
+						return layout.Dimensions{}
+					}
+					if f.skillConfirm == st.Name {
+						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								l := material.Body2(th, i18n.T("ui.common.confirm_q"))
+								l.Color = paperOf().danger
+								return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, l.Layout)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return f.skillActionButton(gtx, th, "cancel:"+st.Name, i18n.T("ui.common.cancel"), paperBtnSecondary)
+								})
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return f.skillActionButton(gtx, th, "confirm:"+st.Name, i18n.T("ui.page.skills.confirm_uninstall"), paperBtnDanger)
+							}),
+						)
+					}
+					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if !st.Updatable {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return f.skillActionButton(gtx, th, "up:"+st.Name, i18n.T("ui.page.skills.update"), paperBtnSecondary)
+							})
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return f.skillActionButton(gtx, th, "rm:"+st.Name, i18n.T("ui.page.skills.uninstall"), paperBtnDanger)
+						}),
+					)
 				}),
 			)
 		}),

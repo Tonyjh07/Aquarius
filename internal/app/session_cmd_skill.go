@@ -113,8 +113,9 @@ func (s *Session) skillList(ctx context.Context) (string, error) {
 		}
 		b.WriteString(i18n.T("skill.list.hint"))
 	}
-	// 被用户隐藏的内置技能（HOST-4）：清单里看不见它们才是对的，但用户要能找到恢复入口，
-	// 所以这里单列一段并说明去哪儿恢复。可选能力——只有 skillfs.Catalog 实现，测试假件不必。
+	// 被隐藏的技能（HOST-4；2026-12-03 起磁盘技能同一套规则）：清单里看不见它们才是对的，
+	// 但用户要能找到恢复入口，所以这里单列一段并说明去哪儿恢复。可选能力——只有
+	// skillfs.Catalog 实现，测试假件不必。
 	var hidden []port.SkillInfo
 	if h, ok := s.skills.(interface {
 		Hidden() []port.SkillInfo
@@ -124,7 +125,12 @@ func (s *Session) skillList(ctx context.Context) (string, error) {
 	if len(hidden) > 0 {
 		b.WriteString(i18n.Tf("skill.list.hidden_head", "n", len(hidden)))
 		for _, sk := range hidden {
-			name := sk.Name + " " + i18n.T("skill.list.builtin_tag") + " " + i18n.T("skill.list.hidden_tag")
+			name := sk.Name
+			if sk.Builtin {
+				// 标签按条目自己的来源打：磁盘技能标成内置，用户会去内置里找一个根本不在那儿的开关。
+				name += " " + i18n.T("skill.list.builtin_tag")
+			}
+			name += " " + i18n.T("skill.list.hidden_tag")
 			b.WriteString(i18n.Tf("skill.list.item", "name", name, "desc", oneLineUser(sk.Description)))
 			b.WriteString(i18n.T("skill.list.hidden_hint"))
 		}

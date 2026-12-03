@@ -32,9 +32,9 @@ type SkillsAdmin interface {
 	AddDir(dir string) error
 	// RemoveDir 移除一个额外技能根（兜底根不可删）。
 	RemoveDir(dir string) error
-	// SetBuiltinEnabled 隐藏 / 恢复一个内置技能（HOST-4，写回 config `skills.disabled`）。
-	// 隐藏后模型看不见也载不到；行仍在页上（否则用户找不到恢复入口）。
-	SetBuiltinEnabled(name string, enabled bool) error
+	// SetHidden 隐藏 / 恢复一个技能（HOST-4，写回 config `skills.disabled`）。内置与磁盘
+	// 技能同一套规则：隐藏后模型看不见也载不到，行仍在页上（否则用户找不到恢复入口）。
+	SetHidden(name string, hidden bool) error
 }
 
 // SkillsSnapshot 「技能」页只读快照。
@@ -69,7 +69,7 @@ type SkillState struct {
 	Updatable bool
 	// Builtin 编译进二进制的技能（HOST-3）：没有目录、不能卸载、不归安装面管。
 	Builtin bool
-	// Hidden 被用户隐藏的内置技能（HOST-4）：仍在页上（要能恢复），但模型侧看不见。
+	// Hidden 被隐藏的技能（HOST-4；内置与磁盘都有）：仍在页上（要能恢复），但模型侧看不见。
 	Hidden bool
 }
 
@@ -215,6 +215,11 @@ func (st SkillState) metaLine() string {
 		parts = append(parts, i18n.Tf("ui.settings.skill.meta.updated", "at", st.Updated))
 	}
 	parts = append(parts, st.Dir)
+	if st.Hidden {
+		// 磁盘技能被隐藏（2026-12-03）：目录照报，末尾补一句状态——否则这行与普通技能
+		// 长得一模一样，用户会以为它还在模型面前。
+		parts = append(parts, i18n.T("ui.settings.skill.meta.hidden"))
+	}
 	return strings.Join(parts, " · ")
 }
 
