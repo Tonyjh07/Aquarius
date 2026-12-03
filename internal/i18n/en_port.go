@@ -32,4 +32,5 @@ var enPortTexts = map[string]string{
 	"port.src.plugin":      "plugin {rest}",
 	"port.src.skill":       "skill {rest}",
 	"port.src.clock":       "date change",
+	"port.src.diagram":     "diagram repair",
 }

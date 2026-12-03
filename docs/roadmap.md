@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-03 @ 60295d5 -->
+<!-- docs-sync: 2026-12-03 @ 3af6a7f -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -121,6 +121,12 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
   路落库，非图片二进制只报 URI 与体量；`ResourceLink` 保持只留地址不主动读。附件库经
   `NewDialer` 注入，与内置工具同一个实现（没有第二个库）。二进制 +0.04 MiB
   （55.20 → 55.24 MiB，`-s -w`）：`x/image` 与 `draw` 早已在依赖图里，新增的只有 gif/webp 两个解码器。
+- **v1.2.0（进行中）· 图错回写（MERMAID-2）**：mermaid 图解析失败时不再只是「界面上有张代码卡」——
+  轮末扫本轮新增的 assistant 文本，把解析不了的块连同行号与原因经 `port.Injection` 写回给模型
+  （来源 `diagram`、信任级宿主事实、`Trigger` 起下一轮），模型下一轮自己改。体检与绘制共用一份
+  解析器（`port.DiagramLint` → `adapter/diagram`，app 因此不认识 mermaid）。闸门两道：同一处连续
+  两次不成即停手（用户再开口或图恢复正常即归零）、不支持的类型与空块不算错。开关 `ui.diagram.repair`
+  （`auto` | `off`，默认 `auto`）。手动「让 AI 重写」入口尚未做，自动回写已覆盖同一条通道。
 - **v1.2.0（进行中）· MCP 协议口径核实（MCP-3）**：SDK 从 v1.8.0 升到 v1.9.0（数值精度与重定向
   硬化，我们用的 API 没变）。核对的结论是「协议版本由 SDK 协商」——现行规范（2026-07-28）的无状态
   核心与 `server/discover` 都在 SDK 里，内核不声明版本，`plugin.Session` 是应用层连接实例、与
@@ -230,6 +236,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.2.0-MERMAID1 | mermaid 图（D367）：`mdDiagram` 块 + `go-mermaid` display list 自绘光栅（底色/线稿两层掩码、4 单位排版后整体缩放、宿主字体度量）、五类图支持与两类回落（不支持的类型卡脚说明、语法错静默回落）、边标签错开与抬行、图块宽度按可用宽报（顺带修块级公式同款居中越界） | 已完成 2026-12-03 |
 | v1.2.0-MCP2 | MCP 富内容回传：`contentParts` 把 `image` 与内嵌图片资源经 `AttachmentStore` 落库并回填 `Result.Images`（附件库由 `NewDialer` 注入，与内置工具同一实现）、两道限制先缩后落（长边 1600／字节 20 MiB，按源格式重编码，解码前 `DecodeConfig` 挡 64 Mi 像素）、正文去占位行、内嵌文本展开、非图片二进制与 `ResourceLink` 只留一行；契约 §6.3 同步内容映射口径 | 已完成 2026-12-03 |
 | v1.2.0-MCP3 | 协议口径核实：SDK 升到 v1.9.0（数值精度与重定向硬化，其余 API 不变）；客户端能力面由 SDK 默认（自带 `roots.listChanged`）改为显式清空，sampling/elicitation 一并不声明；服务端按 MRTR 要求交互时把 SDK 的 multi-round-trip 错误串翻成一句可执行说明；契约 §6.3 补「协议版本与能力面」（版本由 SDK 协商、`plugin.Session` 不是协议 session、独立 SSE 关闭带来的 prompts 快照定格） | 已完成 2026-12-03 |
+| v1.2.0-MERMAID2 | 图错回写（D368）：轮末扫新增 assistant 文本的 mermaid 围栏，解析失败经 `port.Injection`（来源 `diagram`、`TrustHost`、`Trigger`）写回块序号/行号/原因；体检走 `port.DiagramLint` → `adapter/diagram`（app 不认识 mermaid）；上限连续两次、用户开口或图恢复即归零、不支持类型与空块不触发；`ui.diagram.repair`（auto/off） | 已完成 2026-12-03（手动重写入口未做） |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /

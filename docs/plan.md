@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-03 @ 60295d5 -->
+<!-- docs-sync: 2026-12-03 @ 3af6a7f -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -85,20 +85,16 @@
   - **验收**：贴一段含 `\frac`、`\sqrt`、上下标、`\begin{aligned}` 的回复，气泡里出公式；未知宏
     显示原文且不崩；浅/深主题颜色跟随；125% 缩放下不发虚；`go test ./...` 与 `-race` 全绿；
     二进制增量记进 roadmap，选型理由补一条 decisions。
-- **MERMAID-2 · 图错就回写一段**（S–M；2–3 小时）：语法错的图现在只是难看，用户得自己发现再
-  说一句「重画」。改成自动回写。
-  - **通道已经现成**：`port.Injection`（D150）+ `Trigger` 起一轮，`Trust: port.TrustHost` 让它在
-    `projectInjection` 里投影成 `system` 而不是围栏里的 user——「图解析失败」是宿主事实，不是
-    外部内容。新增来源前缀 `diagram`，并在 `port.InjectSourceLabel` 补一条「图重写」措辞。
-  - **检测点**：`runTurn` 里 `agent.Run` 提交之后、`takeFirst` 之前，只扫本轮新提交的那条
-    assistant 节点；围栏扫描自己写（不引 markdown 库），命中的块交给注入的 `DiagramLint`——
-    **app 不 import mermaid**，端口背后是 `internal/adapter/diagram`，测试给假件。
-  - **回写内容**：第几个块、首关键字、库给的行号与原因（实测报得出 `flowchart: line 2: empty node
-    declaration` 这种，够模型改），加一句「只用 flowchart/sequence/class/er/state 重写这一段」。
-  - **守门**（缺一条就会变成刷 token 的死循环）：同一处最多回写 2 次，第 2 次仍错就停手并在块上
-    标「重写失败，仍可手动要求」；不支持的类型与空块不触发；只扫 assistant 节点，用户手写的图不动；
-    配置项 `ui.diagram.repair`（`auto` | `off`，默认 `auto`）；停止键能中断这一轮。
-  - **手动入口**：块角上一个「让 AI 重写」，走同一条注入（不受 2 次上限约束，但同样单次触发）。
+- **MERMAID-2 · 图错就回写一段**（**自动回写已完成** 2026-12-03，D368；剩余：手动入口）：
+  - **已落地**：轮末扫本轮新增的 assistant 节点（只扫新增，用户手写的图不动），命中的块交给
+    `port.DiagramLint`（实现 `internal/adapter/diagram`，app 不 import mermaid）；回写含块序号、
+    首关键字、行号与原因，以来源 `diagram`、`Trust: TrustHost`、`Trigger` 的注入落树，下一轮由
+    空闲唤醒兑现。闸门：同一处连续两次不成即停手（用户开口或图恢复正常即归零）、不支持的类型
+    （mindmap 等，渲染层已回落说明）与空块不触发、停止键能中断（回写在停止检查之后）。
+    配置 `ui.diagram.repair`（`auto` | `off`，默认 `auto`，`off` 时连体检都不跑）。
+  - **剩余（S ≈ 20 分钟）**：块角「让 AI 重写」——同一条注入，不受 2 次上限约束，单次触发。
+    需要 UI 侧一个回调端口（现在没有「界面 → 会话」的单向注入入口，须新开一个，别复用待发清单：
+    那会变成用户说的话）。
   - **验收**：让模型写一个 `flowchart TB` 加孤零零的 `-->`，界面上能看到一条来源为「图重写」的
     注入节点、模型自动重写、图出得来；连续两次写错时停手且只多 2 条节点；`ui.diagram.repair=off`
     时一次都不触发；`-race` 下注入与轮末并发不丢节点。

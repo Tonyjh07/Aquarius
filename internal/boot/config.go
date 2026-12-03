@@ -464,6 +464,17 @@ type uiConfig struct {
 	// **小于**当前版本即需重新同意（只重过向导第 2 页）；大于（回退到旧二进制）视为已同意
 	// ——否则一次降级就要重读一遍条款。
 	ConsentVersion int `json:"consent_version,omitempty"`
+	// Diagram 图渲染的回写策略（MERMAID-2）。
+	Diagram uiDiagramConfig `json:"diagram,omitempty"`
+}
+
+// uiDiagramConfig 图错回写（MERMAID-2）。
+//
+// 只控「自动」这一半：off 之后图解析失败仍然只在界面上表现为代码卡，模型不会再收到
+// 回写；手动重写入口不受它影响。默认 auto，因为发现图坏了的是宿主，等用户开口等于
+// 让一次本来能自修的错误停在原地。
+type uiDiagramConfig struct {
+	Repair string `json:"repair,omitempty"` // auto | off；空 = auto
 }
 
 // uiKeysConfig 输入栏三键写法（`修饰键+键`，键名同 ui.hotkey）。

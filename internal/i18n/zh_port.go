@@ -38,4 +38,5 @@ var zhPortTexts = map[string]string{
 	"port.src.plugin":      "插件 {rest}",
 	"port.src.skill":       "技能 {rest}",
 	"port.src.clock":       "日期变更",
+	"port.src.diagram":     "图重写",
 }

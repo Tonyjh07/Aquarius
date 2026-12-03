@@ -22,6 +22,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/acpgate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/diagram"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/exchange"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ingestclip"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ingestfile"
@@ -685,6 +686,9 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		AuditPath:        filepath.Join(w.profileDir, "audit.log"),
 		Version:          version,
 		Doctor:           healthProbe{w: w},
+		// 图错回写（MERMAID-2）：体检器只在需要时才解析，不占启动时间。
+		DiagramLint:      diagram.NewLinter(),
+		DiagramRepairOff: w.cfg.UI.Diagram.Repair == "off",
 		Characters:       w.characters,
 		CharacterAdmin:   w.characters,
 		CharacterOpts:    w.cfg.characterOptions(),

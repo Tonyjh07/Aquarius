@@ -233,6 +233,11 @@ type SessionDeps struct {
 	// Doctor 体检面（/doctor，§7.14/D306）：七项检查在装配根，这里只拿结论。
 	// nil 时 /doctor 报未接入。
 	Doctor HealthProbe
+	// DiagramLint 图源码体检（MERMAID-2）：nil = 不检查。装配根注入 `adapter/diagram`，
+	// app 因此不认识 mermaid，测试也能给假件。
+	DiagramLint port.DiagramLint
+	// DiagramRepairOff 关掉自动回写（config `ui.diagram.repair=off`）。零值 = 开。
+	DiagramRepairOff bool
 	// Characters 角色卡目录（/character，§5.17）；nil 时 /character 报未接入。
 	Characters port.CharacterCatalog
 	// CharacterAdmin 角色卡管理面（/character import|remove，§5.17）；nil 时子命令报未接入。
@@ -302,6 +307,15 @@ type Session struct {
 	filesPurpose string
 	filesTTL     time.Duration
 	blobs        port.AttachmentStore
+	// diagLint 图源码体检（MERMAID-2）：nil = 不检查（本构建没接渲染，或装配根没注入）。
+	// 只回答「这段围栏解析得了吗」，怎么画是 uigui 的事。
+	diagLint port.DiagramLint
+	// diagRepairOff 关掉「图解析失败就回写一段」（config `ui.diagram.repair=off`）。
+	// 零值 = 开：自动修是默认行为，关掉才是例外。
+	diagRepairOff bool
+	// diagAttempts 连续自动重写次数：用户开口或图恢复正常即归零，到 diagramRepairLimit 停手。
+	// 只在会话 goroutine 读写。
+	diagAttempts int
 	// doctor 体检面（§7.14/D306）；nil 时 /doctor 报未接入。
 	doctor HealthProbe
 	cur    *conversation.Conversation
@@ -455,6 +469,8 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 		filesTTL:         d.FilesTTL,
 		blobs:            d.Blobs,
 		doctor:           d.Doctor,
+		diagLint:         d.DiagramLint,
+		diagRepairOff:    d.DiagramRepairOff,
 		dynamic:          map[string]CommandHandler{},
 		injectCh:         make(chan pendingInjection, injectQueueCap),
 		pendingQ:         newPendingList(),
@@ -614,6 +630,8 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 	}
 	// 真实用户输入到来 = 停手结束（D272）：停止键只停当前轮与自动续跑，用户再开口就恢复。
 	s.pendingQ.setPaused(false)
+	// 用户开口就是新内容：上一段图连续失败的计数不该带过来。
+	s.diagAttempts = 0
 	s.maybeSetTitle(text)
 	s.agent.noteDateChange(ctx, s.cur) // 跨日期时先补一条日期说明（D292）
 	if _, err := s.cur.Append(conversation.RoleUser, []conversation.Part{{Kind: conversation.PartText, Text: text}}); err != nil {
@@ -632,6 +650,8 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 // 正好这轮结束了」不会卡在清单里发霉，也让排队消息真的连跑。
 func (s *Session) runTurn(ctx context.Context) error {
 	for {
+		// 本轮起点：路径长度就是「这一轮新增了哪些节点」的分界（图回写只扫新增段）。
+		before := len(s.cur.Path())
 		runErr := s.agent.Run(ctx, s.cur)
 		// 会话标题（D309）：首轮回答顺带给出的标题，在这一轮的写盘之前落到会话元数据上。
 		// 拿不到（空串）就走原来的截断标题——那不是故障，不报错。
@@ -654,6 +674,9 @@ func (s *Session) runTurn(ctx context.Context) error {
 		if runErr != nil {
 			return runErr
 		}
+		// 图回写（MERMAID-2）：本轮回答里的 mermaid 块解析不了就写一条宿主事实回去，
+		// 让模型自己改这张图——但它只在**这一轮之后**生效，不打断已经写好的回答。
+		repaired := s.repairDiagrams(ctx, before)
 		// 轮内注入的实现：只写入、Trigger 记 false；发 HistoryEvent 让转写区补上这条记录
 		// （轮末不清屏，与 /goto 的回放规则区分）。
 		if _, _, err := s.drainInjections(ctx, drainAfterTurn); err != nil {
@@ -661,6 +684,11 @@ func (s *Session) runTurn(ctx context.Context) error {
 		}
 		next, ok := s.pendingQ.takeFirst()
 		if !ok {
+			// 刚落的回写带 Trigger，轮末不驱动（只记 owedTurn）；没有排队消息时敲一下
+			// 空闲唤醒，让下一轮真的跑起来。有排队消息就由它顺着 continue 带走。
+			if repaired && s.wake != nil {
+				s.wake()
+			}
 			return nil
 		}
 		if _, err := s.agent.appendUserNode(ctx, s.cur, next.Text); err != nil {

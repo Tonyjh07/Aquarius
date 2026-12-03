@@ -151,6 +151,7 @@ var enLogTexts = map[string]string{
 	// 会话、转交与前端
 	"log.session.replay_failed":             "history replay failed",
 	"log.session.target_gone":               "target conversation {target} of injection {source} was deleted; the content was dropped",
+	"log.session.diagram_repair":            "a diagram failed to parse and the repair injection did not land",
 	"log.delegate.ledger_unreadable":        "cannot read the delegate ledger: {err}",
 	"log.delegate.ledger_write_failed":      "failed to write delegation {id} to the ledger: {err}",
 	"log.delegate.ledger_settle_failed":     "failed to settle delegation {id} in the ledger: {err}",

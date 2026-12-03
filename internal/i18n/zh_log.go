@@ -155,6 +155,7 @@ var zhLogTexts = map[string]string{
 	// 会话、转交与前端
 	"log.session.replay_failed":             "历史回放失败",
 	"log.session.target_gone":               "注入 {source} 的目标会话 {target} 已删除，内容丢弃",
+	"log.session.diagram_repair":            "图解析失败，自动回写的注入没送达",
 	"log.delegate.ledger_unreadable":        "转交台账读不出：{err}",
 	"log.delegate.ledger_write_failed":      "转交 {id} 写台账失败：{err}",
 	"log.delegate.ledger_settle_failed":     "转交 {id} 销账失败：{err}",

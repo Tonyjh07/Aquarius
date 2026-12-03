@@ -65,6 +65,10 @@ func InjectSourceLabel(source string) string {
 	if source == "clock" {
 		return i18n.T("port.src.clock")
 	}
+	// 图重写（MERMAID-2）同款：宿主自己的动作，没有可细分的余下部分。
+	if source == "diagram" {
+		return i18n.T("port.src.diagram")
+	}
 	name, rest, ok := splitInjectSource(source)
 	if !ok {
 		return source
