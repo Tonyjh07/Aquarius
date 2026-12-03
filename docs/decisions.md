@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-03 @ dbab0ba -->
+<!-- docs-sync: 2026-12-03 @ a50fa84 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -30,6 +30,10 @@
 > 5. 本文件与 [roadmap.md](roadmap.md)（里程碑）、[plan.md](plan.md)（暂缓事项）交叉对账，随每次增补复查。
 > 6. **索引不能漏**：正文写了 `### Dn` 而索引表没有一行，`TestDecisionsBodyInIndex` 直接失败。
 >    反方向不查——索引可以先有结论、正文后补（第 2 条就是这个顺序）。
+> 7. **状态只写一处**：唯一真源是索引表的「状态」列。正文不写 `- **状态**：`，也不重复
+>    「已完成 / 生效」这类词（`TestDecisionsBodyHasNoStatusLine` 会拦）；正文要交代实现位置写
+>    `- **落点**：`，规格与行为归 [contracts.md](contracts.md)。两处各写一遍，必然有一处过期——
+>    2026-12-03 清理时就抓到 D345：索引还停在「缺口登记」，正文早已写完。
 
 ## 索引
 
@@ -361,7 +365,7 @@
 | [D342](#d342) | 记忆接管的内核接线：端口只留 `port.MemorySource`（带会话与软预算），内置排版搬进 `memoryfs.Source`，装配根用路由器换回答者；顺序修正为「撤内置面 → 启用 → 挂源 → 接管」（挂源只能从 Active 实例取）；接管集不写 `tools.disabled`；`/memory` 用隐藏集退出；`Options.NewHost` 改收清单快照以免锁内反查死锁 | 已完成 |
 | [D343](#d343) | 外部插件靠构建期注入进二进制：上游只留 `pluginext.go` 一个中性接入口（`!tier1sample` 返回空），用 `-overlay` 换文件 + `-modfile` 换依赖视图注入，产物零落在上游；`tier1sample` 作互斥开关；构建器 `cmd/aqbuild` 归上游；pluginapi 必须指宿主自己那份，兼容性靠编译期失败兜住 | 已完成 |
 | [D344](#d344) | Tier-3 = WASM 插件：运行期从目录装载、进程内沙箱，只做工具面（ABI v1：`aq_alloc`/`aq_invoke` + `aquarius.log`，JSON over 线性内存）；沙箱写死 `/data` + 无网络 + 无密钥；工具名 `w3:<插件>:<工具>`；三条被否路线（`plugin` 包、c-shared、内嵌脚本）与「不重造 MCP」一并记录 | **被 D357 取代** |
-| [D345](#d345) | `MemoryRequest` 缺「工具面是否可用」信号：插件无法判断该走标题注入还是只给一句引导，只能永远带标题（多占预算但不会让模型彻底看不见记忆）；建议末尾加 `ToolsAvailable bool`（零值 = 未知，按不可用处理），装配点填 `Caps.Tools`，待 v1 冻结前一并落 | 缺口登记（待落） |
+| [D345](#d345) | `MemoryRequest` 缺「工具面是否可用」信号：插件无法判断该走标题注入还是只给一句引导，只能永远带标题（多占预算但不会让模型彻底看不见记忆）；建议末尾加 `ToolsAvailable bool`（零值 = 未知，按不可用处理），装配点填 `Caps.Tools`，待 v1 冻结前一并落 | 已完成 |
 | [D346](#d346) | 插件面板落地（`ViewProvider` → `port.PluginViews` 防腐转换、`/plugin view` 唯一入口、窗单实例、停用即关窗、动作带全量表单值、TUI 只读、`Kind` 零值 = 纯容器）；`provides` 词表加 `view` | 已完成 |
 | [D347](#d347) | 插件设置页落地（`SettingsSectionProvider` → `port.PluginSettings` 防腐转换、设置窗「插件」页、按分区保存、值现取、未知控件回落文本）；`provides` 词表加 `settings`；样例插件把窗口/注入/去重与衰减规则全部参数化，存 `<DataDir>/settings.json` | 已完成 |
 | [D348](#d348) | 字体集合加**符号回退面**（`SymbolFontCandidates`）：折叠三角 `▸`/`▾` 在雅黑、黑体、宋体与 Segoe UI 里都没有字形，原先靠 Gio 扫描系统字体库兜底，受限进程里回落失效就成方框；改为平台层显式给符号字体路径、全部追加到集合末尾，缓存键含符号表 | 已完成 |
@@ -1200,8 +1204,6 @@
   与设置窗那条写回同域，但**不认 `AQUARIUS_UI_LANG`**：该环境变量优先于配置，设了这个变量的用户
   在向导里选完语言、保存后同一次运行会被 bootstrap 覆盖回去（下次启动同理）。已知且有意——
   环境变量优先是既有规则，向导不另开一套判定。
-- **状态**：O1（五页骨架）、O2（页 1 语言三态）、O3（页 2 正文与同意留痕）、O4（页 3 可跳过 +
-  可启动空态）、O5（页 4 / 页 5 与文档收尾）**已全部完成**（2026-11-04）。
 
 <a id="d279"></a>
 
@@ -1299,7 +1301,7 @@
 - **补充（2026-11-11，P4 收口时定）**：`assist` 与 `ask` 目前**行为相同**。决策模型是确认器的
   装饰器，`decide` 段开着时凡进确认器的请求都先过决策模型，不只是 assist 那几条；关着时 assist 就是
   ask。这一档保留是为将来「只有 assist 才问模型」这种收窄留位置，现在不要指望两者有差别。
-- **状态**：已完成（v0.7.0）。优先级、硬名单与「管不到什么」写进 [contracts.md](contracts.md) §9.1–9.3。
+- **落点**：优先级、硬名单与「管不到什么」写进 [contracts.md](contracts.md) §9.1–9.3。
 
 <a id="d281"></a>
 
@@ -1348,7 +1350,6 @@
 - **交付时补的一条契约（2026-11-11）**：三题的**先后**也固定，`should_allow → risk →
   needs_human`。三块拼进同一次前向，位置会改变分数——同一份 state 换一下先后，`needs_human`
   从 0.03 跳到 0.75。请求体用结构体而不是 map，就是为了钉住这个顺序。
-- **状态**：已完成（v0.7.0）。真实样本标定仍待做（跑一段 `shadow` 之后）。
 
 <a id="d282"></a>
 
@@ -1419,7 +1420,6 @@
      等于把已经表过的态再问一次。
   7. **回显区分两种允许**：「允许」与「允许（以后不再询问）」分开写。否则下次不再弹框时，
      用户会以为是哪里坏了。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d283"></a>
 
@@ -1446,7 +1446,6 @@
 - **代价**：① 报告多一段，短任务里会显得比正文长；② 只覆盖「代理愿意走协议」的那条路——这是
   **经手**，不是围栏，代理自己起 shell 之后写盘不经过 Aquarius；③ SDK 对入站 `write` 的 `content`
   做非空校验，代理「清空一个文件」会被 SDK 挡在门外（`-32602`），Aquarius 收不到，本版接受。
-- **状态**：已完成（v0.6.0）。
 
 <a id="d284"></a>
 
@@ -1476,7 +1475,6 @@
 - **代价**：① 用户仍可能在 8 次里盲点；② `0` 这一档等于「不问就拒」，用户可能以为这个额度坏了，
   所以报告里必须写清是「额度」而不是「程序出错」；③ 控制文件清单是 Aquarius 定的，穷举不了所有
   能被利用的配置（新工具、新目录会漏）。
-- **状态**：已完成（v0.6.0）。
 
 <a id="d285"></a>
 
@@ -1507,7 +1505,6 @@
 - **代价**：① 原来靠 `-yes` 的脚本要改配置，端到端测试改成在确认处喂 `y`；② 无人值守下插件
   静默不启动，只跑无头任务的人会一直用不到这个插件，得看日志才知道原因；③ 少了一个「临时全放行」
   的口子——`/permission full-access` 会写回配置，不是临时的。
-- **状态**：已完成（v0.6.0）。
 
 <a id="d286"></a>
 
@@ -1546,7 +1543,6 @@
   ② 不读这项能力的代理（opencode）完全用不上，两条执行路径并存，用户文档要讲清哪条能审；
   ③ 额度按「问过」算，拒过的也消耗额度；④ Windows 上 `.cmd` / `.bat` 起不来，只能让代理换写法；
   ⑤ 命令还没输出时回 `output: ""`，取决于对端是否接受（协议 schema 只要求字段在场）。
-- **状态**：已完成（v0.6.0）。
 
 <a id="d287"></a>
 
@@ -1587,7 +1583,6 @@
   （用户改配置重派）；③ 探测从「握手即收」变成「握手 + 建会话」，慢一点，也要求 cwd 可用；
   ④ `boolean` 形状的选项这一版不支持，撞上就明确报错；⑤ opencode 的候选里有一批设不上的值
   （未认证的 provider），用户得试一次才知道。
-- **状态**：已完成（v0.6.0）。
 
 <a id="d288"></a>
 
@@ -1612,7 +1607,6 @@
   4. **tui / repl 也回显**：界面与日志共用一块屏，全屏重绘会被日志行打断。
 - **代价**：① 终端启动的 gui 会在终端持续输出，长会话下 stdout 一直有内容（不影响窗口）；② 帧级
   诊断降到 debug，默认级别下终端只剩启动与事件，排查时要显式开 `--log-level debug`。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d289"></a>
 
@@ -1642,7 +1636,6 @@
 - **代价**：① 调色板多 6 个令牌，两版都要维护；② 浅色主题下浮层与窗底的对比只有一层描边，
   细看得到、粗看很淡（换来的是一屏没有深色块）；③ 提示卡的配色变了，`§15.4` 里「深色 tips」
   那句话要一并改写。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d290"></a>
 
@@ -1712,7 +1705,6 @@
     因这 3 条改：那批语料的 `risk` 行是编语料的人填的，本来也带着先验。
   - 无人值守与装饰器的先后：装饰器必须罩在无人值守**之内**，否则一次自动放行会绕过「没人可批，
     越界即拒」。装配根在 channels.go 里把顺序写死，并有测试钉着。
-- **状态**：已完成（v0.7.0）。
 
   四笔提交：端口与装饰器、System One 协议与装配、题目顺序修正、语料回归基准。
 
@@ -1747,7 +1739,6 @@
   4. **没有标记也覆盖**。用户可能已经在这份文件上记了自己的东西，静默覆盖比不写更糟。
 - **代价**：① 多一份内嵌资源与一页要跟着 storage.md 走的正文，漂移只能靠测试挡；② 用户手改过的
   README 会被覆盖——这一点只写在首行那句提示里，看不到就没有第二次提醒。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d292"></a>
 
@@ -1776,7 +1767,6 @@
      变化极慢，不值得按轮次刷新。
 - **代价**：① 一天多一个节点，长会话图里会看到一串「日期变更」；② 回放的辅助装置得把时钟钉在
   同一个日历日，否则节点时间是真实日期、注入时钟是固定日期，回放会凭空多出一条日期说明。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d293"></a>
 
@@ -1803,7 +1793,6 @@
   3. **收起行居中**。与工具 chip 的居左不统一；注入是往上下文里补的一段，贴左读作旁注。
 - **代价**：① 想读正文要多点一次（一天至多几次，可接受）；② 头部文案成了两类信息的拼装，
   加新来源前缀要同时补类别词。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d294"></a>
 
@@ -1841,7 +1830,6 @@
 - **代价**：① 命中集合每变一次，persona 之后的前缀就变一次，KV cache 跟着失效（拼成一条、按
   `insertion_order` 定序，至少保证集合不变时字节不变）；② 卡删掉后会话里再也看不到世界书，只剩
   人格快照——与现状一致，但从此多了一条会静默消失的上下文来源；③ 装配多一次卡读取，靠缓存挡住。
-- **状态**：已完成（v0.7.0）。
 
 <a id="d295"></a>
 
@@ -1881,7 +1869,6 @@
 - **代价**：① 新增一条伪版本依赖（上游无 tag，只能钉提交）；② `Detector`/`Stream`/`Segmenter`
   都非并发安全，要当自有代码对待——仓库新、社区小，上游不会替 Aquarius 及时修；③ `port.Recorder`
   是端口改动，契约测试与两个平台实现都要同步；④ 误判的退路只有「关掉」这一条粒度。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d296"></a>
 
@@ -1924,7 +1911,6 @@
 - **代价**：① 装配函数多返回一张标签清单，`buildRequest` 的调用方要么忽略这张清单、要么像压缩轨那样
   跟着换标签；② 视图的措辞要按类别维护一套文案（中英各一份）；③ 「下一轮将发送」与「上一轮已发」
   是两个时刻，概览必须把这一点写在脸上，否则会被当成同一份。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d297"></a>
 
@@ -1966,7 +1952,6 @@
 
 - **代价**：① 适配器多一处可选回调与一层 body 包装（三套协议各接一次）；② 错误分支从「读 4 KB
   就关」改为「读到上限」，长错误体多耗一点内存与时间；③ 常驻内存最坏 8 MB。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d298"></a>
 
@@ -1998,7 +1983,6 @@
 
 - **代价**：① 读侧多一份结构体（字段与写侧同源，靠测试里的真实行样例对账）；② 整份读进内存，
   审计文件有 4 MiB 上限且超限轮转，可接受；③ 每项新增一条命令的注册与文案。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d299"></a>
 
@@ -2030,7 +2014,6 @@
 
 - **代价**：① `main` 多一层包装，退出码多一个取值；② 每次启动多读一次 `logs/` 目录；③ 崩溃报告
   落在用户目录，需要用户自己决定要不要发出去——这比静默消失好。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d300"></a>
 
@@ -2065,7 +2048,6 @@
 
 - **代价**：① 每 profile 多一个明文文件（含用户打过的指令，可能含粘贴的私密内容）；② 两个前端
   各多一处「载入 + 追加」的接线；③ 压实逻辑是一段会重写文件的代码，需要测试兜住。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d301"></a>
 
@@ -2101,7 +2083,6 @@
 
 - **代价**：① 工具清单多一项（工具页、词表、清单断言各加一行）；② 大目录仍会耗时——上限
   只保证不失控，不保证快；③ 每行读全文（有个文件数上限兜底）。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d302"></a>
 
@@ -2137,7 +2118,6 @@
 - **代价**：① 每次 `model` / `day` 要读多个会话文件（百会话量级一两秒）；② `domain` 多一个
   只读遍历方法 `Messages()`；③ 单价的准确性完全取决于配置——错价会在账上直接体现，这是
   配置的问题，不是命令的。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d303"></a>
 
@@ -2174,7 +2154,6 @@
 - **代价**：① 上下文快照多一个 `At` 字段（`/context` 不展示，只有 `/diag` 用）；② 审计行要按
   时间窗筛，因此审计时间必须可解析——解析不了的行会被丢掉，这是刻意的（猜错一侧就会混进
   别的请求）；③ 新增一条命令的注册与文案。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d304"></a>
 
@@ -2210,7 +2189,6 @@
 
 - **代价**：① 配置改写从「provider 一个分支」变成一张槽位表 + 一个通用路径写入；
   ② 三处新位置各增一条文案与报错；③ 与界面重填共享键名规则，改一处要同时想到两处。
-- **状态**：已完成（v0.8.0）。
 
 <a id="d305"></a>
 
@@ -2244,7 +2222,6 @@
 - **代价**：① `logging` 多一个读侧（`List` / `Tail`）与一份命名规则；② `port.LogReader` 与
   装配根的一份实现（适配器不许 import 日志包，D276 同一条方向）；③ `platformAPI` 多一个
   `OpenPath`（Windows 与其余各一份）；④ 设置窗少一页空位：页名契约测试、导航栏与页标题各多一项。
-- **状态**：已完成（v0.9.0）。
 
 <a id="d306"></a>
 
@@ -2287,7 +2264,6 @@
   `Audit`（逐个解码，与启动列举走同一条读路径、不加缓存），命令行入口另有一份按目录审计的
   `AuditDir`（不构造存储、不建目录）；③ 装配根多一份七项检查的代码，
   以及两个平台的卷余量取法（Windows 与其余各一份）。
-- **状态**：已完成（v0.9.0）。
 
 <a id="d307"></a>
 
@@ -2326,8 +2302,6 @@
 - **代价**：① `port` 多一档能力位（`ServerCaps`，五项各一位）；② 配置多三个键与两处启动校验；
   ③ 装配期为每个 provider 记一行能力日志（这是「缺省取到了什么」的唯一可见出口）。
 
-- **状态**：已完成（v0.9.0）。三项消费能力（标题、读链接、文件解析）随后各成一条。
-
 <a id="d308"></a>
 
 ### D308 · 用量分项：先记数，不计费
@@ -2360,8 +2334,6 @@
   输入 token 数字与往年记录不同（折过），文档里写明；③ 四个 wire 适配器各加一段映射——
   同一个键名在不同兼容端上并不统一（`cached_tokens` 与 `prompt_cache_hit_tokens` 并存），两种
   都收。
-
-- **状态**：已完成（v0.9.0）。
 
 <a id="d309"></a>
 
@@ -2402,8 +2374,6 @@
   摘录」在用户把 `/title` 填成与摘录完全相同的字符串时会误判成可改写——内容相同，影响可忽略；
   ③ 三套协议各加一处请求字段与一处响应解析。
 
-- **状态**：已完成（v0.9.0）。
-
 <a id="d310"></a>
 
 ### D310 · 服务端读链接：一次形态切换，换一次读得到
@@ -2442,8 +2412,6 @@
 - **代价**：① 切形态那一轮模型不能调任何本地工具；② 服务端读过的那一页在换模型后不再进上下文
   （签名只有那一家能解）；③ 用户看不到网页正文，只看到「读了哪一页」与模型自己的复述；
   ④ 三套协议里只有一套生效。
-
-- **状态**：已完成（v0.9.0）。
 
 <a id="d311"></a>
 
@@ -2486,8 +2454,6 @@
   ② 回收站目录自身会被 `/doctor` 之外的体检口径漏掉（多一个「程序知道的目录」）；
   ③ 确认文案从「删除」改「移入回收站」，历史 golden 回放按新口径重录。
 
-- **状态**：已完成（v0.9.0）。
-
 <a id="d312"></a>
 
 ### D312 · `/fork <id> [标题]`：把一棵子树摘成新会话
@@ -2529,8 +2495,6 @@
   分叉点起算（这正是「另起一摊」的语义）；③ 标题沿用原值时，`/list` 里两个会话同名，
   要靠用户自己改。
 
-- **状态**：已完成（v0.9.0）。
-
 <a id="d313"></a>
 
 ### D313 · 会话标签与置顶：给 `/list` 一个组织维度
@@ -2562,8 +2526,6 @@
   3. **`/untag` 单独成命令**。删标签是 `/tag` 的一半动作，`--rm` 收在一条命令里，
      用法面少一行。
 
-- **状态**：已完成（v0.9.0）。
-
 <a id="d314"></a>
 
 ### D314 · `/export --format md` / `--format html`：人读与可粘贴的导出
@@ -2593,7 +2555,6 @@
   3. **`.txt` 单列一档**。`md` 本身就是纯文本，Markdown 标记只到标题与代码块；多一档
      只是同义词。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d315"></a>
 
 ### D315 · 文件交给服务端解析：`file_id` 引用与本地回落
@@ -2626,7 +2587,6 @@
   3. **按文件类型自动选 purpose**。见决策 5；启发式猜错一次（扫描件交了 text 档）用户还要排查
      为什么没解出来，不如一开始就交给用户。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d316"></a>
 
 ### D316 · DeepSeek 语音后端：`kind: "deepseek"` 两个协议位
@@ -2657,7 +2617,6 @@
      语义搞乱；成本口径（ASR ¥0.39/小时、TTS ¥1.5/万计费字符）先在文档与运行日志里给数。
   3. **加 `language` 参数照发**。发了服务端也不认，等于多一个 400 面；见决策 1。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d317"></a>
 
 ### D317 · Agent 的时间感知：`clock.mode` 三档
@@ -2694,7 +2653,6 @@
   3. **`/clock` 写回 config**。与 `/think`（持久）刻意不同：会话内试一档不合意就切走，重启复位，
      不留下意外的持久改动。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d318"></a>
 
 ### D318 · 装配前缀稳定性对比：给缓存命中一个体检表
@@ -2716,7 +2674,6 @@
   2. **存渲染文本做对比**。快照里已有 Messages 与 marks，摊平现算即可——多存一份渲染文本
      是第二份事实，迟早漂移。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d319"></a>
 
 ### D319 · PTC-1：`tools.mode` 呈现模式与 Starlark 解释器（实验性）
@@ -2746,7 +2703,6 @@
   3. **app 层特判 run_code**。呈现模式在 toolrun 的 Specs 过滤层实现，app 对模式无感知——
      两套调用方式并存、目录成本翻倍的坑就这样避开。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d320"></a>
 
 ### D320 · PTC-2：确认去重、限额可配、`/code` 与二段式 describe
@@ -2777,8 +2733,6 @@
   3. **超限中止整个脚本**。模型拿不到部分结果，与配额的处理口径不一致。
   4. **`/code` 可重跑**。执行路径只有模型的工具调用一条（过确认），命令侧重跑要再造
      一条执行通路，收益为零。
-
-- **状态**：已完成（v0.9.0）。
 
 <a id="d321"></a>
 
@@ -2826,8 +2780,6 @@
   4. **去重 sidecar 晚做**。它是「官方只能全量导出」的直接后果，晚做等于先教用户重导一遍
      2274 条重复。
 
-- **状态**：已完成（v0.9.0）。
-
 <a id="d322"></a>
 
 ### D322 · 会话搜索：命令 + 左栏过滤
@@ -2863,7 +2815,6 @@
   4. **搜索范围含工具调用与结果**：工具输出是运行痕迹、体量大且多为机器话，正文命中已够
      定位。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d323"></a>
 
 ### D323 · 主窗反馈层：操作反馈与对话内容分层
@@ -2892,7 +2843,6 @@
   3. **notice 也一并收进折叠条**。Attention 级提示的定义就是「改变了本轮上下文预期，
      必须立刻可见」（D267），收进折叠条等于让用户漏读。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d324"></a>
 
 ### D324 · 右键菜单规范化与右键命中修正
@@ -2921,7 +2871,6 @@
   3. **按块角色动态增删顶层项**：项序是肌肉记忆，动态增删比「灰着但一直在」更伤。
   4. **右键命中改「抬起时单点判定」**：丢掉「拖走不弹」的防误触语义。
 
-- **状态**：已完成（v0.9.0）。
 <a id="d325"></a>
 
 ### D325 · Markdown 表格渲染
@@ -2949,8 +2898,6 @@
   2. **逐列像素测量列宽**：布局两遍（先量后画）与缓存失效规则纠缠，收益不够。
   3. **行级选键**（一行一键）：复制文本 = 单元格拼接会丢网格结构，或反过来把显示
      文本绑成 `|` 连接的原文——两个方向都不对。
-
-- **状态**：已完成（v0.9.0）。
 
 <a id="d326"></a>
 
@@ -2991,8 +2938,6 @@
   展开态取组首子块块序），而点击消费端只认组尾那个槽，于是展开态点不动。现在槽只来自
   `turnView.slot`（组尾 assistant 块序），渲染与消费同源。
 
-- **状态**：已完成（v0.9.0；2026-11-23 修分组范围与展开态点击槽）。
-
 <a id="d327"></a>
 
 ### D327 · Tier-1 插件契约（pluginapi/v1）定型
@@ -3026,8 +2971,6 @@
   3. **运行时禁用只支持重启生效**：实现便宜，但 Tier-2（MCP）已支持运行期启停，两级插件的
      用户体验不一致；状态机 + 工厂化的增量是一个 S 批次，摊进实现批次不挤占主线。
 
-- **状态**：生效（规格已评审定稿，实现排进 v1.0.0 的 P3）。
-
 <a id="d328"></a>
 
 ### D328 · MCP 风险按发现源分档（只定默认值）
@@ -3045,9 +2988,6 @@
 - **备选**：**来源一律覆盖显式声明**（config 一律 safe、plugins 一律 confirm）——更
   保守，但把作者显式写的 `risk: confirm` 压掉，声明字段失去意义；且 plugins 来源被
   覆盖成 confirm 恰好与多数声明的意图一致，覆盖只在一个方向上真的改变行为，代价大于收益。
-
-- **状态**：生效（规则口径同时落 contracts §6.3；并发语义三条——Confirmer 无任务标识、
-  注入队列满重试、watcher 表生命周期——按「现在为真」的规格落 contracts，不另立决策）。
 
 <a id="d329"></a>
 
@@ -3070,8 +3010,6 @@
   3. **整条塞进 Turn 摘要（D326）**：摘要是「本轮思考 + 工具」的过程折叠，确认还没
      答完时不能收进去——那正是用户要找的可作答处。
 
-- **状态**：生效（同批修掉并发确认互相顶掉、chip 无按钮两个缺陷）。
-
 <a id="d330"></a>
 
 ### D330 · 确认态只吃 y/N，命令不当应答
@@ -3091,8 +3029,6 @@
   1. **确认态下直接丢弃命令**（只提示「正在确认」）：不丢人，但用户在等权限时改档的诉求
      还在（见 D331），丢了只会让人以为命令没生效。
   2. **命令也算拒绝并回显理由**：等于把「答非所问」当成表态，语义更差。
-
-- **状态**：生效（REPL/TUI 的确认是模态行输入，不存在排队命令，只改 GUI 桥接层）。
 
 <a id="d331"></a>
 
@@ -3114,9 +3050,6 @@
   2. **只给界面加一个内存档位供 runner 读取**：又多一份事实源，重启后与 config 不一致。
   3. **写盘失败回滚运行态**：与旧 `/permission` 口径一致，但用户刚做的切换会被静默撤销，
      且失败当下这一轮已经按新档判过一半——保留并说明更诚实。
-
-- **状态**：生效（`/permission` 键入仍走命令通道：空闲时与菜单同效，运行中由界面侧
-  识别后走热路径）。
 
 <a id="d332"></a>
 
@@ -3149,8 +3082,7 @@
      已经够。
   3. **给「减弱动效」加开关**：200ms 不构成眩晕风险，先不加；真要加就统一退化为瞬时。
 
-- **状态**：已完成（`motion.go`；六类块共用；`motion_test.go` 覆盖曲线、间歇高度、
-  反向连续、动画期键不落、清屏复位）。
+- **落点**：（`motion.go`；六类块共用；`motion_test.go` 覆盖曲线、间歇高度、 反向连续、动画期键不落、清屏复位）。
 
 <a id="d333"></a>
 
@@ -3183,8 +3115,7 @@
   3. **连滚轮也做平滑**：触控板本来就有惯性，再套一层缓动会飘，还出现「手指停了字还在
      走」的错位感。
 
-- **状态**：已完成（`scroll.go`；`scroll_test.go` 覆盖追及不贴底、整屏级落定、手滚
-  1:1 与位置同步、PageUp/PageDown）。
+- **落点**：（`scroll.go`；`scroll_test.go` 覆盖追及不贴底、整屏级落定、手滚 1:1 与位置同步、PageUp/PageDown）。
 
 <a id="d334"></a>
 
@@ -3212,8 +3143,7 @@
      最远，且那一角已经是分叉切换的语义。
   3. **临时把发送键变成「↓」**：不占空间，但两个语义打架，误点就发出去了。
 
-- **状态**：已完成（`scroll.go` 的 `scrollPill`；`scroll_test.go` 覆盖淡入、点击回底与
-  收起）。
+- **落点**：（`scroll.go` 的 `scrollPill`；`scroll_test.go` 覆盖淡入、点击回底与 收起）。
 
 <a id="d335"></a>
 
@@ -3240,8 +3170,7 @@
   3. **只给这一类元素单独开 over**：合成器是按形状遍历的，没有「谁叠谁」的信息，逐个
      特判会把一条纯代数规则变成一堆例外。
 
-- **状态**：已完成（`fade.go` 的 `blendPremul`；`fade_test.go` 的
-  `TestFadeFrameOverlapBlendsOver` 断言交叠区 alpha 恒 255）。
+- **落点**：（`fade.go` 的 `blendPremul`；`fade_test.go` 的 `TestFadeFrameOverlapBlendsOver` 断言交叠区 alpha 恒 255）。
 
 <a id="d336"></a>
 
@@ -3267,8 +3196,7 @@
   2. **`cardTool` 灰底**：与正文卡片的层次近，压上去仍然糊。
   3. **加描边**：浮层在主窗没有阴影可用，只剩描边时页面元素全带框，视觉噪音太大。
 
-- **状态**：已完成（`theme.go` 的 `mixColor`/`latestBrandShare`；`theme_test.go` 的
-  `TestPillLatestTint` 断言落在两端之间且文字对比 ≥ 4.5）。
+- **落点**：（`theme.go` 的 `mixColor`/`latestBrandShare`；`theme_test.go` 的 `TestPillLatestTint` 断言落在两端之间且文字对比 ≥ 4.5）。
 
 <a id="d337"></a>
 
@@ -3310,9 +3238,7 @@
   3. **只给 `Memory` 不给 `LegacyMemoryHost`**：迁移成本变成「自己去 `~/.aquarius` 抄」，
      布局一改就断，等于用未成文的内部布局做迁移接口。
 
-- **状态**：已完成（`pluginapi/memory.go` 与 `value.go` 删去文档值类型；`interfaces_test.go`
-  锁形状与「迁移素材是可选扩展」；plugin-design.md §1.2/§6 与 plugin-guide.md §4.5/§5、contracts
-  §4.4/§5.4/§7.1 同步）。`plugingo` 转换层与内核装配（工具退出、只读、独占）在 P3 第 2/3 步接。
+- **落点**：（`pluginapi/memory.go` 与 `value.go` 删去文档值类型；`interfaces_test.go` 锁形状与「迁移素材是可选扩展」；plugin-design.md §1.2/§6 与 plugin-guide.md §4.5/§5、contracts §4.4/§5.4/§7.1 同步）。`plugingo` 转换层与内核装配（工具退出、只读、独占）在 P3 第 2/3 步接。
 
 <a id="d338"></a>
 
@@ -3338,8 +3264,7 @@
   2. **不解决，写入一律全局**：样例插件的会话归属落不了地，等于把「会话记忆」从能力清单里
      删掉，与 D337 的「完全拥有」冲突。
 
-- **状态**：已完成（`pluginapi/session.go` 与 `session_test.go`（含「派生 ctx 不丢会话」）；
-  plugin-design.md §1.2 与 plugin-guide.md §4/§5 同步）。宿主侧注入点随 P3 第 3 步落地。
+- **落点**：（`pluginapi/session.go` 与 `session_test.go`（含「派生 ctx 不丢会话」）； plugin-design.md §1.2 与 plugin-guide.md §4/§5 同步）。宿主侧注入点随 P3 第 3 步落地。
 
 <a id="d339"></a>
 
@@ -3371,10 +3296,7 @@
   3. **让 `internal/plugin` 直接 import `adapter/plugingo` 造 Host**：少一个注入点，但把
      「编排 → 适配器」的反向依赖写进代码，后续想换 Host 实现要动编排层。
 
-- **状态**：已完成。`pluginapi/host.go`（Confirm 签名）、`adapter/plugingo/*`（转换 + Host +
-  供给面适配器，配 `convert_test.go` / `host_test.go`）、`plugin/tierone/*`（状态机、清单
-  校验、独占记忆、Draining，配 `registry_test.go`）；plugin-guide.md §5/§7 与 plugin-design.md §5 同步。
-  装进 main 与 `/plugin` 操作面随 P3 第 3 步（还差内核侧记忆装配与工具注册表接线）。
+- **落点**：`pluginapi/host.go`（Confirm 签名）、`adapter/plugingo/*`（转换 + Host + 供给面适配器，配 `convert_test.go` / `host_test.go`）、`plugin/tierone/*`（状态机、清单 校验、独占记忆、Draining，配 `registry_test.go`）；plugin-guide.md §5/§7 与 plugin-design.md §5 同步。 装进 main 与 `/plugin` 操作面随 P3 第 3 步（还差内核侧记忆装配与工具注册表接线）。
 
 <a id="d340"></a>
 
@@ -3420,11 +3342,7 @@
   3. **把会话编进工具名**（`s3_mem_1`）：能进全局表，但名字里带会话 ID 既占长度又对模型
      无意义，还会泄漏会话标识。
 
-- **状态**：已完成（`pluginapi/tool.go` 的 `Tools(ctx)` 与 `ValidToolName`；
-  `port.ToolSet` 与 `toolrun` 的 `AddSet`/`RemoveSet`/合并/按 ctx 查找；`plugingo` 的
-  `ToolSet` 适配器与工具名校验；`tierone` 去掉空工具拒载；配 `set_test.go` /
-  `toolset_test.go` / `tool_test.go` / 改写 `TestEmptyToolListAllowed`；plugin-design.md §1.2/§6
-  与 plugin-guide.md §4/§7 同步）。样例插件的导航语义与计数规则随其 design.md 重写。
+- **落点**：（`pluginapi/tool.go` 的 `Tools(ctx)` 与 `ValidToolName`； `port.ToolSet` 与 `toolrun` 的 `AddSet`/`RemoveSet`/合并/按 ctx 查找；`plugingo` 的 `ToolSet` 适配器与工具名校验；`tierone` 去掉空工具拒载；配 `set_test.go` / `toolset_test.go` / `tool_test.go` / 改写 `TestEmptyToolListAllowed`；plugin-design.md §1.2/§6 与 plugin-guide.md §4/§7 同步）。样例插件的导航语义与计数规则随其 design.md 重写。
 
 <a id="d341"></a>
 
@@ -3462,14 +3380,7 @@
   4. **语言从环境变量取**（`LANG` / `LC_ALL`）：Windows 上不可靠，且与 `ui.lang` 不同源
      （用户显式选 en 时环境变量仍是 zh）。
 
-- **状态**：已完成（`pluginapi/host.go` 的两项方法与注释、`Manifest.Locales` 注释改写；
-  `plugingo` 的 `HostOptions.DataDir` / `WorkDir` / `Locale` 与三个转发方法、
-  `TestHostPathsAndLocaleArePassThrough`；两处 fakeHost；plugin-guide.md §4/§5 与
-  plugin-design.md §6/§7 同步）。
-  宿主侧接线已落（`cmd/aquarius/pluginhost.go`）：`DataDir` 取 `<profile>/plugin-data/<name>`，
-  `WorkDir` 取 `<profile>/plugin-tmp/<name>` 并在每个实例新建前清空（崩溃退出没有关机钩子，
-  启动时清才不依赖退出路径），`Locale` 取启动时生效的界面语言（wiring 里那份只读副本，与
-  取词口同源）。目录建不出来时给空串让插件降级，不因此拒载。
+- **落点**：（`pluginapi/host.go` 的两项方法与注释、`Manifest.Locales` 注释改写； `plugingo` 的 `HostOptions.DataDir` / `WorkDir` / `Locale` 与三个转发方法、 `TestHostPathsAndLocaleArePassThrough`；两处 fakeHost；plugin-guide.md §4/§5 与 plugin-design.md §6/§7 同步）。 宿主侧接线已落（`cmd/aquarius/pluginhost.go`）：`DataDir` 取 `<profile>/plugin-data/<name>`， `WorkDir` 取 `<profile>/plugin-tmp/<name>` 并在每个实例新建前清空（崩溃退出没有关机钩子， 启动时清才不依赖退出路径），`Locale` 取启动时生效的界面语言（wiring 里那份只读副本，与 取词口同源）。目录建不出来时给空串让插件降级，不因此拒载。
 
 <a id="d342"></a>
 
@@ -3511,14 +3422,7 @@
   4. **把四工具从 Runner 里 Remove 掉**：Specs 与 Execute 的语义变成「有时候不认识这个
      名字」，与禁用集两条路径并存更难推理；禁用集本来就有「与未注册不可区分」的语义。
 
-- **状态**：已完成。代码：`internal/port/memory.go`（MemorySource / MemoryBlock）、
-  `internal/adapter/memoryfs/source.go`、`internal/app/agent.go`（memoryBlock / 预算 /
-  截断）、`internal/app/session.go`（SetHiddenCommands）、`internal/adapter/plugingo/
-  providers.go`（NewMemory）、`cmd/aquarius/memoryroute.go`、`pluginhost.go`（启停顺序、
-  迁移快照、applyDisabled / syncMemorySurfaces）、`toolsadmin.go`（接管期不列四工具）。
-  测试：`memoryfs/source_test.go`、`app/agent_m2_test.go`（注入 / 预算截断 / 失败静默）、
-  `app/commands_test.go`（隐藏命令）、`cmd/aquarius/memorytakeover_test.go`（撤面、独占、
-  失败还原）。
+- **落点**：代码：`internal/port/memory.go`（MemorySource / MemoryBlock）、 `internal/adapter/memoryfs/source.go`、`internal/app/agent.go`（memoryBlock / 预算 / 截断）、`internal/app/session.go`（SetHiddenCommands）、`internal/adapter/plugingo/ providers.go`（NewMemory）、`cmd/aquarius/memoryroute.go`、`pluginhost.go`（启停顺序、 迁移快照、applyDisabled / syncMemorySurfaces）、`toolsadmin.go`（接管期不列四工具）。 测试：`memoryfs/source_test.go`、`app/agent_m2_test.go`（注入 / 预算截断 / 失败静默）、 `app/commands_test.go`（隐藏命令）、`cmd/aquarius/memorytakeover_test.go`（撤面、独占、 失败还原）。
 
 <a id="d343"></a>
 
@@ -3565,9 +3469,7 @@
   注入后二进制里能搜到插件模块的常量，不带 overlay 的构建搜不到；两次构建之后上游
   `git status` 只有本次源码改动。
 
-- **状态**：上游侧已完成（`cmd/aquarius/pluginext.go`、`assembleTierOne` 从接入口取工厂、
-  `pluginext_test.go`、`cmd/aqbuild` 构建器与其 testdata 微型宿主/插件、
-  plugin-design.md §4「构建期注入的机制」/§6/§7 与 plugin-guide.md §10）。
+- **落点**：（`cmd/aquarius/pluginext.go`、`assembleTierOne` 从接入口取工厂、 `pluginext_test.go`、`cmd/aqbuild` 构建器与其 testdata 微型宿主/插件、 plugin-design.md §4「构建期注入的机制」/§6/§7 与 plugin-guide.md §10）。
 
 <a id="d344"></a>
 
@@ -3616,9 +3518,6 @@
     宿主读出来是脏数据；ctx 超时是**关模块**，实例当场死、必须重建，没有「打断再续」。
   - 沙箱实测：`WithDirMount` 到 `/data` 后 guest 只看得见 `/data`；300 ms 超时能打断死循环。
 
-- **状态**：**被 D357 取代**（wasm 路线改道 yaegi 动态 Go 插件；ABI 未冻结即废弃，无迁移负担）。
-  本条保留作历史记录。
-
 <a id="d345"></a>
 
 ### D345 · `MemoryRequest` 缺「工具面是否可用」：缺口登记
@@ -3644,10 +3543,7 @@
   3. **不让插件自己试调**：插件没有「试一次工具调用」的入口，也不该有——那会把装配期的问题
      变成运行期的副作用。
 
-- **状态**：已完成（冻结前补齐）。`pluginapi/memory.go` 的 `MemoryRequest` 末尾加
-  `ToolsAvailable bool`（零值 = 未知，插件按不可用保守处理）；装配点在算 `BudgetTokens`
-  的同一处按当轮模型面有无工具填好；插件侧「总是带标题」收窄成两条路径（有工具面只给引导，
-  无工具面才注入标题）。
+- **落点**：`pluginapi/memory.go` 的 `MemoryRequest` 末尾加 `ToolsAvailable bool`（零值 = 未知，插件按不可用保守处理）；装配点在算 `BudgetTokens` 的同一处按当轮模型面有无工具填好；插件侧「总是带标题」收窄成两条路径（有工具面只给引导， 无工具面才注入标题）。
 
 <a id="d346"></a>
 
@@ -3684,11 +3580,7 @@
   别的表达方式，而借 `list` 充当容器会多出一行空列表。已写进 `pluginapi/uiext.go` 注释与
   plugin-guide.md §6。
 
-- **状态**：已完成。宿主侧 `port/uiview.go`、`plugingo/view.go`、`cmd/aquarius/pluginview.go`
-  （聚合）、`/plugin view` 子命令、`uicommon/plainview.go`（文本渲染）、`uigui/pluginview.go`
-  （次窗 + Gio 渲染）；样例插件 `aq-memory-plugin` 的 `memplug/views.go` 提供「记忆树」与
-  「归档」两个面板。测试：文本渲染 7 组、适配转换 2 组、`/plugin view` 命令 1 组多分支、
-  聚合器 1 组、GUI 字段同步与取值 4 组、TUI 事件 3 组、插件面板 5 组。
+- **落点**：宿主侧 `port/uiview.go`、`plugingo/view.go`、`cmd/aquarius/pluginview.go` （聚合）、`/plugin view` 子命令、`uicommon/plainview.go`（文本渲染）、`uigui/pluginview.go` （次窗 + Gio 渲染）；样例插件 `aq-memory-plugin` 的 `memplug/views.go` 提供「记忆树」与 「归档」两个面板。测试：文本渲染 7 组、适配转换 2 组、`/plugin view` 命令 1 组多分支、 聚合器 1 组、GUI 字段同步与取值 4 组、TUI 事件 3 组、插件面板 5 组。
 
 <a id="d347"></a>
 
@@ -3723,12 +3615,7 @@
 - **为什么不给设置页加「全局保存」**：一次点保存同时写内核配置与若干插件的文件，失败时
   无法说清哪一段生效了。分区保存的失败面就是那一段。
 
-- **状态**：已完成。宿主侧 `port/pluginsettings.go`、`plugingo/settings.go`、
-  `cmd/aquarius/pluginsettings.go`（聚合，写路径取 Guard）、`uigui/settings_page_plugins.go`
-  （新页 + 控件重建 + 分区保存）、i18n 六条；插件侧 `memplug/settings.go`（两个分区十个
-  参数）、`store.Rules`（衰减规则参数化）、`Manifest.Provides` 加 `settings`。测试：适配
-  转换 2 组、宿主页 3 组（行计划与认领、空态、保存取值与报错）、插件侧 7 组（形状、落盘
-  往返、非法值、夹取、生效、未知键、规则夹取）。
+- **落点**：宿主侧 `port/pluginsettings.go`、`plugingo/settings.go`、 `cmd/aquarius/pluginsettings.go`（聚合，写路径取 Guard）、`uigui/settings_page_plugins.go` （新页 + 控件重建 + 分区保存）、i18n 六条；插件侧 `memplug/settings.go`（两个分区十个 参数）、`store.Rules`（衰减规则参数化）、`Manifest.Provides` 加 `settings`。测试：适配 转换 2 组、宿主页 3 组（行计划与认领、空态、保存取值与报错）、插件侧 7 组（形状、落盘 往返、非法值、夹取、生效、未知键、规则夹取）。
 
 <a id="d348"></a>
 
@@ -3763,10 +3650,7 @@
   - **把符号字体塞进 CJK 候选表**：`loadCJKFaces` 的语义是「首个胜出、其余不参与字重分层」，
     追加 msyhbd/simhei/simsun 会同时改字重来源与内存占用（宋体一份约 10MB）。
 
-- **状态**：已完成。`platform_api.go` 加方法，`platform/dark_windows.go` 与
-  `platform/dark_other.go` 给路径，`theme_font.go` 的 `sharedFaces` 接符号表并新增
-  `loadSymbolFaces`（逐个解析、缺失跳过），六个 `newTheme` 调用点同步。测试一组：符号面
-  全部追加、换符号表不串缓存。
+- **落点**：`platform_api.go` 加方法，`platform/dark_windows.go` 与 `platform/dark_other.go` 给路径，`theme_font.go` 的 `sharedFaces` 接符号表并新增 `loadSymbolFaces`（逐个解析、缺失跳过），六个 `newTheme` 调用点同步。测试一组：符号面 全部追加、换符号表不串缓存。
 
 <a id="d349"></a>
 
@@ -3799,13 +3683,7 @@
   - **把启动失败也塞进崩溃报告目录**：`crash-*.txt` 的语义是「程序自己崩了」（退出码 2），
     混进配置错误会让那份目录失去区分度。
 
-- **状态**：已完成。`cmd/aquarius/assemble_decide.go`（`openAudit` 降级）、`main.go`
-  （`wiring.abort` + `auditTried`，十处启动失败改走 `wiring.abort`）、`internal/adapter/decorate/audit.go`
-  （nil 接收者安全）、i18n 四条（`log.boot.audit_unavailable` / `log.boot.aborted` /
-  `log.act.audit_off` / `log.act.boot_aborted`）。测试：`audit_open_test.go` 两组
-  （同名目录占住 audit.log → 只有一条 warn、补开不重复；正常路径幂等）、
-  `decorate/audit_nil_test.go` 一组（nil 句柄的 Close/Policy/Decide/record）。
-
+- **落点**：`cmd/aquarius/assemble_decide.go`（`openAudit` 降级）、`main.go` （`wiring.abort` + `auditTried`，十处启动失败改走 `wiring.abort`）、`internal/adapter/decorate/audit.go` （nil 接收者安全）、i18n 四条（`log.boot.audit_unavailable` / `log.boot.aborted` / `log.act.audit_off` / `log.act.boot_aborted`）。测试：`audit_open_test.go` 两组 （同名目录占住 audit.log → 只有一条 warn、补开不重复；正常路径幂等）、 `decorate/audit_nil_test.go` 一组（nil 句柄的 Close/Policy/Decide/record）。
 
 <a id="d350"></a>
 
@@ -3847,15 +3725,7 @@
   - **开关直接调 `Registry.SetEnabled`**：绕开记忆接管与工具源挂载，插件的工具面会停在
     上一状态。
 
-- **状态**：已完成。宿主侧：`pluginapi/uiext.go`（`SettingsPlacement` + 字段）、
-  `internal/port/pluginsettings.go`（`Placement` + 两个常量）、`adapter/plugingo/settings.go`
-  （词表归一）、`uigui/settings_plugins.go`（`PluginAdmin` 数据面）、
-  `uigui/settings_page_plugins.go`（清单 / 开关 / 独立页聚焦）、`settings_rows.go` 四个行型、
-  `cmd/aquarius/pluginhost.go`（`tierOneAdmin` 实现 `uigui.PluginAdmin`，启停走
-  `setTierOne`）、`assemble_ui.go` 接线、i18n 十一条、MCP 段标题。测试：插件页清单与开关
-  （含目标状态取反、结果集合断言）、独立页行计划与「焦点消失退回清单」、`plugingo` 放置
-  位置转换。
-
+- **落点**：宿主侧：`pluginapi/uiext.go`（`SettingsPlacement` + 字段）、 `internal/port/pluginsettings.go`（`Placement` + 两个常量）、`adapter/plugingo/settings.go` （词表归一）、`uigui/settings_plugins.go`（`PluginAdmin` 数据面）、 `uigui/settings_page_plugins.go`（清单 / 开关 / 独立页聚焦）、`settings_rows.go` 四个行型、 `cmd/aquarius/pluginhost.go`（`tierOneAdmin` 实现 `uigui.PluginAdmin`，启停走 `setTierOne`）、`assemble_ui.go` 接线、i18n 十一条、MCP 段标题。测试：插件页清单与开关 （含目标状态取反、结果集合断言）、独立页行计划与「焦点消失退回清单」、`plugingo` 放置 位置转换。
 
 <a id="d351"></a>
 
@@ -3895,13 +3765,7 @@
   - **保持「一个共享面板窗、换视图换内容」并只放宽尺寸**：尺寸是每个视图不同的
     （表格宽、列表窄），共享窗只能取最大值，等于所有面板都按最宽的那个开。
 
-- **状态**：已完成。宿主侧：`pluginapi/uiext.go`（`WindowSpec` + `ViewSpec.Window`）、
-  `internal/port/uiview.go`（`UIWindow` + `UIViewInfo.Window`）、`adapter/plugingo/view.go`
-  转换、`uigui/winmgr.go`（`winKey`、`winGeom`、`windowShape`/`applyWinSpec`、`openView`/
-  `closeViewsOf`/`isOpenKey`/`invalidateKey`、`winHandle.reload`）、`uigui/pluginview.go`
-  （一窗一目标，删掉 `viewTarget` 原子槽与 `u.viewTarget` 字段）、`closePluginView` 按插件
-  收编。测试：两个视图并存 + 重开只聚焦且挂重取标记 + 停用收编不误伤别的插件、标题与
-  尺寸取声明、越界夹取四例。样例插件 `memplug/views.go` 给记忆树声明 880×640。
+- **落点**：宿主侧：`pluginapi/uiext.go`（`WindowSpec` + `ViewSpec.Window`）、 `internal/port/uiview.go`（`UIWindow` + `UIViewInfo.Window`）、`adapter/plugingo/view.go` 转换、`uigui/winmgr.go`（`winKey`、`winGeom`、`windowShape`/`applyWinSpec`、`openView`/ `closeViewsOf`/`isOpenKey`/`invalidateKey`、`winHandle.reload`）、`uigui/pluginview.go` （一窗一目标，删掉 `viewTarget` 原子槽与 `u.viewTarget` 字段）、`closePluginView` 按插件 收编。测试：两个视图并存 + 重开只聚焦且挂重取标记 + 停用收编不误伤别的插件、标题与 尺寸取声明、越界夹取四例。样例插件 `memplug/views.go` 给记忆树声明 880×640。
 
 <a id="d352"></a>
 
@@ -3937,13 +3801,7 @@
     可退化的快照，分支只剩「Frontend 是不是 gui」。
   - **把环境查询塞进 `Host` 本体**：会破坏所有 Host 实现方，也把「可选」变成「必须」。
 
-- **状态**：已完成。宿主侧：`pluginapi/uienv.go`（契约 + 反射形状测试）、
-  `internal/port/uienv.go`（中性 DTO 与前端词表）、`uigui/uienv.go`（从 `pal` 原子快照与
-  平台面取当前值，`color.NRGBA` → RRGGBB）、`cmd/aquarius/uienv.go`（三个前端各自的快照 +
-  转换）、`plugingo/host.go`（`HostOptions.Environ` + `hostExt` 实现，存函数不存值）、
-  `pluginhost.go` 接线。测试：六色格式与字段来源、无主题快照不得报浅色、两种前端词表、
-  Host 扩展「给了才有」与「现问而非冻结」、转换逐字段保真、接口形状（无 channel/func）。
-  `docs/plugin-guide.md` §11 的能力边界补了自持窗口的代价。
+- **落点**：宿主侧：`pluginapi/uienv.go`（契约 + 反射形状测试）、 `internal/port/uienv.go`（中性 DTO 与前端词表）、`uigui/uienv.go`（从 `pal` 原子快照与 平台面取当前值，`color.NRGBA` → RRGGBB）、`cmd/aquarius/uienv.go`（三个前端各自的快照 + 转换）、`plugingo/host.go`（`HostOptions.Environ` + `hostExt` 实现，存函数不存值）、 `pluginhost.go` 接线。测试：六色格式与字段来源、无主题快照不得报浅色、两种前端词表、 Host 扩展「给了才有」与「现问而非冻结」、转换逐字段保真、接口形状（无 channel/func）。 `docs/plugin-guide.md` §11 的能力边界补了自持窗口的代价。
 
 <a id="d353"></a>
 
@@ -3973,10 +3831,7 @@
   - **加 toast**：次窗没有 toast 设施（历史窗那套是图状态的一部分），为一个按钮搬一整套
     不如就地换文案。
 
-- **状态**：已完成。`uigui/rawview.go`（`copyBtn` / `copiedAt` / `inval` / `writeClip` 四个
-  字段、`copyMarkdown`、`copyLabel`、标题行改横向 Flex）、`winmgr.go` 注入 `w.Invalidate`、
-  i18n 两条（`ui.rawview.copy_md` / `ui.rawview.copied`）。测试：复制内容逐字等于源码（不是
-  渲染文本）、空槽不写、闪光期文案与回落、复制后确实请了一次重绘。
+- **落点**：`uigui/rawview.go`（`copyBtn` / `copiedAt` / `inval` / `writeClip` 四个 字段、`copyMarkdown`、`copyLabel`、标题行改横向 Flex）、`winmgr.go` 注入 `w.Invalidate`、 i18n 两条（`ui.rawview.copy_md` / `ui.rawview.copied`）。测试：复制内容逐字等于源码（不是 渲染文本）、空槽不写、闪光期文案与回落、复制后确实请了一次重绘。
 
 <a id="d354"></a>
 
@@ -4017,11 +3872,7 @@
   - **把 sidecar 做成第二套插件类型**：用户要学两个概念、两份清单、两套启停；而现在 sidecar
     只是「某个插件的实现方式」。
 
-- **状态**：已完成。`cmd/aqbuild`：`-bundle`（可重复的自定义 flag）、`resolveBundles`
-  （相对插件根解析 + 三类前置检查）、`copyBundles` 与 `copyFileAtomic`（临时文件再改名）、
-  摘要多一行。`docs/plugin-guide.md` §10.3 新增「自带外部进程」一节、§10.1 参数表与执行顺序
-  （四步改五步）同步、§11 能力边界登记这条路。测试：拷贝落到产物旁边且产物仍可运行、相对
-  路径按插件根解析、三类坏参数各自报错、两个同名外部程序报错。
+- **落点**：`cmd/aqbuild`：`-bundle`（可重复的自定义 flag）、`resolveBundles` （相对插件根解析 + 三类前置检查）、`copyBundles` 与 `copyFileAtomic`（临时文件再改名）、 摘要多一行。`docs/plugin-guide.md` §10.3 新增「自带外部进程」一节、§10.1 参数表与执行顺序 （四步改五步）同步、§11 能力边界登记这条路。测试：拷贝落到产物旁边且产物仍可运行、相对 路径按插件根解析、三类坏参数各自报错、两个同名外部程序报错。
 
 <a id="d355"></a>
 
@@ -4045,8 +3896,7 @@
 - **否决**：维持占位名、把辨识问题推给插件自己猜——迁移是一次性动作，占位名一次生成
   永久入库，事后无法修正；宿主明明握着文档名，没有理由不给。
 
-- **状态**：已完成。`pluginapi/memory.go`（快照字段）、`cmd/aquarius/pluginhost.go`
-  （快照实现填名）、`plugin/tierone/registry.go`（Draining 守卫）与样例插件迁移消费同步。
+- **落点**：`pluginapi/memory.go`（快照字段）、`cmd/aquarius/pluginhost.go` （快照实现填名）、`plugin/tierone/registry.go`（Draining 守卫）与样例插件迁移消费同步。
 
 <a id="d356"></a>
 
@@ -4072,9 +3922,6 @@
      插件只兜底，不劫持已有引用；写侧 `secrets.bin` 不动（密钥库是唯一写入口）。
      否决插件优先于 env——插件连远程密钥服务时覆盖环境变量是真实需求，但那是 v2 的事，
      先保「内置优先、插件补充」。
-
-- **状态**：已排期（v1.0.0 发版收口后动工，plan.md「插件供给面消费接线」）。契约面不动
-  （pluginapi 已冻结，本条只定消费侧语义）。
 
 <a id="d357"></a>
 
@@ -4107,8 +3954,7 @@
      逐库只增不改），插件作者不能自带依赖。未来宿主内置「输入仓库链接安装插件」入口，
      见 plan.md 暂缓事项。
 
-- **状态**：生效（D344 的 wasm 路线由本条取代；规格文档改写为 dynamic-plugin-design.md；
-  实作排 v1.1.0 主线，见 plan.md）。
+- **落点**：规格文档改写为 dynamic-plugin-design.md；实作排 v1.1.0 主线，见 [plan.md](plan.md)。
 <a id="d358"></a>
 
 ### D358 · 插件与 MCP 的统一命名空间与渐进短名
@@ -4137,8 +3983,6 @@
      裸名与原有别名仍全部可用；`/help` 渲染时折叠回裸名，全名只在补全浮层里出现（每行
      都缀一个等价全名，等于把命令表撑宽一倍而信息量为零）。
 
-- **状态**：生效（实作随 v1.1.0 Tier-3 主线落盘；内置命令的 `host:` 形态于 2026-11-29 补齐）。
-
 <a id="d359"></a>
 
 ### D359 · 一个二进制带多个 Tier-1 插件
@@ -4164,8 +4008,6 @@
 
 - **代价**：多插件聚合入口是手写的，插件彼此不需要知道对方，但「谁提供聚合文件」是个
   约定（第一个）。没有它，第二个插件的包虽然进得了模块图，却没有任何代码 import 它。
-
-- **状态**：生效（2026-11-29 落盘）。
 
 <a id="d360"></a>
 
@@ -4195,8 +4037,6 @@
 - **代价**：产物是一个合并后的大文件（样例插件约 2600 行），原有的文件边界只在
   `// ---- 原 x.go ----` 分隔注释里留个记号；作者改 Tier-1 源码后要重跑工具。合并后跑一次
   gofmt，所以语句与注释的换行可能与原文不同。
-
-- **状态**：生效（2026-11-30 落盘）。
 
 <a id="d361"></a>
 
@@ -4232,9 +4072,7 @@
 - **代价**：标准库允许面收窄，作者要核对清单；加包是少数人做、但要做对的维护动作
   （清单、`stdlibsub`、文档三处同步）。清单外的库在人工加表前不可用。
 
-- **状态**：生效（2026-11-30）。yaegi v2 迁不迁按 [plan.md](plan.md) 的「yaegi v2 迁移评估」
-  条目走：Tier-3 入口形态（`FaceSet`）在 `pluginapi/v1.0.0` 之后新增、没有对外承诺，所以
-  等上游 API 冻结后可以整条线换掉，不必维护双轨。
+- **落点**：yaegi v2 迁不迁按 [plan.md](plan.md) 的「yaegi v2 迁移评估」 条目走：Tier-3 入口形态（`FaceSet`）在 `pluginapi/v1.0.0` 之后新增、没有对外承诺，所以 等上游 API 冻结后可以整条线换掉，不必维护双轨。
 
 <a id="d362"></a>
 
@@ -4267,8 +4105,6 @@
   与 plan 里估的 +5 MB 差这么多，就是因为那边算的是带 PNG 出口的链接结果。一条新公式的
   冷渲染（解析 + 排版 + 光栅 + 上色）实测 ~114 µs，命中缓存后只是一次查表。
 
-- **状态**：生效（2026-12-01）。MATH-1b（行内 `$…$`）与 MERMAID-1 沿用这套光栅层。
-
 <a id="d363"></a>
 
 ### D363 · 公式作为原子行选键
@@ -4289,7 +4125,6 @@
      第三个实现——先有一个非 Selectable 的实现，那条接口才不是空想。
 
 - **代价**：`selGeom` 多两个字段（`atom`/`text`），键几何多一次判断；文本键路径未改。
-- **状态**：生效（2026-12-02）。
 
 <a id="d364"></a>
 
@@ -4320,7 +4155,6 @@
 
 - **代价**：`paratext.go` 一套行盒组装与几何产出；行距得实测（shaper 的行距 = 字面高 ×1.2，
   两个量都没直接暴露在 `text.Glyph` 上，靠排两行 `x` 读基线差）。
-- **状态**：生效（2026-12-02）。
 
 <a id="d365"></a>
 
@@ -4349,7 +4183,6 @@
 
 - **代价**：`mdBlockWidgetTh` 多一个 `cc *codeCard` 形参（非代码块传 nil）；顶栏吃掉约 31dp
   高度，短代码卡看起来比原来厚一档。图标是描边自绘（两枚圆角方框 + 勾号），不走字体字形。
-- **状态**：生效（2026-12-02）。
 
 <a id="d366"></a>
 
@@ -4391,7 +4224,6 @@
 - **代价**：每帧多一次整形（shaper 自带缓存，命中后接近零）；不支持的语言只高亮字符串/注释/
   数字。滚动条只覆盖横向，纵向仍归转写区；要滚的卡底部多占一档高度（条 + 它与正文、卡缘
   之间的两道 5dp 留白），短代码卡看起来比不滚时厚一点。
-- **状态**：生效（2026-12-02）。
 
 <a id="d367"></a>
 
@@ -4435,8 +4267,6 @@
   （1px 线宽下看不出折）。序列图的消息标签不参与列宽计算，长标签会略微越过相邻生命线——这是
   库的布局口径，没有在渲染层补救。
 
-- **状态**：生效（2026-12-03）。
-
 <a id="d368"></a>
 
 ### D368 · 图错回写
@@ -4471,8 +4301,6 @@
 
 - **代价**：轮末多一次解析（与绘制同一条路径，未缓存时几十微秒到毫秒级）；错图会多一到两轮
   请求与两条注入节点。诊断文本进上下文，约百来字节。
-
-- **状态**：生效（2026-12-03）；块角的「让 AI 重写」手动入口尚未做（自动回写已覆盖同一通道）。
 
 <a id="d369"></a>
 
@@ -4510,8 +4338,6 @@
 - **代价**：多一个工具（工具表 +1，管理页多一行）；五页正文约 1–3 KiB 进上下文，只在模型
   真的问起时付。二进制 +0.04 MiB（55.34 → 55.38 MiB，`-s -w`，纯字符串）。
 
-- **状态**：生效（2026-12-03）。HOST-3（内置技能）尚未做，技能里的「做法」会指向这里。
-
 <a id="d370"></a>
 
 ### D370 · 内置技能：编进二进制，走同一条发现路径
@@ -4544,8 +4370,6 @@
 
 - **代价**：二进制 +0.02 MiB（55.38 → 55.40 MiB，`-s -w`，两篇正文）；清单里多两行常驻摘要
   （约 400 字节），每轮都付。
-
-- **状态**：生效（2026-12-03）。隐藏开关与 `skills.disabled` 是 HOST-4。
 
 <a id="d371"></a>
 
@@ -4581,8 +4405,6 @@
 
 - **代价**：`skills` 段多一个键；`Rescan` 多一次名单查表（可忽略）。隐藏与恢复即时生效，
   不需要重启。
-
-- **状态**：生效（2026-12-03）。
 
 <a id="d372"></a>
 
@@ -4631,4 +4453,3 @@
   内置记忆面的可见性判断从一个谓词拆成两个（模型面 / 编辑面）；设置窗多一页，`/memory` 无参
   输出改成状态行加选择提示。
 
-- **状态**：已拍板（2026-12-03），待实施。其余「可关闭」开关的处置另行决策。

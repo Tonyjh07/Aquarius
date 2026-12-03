@@ -172,3 +172,23 @@ func TestDecisionIDsParsing(t *testing.T) {
 		}
 	}
 }
+
+// TestDecisionsBodyHasNoStatusLine 状态只有一个真源：索引表的「状态」列。正文再写一遍，
+// 必然有一处忘记更新——2026-12-03 清理时就抓到 D345 索引停在「缺口登记」、正文早已写完。
+// 正文要交代实现位置就写 `- **落点**：`，那不是状态。
+func TestDecisionsBodyHasNoStatusLine(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "decisions.md"))
+	if err != nil {
+		t.Fatalf("读取 docs/decisions.md: %v", err)
+	}
+	body := string(raw)
+	if i := strings.Index(body, "\n## 记录"); i >= 0 {
+		body = body[i:]
+	}
+	for i, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "- **状态**：") {
+			t.Errorf("正文第 %d 行又写了一遍状态；状态只写索引表（维护规则 7）：%s", i+1, line)
+		}
+	}
+}
