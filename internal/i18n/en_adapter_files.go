@@ -103,6 +103,7 @@ var enAdapterFilesTexts = map[string]string{
 	"skill.err.catalog_dir_missing":    "the skill directory {dir} does not exist or is not a directory; skipped",
 	"skill.err.catalog_dir_unreadable": "the skill directory {dir} is unreadable: {err}",
 	"skill.err.skill_duplicate":        "skill \"{name}\" is duplicated: {prev} and {dir} share the name, the former wins (first declared wins)",
+	"skill.err.skill_builtin_conflict": "skill \"{name}\" has the same name as a built-in skill; {dir} is skipped (the built-in one always wins)",
 
 	// 角色卡解析（PNG tEXt / JSON / .charx）：认不出容器、字段超限、版本偏新之类的原因会拼进「导入失败：…」。
 	"char.load.file_too_big":         "the card file is {size} MiB, over the {limit} MiB limit",

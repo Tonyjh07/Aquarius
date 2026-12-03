@@ -30,10 +30,14 @@ func (f *fakeSkills) Load(_ context.Context, name string) (port.SkillContent, er
 	}
 	for _, s := range f.list {
 		if s.Name == name {
+			path := ""
+			if s.Dir != "" {
+				path = s.Dir + "/SKILL.md"
+			}
 			return port.SkillContent{
 				Info:     s,
 				Body:     body,
-				Path:     s.Dir + "/SKILL.md",
+				Path:     path,
 				BodyLine: f.bodyLine[name],
 			}, nil
 		}
@@ -165,5 +169,60 @@ func TestSkillExecutePagesLongBody(t *testing.T) {
 	taken := strings.Count(page, "\n") + 1
 	if !strings.Contains(res.Output, fmt.Sprintf("from line %d]", 7+taken)) {
 		t.Fatalf("续读行号不是 %d：\n%s", 7+taken, res.Output[len(res.Output)-160:])
+	}
+}
+
+// TestSkillBuiltinListedAndLoaded 内置技能（HOST-3）：清单里带 [built-in] 标记、载入时不提
+// 「目录」也不提「用户安装的」——它没有目录，正文就是全部。
+func TestSkillBuiltinListedAndLoaded(t *testing.T) {
+	t.Parallel()
+	f := &fakeSkills{
+		list: []port.SkillInfo{{
+			Name: "aquarius-diagrams", Description: "Draw diagrams that render.",
+			Source: "builtin", Builtin: true,
+		}},
+		bodies: map[string]string{"aquarius-diagrams": "# Drawing diagrams\n\nAsk host_help.\n"},
+	}
+	tl := &skillTool{skills: f}
+	if desc := tl.Spec().Description; !strings.Contains(desc, "aquarius-diagrams [built-in]") {
+		t.Fatalf("清单没标内置：\n%s", desc)
+	}
+	res, err := tl.Execute(context.Background(), call(`{"name":"aquarius-diagrams"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Output, "shipped with this build") {
+		t.Fatalf("内置技能该说明来源是构建自带：\n%s", res.Output)
+	}
+	if !strings.Contains(res.Output, "built into the app") {
+		t.Fatalf("内置技能该说明没有目录：\n%s", res.Output)
+	}
+	if strings.Contains(res.Output, "Skill directory:") {
+		t.Fatalf("内置技能不该给目录：\n%s", res.Output)
+	}
+}
+
+// TestSkillBuiltinSurvivesListingBudget 内置技能不参与清单预算裁剪：用户装了一堆技能把
+// 预算撑爆之后，图与交付物这两条指引不该先被挤掉（挤掉之后模型以为构建没这能力）。
+func TestSkillBuiltinSurvivesListingBudget(t *testing.T) {
+	t.Parallel()
+	f := &fakeSkills{
+		list: []port.SkillInfo{{
+			Name: "aquarius-diagrams", Description: "Draw diagrams.", Source: "builtin", Builtin: true,
+		}},
+	}
+	filler := strings.Repeat("x", 200)
+	for i := 0; i < 60; i++ {
+		name := fmt.Sprintf("user-%02d", i)
+		f.list = append(f.list, port.SkillInfo{
+			Name: name, Description: filler, Dir: "/skills/" + name, Source: "/skills",
+		})
+	}
+	desc := (&skillTool{skills: f}).Spec().Description
+	if !strings.Contains(desc, "aquarius-diagrams") {
+		t.Fatalf("预算撑爆后内置技能被裁掉了：\n%s", desc)
+	}
+	if !strings.Contains(desc, "more skills are installed but not listed") {
+		t.Fatalf("被裁的用户技能该有一句说明：\n%s", desc)
 	}
 }

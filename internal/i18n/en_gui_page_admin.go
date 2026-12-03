@@ -122,6 +122,7 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.skills.confirm_uninstall":  "Confirm uninstall",
 	"ui.page.skills.update":             "Update",
 	"ui.page.skills.uninstall":          "Uninstall",
+	"ui.page.skills.builtin_tag":        "[built-in]",
 	"ui.page.skills.remove_dir":         "Remove",
 	"ui.page.skills.status_dir_added":   "Skill directory added (effective immediately)",
 	"ui.page.skills.status_rescanned":   "Skill directories rescanned",

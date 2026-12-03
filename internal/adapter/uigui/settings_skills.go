@@ -64,6 +64,9 @@ type SkillState struct {
 	Updated string
 	// Updatable 是否有更新动作（git 与压缩包来源可更新；复制来源要重新导入）。
 	Updatable bool
+	// Builtin 编译进二进制的技能（HOST-3）：没有目录、不能卸载、不归安装面管。
+	// 隐藏开关是 HOST-4 的事，这里只保证显示上不冒充「用户装的」。
+	Builtin bool
 }
 
 // SkillDir 一个生效的技能根。
@@ -185,6 +188,10 @@ func (f *settingsForm) drainSkillPicks(u *UI) {
 // skillMetaLine 技能行第二行：来源种类 / 更新时间 / 生效目录（用户面短文案）。
 func (st SkillState) metaLine() string {
 	parts := []string{}
+	if st.Builtin {
+		// 内置技能没有目录也没有更新时间：只报来源，别把空目录拼成一个「 · 」结尾。
+		return i18n.T("ui.settings.skill.meta.builtin")
+	}
 	switch st.Kind {
 	case "git":
 		parts = append(parts, i18n.T("ui.settings.skill.meta.git"))

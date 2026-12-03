@@ -103,6 +103,7 @@ var zhAdapterFilesTexts = map[string]string{
 	"skill.err.catalog_dir_missing":    "技能目录 {dir} 不存在或不是目录，已跳过",
 	"skill.err.catalog_dir_unreadable": "技能目录 {dir} 读不出：{err}",
 	"skill.err.skill_duplicate":        "技能「{name}」重复：{prev} 与 {dir} 同名，前者生效（先声明者胜）",
+	"skill.err.skill_builtin_conflict": "技能「{name}」与内置技能同名，跳过 {dir}（内置的总是生效）",
 
 	// 角色卡解析（PNG tEXt / JSON / .charx）：认不出容器、字段超限、版本偏新之类的原因会拼进「导入失败：…」。
 	"char.load.file_too_big":         "卡文件 {size} MiB 超过 {limit} MiB 上限",

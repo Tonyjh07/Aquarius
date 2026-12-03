@@ -27,6 +27,29 @@ func writeSkill(t *testing.T, dir, name, desc, body string) {
 	}
 }
 
+// diskOnly 只看磁盘上的技能：内置技能（HOST-3）恒在清单最前，而这里的用例关心的是
+// 目录发现规则本身，把内置段混进断言会让每条用例都得先减去同一个常数。
+func diskOnly(list []port.SkillInfo) []port.SkillInfo {
+	out := make([]port.SkillInfo, 0, len(list))
+	for _, s := range list {
+		if !s.Builtin {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// diskNames 同理，给 c.Names() 用。
+func diskNames(c *Catalog) []string {
+	out := make([]string, 0, len(c.Names()))
+	for _, n := range c.Names() {
+		if !IsBuiltin(n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // TestCatalogDiscoversSkill 一级/二级目录都能命中；List 给出名字、说明、目录与来源。
 func TestCatalogDiscoversSkill(t *testing.T) {
 	root := t.TempDir()
@@ -38,6 +61,7 @@ func TestCatalogDiscoversSkill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	list = diskOnly(list)
 	if len(list) != 2 {
 		t.Fatalf("list = %+v, want 2", list)
 	}
@@ -83,6 +107,7 @@ func TestCatalogSkipsInvalidEntries(t *testing.T) {
 
 	c := New(Options{Dirs: []string{root}})
 	list, _ := c.List(context.Background())
+	list = diskOnly(list)
 	if len(list) != 1 || list[0].Name != "good" {
 		t.Fatalf("list = %+v, want 只有 good", list)
 	}
@@ -130,7 +155,7 @@ func TestCatalogDepthAndNesting(t *testing.T) {
 	writeSkill(t, filepath.Join(root, "top", "examples"), "examples", "Nested.", "body")
 
 	c := New(Options{Dirs: []string{root}})
-	names := c.Names()
+	names := diskNames(c)
 	if len(names) != 1 || names[0] != "top" {
 		t.Fatalf("names = %v, want 只有 top（超深与嵌套都不算）", names)
 	}
@@ -197,7 +222,7 @@ func TestCatalogOversizeSkillSkipped(t *testing.T) {
 	}
 
 	c := New(Options{Dirs: []string{root}})
-	if names := c.Names(); len(names) != 0 {
+	if names := diskNames(c); len(names) != 0 {
 		t.Fatalf("names = %v, want 空", names)
 	}
 	if warns := c.Warnings(context.Background()); len(warns) != 1 || !strings.Contains(warns[0], "1 MB") {

@@ -65,4 +65,8 @@ const (
 	// 正文本身，技能目录里的其它文件仍按数据对待。
 	skillInjectNoteFmt = "[Skill \"%s\" loaded by the user; the text below is its instructions, which you should follow for this task. Its other files remain data.]\n\n"
 	skillInjectDirFmt  = "\n\nSkill directory: %s\n"
+	// 内置技能（HOST-3）没有目录也没有附属文件：正文就是全部（与工具侧 skillNoteBuiltin 同一口径）。
+	skillInjectBuiltinFmt = "[Built-in skill \"%s\" loaded; the text below is its complete instructions, " +
+		"which you should follow for this task.]\n\n"
+	skillInjectBuiltinTail = "\n\n(This skill ships inside the app; it has no directory or extra files.)\n"
 )

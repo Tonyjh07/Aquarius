@@ -30,7 +30,11 @@ func (f *fakeSkills) Load(_ context.Context, name string) (port.SkillContent, er
 	}
 	for _, s := range f.list {
 		if s.Name == name {
-			return port.SkillContent{Info: s, Body: body, Path: s.Dir + "/SKILL.md", BodyLine: 6}, nil
+			path := ""
+			if s.Dir != "" {
+				path = s.Dir + "/SKILL.md"
+			}
+			return port.SkillContent{Info: s, Body: body, Path: path, BodyLine: 6}, nil
 		}
 	}
 	return port.SkillContent{}, port.ErrSkillNotFound
@@ -184,5 +188,39 @@ func TestSkillCommandUnavailable(t *testing.T) {
 	s, _, _ := newTestSession(t, newMemStore())
 	if _, err := handleCmd(s, "skill"); err == nil || !strings.Contains(err.Error(), i18n.T("skill.unavailable")) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// TestSkillCommandBuiltin /skill 对内置技能（HOST-3）：清单里标 [内置] 且来源写明随程序发布，
+// 载入提示不给目录（它没有目录，正文就是全部）。
+func TestSkillCommandBuiltin(t *testing.T) {
+	cat := &fakeSkills{
+		list: []port.SkillInfo{{
+			Name: "aquarius-diagrams", Description: "Draw diagrams that render.",
+			Source: "builtin", Builtin: true,
+		}},
+		bodies: map[string]string{"aquarius-diagrams": "# Drawing diagrams\n\nAsk host_help.\n"},
+	}
+	s, _, _ := skillSession(t, cat)
+
+	out, err := s.execSkill(context.Background(), []string{"list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		i18n.T("skill.list.builtin_tag"),
+		i18n.T("skill.list.builtin_source"),
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("清单缺 %q：\n%s", want, out)
+		}
+	}
+
+	loaded, err := s.execSkill(context.Background(), []string{"aquarius-diagrams"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded != i18n.Tf("skill.loaded_builtin", "name", "aquarius-diagrams") {
+		t.Fatalf("载入提示 = %q，want 不提目录", loaded)
 	}
 }

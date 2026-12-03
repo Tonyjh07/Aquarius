@@ -120,6 +120,7 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.skills.confirm_uninstall":  "确认卸载",
 	"ui.page.skills.update":             "更新",
 	"ui.page.skills.uninstall":          "卸载",
+	"ui.page.skills.builtin_tag":        "[内置]",
 	"ui.page.skills.remove_dir":         "移除",
 	"ui.page.skills.status_dir_added":   "已添加技能目录（立即生效）",
 	"ui.page.skills.status_rescanned":   "已重新扫描技能目录",

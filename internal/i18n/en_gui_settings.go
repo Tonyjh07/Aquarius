@@ -141,6 +141,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.skill.meta.file":    "single-file install",
 	"ui.settings.skill.meta.dir":     "folder install",
 	"ui.settings.skill.meta.manual":  "manually placed",
+	"ui.settings.skill.meta.builtin": "built in (ships with the app, cannot be removed)",
 	"ui.settings.skill.meta.updated": "updated {at}",
 	"ui.settings.skill.dir_fallback": "{path} (fallback, cannot be removed)",
 

@@ -45,9 +45,15 @@ func (s *Session) execSkill(ctx context.Context, args []string) (string, error) 
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, skillInjectNoteFmt, doc.Info.Name)
-	b.WriteString(doc.Body)
-	fmt.Fprintf(&b, skillInjectDirFmt, doc.Info.Dir)
+	if doc.Info.Builtin {
+		fmt.Fprintf(&b, skillInjectBuiltinFmt, doc.Info.Name)
+		b.WriteString(doc.Body)
+		b.WriteString(skillInjectBuiltinTail)
+	} else {
+		fmt.Fprintf(&b, skillInjectNoteFmt, doc.Info.Name)
+		b.WriteString(doc.Body)
+		fmt.Fprintf(&b, skillInjectDirFmt, doc.Info.Dir)
+	}
 
 	noTrigger := false
 	in := port.Injection{
@@ -77,6 +83,9 @@ func (s *Session) execSkill(ctx context.Context, args []string) (string, error) 
 	if _, err := s.replayHistory(ctx, "replay.verb.skill_loaded"); err != nil {
 		return "", err
 	}
+	if doc.Info.Builtin {
+		return i18n.Tf("skill.loaded_builtin", "name", doc.Info.Name), nil
+	}
 	return i18n.Tf("skill.loaded", "name", doc.Info.Name, "dir", doc.Info.Dir), nil
 }
 
@@ -93,8 +102,14 @@ func (s *Session) skillList(ctx context.Context) (string, error) {
 	} else {
 		b.WriteString(i18n.Tf("skill.list.head", "n", len(list)))
 		for _, sk := range list {
-			b.WriteString(i18n.Tf("skill.list.item", "name", sk.Name, "desc", oneLineUser(sk.Description)))
-			b.WriteString(i18n.Tf("skill.list.source", "source", sk.Source))
+			name := sk.Name
+			source := sk.Source
+			if sk.Builtin {
+				name += " " + i18n.T("skill.list.builtin_tag")
+				source = i18n.T("skill.list.builtin_source")
+			}
+			b.WriteString(i18n.Tf("skill.list.item", "name", name, "desc", oneLineUser(sk.Description)))
+			b.WriteString(i18n.Tf("skill.list.source", "source", source))
 		}
 		b.WriteString(i18n.T("skill.list.hint"))
 	}

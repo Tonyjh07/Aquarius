@@ -238,6 +238,13 @@ func (a *skillsAdmin) Snapshot() uigui.SkillsSnapshot {
 			Dir:         info.Dir,
 			Source:      info.Source,
 			Kind:        "external",
+			Builtin:     info.Builtin,
+		}
+		if info.Builtin {
+			// 内置技能没有目录、不能卸载、不参与安装面（HOST-3）；Kind 留空表示「没有来源可更新」。
+			st.Kind = ""
+			s.Skills = append(s.Skills, st)
+			continue
 		}
 		if managed != "" && pathInside(info.Dir, managed) {
 			st.Managed = true

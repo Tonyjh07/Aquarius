@@ -12,8 +12,10 @@ var ErrSkillNotFound = errors.New("skill not found")
 type SkillInfo struct {
 	Name        string // frontmatter name（= 目录名；小写字母/数字/连字符）
 	Description string // frontmatter description：做什么 + 什么时候该用
-	Dir         string // 技能目录绝对路径（references/、scripts/ 的锚点）
-	Source      string // 命中的技能根（多根时说明「哪一份生效了」）
+	Dir         string // 技能目录绝对路径（references/、scripts/ 的锚点）；内置技能为空
+	Source      string // 命中的技能根（多根时说明「哪一份生效了」）；内置技能为 "builtin"
+	// Builtin 编译进二进制的技能（HOST-3）：没有目录、不参与清单预算裁剪、不归用户卸载。
+	Builtin bool
 }
 
 // SkillContent 按名载入的技能正文（D201 规则三第二级）。

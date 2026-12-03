@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
@@ -67,6 +68,18 @@ func writeSkill(t *testing.T, dir, name, desc string) string {
 	return p
 }
 
+// diskStates 只看磁盘上的技能：内置技能（HOST-3）恒在快照最前，而这些用例关心的是
+// 安装副本与外部根的归属，把内置段算进去只会让每条断言先减同一个常数。
+func diskStates(list []uigui.SkillState) []uigui.SkillState {
+	out := make([]uigui.SkillState, 0, len(list))
+	for _, s := range list {
+		if !s.Builtin {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // TestSkillsAdminInstallAndSnapshot 安装 → 快照出现该技能（managed + 来源种类 + 可更新标记）。
 func TestSkillsAdminInstallAndSnapshot(t *testing.T) {
 	t.Parallel()
@@ -74,7 +87,7 @@ func TestSkillsAdminInstallAndSnapshot(t *testing.T) {
 	sa := &skillsAdmin{w: w}
 	src := writeSkill(t, filepath.Join(t.TempDir(), "pdf"), "pdf", "Fill PDF forms.")
 
-	if before := sa.Snapshot(); before.Revision != 0 || len(before.Skills) != 0 {
+	if before := sa.Snapshot(); before.Revision != 0 || len(diskStates(before.Skills)) != 0 {
 		t.Fatalf("初始快照 = %+v", before)
 	}
 	msg, err := sa.Install(src)
@@ -90,10 +103,11 @@ func TestSkillsAdminInstallAndSnapshot(t *testing.T) {
 		t.Fatalf("Revision = %d, want 1", w.skillsRev.Load())
 	}
 	snap := sa.Snapshot()
-	if len(snap.Skills) != 1 {
+	disk := diskStates(snap.Skills)
+	if len(disk) != 1 {
 		t.Fatalf("快照技能 = %+v", snap.Skills)
 	}
-	st := snap.Skills[0]
+	st := disk[0]
 	if st.Name != "pdf" || !st.Managed || st.Kind != skillfs.KindFile || st.Updatable {
 		t.Fatalf("技能快照 = %+v（单文件来源不可更新）", st)
 	}
@@ -118,7 +132,7 @@ func TestSkillsAdminInstallAndSnapshot(t *testing.T) {
 	if w.skillsRev.Load() != 2 {
 		t.Fatalf("卸载后 Revision = %d, want 2", w.skillsRev.Load())
 	}
-	if got := sa.Snapshot(); len(got.Skills) != 0 {
+	if got := sa.Snapshot(); len(diskStates(got.Skills)) != 0 {
 		t.Fatalf("卸载后仍有技能 = %+v", got.Skills)
 	}
 }
@@ -132,10 +146,11 @@ func TestSkillsAdminExternalAndManaged(t *testing.T) {
 	sa := &skillsAdmin{w: w}
 
 	snap := sa.Snapshot()
-	if len(snap.Skills) != 1 || snap.Skills[0].Name != "lint" {
+	disk := diskStates(snap.Skills)
+	if len(disk) != 1 || disk[0].Name != "lint" {
 		t.Fatalf("快照技能 = %+v", snap.Skills)
 	}
-	if snap.Skills[0].Managed {
+	if disk[0].Managed {
 		t.Fatal("外部根里的技能不该标 managed（否则界面会给卸载按钮）")
 	}
 	if len(snap.Dirs) != 2 || snap.Dirs[0].Fallback || !snap.Dirs[1].Fallback {
@@ -264,5 +279,21 @@ func TestSkillsAdminAppAdapter(t *testing.T) {
 	}
 	if err := app.Remove(context.Background(), "alpha"); err == nil {
 		t.Fatal("重复卸载应报错")
+	}
+}
+
+// TestSkillsAdminRejectsBuiltinName 内置技能占住名字（HOST-3）：用户装同名的会被拒，并说清
+// 是被谁占的——否则装上去也永远不生效（Catalog 里内置永远先命中），用户只会以为装失败。
+func TestSkillsAdminRejectsBuiltinName(t *testing.T) {
+	t.Parallel()
+	w := newSkillsWiring(t)
+	sa := &skillsAdmin{w: w}
+	src := writeSkill(t, filepath.Join(t.TempDir(), "aquarius-diagrams"), "aquarius-diagrams", "A shadow copy.")
+	_, err := sa.Install(src)
+	if err == nil {
+		t.Fatal("与内置同名的安装居然成功了")
+	}
+	if !strings.Contains(err.Error(), "aquarius-diagrams") || !strings.Contains(err.Error(), "builtin") {
+		t.Fatalf("拒装原因 = %v，want 指名同名内置技能", err)
 	}
 }

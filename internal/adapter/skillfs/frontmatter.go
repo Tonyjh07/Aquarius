@@ -43,6 +43,12 @@ func readSkill(path string) (fm frontmatter, body string, bodyLine int, err erro
 	if len(data) > maxSkillFileBytes {
 		return fm, "", 0, errSkillFileTooLarge
 	}
+	return parseSkillText(data)
+}
+
+// parseSkillText 解析 SKILL.md 的文本形态。抽出来是因为内置技能（HOST-3）来自 embed 的
+// 字节而不是磁盘：校验规则必须与用户装的技能完全一致，否则内置那两篇会成为唯一的例外。
+func parseSkillText(data []byte) (fm frontmatter, body string, bodyLine int, err error) {
 	text := normalizeText(data)
 
 	lines := strings.Split(text, "\n")

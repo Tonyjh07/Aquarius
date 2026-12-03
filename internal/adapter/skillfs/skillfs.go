@@ -52,7 +52,9 @@ type Catalog struct {
 // entry 一条已通过校验的技能。
 type entry struct {
 	info port.SkillInfo
-	path string // SKILL.md 绝对路径
+	path string // SKILL.md 绝对路径（内置技能为空）
+	// builtin 非空 = 编译进二进制的技能：正文来自内存，没有目录也没有续读（HOST-3）。
+	builtin *Builtin
 }
 
 // New 建目录并扫描一次。扫描失败不返回错误：坏目录/坏技能都进 Warnings。
@@ -82,13 +84,26 @@ func normalizeDirs(dirs []string) []string {
 }
 
 // Rescan 重新扫描全部技能根（启动、安装/卸载后、设置页「重新扫描」）。
+//
+// 内置技能先入列（HOST-3）：它们排清单最前，且先占住名字——用户在磁盘上放一份同名的，
+// 会被当作重复跳过并给一句「与内置技能冲突」，而不是悄悄盖掉内置的那份。
 func (c *Catalog) Rescan() {
-	var skills []entry
-	var warnings []string
-	owner := map[string]string{} // name → 目录（同名先命中者胜）
+	skills := make([]entry, 0, len(builtinSkills))
+	warnings := make([]string, 0)
+	owner := map[string]string{} // name → 目录（同名先命中者胜；内置以 "builtin" 占位）
 	c.mu.RLock()
 	dirs := append([]string(nil), c.dirs...)
 	c.mu.RUnlock()
+	for i := range builtinSkills {
+		b := &builtinSkills[i]
+		owner[b.Name] = builtinSource
+		skills = append(skills, entry{builtin: b, info: port.SkillInfo{
+			Name:        b.Name,
+			Description: b.Description,
+			Source:      builtinSource,
+			Builtin:     true,
+		}})
+	}
 	for _, root := range dirs {
 		fi, err := os.Stat(root)
 		if err != nil || !fi.IsDir() {
@@ -143,6 +158,10 @@ func (c *Catalog) addSkill(dir, path, root string, skills *[]entry, warnings *[]
 		return
 	}
 	if prev, ok := owner[fm.Name]; ok {
+		if prev == builtinSource {
+			*warnings = append(*warnings, i18n.Tf("skill.err.skill_builtin_conflict", "name", fm.Name, "dir", dir))
+			return
+		}
 		*warnings = append(*warnings, i18n.Tf("skill.err.skill_duplicate", "name", fm.Name, "prev", prev, "dir", dir))
 		return
 	}
@@ -190,6 +209,15 @@ func (c *Catalog) Load(ctx context.Context, name string) (port.SkillContent, err
 	c.mu.RUnlock()
 	if found == nil {
 		return port.SkillContent{}, fmt.Errorf("%w: %q", port.ErrSkillNotFound, name)
+	}
+	// 内置技能：正文来自二进制（HOST-3）。没有路径也没有续读——正文本来就只有几 KiB，
+	// 不需要按行分页，`Path` 留空让工具层跳过续读提示。
+	if found.builtin != nil {
+		return port.SkillContent{
+			Info:     found.info,
+			Body:     found.builtin.Body,
+			BodyLine: 1,
+		}, nil
 	}
 	fm, body, bodyLine, err := readSkill(found.path)
 	if err != nil {

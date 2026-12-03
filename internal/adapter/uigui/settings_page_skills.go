@@ -230,7 +230,11 @@ func (f *settingsForm) skillItemRow(gtx layout.Context, th *material.Theme, st S
 			return layout.Inset{Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return material.Body1(th, st.Name).Layout(gtx)
+						name := st.Name
+						if st.Builtin {
+							name += " " + i18n.T("ui.page.skills.builtin_tag")
+						}
+						return material.Body1(th, name).Layout(gtx)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						l := material.Body2(th, oneLineText(st.Description, 160))

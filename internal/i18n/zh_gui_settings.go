@@ -142,6 +142,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.skill.meta.file":    "单文件安装",
 	"ui.settings.skill.meta.dir":     "文件夹安装",
 	"ui.settings.skill.meta.manual":  "手工放置",
+	"ui.settings.skill.meta.builtin": "内置（随程序发布，无法卸载）",
 	"ui.settings.skill.meta.updated": "更新于 {at}",
 	"ui.settings.skill.dir_fallback": "{path}（兜底，不可删）",
 

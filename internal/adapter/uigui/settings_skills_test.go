@@ -243,6 +243,8 @@ func TestSkillMetaLine(t *testing.T) {
 		{SkillState{Kind: "git", Updated: "2026-10-22", Dir: "/d"}, "git 安装 · 更新于 2026-10-22 · /d"},
 		{SkillState{Kind: "zip", Dir: "/d"}, "压缩包安装 · /d"},
 		{SkillState{Dir: "/d"}, "手工放置 · /d"},
+		// 内置技能（HOST-3）：没有目录也没有更新时间，只报来源——不能拼出一个以「 · 」结尾的行。
+		{SkillState{Builtin: true, Source: "builtin"}, i18n.T("ui.settings.skill.meta.builtin")},
 	}
 	for _, c := range cases {
 		if got := c.st.metaLine(); got != c.want {
