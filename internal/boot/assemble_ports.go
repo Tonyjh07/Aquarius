@@ -716,8 +716,11 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	webSearch, webFetch := w.buildWeb(ctx)
 	// D201：技能清单（config 追加根在前，<profile>/skills 恒垫底）。坏技能只记警告，
 	// 不阻断启动——先扫一次，把跳过的条目打到 stderr（/skill 里也能再看）。
-	skills := skillfs.New(skillfs.Options{Dirs: append(append([]string{}, w.cfg.Skills.Dirs...),
-		filepath.Join(w.profileDir, "skills"))})
+	skills := skillfs.New(skillfs.Options{
+		Dirs: append(append([]string{}, w.cfg.Skills.Dirs...),
+			filepath.Join(w.profileDir, "skills")),
+		Disabled: w.cfg.Skills.Disabled, // HOST-4：隐藏的内置技能（启动即不出现）
+	})
 	for _, warn := range skills.Warnings(ctx) {
 		w.note(logging.LevelWarn, logging.Skill, "log.skill.entry_skipped",
 			"log.act.skip", "text", warn)

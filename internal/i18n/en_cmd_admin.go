@@ -32,6 +32,7 @@ var enCmdAdminTexts = map[string]string{
 	"cmd.skills.err.dir_missing":        "{dir} does not exist or is not a directory",
 	"cmd.skills.err.builtin_dir_add":    "This is the built-in fallback skill directory; no need to add it",
 	"cmd.skills.err.dir_exists":         "Skill directory {dir} is already in the list",
+	"cmd.skills.err.not_builtin":        "{name} is not a built-in skill; only built-in skills can be hidden",
 	"cmd.skills.err.builtin_dir_remove": "The built-in fallback skill directory cannot be removed",
 	"cmd.skills.err.dir_not_listed":     "Skill directory {dir} is not in the list (it may have been removed)",
 	"cmd.skills.summary.zero":           "{verb} 0 skills",

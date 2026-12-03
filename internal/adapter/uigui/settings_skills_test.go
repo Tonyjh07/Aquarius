@@ -21,6 +21,8 @@ type fakeSkillsAdmin struct {
 	added    []string
 	removedD []string
 	rescans  int
+	hidden   []string
+	restored []string
 	err      error
 	status   string
 }
@@ -65,6 +67,15 @@ func (f *fakeSkillsAdmin) AddDir(dir string) error {
 
 func (f *fakeSkillsAdmin) RemoveDir(dir string) error {
 	f.removedD = append(f.removedD, dir)
+	return f.err
+}
+
+func (f *fakeSkillsAdmin) SetBuiltinEnabled(name string, enabled bool) error {
+	if enabled {
+		f.restored = append(f.restored, name)
+	} else {
+		f.hidden = append(f.hidden, name)
+	}
 	return f.err
 }
 
@@ -245,6 +256,9 @@ func TestSkillMetaLine(t *testing.T) {
 		{SkillState{Dir: "/d"}, "手工放置 · /d"},
 		// 内置技能（HOST-3）：没有目录也没有更新时间，只报来源——不能拼出一个以「 · 」结尾的行。
 		{SkillState{Builtin: true, Source: "builtin"}, i18n.T("ui.settings.skill.meta.builtin")},
+		// 隐藏的内置技能（HOST-4）：行还在页上（要给恢复入口），元信息得说清它现在不可见。
+		{SkillState{Builtin: true, Hidden: true, Source: "builtin"},
+			i18n.T("ui.settings.skill.meta.builtin_hidden")},
 	}
 	for _, c := range cases {
 		if got := c.st.metaLine(); got != c.want {
@@ -263,5 +277,32 @@ func TestSkillDirFallbackLabel(t *testing.T) {
 	}
 	if got := (SkillDir{Path: "/extra"}).skillDirLabel(); got != "/extra" {
 		t.Fatalf("额外根不该标兜底：%q", got)
+	}
+}
+
+// TestSkillsPageHiddenBuiltinRow 隐藏的内置技能仍然占一行（HOST-4）：藏起来就找不到恢复
+// 入口了；同时它不该被算成空清单。
+func TestSkillsPageHiddenBuiltinRow(t *testing.T) {
+	t.Parallel()
+	admin := &fakeSkillsAdmin{snap: SkillsSnapshot{
+		Revision: 1,
+		Skills: []SkillState{
+			{Name: "aquarius-diagrams", Builtin: true},
+			{Name: "aquarius-deliverables", Builtin: true, Hidden: true},
+		},
+	}}
+	f, _ := skillsForm(t, admin)
+	rows := f.pageRows(pageSkills)
+	items := 0
+	for _, r := range rows {
+		if r.kind == rowSkillItem {
+			items++
+		}
+	}
+	if items != 2 {
+		t.Fatalf("技能行 = %d，want 2（隐藏的那条也要在页上）", items)
+	}
+	if hasRowKind(rows, rowSkillEmpty) {
+		t.Error("只有内置技能时不该显示空态引导")
 	}
 }

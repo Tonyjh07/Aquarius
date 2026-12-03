@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-03 @ 3af6a7f -->
+<!-- docs-sync: 2026-12-03 @ b0a8dda -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -489,6 +489,7 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `skills.dirs` | []string | `[]` | 追加技能根（**绝对路径**，按声明序优先）；空 = 只用 `<profile>/skills` |
+| `skills.disabled` | []string | `[]` | 隐藏的**内置**技能名（`aquarius-diagrams` / `aquarius-deliverables`）。隐藏后清单与载入都当它不存在——模型看不见也载不到；名字仍被内置占着，装同名的照样拒。设置窗「技能」页的「隐藏 / 恢复」开关写这个键；非内置名字忽略 |
 
 - 每个技能根下最多找两层（根自身 / 一级子目录 / 二级子目录）的 `SKILL.md`；**目录名必须与
   frontmatter 的 `name` 相同**（小写字母、数字、连字符，≤64 字符）。

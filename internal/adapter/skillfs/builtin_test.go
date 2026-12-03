@@ -120,3 +120,63 @@ func TestBuiltinEmbeddedFilesExist(t *testing.T) {
 		}
 	}
 }
+
+// TestBuiltinHiddenIsGoneButRestorable 隐藏的内置技能（HOST-4）：清单、载入、候选名里都
+// 当它不存在；但 Hidden() 报得出来（用户要能找到恢复入口），名字仍被占着。
+func TestBuiltinHiddenIsGoneButRestorable(t *testing.T) {
+	name := builtinSkills[0].Name
+	c := New(Options{Disabled: []string{name}})
+
+	list, err := c.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		if s.Name == name {
+			t.Fatalf("隐藏的 %s 还在清单里：%+v", name, s)
+		}
+	}
+	if _, err := c.Load(context.Background(), name); err == nil {
+		t.Fatal("隐藏的技能居然载得到：等于没隐藏")
+	}
+	for _, n := range c.Names() {
+		if n == name {
+			t.Fatalf("隐藏的 %s 还在候选名里", name)
+		}
+	}
+	hidden := c.Hidden()
+	if len(hidden) != 1 || hidden[0].Name != name || !hidden[0].Builtin {
+		t.Fatalf("Hidden() = %+v，want 一条 %s", hidden, name)
+	}
+
+	// 恢复：名字从隐藏名单拿掉就回来。
+	c.SetDisabled(nil)
+	if _, err := c.Load(context.Background(), name); err != nil {
+		t.Fatalf("恢复之后载不到：%v", err)
+	}
+	if got := c.Hidden(); len(got) != 0 {
+		t.Fatalf("恢复后 Hidden() = %+v", got)
+	}
+}
+
+// TestHiddenBuiltinStillOwnsName 隐藏不等于让名字：磁盘上放一份同名的照样被跳过。
+// 反过来会让「隐藏 + 装同名」悄悄换掉正在用的那份，而用户以为自己只是关了个开关。
+func TestHiddenBuiltinStillOwnsName(t *testing.T) {
+	name := builtinSkills[0].Name
+	root := t.TempDir()
+	writeSkill(t, filepath.Join(root, name), name, "A shadow copy.", "shadow body")
+
+	c := New(Options{Dirs: []string{root}, Disabled: []string{name}})
+	if _, err := c.Load(context.Background(), name); err == nil {
+		t.Fatal("隐藏的槽位被磁盘副本填上了")
+	}
+	var conflicted bool
+	for _, w := range c.Warnings(context.Background()) {
+		if strings.Contains(w, name) {
+			conflicted = true
+		}
+	}
+	if !conflicted {
+		t.Fatalf("没有报内置冲突：%v", c.Warnings(context.Background()))
+	}
+}

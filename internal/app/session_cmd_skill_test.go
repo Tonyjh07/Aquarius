@@ -19,6 +19,8 @@ type fakeSkills struct {
 	list   []port.SkillInfo
 	bodies map[string]string
 	warns  []string
+	// hidden 被用户隐藏的内置技能（HOST-4）；与 list 分开，模拟真实清单只列可见项。
+	hidden []port.SkillInfo
 }
 
 func (f *fakeSkills) List(context.Context) ([]port.SkillInfo, error) { return f.list, nil }
@@ -41,6 +43,8 @@ func (f *fakeSkills) Load(_ context.Context, name string) (port.SkillContent, er
 }
 
 func (f *fakeSkills) Warnings(context.Context) []string { return f.warns }
+
+func (f *fakeSkills) Hidden() []port.SkillInfo { return f.hidden }
 
 // skillSession 造一个带技能清单的会话（其余同 newTestSession）。
 func skillSession(t *testing.T, cat port.SkillCatalog, streams ...*scriptStream) (*Session, *scriptLLM, *recorder) {
@@ -222,5 +226,35 @@ func TestSkillCommandBuiltin(t *testing.T) {
 	}
 	if loaded != i18n.Tf("skill.loaded_builtin", "name", "aquarius-diagrams") {
 		t.Fatalf("载入提示 = %q，want 不提目录", loaded)
+	}
+}
+
+// TestSkillListShowsHiddenBuiltins /skill list 单列隐藏的内置技能（HOST-4）：模型侧看不见
+// 它们是对的，但用户得知道「它还在、只是关掉了」，以及去哪儿恢复。
+func TestSkillListShowsHiddenBuiltins(t *testing.T) {
+	cat := &fakeSkills{
+		list: []port.SkillInfo{{Name: "pdf", Description: "Read PDFs.", Dir: "/skills/pdf", Source: "/skills"}},
+		hidden: []port.SkillInfo{{
+			Name: "aquarius-diagrams", Description: "Draw diagrams.", Source: "builtin", Builtin: true,
+		}},
+	}
+	s, _, _ := skillSession(t, cat)
+	out, err := s.execSkill(context.Background(), []string{"list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, i18n.Tf("skill.list.hidden_head", "n", 1)) {
+		t.Fatalf("清单没有隐藏段：\n%s", out)
+	}
+	if !strings.Contains(out, "aquarius-diagrams") || !strings.Contains(out, i18n.T("skill.list.hidden_tag")) {
+		t.Fatalf("隐藏段没列出技能名与标记：\n%s", out)
+	}
+	// 清单整体 TrimRight 掉了行尾换行，比较时也去掉。
+	if !strings.Contains(out, strings.TrimSpace(i18n.T("skill.list.hidden_hint"))) {
+		t.Fatalf("隐藏段没给出恢复入口：\n%s", out)
+	}
+	// 计数只算可见项：隐藏的不该混进「共 N 个可用技能」。
+	if !strings.Contains(out, i18n.Tf("skill.list.head", "n", 1)) {
+		t.Fatalf("可见计数把隐藏的也算进去了：\n%s", out)
 	}
 }

@@ -32,6 +32,9 @@ type SkillsAdmin interface {
 	AddDir(dir string) error
 	// RemoveDir 移除一个额外技能根（兜底根不可删）。
 	RemoveDir(dir string) error
+	// SetBuiltinEnabled 隐藏 / 恢复一个内置技能（HOST-4，写回 config `skills.disabled`）。
+	// 隐藏后模型看不见也载不到；行仍在页上（否则用户找不到恢复入口）。
+	SetBuiltinEnabled(name string, enabled bool) error
 }
 
 // SkillsSnapshot 「技能」页只读快照。
@@ -65,8 +68,9 @@ type SkillState struct {
 	// Updatable 是否有更新动作（git 与压缩包来源可更新；复制来源要重新导入）。
 	Updatable bool
 	// Builtin 编译进二进制的技能（HOST-3）：没有目录、不能卸载、不归安装面管。
-	// 隐藏开关是 HOST-4 的事，这里只保证显示上不冒充「用户装的」。
 	Builtin bool
+	// Hidden 被用户隐藏的内置技能（HOST-4）：仍在页上（要能恢复），但模型侧看不见。
+	Hidden bool
 }
 
 // SkillDir 一个生效的技能根。
@@ -190,6 +194,9 @@ func (st SkillState) metaLine() string {
 	parts := []string{}
 	if st.Builtin {
 		// 内置技能没有目录也没有更新时间：只报来源，别把空目录拼成一个「 · 」结尾。
+		if st.Hidden {
+			return i18n.T("ui.settings.skill.meta.builtin_hidden")
+		}
 		return i18n.T("ui.settings.skill.meta.builtin")
 	}
 	switch st.Kind {

@@ -6,6 +6,7 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -295,5 +296,78 @@ func TestSkillsAdminRejectsBuiltinName(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "aquarius-diagrams") || !strings.Contains(err.Error(), "builtin") {
 		t.Fatalf("拒装原因 = %v，want 指名同名内置技能", err)
+	}
+}
+
+// TestSetBuiltinEnabledWritesConfigAndHides 隐藏内置技能（HOST-4）：写回 config 的
+// `skills.disabled`、清单与载入立刻看不到、快照里留一行标 Hidden（用户要能恢复），
+// 且**不碰** `skills.dirs`（两把开关同在 `skills` 段里，整段重写就会互相清掉）。
+func TestSetBuiltinEnabledWritesConfigAndHides(t *testing.T) {
+	extra := t.TempDir()
+	w := newSkillsWiring(t, extra)
+	a := &skillsAdmin{w: w}
+	name := skillfs.Builtins()[0].Name
+
+	if err := a.SetBuiltinEnabled(name, false); err != nil {
+		t.Fatalf("隐藏：%v", err)
+	}
+	raw, err := os.ReadFile(w.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Skills struct {
+			Dirs     []string `json:"dirs"`
+			Disabled []string `json:"disabled"`
+		} `json:"skills"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("config 不是合法 JSON：%v\n%s", err, raw)
+	}
+	if len(cfg.Skills.Disabled) != 1 || cfg.Skills.Disabled[0] != name {
+		t.Fatalf("disabled = %v, want [%s]", cfg.Skills.Disabled, name)
+	}
+	if len(cfg.Skills.Dirs) != 1 || cfg.Skills.Dirs[0] != extra {
+		t.Fatalf("隐藏动了技能目录：dirs = %v, want [%s]", cfg.Skills.Dirs, extra)
+	}
+
+	snap := a.Snapshot()
+	var hidden *uigui.SkillState
+	for i := range snap.Skills {
+		if snap.Skills[i].Name == name {
+			hidden = &snap.Skills[i]
+		}
+	}
+	if hidden == nil || !hidden.Hidden || !hidden.Builtin {
+		t.Fatalf("快照里没有一行标 Hidden 的 %s：%+v", name, snap.Skills)
+	}
+
+	// 恢复：config 里那一条消失，技能回到清单。
+	if err := a.SetBuiltinEnabled(name, true); err != nil {
+		t.Fatalf("恢复：%v", err)
+	}
+	raw, err = os.ReadFile(w.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "disabled") {
+		t.Fatalf("全部恢复后还留着 disabled 键：\n%s", raw)
+	}
+	for _, st := range a.Snapshot().Skills {
+		if st.Name == name && st.Hidden {
+			t.Fatalf("恢复后仍标 Hidden：%+v", st)
+		}
+	}
+}
+
+// TestSetBuiltinEnabledRejectsUserSkill 只有内置技能能隐藏：用户装的返回错误而不是静默
+// 什么都不做（否则用户点了开关、界面说成功、技能却还在）。
+func TestSetBuiltinEnabledRejectsUserSkill(t *testing.T) {
+	w := newSkillsWiring(t)
+	a := &skillsAdmin{w: w}
+	err := a.SetBuiltinEnabled("user-made-skill", false)
+	want := i18n.Tf("cmd.skills.err.not_builtin", "name", "user-made-skill")
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v，want %q", err, want)
 	}
 }

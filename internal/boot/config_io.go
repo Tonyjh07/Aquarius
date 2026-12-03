@@ -63,14 +63,22 @@ var legacyConfigKeys = []string{
 // persistSkillDirs 把额外技能根写回 config 的 `skills.dirs`（设置窗「技能」页的目录增删）。
 //
 // 只写「额外目录」：兜底根 `<profile>/skills` 恒在最后，不进配置（D201 规则二）。
-// 空表 = 删除该键（老配置里只有空数组时不留下 `"dirs": []` 噪音）。
+// 空表 = 删掉 `dirs` 这个子键（老配置里只有空数组时不留下 `"dirs": []` 噪音）；`skills`
+// 段本身只在它空了之后才整段删——HOST-4 的 `disabled` 也在同一段里，整段删会顺手把用户
+// 的隐藏开关清掉。
 func (w *wiring) persistSkillDirs(dirs []string) error {
 	return persistConfig(w.cfgPath, func(generic map[string]any) {
+		sec, _ := generic["skills"].(map[string]any)
 		if len(dirs) == 0 {
-			delete(generic, "skills")
+			if sec == nil {
+				return
+			}
+			delete(sec, "dirs")
+			if len(sec) == 0 {
+				delete(generic, "skills")
+			}
 			return
 		}
-		sec, _ := generic["skills"].(map[string]any)
 		if sec == nil {
 			sec = map[string]any{}
 			generic["skills"] = sec
@@ -80,6 +88,33 @@ func (w *wiring) persistSkillDirs(dirs []string) error {
 			list = append(list, d)
 		}
 		sec["dirs"] = list
+	})
+}
+
+// persistSkillDisabled 把隐藏的内置技能名写回 config 的 `skills.disabled`（HOST-4）。
+// 空表 = 删掉子键（全部恢复时不留 `"disabled": []`）。
+func (w *wiring) persistSkillDisabled(names []string) error {
+	return persistConfig(w.cfgPath, func(generic map[string]any) {
+		sec, _ := generic["skills"].(map[string]any)
+		if len(names) == 0 {
+			if sec == nil {
+				return
+			}
+			delete(sec, "disabled")
+			if len(sec) == 0 {
+				delete(generic, "skills")
+			}
+			return
+		}
+		if sec == nil {
+			sec = map[string]any{}
+			generic["skills"] = sec
+		}
+		list := make([]any, 0, len(names))
+		for _, n := range names {
+			list = append(list, n)
+		}
+		sec["disabled"] = list
 	})
 }
 

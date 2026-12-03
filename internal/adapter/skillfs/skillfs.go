@@ -38,6 +38,11 @@ type Options struct {
 	// Dirs 技能根（**绝对路径**、按声明序，先命中者胜）。不存在的根只记警告。
 	// 调用方负责把兜底目录（<profile>/skills）排在最后。
 	Dirs []string
+	// Disabled 用户隐藏的**内置**技能名（HOST-4，config `skills.disabled`）。隐藏后
+	// List 与 Load 都当它不存在——模型看不见也载不到，效果等同没装；但名字仍被内置
+	// 占着（安装面照样拒同名），否则「隐藏之后装个同名的」会悄悄顶替一份没人在看的副本。
+	// 不内置的名字忽略（这条配置由设置面的开关写，用户手改错名字时不该产生别的影响）。
+	Disabled []string
 }
 
 // Catalog 技能清单（内存快照 + 显式重扫）。
@@ -47,6 +52,7 @@ type Catalog struct {
 	mu       sync.RWMutex
 	skills   []entry
 	warnings []string
+	disabled map[string]bool
 }
 
 // entry 一条已通过校验的技能。
@@ -59,9 +65,23 @@ type entry struct {
 
 // New 建目录并扫描一次。扫描失败不返回错误：坏目录/坏技能都进 Warnings。
 func New(opts Options) *Catalog {
-	c := &Catalog{dirs: normalizeDirs(opts.Dirs)}
+	c := &Catalog{dirs: normalizeDirs(opts.Dirs), disabled: disabledSet(opts.Disabled)}
 	c.Rescan()
 	return c
+}
+
+// disabledSet 隐藏名单 → 查表（去空、去重；大小写按名字规则本来就全小写）。
+func disabledSet(names []string) map[string]bool {
+	if len(names) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(names))
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" {
+			out[n] = true
+		}
+	}
+	return out
 }
 
 // normalizeDirs 去空、去重、规约路径（**不做**相对→绝对：无 cwd 可依，相对路径直接丢）。
@@ -93,10 +113,19 @@ func (c *Catalog) Rescan() {
 	owner := map[string]string{} // name → 目录（同名先命中者胜；内置以 "builtin" 占位）
 	c.mu.RLock()
 	dirs := append([]string(nil), c.dirs...)
+	hidden := make(map[string]bool, len(c.disabled))
+	for n, v := range c.disabled {
+		hidden[n] = v
+	}
 	c.mu.RUnlock()
 	for i := range builtinSkills {
 		b := &builtinSkills[i]
+		// 名字先占住（不管隐藏与否）：隐藏之后装一份同名的，安装面会拒；磁盘上放一份
+		// 同名的，这里照样跳过。用户的意思通常是「这条别烦我」，不是「换成我那份」。
 		owner[b.Name] = builtinSource
+		if hidden[b.Name] {
+			continue
+		}
 		skills = append(skills, entry{builtin: b, info: port.SkillInfo{
 			Name:        b.Name,
 			Description: b.Description,
@@ -259,6 +288,35 @@ func (c *Catalog) SetDirs(dirs []string) {
 	c.dirs = normalizeDirs(dirs)
 	c.mu.Unlock()
 	c.Rescan()
+}
+
+// SetDisabled 替换隐藏名单并重扫（设置面「隐藏 / 恢复」开关）：调用方负责先写回 config。
+func (c *Catalog) SetDisabled(names []string) {
+	next := disabledSet(names)
+	c.mu.Lock()
+	c.disabled = next
+	c.mu.Unlock()
+	c.Rescan()
+}
+
+// Hidden 被用户隐藏的内置技能（HOST-4）：`/skill list` 与设置面要能看见「它还在、只是
+// 关掉了」，否则用户找不到恢复入口。进的是用户面清单，不是 port.SkillCatalog——
+// 模型侧看不到它，这正是隐藏的目的。
+func (c *Catalog) Hidden() []port.SkillInfo {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]port.SkillInfo, 0, len(c.disabled))
+	for _, b := range builtinSkills {
+		if c.disabled[b.Name] {
+			out = append(out, port.SkillInfo{
+				Name:        b.Name,
+				Description: b.Description,
+				Source:      builtinSource,
+				Builtin:     true,
+			})
+		}
+	}
+	return out
 }
 
 // Names 按名字排序的可用技能名（工具报「名字打错了」时给候选，长度由调用方截断）。

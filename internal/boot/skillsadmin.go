@@ -15,6 +15,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -193,6 +194,36 @@ func (s skillActions) removeDir(dir string) error {
 	return nil
 }
 
+// setBuiltinEnabled 隐藏 / 恢复一个内置技能（HOST-4）：写回 config `skills.disabled` 再生效。
+//
+// 当前名单从清单里读（`Hidden()`），不在 wiring 上另存一份：两份状态一旦分叉，开关就会
+// 在「页上显示已隐藏、实际还能载入」这种状态下僵住。
+func (s skillActions) setBuiltinEnabled(name string, enabled bool) error {
+	if !skillfs.IsBuiltin(name) {
+		return errors.New(i18n.Tf("cmd.skills.err.not_builtin", "name", name))
+	}
+	cat, err := s.catalog()
+	if err != nil {
+		return err
+	}
+	next := make([]string, 0, 2)
+	for _, h := range cat.Hidden() {
+		if h.Name != name {
+			next = append(next, h.Name)
+		}
+	}
+	if !enabled {
+		next = append(next, name)
+	}
+	sort.Strings(next)
+	if err := s.w.persistSkillDisabled(next); err != nil {
+		return err
+	}
+	cat.SetDisabled(next)
+	s.w.skillsRev.Add(1)
+	return nil
+}
+
 // samePath 路径等价判定（Windows 大小写不敏感；其余平台按字面）。
 func samePath(a, b string) bool {
 	a, b = filepath.Clean(a), filepath.Clean(b)
@@ -262,6 +293,16 @@ func (a *skillsAdmin) Snapshot() uigui.SkillsSnapshot {
 	for _, d := range a.w.skills.Dirs() {
 		s.Dirs = append(s.Dirs, uigui.SkillDir{Path: d, Fallback: samePath(d, fallback)})
 	}
+	// 隐藏的内置技能也要进快照（HOST-4）：行留在页上才能恢复，只是标 [已隐藏]。
+	for _, info := range a.w.skills.Hidden() {
+		s.Skills = append(s.Skills, uigui.SkillState{
+			Name:        info.Name,
+			Description: info.Description,
+			Source:      info.Source,
+			Builtin:     true,
+			Hidden:      true,
+		})
+	}
 	s.Warnings = a.w.skills.Warnings(ctx)
 	return s
 }
@@ -289,6 +330,10 @@ func (a *skillsAdmin) Rescan() error { return a.actions().rescan() }
 func (a *skillsAdmin) AddDir(dir string) error { return a.actions().addDir(dir) }
 
 func (a *skillsAdmin) RemoveDir(dir string) error { return a.actions().removeDir(dir) }
+
+func (a *skillsAdmin) SetBuiltinEnabled(name string, enabled bool) error {
+	return a.actions().setBuiltinEnabled(name, enabled)
+}
 
 // summarizeSkillReport 安装/更新结果的一行摘要（用户面；跳过条目另起一行）。
 func summarizeSkillReport(verb string, rep skillfs.InstallReport) string {

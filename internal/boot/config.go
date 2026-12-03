@@ -313,6 +313,9 @@ func (c toolsConfig) toolsMode() (string, error) {
 // （本仓没有工作区/cwd 概念，相对路径无处可依，启动期直接报错而不是猜）。
 type skillsConfig struct {
 	Dirs []string `json:"dirs,omitempty"`
+	// Disabled 用户隐藏的内置技能名（HOST-4）：隐藏后清单与载入都当它不存在，名字仍被
+	// 内置占着（装同名的照样拒）。只写内置名——设置面只给内置技能这个开关。
+	Disabled []string `json:"disabled,omitempty"`
 }
 
 // outputConfig 输出器开关（§8；M3 启用 notify，tts 见 D179）。

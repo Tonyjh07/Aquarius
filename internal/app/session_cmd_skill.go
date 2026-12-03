@@ -113,6 +113,22 @@ func (s *Session) skillList(ctx context.Context) (string, error) {
 		}
 		b.WriteString(i18n.T("skill.list.hint"))
 	}
+	// 被用户隐藏的内置技能（HOST-4）：清单里看不见它们才是对的，但用户要能找到恢复入口，
+	// 所以这里单列一段并说明去哪儿恢复。可选能力——只有 skillfs.Catalog 实现，测试假件不必。
+	var hidden []port.SkillInfo
+	if h, ok := s.skills.(interface {
+		Hidden() []port.SkillInfo
+	}); ok {
+		hidden = h.Hidden()
+	}
+	if len(hidden) > 0 {
+		b.WriteString(i18n.Tf("skill.list.hidden_head", "n", len(hidden)))
+		for _, sk := range hidden {
+			name := sk.Name + " " + i18n.T("skill.list.builtin_tag") + " " + i18n.T("skill.list.hidden_tag")
+			b.WriteString(i18n.Tf("skill.list.item", "name", name, "desc", oneLineUser(sk.Description)))
+			b.WriteString(i18n.T("skill.list.hidden_hint"))
+		}
+	}
 	if warns := s.skills.Warnings(ctx); len(warns) > 0 {
 		b.WriteString(i18n.Tf("skill.list.warnings_head", "n", len(warns)))
 		for _, w := range warns {

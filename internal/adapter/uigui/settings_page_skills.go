@@ -207,6 +207,25 @@ func (skillsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 					}
 					return i18n.Tf("ui.page.skills.status_uninstalled", "name", name), nil
 				})
+			case strings.HasPrefix(key, "bi:"):
+				// 内置技能的隐藏 / 恢复：行留在页上（隐藏后是「恢复」入口），只换模型侧可见性。
+				name := strings.TrimPrefix(key, "bi:")
+				hide := true
+				for _, st := range f.skillsSnap.Skills {
+					if st.Name == name {
+						hide = !st.Hidden
+						break
+					}
+				}
+				u.skillsAsync(f, func() (string, error) {
+					if err := f.skills.SetBuiltinEnabled(name, !hide); err != nil {
+						return "", err
+					}
+					if hide {
+						return i18n.Tf("ui.page.skills.status_hidden", "name", name), nil
+					}
+					return i18n.Tf("ui.page.skills.status_restored", "name", name), nil
+				})
 			case strings.HasPrefix(key, "dir:"):
 				dir := strings.TrimPrefix(key, "dir:")
 				u.skillsAsync(f, func() (string, error) {
@@ -234,6 +253,9 @@ func (f *settingsForm) skillItemRow(gtx layout.Context, th *material.Theme, st S
 						if st.Builtin {
 							name += " " + i18n.T("ui.page.skills.builtin_tag")
 						}
+						if st.Hidden {
+							name += " " + i18n.T("ui.page.skills.hidden_tag")
+						}
 						return material.Body1(th, name).Layout(gtx)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -250,6 +272,16 @@ func (f *settingsForm) skillItemRow(gtx layout.Context, th *material.Theme, st S
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			// 内置技能：只给「隐藏 / 恢复」一个开关（没有卸载，也没有目录）。
+			if st.Builtin {
+				label := i18n.T("ui.page.skills.hide")
+				if st.Hidden {
+					label = i18n.T("ui.page.skills.restore")
+				}
+				return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return f.skillActionButton(gtx, th, "bi:"+st.Name, label, paperBtnSecondary)
+				})
+			}
 			if !st.Managed {
 				return layout.Dimensions{}
 			}
