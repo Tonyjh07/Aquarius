@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -44,6 +45,9 @@ type Deps struct {
 	Delegates port.Delegate
 	// DelegateAgents 可用代理的装配期快照（工具描述里列出；PATH 不随运行变）。
 	DelegateAgents []port.DelegateInfo
+	// Host 宿主说明的事实来源（HOST-2）。DataDir 为空 = 本构建没有可说的，host_help 不注册
+	// （与 delegate 同规则：不给必然失败的入口）。
+	Host HostFacts
 }
 
 // New 返回全部内置工具实例（main 装配进 ToolRunner；实例无状态）。
@@ -86,7 +90,15 @@ func allTools(d Deps) []port.Tool {
 		&webFetchTool{fetch: d.WebFetch, maxChars: d.WebMaxChars},
 		&skillTool{skills: d.Skills},
 	}
-	return append(base, delegateTools(d)...)
+	return append(append(base, hostTools(d)...), delegateTools(d)...)
+}
+
+// hostTools host_help（HOST-2）：没有数据目录就没有可说的，连入口都不出现。
+func hostTools(d Deps) []port.Tool {
+	if strings.TrimSpace(d.Host.DataDir) == "" {
+		return nil
+	}
+	return []port.Tool{&hostHelp{d: d.Host}}
 }
 
 // delegateTools delegate* 工具集（零可用代理时为空：连入口都不出现）。
@@ -108,17 +120,23 @@ func delegateTools(d Deps) []port.Tool {
 // 代理之后，用户更没有地方把其中某一个关掉（只能改 config 的 tools.disabled 手写）。
 var delegateNames = []string{"delegate", "delegate_wait", "delegate_kill"}
 
+// hostNames 恒注册的内置工具里，Host 依赖缺失时不注册的那一个（HOST-2）。
+//
+// 与 delegateNames 同构：管理页要能看见并停用它，模型面则在没有事实可讲时不出现。
+var hostNames = []string{"host_help"}
+
 // Names 内置工具名清单（装配序；S6/D143 工具管理页清单的事实源）。
 //
-// 尾部三个 delegate* 恒在名单里，但不一定在工具表里（零可用代理时不注册）：管理页要能
-// 看见并停用这三个工具，模型面则不该出现一个必然失败的入口。测试锁定「前三段 = New(Deps{})
-// 的名、末三个 = delegateNames」。
+// 尾部 host_help 与三个 delegate* 恒在名单里，但不一定在工具表里（没有数据目录/零可用代理
+// 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。测试锁定
+// 「前三段 = New(Deps{}) 的名、其后 = hostNames、末三个 = delegateNames」。
 func Names() []string {
 	all := allTools(Deps{})
-	out := make([]string, 0, len(all)+len(delegateNames))
+	out := make([]string, 0, len(all)+len(hostNames)+len(delegateNames))
 	for _, t := range all {
 		out = append(out, t.Spec().Name)
 	}
+	out = append(out, hostNames...)
 	return append(out, delegateNames...)
 }
 
@@ -156,6 +174,7 @@ var displayNameKeys = map[string]string{
 	"web_search":     "tool.label.web_search",
 	"web_fetch":      "tool.label.web_fetch",
 	"skill":          "tool.label.skill",
+	"host_help":      "tool.label.host_help",
 	"delegate":       "tool.label.delegate",
 	"delegate_wait":  "tool.label.delegate_wait",
 	"delegate_kill":  "tool.label.delegate_kill",

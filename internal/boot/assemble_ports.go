@@ -747,6 +747,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		return fmt.Errorf("%s: %w", i18n.T("cmd.asm.err.characters_dir"), err)
 	}
 	w.characters = charStore
+	hostFacts := w.hostFacts() // HOST-2：与 `@host` 常驻块同源
 	builtinTools := toolbuiltin.New(toolbuiltin.Deps{
 		Memory: w.merged,
 		PathOf: func(name string) (string, bool) {
@@ -767,6 +768,15 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		Skills:         skills,      // D201：skill 工具（nil 时工具明确报「本构建未提供」）
 		Delegates:      w.delegates, // §5.18：零可用代理时这三个工具不注册
 		DelegateAgents: w.delegateAgents,
+		// HOST-2：host_help 的事实面与 `@host` 常驻块同源；命令清单经原子槽取会话快照
+		// （工具装配早于会话构造，取用时已就绪）。
+		Host: toolbuiltin.HostFacts{
+			Surface:  hostFacts.Surface,
+			Render:   hostFacts.Render,
+			DataDir:  hostFacts.DataDir,
+			Sandbox:  w.sandboxDir,
+			Commands: sessionCommands{p: &w.sessPtr},
+		},
 	}) // S6/D143：内置工具禁用集（config tools.disabled 推导；启动期定值，运行期经
 	// toolsAdmin.SetBuiltinEnabled 热更——不再装配期摘 think）。
 	w.disabledTools = newDisabledHolder(w.builtinDisabled())

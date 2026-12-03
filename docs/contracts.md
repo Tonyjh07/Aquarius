@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-03 @ 60295d5 -->
+<!-- docs-sync: 2026-12-03 @ a1aa675 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -251,6 +251,7 @@
 | `web_search` | 联网搜索（D197）：按配置顺序换家，回填里注明实际应答者与降级痕迹 | Safe |
 | `web_fetch` | 抓取网页转 Markdown（D197）：本地实现遵守 `robots.txt` 并拒绝内网目标 | Safe |
 | `skill` | 载入已安装技能（D201）：回填 `SKILL.md` 正文 + 技能目录绝对路径；**零技能时也照常注册**，执行时报 `no skills are installed` | Safe |
+| `host_help` | 宿主说明（HOST-2/D369）：无参给索引，`topic` 取 `commands`（命令名与参数用例，与 `/help` 同一张表）/ `render`（渲染约定、受支持图类型、正例反例）/ `storage`（目录树与哪些能删）/ `export`（格式方向与是否无损）/ `limits`（本构建做不到什么）。单页封顶 4 KiB，超长按行截断并说明。命令与格式的**本地化描述不搬**（模型面英文，D36），只给结构性事实 | Safe |
 | `delegate` | 把一件复杂任务**整个**交给外部 ACP 代理（D244/D261，§5.18）：派活即返句柄，报告晚些经注入到达，只收回**报告 + 一行摘要**。ESC → `session/cancel`；每会话 2 路、全局 4 | Confirm |
 | `delegate_wait` | 等一次转交到终态并回填报告（本轮就要结果时用）。**不吃默认工具超时**（时长由对方决定） | Safe |
 | `delegate_kill` | 停止一次转交（`session/cancel` → 等 `cancelled` → 宽限后杀进程组），按任务分路 | Safe |

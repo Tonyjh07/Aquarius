@@ -182,6 +182,30 @@ func uiKindDefault(kind string) string {
 // 的答案不同（气泡里的 Markdown / 终端里的 Markdown / 纯文本），这个判断只在这里做得了。
 //
 // 只说界面与渲染结果，不写渲染库也不写操作系统：Gio 是实现细节，系统名归 `@env.platform`。
+// hostRender 本构建实际能渲染什么（HOST-1 的 `@host.render`）：只在图形界面里出像素，
+// 命令行与纯文本终端保持源码。写错一句比不写更糟——模型据此决定用图还是用文字。
+func hostRender(kind string) []string {
+	if kind != "gui" {
+		return []string{"Markdown structure renders; math and diagram fences are shown as source text."}
+	}
+	return []string{
+		"Markdown structure blocks, block math (a paragraph that is exactly $$...$$) and inline " +
+			"math ($...$ inside a sentence) are typeset.",
+		"Mermaid fences are drawn as images for flowchart, sequence, class, er and state syntax; " +
+			"other diagram types and unparsable source stay as code blocks with a note saying why.",
+	}
+}
+
+// hostFacts 给 `@host` 的常驻事实。常驻块与 host_help 的说明页必须同源：两处各拼一份，
+// 迟早出现「常驻块说能画图、说明页说不能」这类自相矛盾，而模型两边都读。
+func (w *wiring) hostFacts() app.HostFacts {
+	return app.HostFacts{
+		Surface: hostSurface(w.cfg.UI.Kind),
+		Render:  hostRender(w.cfg.UI.Kind),
+		DataDir: w.profileDir,
+	}
+}
+
 func hostSurface(kind string) string {
 	switch kind {
 	case "gui":
@@ -524,15 +548,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	personaSpec := w.cfg.promptSpec()
 	// HOST-1：宿主自述是内置模块 `@host`（默认人格引用它，用户自定义人格可引用或忽略）。
 	// 只写「这条构建里为真」的——写错比不写更糟，模型据此决定用图还是用文字、把结果塞
-	// 气泡还是写文件。渲染能力一栏跟着实际落地的能力走（MATH-1a 块级、MATH-1b 行内公式
-	// 都已成真），图（MERMAID-1）落地前仍按源码显示。
-	personaSpec.Host = app.HostFacts{
-		Surface: hostSurface(w.cfg.UI.Kind),
-		Render: []string{"Markdown structure blocks, block math (a paragraph that is exactly " +
-			"$$...$$) and inline math ($...$ inside a sentence) are typeset; diagram fences " +
-			"still show as source text, so prefer prose over diagram syntax"},
-		DataDir: w.profileDir,
-	}
+	// 气泡还是写文件。渲染能力一栏按界面形态给（公式与图只在 GUI 里出像素）。
+	// HelpTool：host_help 已注册，末行指向它（HOST-2）。
+	personaSpec.Host = w.hostFacts()
+	personaSpec.Host.HelpTool = true
 	agentPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, nil)
 	sessPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, systemClock{}.Now)
 	if _, missing := agentPersona.Compose(); len(missing) > 0 {

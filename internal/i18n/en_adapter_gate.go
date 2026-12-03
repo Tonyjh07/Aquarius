@@ -100,6 +100,7 @@ var enAdapterGateTexts = map[string]string{
 	"tool.label.web_search":     "Web search",
 	"tool.label.web_fetch":      "Read web page",
 	"tool.label.skill":          "Load skill",
+	"tool.label.host_help":      "Host help",
 	"tool.label.delegate":       "Delegate to external agent",
 	"tool.label.delegate_wait":  "Wait for delegation",
 	"tool.label.delegate_kill":  "Stop delegation",

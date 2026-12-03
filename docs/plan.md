@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-03 @ 3af6a7f -->
+<!-- docs-sync: 2026-12-03 @ a1aa675 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -98,19 +98,18 @@
   - **验收**：让模型写一个 `flowchart TB` 加孤零零的 `-->`，界面上能看到一条来源为「图重写」的
     注入节点、模型自动重写、图出得来；连续两次写错时停手且只多 2 条节点；`ui.diagram.repair=off`
     时一次都不触发；`-race` 下注入与轮末并发不丢节点。
-- **HOST · 让模型知道自己手里有什么**（剩余约 9 小时）：渲染做出来但模型不知道，等于白做——
+- **HOST · 让模型知道自己手里有什么**（剩余约 5 小时）：渲染做出来但模型不知道，等于白做——
   它照样会写 `$$…$$` 之外的怪写法，也照样把长清单塞进气泡。分三层，判据一条：
   **内容会不会随这次构建或这份配置变——会变就生成，不变才写字。**
   - **HOST-1 · 常驻宿主块**：**已落地**为内置人格模块 `@host`（不每轮重算、随 persona 快照进树；
-    自定义人格可引用单段或整组不引），见 [roadmap.md](roadmap.md) 的 v1.2.0-HOST1。剩下的只是
-    `@host.render` 的正文——此刻是「只渲染 Markdown 结构块」，MATH-1 与 MERMAID-1 都已落地，
-    换成能力表（块级/行内公式 + 五类 mermaid 图）。
-  - **HOST-2 · `host_help` 工具**（4 小时，`internal/adapter/toolbuiltin/hosthelp.go`）：
-    topic 页 `commands`（直接渲染 `port.CommandInfo`，与 `/help` 同源，不另抄一份）/
-    `render`（渲染约定 + 受支持类型 + 正例反例）/ `storage`（目录树 + 哪些能删）/
-    `export`（`port.ExchangeFormats()` 逐档说丢什么）/ `limits`（这个构建做不到什么：无工作区
-    概念、Tier-3 插件实验性、Windows 上插件不能起管道服务）。无参给索引，单页封顶 4 KiB。
-    `limits` 是重点：模型最爱承诺它做不到的事。
+    自定义人格可引用单段或整组不引），见 [roadmap.md](roadmap.md) 的 v1.2.0-HOST1。
+    `@host.render` 现已换成能力表（块级/行内公式 + 五类 mermaid 图），并按 `ui.kind` 分流：
+    命令行里如实说「公式与图按源码显示」。
+  - **HOST-2 · `host_help` 工具**：**已完成**（D369，`internal/adapter/toolbuiltin/hosthelp.go`）。
+    五页（`commands` / `render` / `storage` / `export` / `limits`）+ 索引，单页封顶 4 KiB 按行
+    截断；事实面与 `@host` 同一个函数出。与原计划的偏差一处：**不搬运界面语言的文案**——命令的
+    一行描述与格式的 `LossNote` 都是按 `ui.lang` 渲染的，搬进来违 D36，另译一份又是第二权威，
+    所以命令页只给名字与参数用例、格式页只给方向与是否无损，细节指向 `/help` 与回执。
   - **HOST-3 · 内置技能**（4 小时）：把两篇 SKILL.md embed 进二进制（`aquarius-diagrams`、
     `aquarius-deliverables`），走同一套 `skillfs` 发现与 `skill` 工具载入。只讲**做法**，不写
     事实——事实只在上两层，否则同一件事出现两份说法，迟早对不上（技能里要写「受支持类型见

@@ -132,23 +132,24 @@ func TestNewRegistersAllTools(t *testing.T) {
 }
 
 // TestNamesAndDisplayNames S6/D143：Names() 的前段与 New() 的 Spec 名一一对应（词表对照
-// 的单一事实源不漂移），尾部是恒在名单里的 delegate*（零代理时不注册，但管理页要看见），
-// 且中文词表覆盖全部内置工具。
+// 的单一事实源不漂移），其后是恒在名单里的 host_help 与 delegate*（没有数据目录/零代理时
+// 不注册，但管理页要看见），且中文词表覆盖全部内置工具。
 func TestNamesAndDisplayNames(t *testing.T) {
 	names := Names()
 	tools := New(Deps{})
-	if len(names) != len(tools)+len(delegateNames) {
-		t.Fatalf("Names() = %d, New() = %d（+%d 个 delegate*）, want 对得上",
-			len(names), len(tools), len(delegateNames))
+	tail := append(append([]string{}, hostNames...), delegateNames...)
+	if len(names) != len(tools)+len(tail) {
+		t.Fatalf("Names() = %d, New() = %d（+%d 个恒在名单里的）, want 对得上",
+			len(names), len(tools), len(tail))
 	}
 	for i, tl := range tools {
 		if want := tl.Spec().Name; names[i] != want {
 			t.Fatalf("Names()[%d] = %q, want %q（须与 Spec 名一致）", i, names[i], want)
 		}
 	}
-	for i, want := range delegateNames {
+	for i, want := range tail {
 		if got := names[len(tools)+i]; got != want {
-			t.Fatalf("Names() 尾部第 %d 个 = %q, want %q（delegate* 恒在清单里）", i, got, want)
+			t.Fatalf("Names() 尾部第 %d 个 = %q, want %q（恒在清单里）", i, got, want)
 		}
 	}
 	seen := map[string]bool{}

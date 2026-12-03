@@ -104,6 +104,7 @@ var zhAdapterGateTexts = map[string]string{
 	"tool.label.web_search":     "联网搜索",
 	"tool.label.web_fetch":      "读取网页",
 	"tool.label.skill":          "载入技能",
+	"tool.label.host_help":      "宿主说明",
 	"tool.label.delegate":       "转交外部代理",
 	"tool.label.delegate_wait":  "等待转交",
 	"tool.label.delegate_kill":  "终止转交",

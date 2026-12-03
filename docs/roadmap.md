@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-03 @ 3af6a7f -->
+<!-- docs-sync: 2026-12-03 @ a1aa675 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -79,6 +79,16 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
   build:` + `surface` / `render` / `storage` / `help` 四个子模块），默认人格引用它，用户可引用单段
   或整组不引；与 `@env` 的分界按作用对象切——`@env.*` 管工具执行，`@host.*` 管回复呈现，所以
   `ui.kind` 只在 `surface` 出现一次，`@env.terminal` 退成只报 `TERM`。
+- **v1.2.0（进行中）· 宿主说明（HOST-2）**：`host_help` 把常驻块放不下的部分按需给出——五页
+  （`commands` 命令名与参数用例、`render` 渲染约定与受支持图类型加正反例、`storage` 目录树与
+  哪些能删、`export` 各格式方向与是否无损、`limits` 本构建做不到什么）+ 无参索引，单页封顶
+  4 KiB 按行截断并说明。事实面与 `@host` 同一个函数出（`wiring.hostFacts()`），不会出现常驻块
+  与说明页各说一套。命令与格式的**本地化描述不搬**：那些按 `ui.lang` 渲染，搬进来违 D36，
+  另译一份又是第二权威，所以只给结构性事实，细节指向 `/help` 与回执。没有数据目录时不注册
+  （与 `delegate*` 同规则），但恒在 `Names()` 里供管理页停用。二进制 +0.04 MiB
+  （55.34 → 55.38 MiB，`-s -w`，纯字符串与一个工具条目）。
+  同一笔把 `@host.render` 那句过期的「图按源码显示」换成能力表，并按 `ui.kind` 分流：命令行与
+  纯文本终端如实说「公式与图按源码显示」——自述与实现漂开比不写更糟，模型会因此少画图。
 - **v1.2.0（进行中）· 块级公式（MATH-1a）**：独占一段的 `$$…$$` 解析成 `mdMath` 块，用
   `luo-studio/go-tex` 的排版结果自己光栅（`internal/adapter/textmask`：sfnt 取轮廓 + `x/image/vector`
   出 alpha 掩码），按主题字色贴进气泡；每 em 像素数与可用宽进缓存键，超宽等比缩到 0.6 为止，
@@ -237,6 +247,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.2.0-MCP2 | MCP 富内容回传：`contentParts` 把 `image` 与内嵌图片资源经 `AttachmentStore` 落库并回填 `Result.Images`（附件库由 `NewDialer` 注入，与内置工具同一实现）、两道限制先缩后落（长边 1600／字节 20 MiB，按源格式重编码，解码前 `DecodeConfig` 挡 64 Mi 像素）、正文去占位行、内嵌文本展开、非图片二进制与 `ResourceLink` 只留一行；契约 §6.3 同步内容映射口径 | 已完成 2026-12-03 |
 | v1.2.0-MCP3 | 协议口径核实：SDK 升到 v1.9.0（数值精度与重定向硬化，其余 API 不变）；客户端能力面由 SDK 默认（自带 `roots.listChanged`）改为显式清空，sampling/elicitation 一并不声明；服务端按 MRTR 要求交互时把 SDK 的 multi-round-trip 错误串翻成一句可执行说明；契约 §6.3 补「协议版本与能力面」（版本由 SDK 协商、`plugin.Session` 不是协议 session、独立 SSE 关闭带来的 prompts 快照定格） | 已完成 2026-12-03 |
 | v1.2.0-MERMAID2 | 图错回写（D368）：轮末扫新增 assistant 文本的 mermaid 围栏，解析失败经 `port.Injection`（来源 `diagram`、`TrustHost`、`Trigger`）写回块序号/行号/原因；体检走 `port.DiagramLint` → `adapter/diagram`（app 不认识 mermaid）；上限连续两次、用户开口或图恢复即归零、不支持类型与空块不触发；`ui.diagram.repair`（auto/off） | 已完成 2026-12-03（手动重写入口未做） |
+| v1.2.0-HOST2 | 宿主说明工具（D369）：`host_help` 五页 + 索引（commands/render/storage/export/limits），单页 4 KiB 按行截断；事实面与 `@host` 同源；只给结构性事实、不搬界面语言的命令描述与格式损失文案；`DataDir` 为空时不注册但恒在 `Names()`；契约 §4.3 工具表同步 | 已完成 2026-12-03 |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /
