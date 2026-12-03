@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-03 @ 2c5cfb5 -->
+<!-- docs-sync: 2026-12-03 @ acd0fae -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -20,18 +20,10 @@
 
 ## v1.2.0：MCP 收口与正文渲染（排期中）
 
-> 1.1.0 之后的第一版。MCP 这边剩下的一项是工具返回的图片只能变成一行占位；另加两项正文渲染
-> ——模型写的 `$$…$$` 和围栏标 mermaid 的代码块现在都原样落在气泡里，前者是源码，后者是等宽卡片。
-> 渲染做出来模型还得知道它存在，所以同版补一层宿主自述（常驻块 + `host_help` + 内置技能）。
-> 都补在现有管道上，不新开架构。MCP-3 的核对只读不改码，可以随时插进去。两项渲染共用
-> 一套「排版结果 → alpha 掩码 → `paint.ImageOp`」的栅格化，别写成两份。
-
-- **MCP-2 · 富内容回传**（M）：`contentText` 现在把 `ImageContent` 降级成
-  `[image content omitted: <mime>]`（`internal/adapter/mcpgate/tools.go`）。图片改走附件库：
-  管道已经通了——`toolbuiltin` 的 `file` / `screen` 都按 `tool.ImageRef` 返回图片，装配层
-  再投影成 tool 应答之后的一条 user 消息；缺的只是把 base64 落进 `AttachmentStore` 再填
-  `Images`。同时把 `EmbeddedResource` 展开为文本、`ResourceLink` 可读一次。
-  **先定规则再动码**：图片落哪个库、超限如何截、正文里还要不要留占位行。
+> 1.1.0 之后的第一版。MCP 这边剩下协议口径核实一项（返回的富内容已经落地）；正文渲染两项已
+> 完成——模型写的 `$$…$$` 与围栏标 mermaid 的代码块都出图了。渲染做出来模型还得知道它存在，
+> 所以同版补一层宿主自述（常驻块 + `host_help` + 内置技能）。
+> 都补在现有管道上，不新开架构。MCP-3 的核对只读不改码，可以随时插进去。
 - **MCP-3 · 协议口径核实**（S）：现行规范是 2026-07-28——无状态核心、去掉 `initialize` 与
   协议级 session、新增 `server/discover`、服务端发起的请求改由 MRTR（`input_required`）
   承担。go-sdk 从 v1.7 起支持，本仓 v1.8.0 已在协商，内核自己不声明版本。要核的是代码与
@@ -279,10 +271,10 @@
     引用），app 侧从快照投影，UI 照旧不碰 store。
   - 验收：一条含「思考 + 正文 + 两次工具调用」的助手消息，遮罩里各段顺序与原样一致；折叠
     状态按节点缓存；切到编辑页签不丢原文。
-- **HIST-2 · 图片查看**（S ≈ 20 分钟，依赖 v1.2.0 的 MCP-2）：用户发的图与工具返回的图在分片
-  视图里出缩略图，点击放大 / 另存。工具图依赖 MCP-2 把 `ImageContent` 落进附件库——没落地
-  之前那里仍是占位行（现状），所以排在 MCP-2 之后，不提前做半截。复用 `attach.go` 的缩略图
-  与 blob 读取，只读，不给编辑。
+- **HIST-2 · 图片查看**（S ≈ 20 分钟，前置已就绪）：用户发的图与工具返回的图在分片
+  视图里出缩略图，点击放大 / 另存。工具图那条数据面已经通了（MCP 图片与读图/截图工具产出的
+  图片现在都按 `tool.ImageRef` 落在同一批 `Images` 里），可以直接做，不必再等。复用
+  `attach.go` 的缩略图与 blob 读取，只读，不给编辑。
 
 ## 多 Agent 协作装配根（2.0 方向，backlog，未排期）
 
@@ -597,9 +589,6 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - 非 GBK 的遗留代码页（CP437/latin-1 等）终端输出识别（D41 内容探测只有 UTF-8/GBK 两档，会误判成乱码中文）
 - `file_read` 等文件文本入口的遗留编码解码（与 D41 同算法，终端之外的文本入口）
 - MCP 插件主动健康检查与按需懒加载（当前：启动即连接 + 被动 `Wait` 感知，[contracts.md](contracts.md) §6.4 #4）
-- **MCP 富内容回传**：工具结果里的 `ImageContent` 落附件库并回填 `tool.Result.Images`、
-  `EmbeddedResource` 的文本展开、`ResourceLink` 可读一次——当前一律降级为 `[image content omitted]` 之类的占位
-  （规则落定后再编号）
 - **语音后续**：TTS 流式合成（见上文「DeepSeek 全家桶」一节）；**导出文件输出器**（把每条回答
   镜像到文件，[contracts.md](contracts.md) §7.2 的 `OutputAdapter` 形态）——与 `/export` 的按次
   整树导出是两件事，后者见 [contracts.md](contracts.md) §5.16。（本地 ASR 已随 D223 交付：

@@ -373,7 +373,7 @@ func (w *wiring) newPluginHost(ctx context.Context, confirmer port.Confirmer) {
 		cmds:       w.cmdTables,
 	}
 	w.host = plugin.New(plugin.Deps{
-		Dial:          mcpgate.NewDialer(w.secrets),
+		Dial:          mcpgate.NewDialer(w.secrets, w.blobs),
 		Confirm:       confirmer,
 		ConfigServers: w.cfg.MCPServers,
 		PluginsDir:    filepath.Join(w.profileDir, "plugins"),

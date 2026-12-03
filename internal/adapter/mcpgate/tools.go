@@ -82,7 +82,7 @@ func (t *Tool) Execute(ctx context.Context, call tool.Call) (tool.Result, error)
 		t.server.recordCall(time.Since(start), false)
 		return tool.Result{}, fmt.Errorf("MCP call %s failed (plugin %s): %w", t.orig, t.server.name, err)
 	}
-	text := contentText(res.Content)
+	text, images := t.server.contentParts(ctx, res.Content, t.orig)
 	if res.IsError {
 		// §6.3：服务端声明的工具级错误（IsError）→ 让模型看见并自纠。
 		t.server.recordCall(time.Since(start), false)
@@ -92,37 +92,74 @@ func (t *Tool) Execute(ctx context.Context, call tool.Call) (tool.Result, error)
 		return tool.Result{}, toolFailure(text)
 	}
 	t.server.recordCall(time.Since(start), true)
-	return tool.Result{OK: true, Output: text}, nil
+	return tool.Result{OK: true, Output: text, Images: images}, nil
 }
 
 // toolFailure 构造工具级失败错误（runner 转 OK:false 回填模型）。
 func toolFailure(msg string) error { return errors.New(msg) }
 
-// contentText MCP 内容 → 结果文本：文本直连，其余类型只留语义占位标注
-// （§9：不可信数据只渲染不执行，二进制内容不外泄进上下文）。
-// 占位按内容语义命名，不打印 Go 类型名——类型名对模型没有信息量。
-func contentText(contents []mcp.Content) string {
+// contentParts MCP 内容 → 结果正文 + 图片引用。
+//
+// §9：不可信数据只渲染不执行。文本直连；图片经附件库落盘，正文里**不再留占位行**——
+// 图片由装配层投影成紧跟其后的 user 消息，再写一句「图片已省略」只会和事实打架。
+// 音频与其它二进制没有投递通道，仍按语义留一行标注，不打印 Go 类型名。
+//
+// 落库失败（超限缩不下来、附件库不可用）时，把原因写进正文而不是返回 error：
+// 同一次调用里的文本与其它图片仍然有用，报错会让模型以为整个调用白做。
+func (s *Server) contentParts(ctx context.Context, contents []mcp.Content, toolName string) (string, []tool.ImageRef) {
 	var b strings.Builder
-	for i, c := range contents {
-		if i > 0 {
+	var images []tool.ImageRef
+	imgN := 0
+	line := func(t string) {
+		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
+		b.WriteString(t)
+	}
+	addImage := func(data []byte, mime, name string) {
+		imgN++
+		ref, note := s.storeImage(ctx, data, mime, name)
+		if note != "" {
+			line(note)
+			return
+		}
+		images = append(images, ref)
+	}
+	for _, c := range contents {
 		switch v := c.(type) {
 		case *mcp.TextContent:
-			b.WriteString(v.Text)
+			line(v.Text)
 		case nil:
-			b.WriteString("[empty content]")
+			line("[empty content]")
 		case *mcp.ImageContent:
-			fmt.Fprintf(&b, "[image content omitted: %s]", v.MIMEType)
+			addImage(v.Data, v.MIMEType, imageName(toolName, imgN+1, v.MIMEType))
 		case *mcp.AudioContent:
-			fmt.Fprintf(&b, "[audio content omitted: %s]", v.MIMEType)
+			// 音频目前没有投递通道（装配层只投影图片），留一行标注让模型知道有声。
+			line(fmt.Sprintf("[audio content omitted: %s]", v.MIMEType))
 		case *mcp.ResourceLink:
-			fmt.Fprintf(&b, "[resource link omitted: %s]", v.URI)
+			// 只留地址不主动读：读什么由 server 决定，等于把取数权交出去。
+			line(fmt.Sprintf("[resource link: %s]", v.URI))
 		case *mcp.EmbeddedResource:
-			b.WriteString("[embedded resource omitted]")
+			if v.Resource == nil {
+				line("[embedded resource omitted]")
+				continue
+			}
+			if v.Resource.Text != "" || len(v.Resource.Blob) == 0 {
+				line(v.Resource.Text) // 文本资源直接展开：server 已经把它送来，不读白不读
+				continue
+			}
+			if strings.HasPrefix(strings.ToLower(v.Resource.MIMEType), "image/") {
+				addImage(v.Resource.Blob, v.Resource.MIMEType,
+					resourceImageName(v.Resource.URI, imgN+1, v.Resource.MIMEType))
+				continue
+			}
+			// 非图片二进制没有投递通道：落进附件库也无人引用（会被引用清扫回收），
+			// 所以只报「有这么个资源、多大」，不假装它进了上下文。
+			line(fmt.Sprintf("[resource %s omitted: %s, %s]",
+				v.Resource.URI, v.Resource.MIMEType, humanBytes(int64(len(v.Resource.Blob)))))
 		default:
-			b.WriteString("[unsupported content omitted]")
+			line("[unsupported content omitted]")
 		}
 	}
-	return b.String()
+	return b.String(), images
 }

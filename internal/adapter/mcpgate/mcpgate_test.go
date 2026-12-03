@@ -126,7 +126,7 @@ func httpDecl(t *testing.T, extra func(*testing.T, plugin.Decl) plugin.Decl) plu
 // dial 测试内拨号（无 Secrets）。
 func dial(t *testing.T, d plugin.Decl) *Server {
 	t.Helper()
-	s, err := Dial(context.Background(), nil, d)
+	s, err := Dial(context.Background(), nil, nil, d)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestDialHTTPTools(t *testing.T) {
 		return d
 	})
 	secrets := fakeSecrets{vals: map[string]string{}}
-	s, err := Dial(context.Background(), secrets, d)
+	s, err := Dial(context.Background(), secrets, nil, d)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -450,7 +450,7 @@ func TestDialStdioCrashWait(t *testing.T) {
 		},
 		Source: plugin.SourceConfig,
 	}
-	s, err := Dial(context.Background(), nil, d)
+	s, err := Dial(context.Background(), nil, nil, d)
 	if err != nil {
 		t.Fatalf("dial stdio: %v", err)
 	}
@@ -477,7 +477,7 @@ func TestDialStdio(t *testing.T) {
 		},
 		Source: plugin.SourceConfig,
 	}
-	s, err := Dial(context.Background(), nil, d)
+	s, err := Dial(context.Background(), nil, nil, d)
 	if err != nil {
 		t.Fatalf("dial stdio: %v", err)
 	}

@@ -38,6 +38,9 @@ type Server struct {
 	cli     *mcp.Client
 	cs      *mcp.ClientSession
 	prompts []*mcp.Prompt // prompts/list 快照（Dial 时拉取；变化待重连生效）
+	// blobs 附件库（§4.2）：工具返回的图片落这里再回填引用，与内置工具同一条口子。
+	// nil = 该构建没有附件库（图片退回一行说明，不阻断调用）。
+	blobs port.AttachmentStore
 
 	mu    sync.Mutex
 	stats plugin.Stats
@@ -45,16 +48,16 @@ type Server struct {
 
 var _ plugin.Session = (*Server)(nil)
 
-// NewDialer 产出注入 Secrets 的连接器（装配根用；Dialer 契约见 plugin.Dialer）。
-func NewDialer(secrets port.Secrets) plugin.Dialer {
+// NewDialer 产出注入 Secrets 与附件库的连接器（装配根用；Dialer 契约见 plugin.Dialer）。
+func NewDialer(secrets port.Secrets, blobs port.AttachmentStore) plugin.Dialer {
 	return func(ctx context.Context, d plugin.Decl) (plugin.Session, error) {
-		return Dial(ctx, secrets, d)
+		return Dial(ctx, secrets, blobs, d)
 	}
 }
 
 // Dial 连接声明的 server：stdio 起子进程 / streamable-http 拨端点；
 // initialize 握手与能力协商由 sdk 完成，失败原样报因（拒载）。
-func Dial(ctx context.Context, secrets port.Secrets, d plugin.Decl) (*Server, error) {
+func Dial(ctx context.Context, secrets port.Secrets, blobs port.AttachmentStore, d plugin.Decl) (*Server, error) {
 	if err := d.MCPConfig.Validate(d.Name); err != nil {
 		return nil, err
 	}
@@ -67,7 +70,7 @@ func Dial(ctx context.Context, secrets port.Secrets, d plugin.Decl) (*Server, er
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.Tf("mcp.err.connect", "name", d.Name), err)
 	}
-	s := &Server{name: d.Name, risk: d.ToolRisk(), cli: cli, cs: cs}
+	s := &Server{name: d.Name, risk: d.ToolRisk(), cli: cli, cs: cs, blobs: blobs}
 	// prompts 快照：尽力而为（未声明 prompts 能力的 server 合法，留空即可）。
 	if list, err := cs.ListPrompts(ctx, nil); err == nil {
 		s.prompts = list.Prompts
