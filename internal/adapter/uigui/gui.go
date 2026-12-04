@@ -66,6 +66,7 @@ type Status struct {
 	Model      string
 	Level      string
 	Effort     string            // D34：推理档位（think off 时为空——effort 不显示）
+	Mode       string            // MODE-2：工作档位 A|B|C（输入栏 chip）
 	Unattended bool              // D185：无人值守开（状态行常驻标记；回来才明白为何一串「已拒绝」）
 	Profile    string            // D82：当前 profile 名（D110 起装配根传真值）
 	Facts      port.SessionFacts // D82：会话展示事实（零值 = 未就绪，事实卡回退启动提示）
@@ -76,6 +77,9 @@ type Options struct {
 	// Perms 权限档热切换（D331）：确认卡选档与菜单改档直接走这里，不等命令通道
 	// （主循环在轮内不读输入，投 /permission 要等本轮结束才执行）。nil = 走命令通道。
 	Perms LevelSwitcher
+	// Modes 工作档位切换（MODE-2）：输入栏 chip 的选档走这里，同 Perms 的理由。
+	// nil = 走命令通道。
+	Modes ModeSwitcher
 	// Status 状态栏数据源；nil = 底栏只显示"思考中/生成中"。
 	Status func() Status
 	// Log 运行日志出口（D288）：托盘、快捷键、图标、首帧上屏这些界面外的诊断走这里，
@@ -321,7 +325,16 @@ type UI struct {
 	// goroutine 读写；行序与 permLevels 一一对应。
 	levelPickOpen bool
 	levelBtns     [permLevelCount]widget.Clickable
-	levelRows     []image.Rectangle   // 各行命中矩形（窗口系，随帧重登记）
+	levelRows     []image.Rectangle // 各行命中矩形（窗口系，随帧重登记）
+	// MODE-2 工作档位 chip 与三档列表：chip 常驻输入栏，列表点开。
+	modeBtn       widget.Clickable
+	modePickOpen  bool
+	modeBtns      [3]widget.Clickable
+	modeRows      []image.Rectangle   // 各行命中矩形（窗口系，随帧重登记）
+	modeChipLocal image.Rectangle     // chip 在胶囊内容坐标系里的位置（浮层锚定用）
+	modeChipWin   image.Rectangle     // chip 的窗口系矩形（悬停判定与「点在 chip 上」）
+	modeCardWin   image.Rectangle     // 列表卡的窗口系矩形（点卡外 = 收起）
+	modeTag       struct{}            // 整窗按下登记（列表展开期间才注册）
 	attachBtn     widget.Clickable    // D104：附件槽（文件选择框入口，D49 灰槽实装）
 	attachClear   widget.Clickable    // D186：收起态汇总 chip（点击清空全部暂存）
 	attachClicks  []*widget.Clickable // D186：展开态逐项 chip（按暂存序号缓存，点删该项）

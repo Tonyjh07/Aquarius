@@ -101,6 +101,9 @@ func (u *UI) pillContent(gtx layout.Context) layout.Dimensions {
 				if u.m.confirm != nil {
 					return layout.Dimensions{} // D86：确认态灰槽隐藏（本就不可点占位）
 				}
+				return u.modeChipSlot(gtx, false)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				// D104 附件槽实装：无附件 = 20dp 可点图标槽；有附件 = chip（收起态汇总，点清空）。
 				// D188：编辑态目标节点的已有附件也算「有附件」——收起态同样显示汇总 chip。
 				if len(u.chipItems()) > 0 {
@@ -203,6 +206,9 @@ func (u *UI) pillContentExpanded(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(pillToolTopDp)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return u.modeChipSlot(gtx, true)
+					}),
 					layout.Rigid(u.attachSlot),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						if len(u.chipItems()) == 0 {

@@ -34,6 +34,7 @@ var zhRuntimeTexts = map[string]string{
 	"mode.tier.a":              "严格",
 	"mode.tier.b":              "标准",
 	"mode.tier.c":              "主动",
+	"mode.err.no_session":      "还没有会话，先发一条消息或 /new",
 
 	// 多模态输入：认不出输入类型时说明当前支持面
 	"session.ingest.no_ingestor": "没有可用的摄取器处理 {kind} 输入（当前支持文件与剪贴板；语音输入尚未启用）",

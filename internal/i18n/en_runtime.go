@@ -30,6 +30,7 @@ var enRuntimeTexts = map[string]string{
 	"mode.tier.a":              "strict",
 	"mode.tier.b":              "standard",
 	"mode.tier.c":              "proactive",
+	"mode.err.no_session":      "no session yet; send a message or run /new first",
 
 	// 多模态输入：认不出 kinds 时说明当前支持面
 	"session.ingest.no_ingestor": "no ingestor can handle {kind} input (files and clipboard are supported; voice input is not enabled yet)",

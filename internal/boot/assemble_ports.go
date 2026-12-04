@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -954,6 +955,23 @@ func (p permSettings) SetLevel(level string) (string, error) {
 		return i18n.Tf("session.permission.switched_unsaved", "level", lv, "err", err.Error()), nil
 	}
 	return i18n.Tf("session.permission.switched", "level", lv), nil
+}
+
+// modeSettings 实现 uigui.ModeSwitcher（MODE-2）：输入栏 chip 的选档。
+//
+// 与 permSettings 同理走热路径而不是投 `/mode`：命令要等主循环回到取用边界，运行中改
+// 档的用户看到的是「点了不管用」。这里只动会话内状态，**不写配置**——档位是控制旋钮，
+// 写盘会把「改这一次」变成永久默认。
+type modeSettings struct{ w *wiring }
+
+var _ uigui.ModeSwitcher = modeSettings{}
+
+func (m modeSettings) SetMode(tier string) (string, error) {
+	sess := m.w.sessPtr.Load()
+	if sess == nil {
+		return "", errors.New(i18n.T("mode.err.no_session"))
+	}
+	return sess.SetModeTier(tier)
 }
 
 // thinkSettings 实现 app.ThinkingSettings（`/think` 与 `/effort` 的写回）。

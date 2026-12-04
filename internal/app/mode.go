@@ -140,10 +140,19 @@ func (s *Session) execMode(_ context.Context, args []string) (string, error) {
 		cur := s.agent.modeState()
 		return i18n.Tf("mode.show", "tier", cur, "label", i18n.T("mode.tier."+strings.ToLower(cur))), nil
 	}
-	tier, ok := normalizeModeTier(args[0])
+	return s.SetModeTier(args[0])
+}
+
+// SetModeTier 会话内切档：`/mode` 与界面 chip 走同一条路径（档位只有一个真源，
+// 两处各写一遍迟早不一致）。词表外的值报用法，不改当前档。
+func (s *Session) SetModeTier(v string) (string, error) {
+	tier, ok := normalizeModeTier(v)
 	if !ok {
 		return "", errors.New(i18n.T("usage.mode"))
 	}
 	s.agent.setModeTier(tier)
 	return i18n.Tf("mode.switched", "tier", tier, "label", i18n.T("mode.tier."+strings.ToLower(tier))), nil
 }
+
+// ModeTier 当前工作档位（界面 chip 与状态快照读它）。
+func (s *Session) ModeTier() string { return s.agent.modeState() }

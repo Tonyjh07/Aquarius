@@ -152,6 +152,29 @@ func (w *wiring) pendingInput() port.Pending {
 // （ui.kind=tui）或 repl（行式，测试/e2e 后端）——同权实现 uiFrontend，换壳不换核
 // （D28 输出器装饰器自动继承）。TUI/GUI 状态行回调经 atomic 读 Agent（构造晚于
 // UI 创建，事件循环并发读 → -race 必须）。
+// uiStatus 底栏与输入栏读的状态快照（每帧现取）。抽成方法是为了让 newUI 的体积守住
+// 函数体上限；语义上它就是 Options 里那个回调。
+func (w *wiring) uiStatus() uigui.Status {
+	agent := w.agentPtr.Load()
+	if agent == nil {
+		return uigui.Status{}
+	}
+	st := uigui.Status{
+		Model:      agent.CurrentModel(),
+		Level:      w.lvl.Get().String(),
+		Effort:     agent.CurrentEffort(), // D34：effort 档位（off 时为空）
+		Unattended: w.unattended.Get(),    // D185：状态行常驻标记 + 菜单勾选源
+		// D82：logo 事实卡（§15.1/S1-1g）——D110 起为真实 profile 名，
+		// 会话事实取 app 侧发布快照（无锁原子读，§15.5 同规则）。
+		Profile: w.profileName,
+	}
+	if sess := w.sessPtr.Load(); sess != nil {
+		st.Facts = sess.Facts()
+		st.Mode = sess.ModeTier() // MODE-2：输入栏 chip 的当前档
+	}
+	return st
+}
+
 func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 	switch w.cfg.UI.Kind {
 	case "gui":
@@ -163,27 +186,10 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Log:   w.logFrom,                          // D288：托盘 / 快捷键 / 图标 / 首帧的诊断走运行日志（不再直写 stdout）
 			Views: pluginViews{reg: w.pluginRegistry}, // D346：/plugin view 打开的面板（拉模式取帧）
 			// D347：插件自己声明的参数（设置窗「插件」页的分区表与提交）。
-			PluginSettings: pluginSettings{reg: w.pluginRegistry},
-			PluginAdmin:    tierOneAdmin{w: w},
-			Memory:         memoryAdmin{w: w}, // D372：设置窗「记忆」页的来源选择器
-			Status: func() uigui.Status {
-				if agent := w.agentPtr.Load(); agent != nil {
-					st := uigui.Status{
-						Model:      agent.CurrentModel(),
-						Level:      w.lvl.Get().String(),
-						Effort:     agent.CurrentEffort(), // D34：effort 档位（off 时为空）
-						Unattended: w.unattended.Get(),    // D185：状态行常驻标记 + 菜单勾选源
-						// D82：logo 事实卡（§15.1/S1-1g）——D110 起为真实 profile 名，
-						// 会话事实取 app 侧发布快照（无锁原子读，§15.5 同规则）。
-						Profile: w.profileName,
-					}
-					if sess := w.sessPtr.Load(); sess != nil {
-						st.Facts = sess.Facts()
-					}
-					return st
-				}
-				return uigui.Status{}
-			},
+			PluginSettings:      pluginSettings{reg: w.pluginRegistry},
+			PluginAdmin:         tierOneAdmin{w: w},
+			Memory:              memoryAdmin{w: w}, // D372：设置窗「记忆」页的来源选择器
+			Status:              w.uiStatus,
 			Settings:            w.settingsSnapshot,
 			ApplySettings:       w.applySettings,
 			Profiles:            &profilesManager{dataDir: w.dir, current: w.profileName, profileCfg: w.cfgPath},                                                                                   // D110③：profile 区
@@ -207,6 +213,7 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Tools:               &toolsAdmin{w: w},                                                                                                                                              // S6/D143：工具与 MCP 管理面（host/runner 由 wiring 后绑定，开窗时已就绪）
 			MCP:                 &mcpAdmin{w: w},                                                                                                                                                // v1.2.0：MCP 声明增删改与连通测试（写盘 + 宿主登记 + 立即连接）
 			Perms:               permSettings{w: w},                                                                                                                                             // D331：权限档热切换（确认卡选档 / 运行中菜单改档不等轮末）
+			Modes:               modeSettings{w: w},                                                                                                                                             // MODE-2：工作档位 chip 的选档（会话内，不写配置）
 			Secrets:             &secretsAdmin{w: w},                                                                                                                                            // S9-6b/D161：密钥库管理面（secretsBin 由 bootstrap 填，开窗时已就绪）
 			DataDir:             &dataDirAdmin{w: w},                                                                                                                                            // 数据目录删除入口：标记待删，进程退出前删整个数据根（datadiradmin.go）
 			Delegates:           &delegateAdmin{w: w},                                                                                                                                           // D270：外部代理管理面（显示配置事实 + 现探 PATH，改动重启生效）

@@ -62,6 +62,9 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 	if pillH != rowH {
 		contentBox, contentOrigin = pill.Size(), pill.Min
 	}
+	// MODE-2：chip 的内容系矩形由 pillContent 记下，这里换成窗口系（浮层锚定与悬停判定）。
+	u.modeChipLocal = image.Rectangle{}
+	u.modeChipWin = image.Rectangle{}
 	paint.FillShape(gtx.Ops, tok().pillBg, clip.UniformRRect(pill, rowH/2).Op(gtx.Ops))
 	pst := clip.UniformRRect(pill, rowH/2).Push(gtx.Ops)
 	inner := op.Offset(contentOrigin).Push(gtx.Ops)
@@ -76,6 +79,10 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 	}
 	inner.Pop()
 	pst.Pop()
+	if !u.modeChipLocal.Empty() {
+		u.modeChipWin = u.modeChipLocal.Add(contentOrigin).Add(image.Pt(0, absY))
+		u.record(u.modeChipWin, gtx.Dp(6), tok().popSel, clipRect)
+	}
 	u.record(pill.Add(image.Pt(0, absY)), rowH/2, tok().pillBg, clipRect)
 
 	// 右圆钮（恒在，几何不随状态变、动画期只平移，D49）：有输入 = 发送、空输入 =
@@ -134,6 +141,13 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 			u.hoverTip(gtx, absY, i18n.T("ui.input.tip_attach"), false)
 			shown = true
 		}
+		// MODE-2：档位 chip 的说明（D85 直采；chip 只有一个字母，不解释读不出是什么）。
+		if !shown && !u.modeChipWin.Empty() && u.cursorHitsRect(u.modeChipWin, cur) {
+			tier := u.currentMode()
+			u.hoverTip(gtx, absY, i18n.Tf("ui.input.tip_mode",
+				"tier", tier, "label", i18n.T("mode.tier."+lowerTier(tier))), false)
+			shown = true
+		}
 		if u.m.confirm != nil {
 			// D86：确认态三钮 tips（图标无文字，tooltip 承担可发现性）——布局几何
 			// 直采 × OS 命中直证（D85 规则；Clickable.Hovered 事件态在本窗不可靠）。
@@ -167,6 +181,9 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 	// D282 档位列表：与补全浮层同一锚定（胶囊上方、深色实色卡），压在补全浮层之上——
 	// 确认态不会有补全候选，两卡同屏只是理论情形，顺序取「后画的在上」。
 	u.drawLevelPick(gtx, absY, pill)
+	// MODE-2 工作档位列表：锚在 chip 上方，画在最后（压在补全与档位列表之上——一次只
+	// 开一个，顺序只为「后画的在上」这条规则不留例外）。
+	u.drawModePick(gtx, absY, u.modeChipLocal)
 }
 
 // inputExtraDp 展开态输入带增高量（D106 单源，dp）：胶囊增高超出常排 48 的部分。
