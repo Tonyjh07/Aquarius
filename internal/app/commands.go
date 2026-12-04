@@ -164,6 +164,14 @@ func sessionCommands() []commandEntry {
 		{Names: []string{"regen"}, Usage: "cmd.regen.usage", Desc: "cmd.regen.desc",
 			Params: []port.CommandParam{{Name: "cmd.regen.p1.name", Kind: port.ParamText, Desc: "cmd.regen.p1.desc"}},
 			Run:    (*Session).execRegen},
+		// 界面「让 AI 重写」走这条（MERMAID-2 手动入口）：命令面上同一条路，用户也能
+		// 自己敲——入口只有按钮的话，命令行用户就没有这条路。
+		{Names: []string{"redraw"}, Usage: "cmd.redraw.usage", Desc: "cmd.redraw.desc",
+			Params: []port.CommandParam{
+				{Name: "cmd.redraw.p1.name", Kind: port.ParamText, Desc: "cmd.redraw.p1.desc"},
+				{Name: "cmd.redraw.p2.name", Kind: port.ParamText, Desc: "cmd.redraw.p2.desc"},
+			},
+			Run: (*Session).execRedraw},
 		{Names: []string{"respond"}, Usage: "cmd.respond.usage", Desc: "cmd.respond.desc",
 			Params: []port.CommandParam{{Name: "cmd.respond.p1.name", Kind: port.ParamText, Desc: "cmd.respond.p1.desc"}},
 			Run:    (*Session).execRespond},

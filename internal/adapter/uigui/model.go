@@ -361,6 +361,7 @@ func (m *model) clear() {
 	// 新会话的思考块回到默认折叠，不继承上一会话某个序位的开合。
 	m.u.thinkOpen = nil
 	m.u.codeCards.reset() // D365：代码卡顶栏的按压态同规则，不跨清屏继承
+	m.u.diagBtns.reset()  // 图块重画钮同规则
 	m.u.cmdOpen = nil     // D265 同一套规则：命令条的开合也不跨清屏继承
 	m.u.confirmOpen = nil // 权限确认条同规则：新会话不继承上一会话某条的开合
 	m.u.injectOpen = nil  // 注入块的折叠态同一套规则

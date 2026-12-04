@@ -47,6 +47,11 @@ var enSessionTexts = map[string]string{
 	"session.memory.options":        "Available: {list} (switch on the Memory page in settings)",
 	"session.memory.open_hint":      "/memory global opens the global memory file; /memory <conversation id prefix> opens a conversation memory",
 
+	// /redraw (MERMAID-2 manual entry, D368)
+	"usage.redraw":           "Usage: /redraw <id> <N> (unique prefixes work; N is the diagram's position in that message)",
+	"session.redraw.queued":  "Asked the model to redraw diagram {n}; this takes a moment.",
+	"session.redraw.missing": "That message has {total} diagram(s); there is no #{n}.",
+
 	// /usage
 	"session.usage.mode_estimate": "estimated (calibrated against the usage the server reports, ×{ratio})",
 	"session.usage.mode_exact":    "exact (local tokenizer count)",

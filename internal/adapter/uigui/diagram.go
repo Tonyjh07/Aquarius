@@ -866,9 +866,26 @@ func max32(a, b float32) float32 {
 //
 // 居中而不左对齐：图是「一段图」而不是一段文本，与块级公式同一个理由（见 mdMathLayout）。
 // 原子行选键同公式：整块全选或全不选，复制出来是带围栏的源码，粘回去还能重新渲染。
-func mdDiagramLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel, k int, off image.Point) layout.Dimensions {
+func mdDiagramLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel, k int, off image.Point, dc *diagCard) layout.Dimensions {
+	// withFix 把内容与角上的重画钮叠成一层：两种情况（画成了图 / 回落代码卡）都要这枚
+	// 按钮——恰恰是「画不出来」的时候用户最需要它。
+	withFix := func(inner layout.Widget) layout.Dimensions {
+		if dc == nil {
+			return inner(gtx)
+		}
+		return layout.Stack{Alignment: layout.NE}.Layout(gtx,
+			layout.Stacked(inner),
+			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{
+					Top: diagFixInsetDp, Right: diagFixInsetDp,
+				}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return diagFixButton(gtx, th, dc)
+				})
+			}),
+		)
+	}
 	fallback := func() layout.Dimensions {
-		return mdBlockWidgetTh(th, mdBlock{kind: mdCode, lang: "mermaid", text: src}, rs, k, off, nil)(gtx)
+		return withFix(mdBlockWidgetTh(th, mdBlock{kind: mdCode, lang: "mermaid", text: src}, rs, k, off, nil, nil))
 	}
 	px := float64(gtx.Sp(th.TextSize * 13.0 / 16))
 	ink := th.Palette.Fg
@@ -894,13 +911,15 @@ func mdDiagramLayout(gtx layout.Context, th *material.Theme, src string, rs *row
 		paint.PaintOp{}.Add(gtx.Ops)
 		return layout.Dimensions{Size: image.Pt(blockW, sz.Y)}
 	}
-	m := op.Record(gtx.Ops)
-	d := draw(gtx)
-	shot := m.Stop()
-	rs.noteAtom(k, off, image.Pt(dx, 0), sz, mdDiagramSource(src))
-	rs.paint(gtx, k, image.Point{})
-	shot.Add(gtx.Ops)
-	return d
+	return withFix(func(gtx layout.Context) layout.Dimensions {
+		m := op.Record(gtx.Ops)
+		d := draw(gtx)
+		shot := m.Stop()
+		rs.noteAtom(k, off, image.Pt(dx, 0), sz, mdDiagramSource(src))
+		rs.paint(gtx, k, image.Point{})
+		shot.Add(gtx.Ops)
+		return d
+	})
 }
 
 // mdDiagramSource 图块复制出去的文本：带围栏的源码（粘回对话或另存都还是这张图）。

@@ -177,7 +177,7 @@ func TestDiagramBlockWidth(t *testing.T) {
 	t.Parallel()
 	th := testTheme()
 	gtx, _ := frameGtxSize(new(input.Router).Source(), 400, 300)
-	d := mdDiagramLayout(gtx, th, diagramFlow, nil, 0, image.Point{})
+	d := mdDiagramLayout(gtx, th, diagramFlow, nil, 0, image.Point{}, nil)
 	if d.Size.X != gtx.Constraints.Max.X {
 		t.Fatalf("块宽 = %d，应占满可用宽 %d", d.Size.X, gtx.Constraints.Max.X)
 	}

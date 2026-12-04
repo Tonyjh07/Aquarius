@@ -266,7 +266,7 @@ func overlayBody(gtx layout.Context, th *material.Theme, ov *overlayState, st *h
 		if blocks[i].kind == mdCode {
 			cc = ov.cards.card(codeKey{i: i}) // 遮罩只有一棵正文：块序即身份
 		}
-		w := mdBlockWidgetTh(th, blocks[i], nil, 0, image.Point{}, cc)
+		w := mdBlockWidgetTh(th, blocks[i], nil, 0, image.Point{}, cc, nil)
 		return layout.Inset{Bottom: unit.Dp(4)}.Layout(gtx, w)
 	})
 }

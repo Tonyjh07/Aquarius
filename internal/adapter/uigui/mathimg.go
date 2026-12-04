@@ -360,7 +360,7 @@ func mdMathLayout(gtx layout.Context, th *material.Theme, src string, rs *rowSel
 	em := float64(gtx.Sp(th.TextSize))
 	img, sz, ok := mathImage(src, em, float64(gtx.Constraints.Max.X), th.Palette.Fg)
 	if !ok {
-		return mdBlockWidgetTh(th, mdBlock{kind: mdCode, text: "$$" + src + "$$"}, rs, k, off, nil)(gtx)
+		return mdBlockWidgetTh(th, mdBlock{kind: mdCode, text: "$$" + src + "$$"}, rs, k, off, nil, nil)(gtx)
 	}
 	// 返回尺寸仍是图宽（块高度只由图决定），水平位置由偏移决定：外面那层 vstack
 	// 按返回的 Size 推进纵向游标，横向它不看。

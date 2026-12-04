@@ -499,6 +499,9 @@ type UI struct {
 	// 只存视图态、不进 model、清屏复位。仅事件循环 goroutine 读写。
 	codeCards codeCards
 
+	// 图块角上的「让 AI 重写」（MERMAID-2 手动入口）：规则同 codeCards，只存按钮态。
+	diagBtns diagBtns
+
 	// 命令折叠条视图态（D265）：连续命令默认折成一行，点开才铺命令行与输出。同规则
 	// 按块序缓存、不进 model、清屏复位。
 	cmdOpen   map[int]bool

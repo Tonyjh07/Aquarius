@@ -28,6 +28,7 @@ const (
 	uiCmdEdit       = "edit"
 	uiCmdReparent   = "reparent"
 	uiCmdCharacter  = "character"
+	uiCmdRedraw     = "redraw"
 )
 
 // uiCommand 一条界面动作与内核命令的对应关系。From 只写触发面，供排查用，不是事实来源；
@@ -57,6 +58,7 @@ var uiCommandTable = []uiCommand{
 	{Name: uiCmdEdit, From: "edit.submit, overlay.submit, overlay.personaTemplate"},
 	{Name: uiCmdReparent, From: "relmap.reparent"},
 	{Name: uiCmdCharacter, From: "settings.characterActions"},
+	{Name: uiCmdRedraw, From: "diagram.redrawButton"},
 }
 
 // UICommandNames 返回界面会投给内核的命令名副本，供装配根与内核静态命令表对账。

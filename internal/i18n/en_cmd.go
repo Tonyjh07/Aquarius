@@ -103,6 +103,14 @@ var enCmdTexts = map[string]string{
 	"cmd.regen.p1.name": "<id>",
 	"cmd.regen.p1.desc": "user or assistant message id; its upstream user message is resent",
 
+	// /redraw
+	"cmd.redraw.desc":    "Ask the model to redraw the Nth diagram in a message (also useful when the code parses but the drawing is wrong)",
+	"cmd.redraw.usage":   "<id> <N>",
+	"cmd.redraw.p1.name": "<id>",
+	"cmd.redraw.p1.desc": "assistant message id holding the diagram (a unique prefix is enough)",
+	"cmd.redraw.p2.name": "<N>",
+	"cmd.redraw.p2.desc": "which mermaid block in that message (1-based, in order of appearance)",
+
 	// /respond
 	"cmd.respond.desc":    "Keep generating from the chosen node: send the context above its watermark up to that node (forks when it already has children)",
 	"cmd.respond.usage":   "<id>",

@@ -16,6 +16,8 @@ var zhGuiChatTexts = map[string]string{
 	"ui.state.unattended_deny": "无人值守 · 越界操作会被拒绝",
 	"ui.state.fired":           "已触发响应",
 	"ui.state.idle":            "未触发",
+	// 图块角上的重画钮（MERMAID-2 手动入口）：四个字的短标签，贴在图上不抢视线。
+	"ui.diagram.redraw": "让 AI 重画",
 
 	// 注入块折叠行（inject.go）：第一段是类别，第二段是来源余下部分。类别按来源前缀
 	// 分，因为「工具 think」整句自带类别，直接接在后面会读成「工具注入 · 工具 think」。

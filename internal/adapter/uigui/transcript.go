@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -273,7 +274,8 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 		imgs := it.imgs
 		return func(gtx layout.Context) layout.Dimensions {
 			vs := beginVStack(gtx)
-			k := 0 // 行选键游标：表格块占 行×列 枚键（D325），随 mdKeys 累计
+			k := 0  // 行选键游标：表格块占 行×列 枚键（D325），随 mdKeys 累计
+			di := 0 // 本段里 mermaid 块的序号（1 起）：重画钮定位用
 			for i, b := range blocks {
 				if i > 0 {
 					vs.gap(mdBlockGapDp)
@@ -283,7 +285,17 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 				if b.kind == mdCode {
 					cc = u.codeCards.card(codeKey{bi: it.bi, i: i})
 				}
-				vs.add(u.mdBlockWidget(b, rs, k, off, cc))
+				// 图块角上的重画钮（MERMAID-2 手动入口）：只对有节点 ID 的定稿消息给，
+				// 流式草稿点了也不知道重画哪一条。序号 di 与 mermaidFences 的编号同序
+				// （都按文档顺序数 mermaid 块），所以这里只数 mdDiagram。
+				var dc *diagCard
+				if b.kind == mdDiagram && it.id != "" {
+					di++
+					dc = &diagCard{btn: u.diagBtns.btn(codeKey{bi: it.bi, i: i}), onFix: func() {
+						postCommand(u, uiCmdRedraw, string(it.id), strconv.Itoa(di))
+					}}
+				}
+				vs.add(u.mdBlockWidget(b, rs, k, off, cc, dc))
 				k += mdKeys(b)
 			}
 			if len(imgs) > 0 {
@@ -611,13 +623,13 @@ const mdCodeInsetDp unit.Dp = 6
 // 件与块序，off = 块原点相对行内容原点（vstack 量期已知，供 note；高亮坐标走
 // ops 局部变换——vstack 的 Offset 已在变换内，D91 ②③）。**主题显式传入**：次窗各有
 // 独立主题实例（§15.7 并发模型），遮罩层渲染（D139）不能用主窗的 u.th。
-func (u *UI) mdBlockWidget(b mdBlock, rs *rowSel, k int, off image.Point, cc *codeCard) layout.Widget {
-	return mdBlockWidgetTh(u.th, b, rs, k, off, cc)
+func (u *UI) mdBlockWidget(b mdBlock, rs *rowSel, k int, off image.Point, cc *codeCard, dc *diagCard) layout.Widget {
+	return mdBlockWidgetTh(u.th, b, rs, k, off, cc, dc)
 }
 
 // mdBlockWidgetTh 同 mdBlockWidget，主题由调用方给（主窗传 u.th；遮罩层传本窗 th）。
 // cc = 代码卡顶栏的交互态（非代码块传 nil）。
-func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image.Point, cc *codeCard) layout.Widget {
+func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image.Point, cc *codeCard, dc *diagCard) layout.Widget {
 	switch b.kind {
 	case mdHeading: // 大字求粗（D65 阶梯；粗体由系统字面提供，见 D147）
 		// SemiBold 在 CJK 字体族里吸附到 Bold（无 Medium 面）——层级主要靠字号阶梯，
@@ -650,7 +662,7 @@ func mdBlockWidgetTh(th *material.Theme, b mdBlock, rs *rowSel, k int, off image
 		}
 	case mdDiagram: // MERMAID-1：同理，图也按目标像素现画（矢量 → 掩码，无二次缩放）
 		return func(gtx layout.Context) layout.Dimensions {
-			return mdDiagramLayout(gtx, th, b.text, rs, k, off)
+			return mdDiagramLayout(gtx, th, b.text, rs, k, off, dc)
 		}
 	default: // mdPara / mdListItem：正文（列表前缀已在文本）
 		st := paraStyle{size: th.TextSize * 14.0 / 16.0, col: th.Palette.Fg}

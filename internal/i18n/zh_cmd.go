@@ -105,6 +105,14 @@ var zhCmdTexts = map[string]string{
 	"cmd.regen.p1.name": "<id>",
 	"cmd.regen.p1.desc": "用户或助手消息 id；取这条消息的上游用户消息重发",
 
+	// /redraw
+	"cmd.redraw.desc":    "让模型重画某条消息里的第 N 张图（语法合法但画错时也能用）",
+	"cmd.redraw.usage":   "<id> <N>",
+	"cmd.redraw.p1.name": "<id>",
+	"cmd.redraw.p1.desc": "含图的那条助手消息 id（支持唯一前缀）",
+	"cmd.redraw.p2.name": "<N>",
+	"cmd.redraw.p2.desc": "该消息里第几张 mermaid 图（1 起，按出现顺序）",
+
 	// /respond
 	"cmd.respond.desc":    "从所选节点继续生成一条响应：把该节点水位以上的上下文发给模型；已有子节点时开新分支",
 	"cmd.respond.usage":   "<id>",

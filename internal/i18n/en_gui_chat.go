@@ -15,6 +15,8 @@ var enGuiChatTexts = map[string]string{
 	"ui.state.unattended_deny": "Unattended · out-of-bounds actions will be denied",
 	"ui.state.fired":           "response triggered",
 	"ui.state.idle":            "not triggered",
+	// Redraw button on diagram blocks (MERMAID-2 manual entry).
+	"ui.diagram.redraw": "Redraw",
 
 	// 注入块折叠行（inject.go）：与中文侧同 key 同顺序。
 	"ui.inject.kind.clock":  "Instruction update",

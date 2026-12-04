@@ -51,6 +51,11 @@ var zhSessionTexts = map[string]string{
 	"session.memory.options":        "可选：{list}（在设置窗「记忆」页切换）",
 	"session.memory.open_hint":      "/memory global 打开全局记忆文件，/memory <会话 ID 前缀> 打开会话记忆",
 
+	// /redraw（MERMAID-2 手动入口，D368）
+	"usage.redraw":           "用法: /redraw <id> <N>（id 支持唯一前缀，N 是该消息里第几张图）",
+	"session.redraw.queued":  "已请模型重画第 {n} 张图，稍等片刻。",
+	"session.redraw.missing": "这条消息里只有 {total} 张图，取不到第 {n} 张。",
+
 	// /usage
 	"session.usage.mode_estimate": "估算（按服务端返回的 usage 校准 ×{ratio}）",
 	"session.usage.mode_exact":    "精确（本地 tokenizer 计数）",
