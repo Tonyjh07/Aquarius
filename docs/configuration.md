@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-04 @ a06812f -->
+<!-- docs-sync: 2026-12-04 @ fd3d43b -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -167,7 +167,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 |---|---|---|---|
 | `prompts.modules` | object | `{}` | **模块树**：`name → { text?, children?[] }`。叶 = 仅 `text`（命名片段）；组 = `children`（子模块名有序列表，可多级嵌套），也可以带 `text` 作组头 |
 | `prompts.persona` | string[] | `[]` | **人格** = 有序顶层引用列表；空 = 默认 `["@default","@env","@host","@mode"]` |
-| `prompts.mode` | string | `b` | 默认**工作档位**：`a` 严格 / `b` 标准 / `c` 主动，词表外启动报错。只影响新建会话——会话内 `/mode` 不写盘 |
+| `prompts.mode` | string | `b` | 默认**工作档位**：`a` 只做 / `b` 做完 / `c` 全做，词表外启动报错。只影响新建会话——会话内 `/mode` 不写盘 |
 | `prompts.mode_form` | string | `resident` | 档位判据的落位：`resident` = 三档判据常驻 `@mode`、请求末尾只放一行指针；`inline` = 人格里只留共同前言、当前档正文每轮注入。按 token 计量计费的套餐、或不走提示缓存的通道选后者。建会话时的快照项，改动只影响新建会话 |
 | `prompts.user_name` | string | `User` | `{{user}}` / `<USER>` 的取值（角色卡投影用）：你希望在角色卡里被怎么称呼。空 = 回落 `User`；改动只影响之后新建的角色会话，已在树里的人格不会被改写 |
 
