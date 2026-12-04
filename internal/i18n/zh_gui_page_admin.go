@@ -184,7 +184,7 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.memory.src_off":        "关闭",
 	"ui.page.memory.src_builtin":    "内置记忆",
 	"ui.page.memory.hint": "同一时刻只有一个回答者。关闭后模型不再收到记忆块，" +
-		"内置记忆工具也撤下；`/memory` 仍可编辑已有的记忆文件。插件接管时该编辑器隐藏。",
+		"内置记忆工具也撤下；/memory 仍可编辑已有的记忆文件。插件接管时该编辑器隐藏。",
 	"ui.page.memory.active":               "当前由「{src}」回答。",
 	"ui.page.memory.fallback":             "所选插件不可用，当前回退内置记忆。",
 	"ui.page.memory.no_plugins":           "还没有启用的记忆插件。启用后它会出现在这里。",

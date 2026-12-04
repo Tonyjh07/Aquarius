@@ -187,7 +187,7 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.memory.src_off":        "Off",
 	"ui.page.memory.src_builtin":    "Built-in memory",
 	"ui.page.memory.hint": "Only one source answers at a time. When off, the model no longer " +
-		"receives a memory block and the built-in memory tools are withdrawn; `/memory` can still edit " +
+		"receives a memory block and the built-in memory tools are withdrawn; /memory can still edit " +
 		"the existing files. The editor is hidden while a plugin owns memory.",
 	"ui.page.memory.active":               "Currently answered by \"{src}\".",
 	"ui.page.memory.fallback":             "The selected plugin is unavailable; falling back to built-in memory.",

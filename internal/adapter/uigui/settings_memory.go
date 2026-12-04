@@ -34,9 +34,9 @@ type memoryPage struct{}
 func (memoryPage) Key() string { return "memory" }
 
 func (memoryPage) Rows(f *settingsForm) []rowDesc {
+	// 不写 rowTitle：页标题由 settingsFrame 按注册表画，页面自己再写一遍就是两行「记忆」。
+	// 也不写分区标题：本页只有一项设置，分区与字段标签会变成同一句话说两遍。
 	return []rowDesc{
-		{kind: rowTitle, text: i18n.T("ui.settings.page.memory")},
-		sec(i18n.T("ui.page.memory.section_source")),
 		{kind: rowMemSource},
 		{kind: rowMemNote},
 	}

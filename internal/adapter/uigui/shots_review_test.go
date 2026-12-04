@@ -1,0 +1,152 @@
+package uigui
+
+// shots_review_test.go 人眼走查用的离屏出图（默认跳过，与 showcase/diagram 同一套开关）：
+//
+//	AQ_SHOT=/c/Users/me/AppData/Local/Temp/shots go test ./internal/adapter/uigui -run TestReviewShots
+//
+// 两处本轮改动的界面：图块角上的「让 AI 重画」（画成的图与回落代码卡各一张），以及
+// 设置窗「记忆」页（D372 上线后一直没做过人眼验收）。
+
+import (
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"gioui.org/gpu/headless"
+	"gioui.org/io/input"
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	"github.com/Tonyjh07/Aquarius/internal/port"
+)
+
+func TestReviewShots(t *testing.T) {
+	dir := os.Getenv("AQ_SHOT")
+	if dir == "" {
+		t.Skip("设 AQ_SHOT=<目录> 才出图")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shotRedraw(t, filepath.Join(dir, "redraw-light.png"), 900, false)
+	shotRedraw(t, filepath.Join(dir, "redraw-narrow.png"), 460, false)
+	shotRedraw(t, filepath.Join(dir, "redraw-dark.png"), 900, true)
+	shotMemoryPage(t, filepath.Join(dir, "settings-memory.png"), []string{"memory-notes"})
+	// 插件名很长时分段控件怎么摆，是本页唯一容易放不下的地方。
+	shotMemoryPage(t, filepath.Join(dir, "settings-memory-long.png"),
+		[]string{"memory-notes-with-a-very-long-plugin-name"})
+}
+
+// redrawReply 一张画得出的图 + 一张渲染层不支持的类型（后者回落代码卡，两处都该有重画钮）。
+const redrawReply = `先看这张：
+
+` + "```mermaid\n" + diagramFlow + "\n```" + `
+
+这张渲染不了（回落代码卡 + 说明，按钮照样要有）：
+
+` + "```mermaid\nmindmap\n  root((主题))\n    分支一\n```" + `
+`
+
+// shotRedraw 带节点 ID 的对话截图：没有 ID 的草稿不画按钮，走 addMsg 才有。
+func shotRedraw(t *testing.T, path string, w int, dark bool) {
+	t.Helper()
+	u := newFrameUI()
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
+	}
+	u.followTail = false
+	u.m.addMsg(blockUser, "画个流程图", "u1")
+	u.m.addMsg(blockAssistant, redrawReply, "a1")
+	q := new(input.Router)
+	h := 1100
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	if ch := int(u.contentH) + 180; ch < h {
+		h = max(ch, 320)
+	}
+	gtx, ops := frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
+}
+
+// fakeMemAdmin 记忆页的数据面替身：选中内置、给定已启用的插件候选。
+type fakeMemAdmin struct {
+	set     string
+	plugins []string
+}
+
+func (f *fakeMemAdmin) MemoryOptions() MemoryOptions {
+	return MemoryOptions{Source: "builtin", Active: "builtin", Plugins: f.plugins}
+}
+
+func (f *fakeMemAdmin) SetMemorySource(source string) error { f.set = source; return nil }
+
+// shotMemoryPage 设置窗「记忆」页：分段控件在长插件名下的行宽是本轮要走查的点。
+func shotMemoryPage(t *testing.T, path string, plugins []string) {
+	t.Helper()
+	mem := &fakeMemAdmin{plugins: plugins}
+	u := newHeadless(t, Options{
+		Settings:      func() SettingsSnapshot { return fillSnapshot() },
+		ApplySettings: func(SettingsPatch) ([]port.Command, error) { return nil, nil },
+		Memory:        mem,
+	})
+	restoreLight(t)
+	f := newSettingsForm(u)
+	for i, p := range settingsPages {
+		if p.Key() == "memory" {
+			f.page = i
+		}
+	}
+	q := new(input.Router)
+	w, h := 760, 620
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		settingsFrame(frameWith(gtx, ops), testTheme(), u, f)
+		q.Frame(ops)
+	}
+	gtx, ops := frameGtxSize(q.Source(), w, h)
+	settingsFrame(frameWith(gtx, ops), testTheme(), u, f)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
+}
+
+// frameWith 把 ops 绑回 gtx（settingsFrame 的调用方各写一遍，这里收一处）。
+func frameWith(gtx layout.Context, ops *op.Ops) layout.Context {
+	gtx.Ops = ops
+	return gtx
+}
+
+// snapOps 离屏光栅一张 PNG。
+func snapOps(t *testing.T, path string, w, h int, ops *op.Ops) {
+	t.Helper()
+	win, err := headless.NewWindow(w, h)
+	if err != nil {
+		t.Fatalf("headless window: %v", err)
+	}
+	defer win.Release()
+	if err := win.Frame(ops); err != nil {
+		t.Fatalf("frame: %v", err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	if err := win.Screenshot(img); err != nil {
+		t.Fatalf("screenshot: %v", err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	t.Log("wrote", path)
+}
