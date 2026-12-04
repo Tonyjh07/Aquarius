@@ -260,45 +260,60 @@ func (c *Client) generateChat(ctx context.Context, req port.GenerateRequest) (po
 		// D34：服务端点名不认的参数 → 本次剥离重试，成功后记录（装配根写回 config，
 		// 以后启动直接省略）。stream_options 的兼容回退并入同一机制（历史规则：报错
 		// 片段出现该名即剥，各家措辞不一）。
-		if stripped := unsupportedFields(sn, req, true); len(stripped) > 0 {
-			omit := c.omitCopy()
+		//
+		// 最多两轮：思维链回传的**键名映射**要多一次机会——端点拒 `reasoning_content`
+		// 时第二轮改发 `reasoning`（换键，不是去掉）；那个键也被拒才彻底不发。只有
+		// 一面之缘的厂商端点两种键名各认一个，一次剥离就收手的话，这类端点会一直 400。
+		omit := c.omitCopy()
+		include := true
+		var strippedAll []string
+		for attempt := 0; resp == nil && attempt < 2; attempt++ {
+			stripped := unsupportedFields(sn, req, include)
+			if len(stripped) == 0 {
+				break
+			}
 			for _, f := range stripped {
 				omit[f] = true
+				strippedAll = append(strippedAll, f)
 			}
-			include := !containsStripped(stripped, "stream_options")
-			if plain, e := encodeChatRequest(req, include, omit); e == nil {
-				resp2, e := c.post(streamCtx, chatPath, plain)
-				if e != nil {
-					// 第二次 post 的传输层错误不得被吞成首轮状态码（审查修复：
-					// 瞬时断连会误判为 400 非瞬时，装饰器层就不再重试）——
-					// 按 post 规则上抛（含 ErrTransient 标注）。
-					cancel()
-					return nil, e
-				}
-				tr = c.startTrace(chatPath, req.Model, resp2)
-				if resp2.StatusCode == http.StatusOK {
-					resp = resp2
-					tr.note("llm.trace.stripped", "fields", strings.Join(stripped, ", "))
-					// title 是请求开关不是采样参数：这一笔记在 unsupported_server_caps
-					// （D307），不进 unsupported_params——两件事混在一个清单里，用户会看不出
-					// 「这个端点连标题都不认」。
-					params := make([]string, 0, len(stripped))
-					for _, f := range stripped {
-						if f == port.ServerCapTitle {
-							c.markServerCap(port.ServerCapTitle)
-							continue
-						}
-						params = append(params, f)
+			if containsStripped(stripped, "stream_options") {
+				include = false
+			}
+			plain, e := encodeChatRequest(req, include, omit)
+			if e != nil {
+				break
+			}
+			resp2, e := c.post(streamCtx, chatPath, plain)
+			if e != nil {
+				// 第二次 post 的传输层错误不得被吞成首轮状态码（审查修复：
+				// 瞬时断连会误判为 400 非瞬时，装饰器层就不再重试）——
+				// 按 post 规则上抛（含 ErrTransient 标注）。
+				cancel()
+				return nil, e
+			}
+			tr = c.startTrace(chatPath, req.Model, resp2)
+			if resp2.StatusCode == http.StatusOK {
+				resp = resp2
+				tr.note("llm.trace.stripped", "fields", strings.Join(strippedAll, ", "))
+				// title 是请求开关不是采样参数：这一笔记在 unsupported_server_caps
+				// （D307），不进 unsupported_params——两件事混在一个清单里，用户会看不出
+				// 「这个端点连标题都不认」。
+				params := make([]string, 0, len(strippedAll))
+				for _, f := range strippedAll {
+					if f == port.ServerCapTitle {
+						c.markServerCap(port.ServerCapTitle)
+						continue
 					}
-					c.markUnsupported(params...)
-				} else {
-					code = resp2.StatusCode
-					sn = tr.readBody(resp2.Body)
-					after = retryAfter(resp2)
-					_ = resp2.Body.Close()
-					tr.note("llm.trace.first_error", "code", firstCode, "body", firstSn)
+					params = append(params, f)
 				}
+				c.markUnsupported(params...)
+				break
 			}
+			code = resp2.StatusCode
+			sn = tr.readBody(resp2.Body)
+			after = retryAfter(resp2)
+			_ = resp2.Body.Close()
+			tr.note("llm.trace.first_error", "code", firstCode, "body", firstSn)
 		}
 		if resp == nil {
 			cancel()
@@ -335,7 +350,8 @@ func (c *Client) statusError(path string, code int, sn string, after time.Durati
 // 思考参数要求"字段名 + 未知参数措辞"同时出现——枚举值错误
 // （如 "invalid value 'x' for reasoning_effort"）不匹配，照常报错、不掩盖配置问题；
 // stream_options 保留历史的"仅出现即剥"规则（各家报错措辞差异大）；
-// 消息级 reasoning_content 回传同走"字段名 + 未知措辞"规则（D42 剥离兜底）。
+// 消息级思维链回传同走"字段名 + 未知措辞"规则（D42 剥离兜底），两个键名各判一次：
+// 点 `reasoning_content` 就剥它（下一轮改发 `reasoning`），点 `reasoning` 才轮到它。
 func unsupportedFields(sn string, req port.GenerateRequest, includeUsage bool) []string {
 	var out []string
 	if includeUsage && strings.Contains(sn, "stream_options") {
@@ -350,8 +366,17 @@ func unsupportedFields(sn string, req port.GenerateRequest, includeUsage bool) [
 	if req.Params.Thinking != nil && strings.Contains(sn, "enable_thinking") {
 		out = append(out, "enable_thinking")
 	}
-	if hasPromptReasoning(req) && strings.Contains(sn, "reasoning_content") {
-		out = append(out, "reasoning_content")
+	if hasPromptReasoning(req) {
+		switch {
+		case strings.Contains(sn, "reasoning_content"):
+			out = append(out, "reasoning_content")
+		case strings.Contains(sn, "reasoning") &&
+			!strings.Contains(sn, "reasoning_effort"):
+			// 端点只说 `reasoning`：vLLM / GPT-OSS 读的就是这个键。剥离它以后
+			// toChatMessage 会先改用 reasoning_content；两个都拒才彻底不发。
+			// 排除 reasoning_effort：那是采样参数，不是回传字段。
+			out = append(out, "reasoning")
+		}
 	}
 	// 会话标题（D309）：请求里带了 title 才可能被点名。记进的是
 	// unsupported_server_caps（见 markServerCap 分支），剥离动作与其它字段同一套。

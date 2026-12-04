@@ -47,6 +47,10 @@ type chatMessage struct {
 	// ReasoningContent role=assistant 的思维链回传（D42，生态事实标准字段名；
 	// DeepSeek 带 tools 时强制回传）。端点不认时经 omit 剥离（unsupported_params 记录）。
 	ReasoningContent string `json:"reasoning_content,omitempty"`
+	// Reasoning 同一个值的另一个键名：vLLM / GPT-OSS 一侧读 `reasoning`，发
+	// `reasoning_content` 会被判未知字段。两个键只会出现一个——端点先拒前者，
+	// 剥离重试时改用它（见 toChatMessage）。
+	Reasoning string `json:"reasoning,omitempty"`
 }
 
 type chatContentPart struct {
@@ -133,7 +137,8 @@ func encodeChatRequest(req port.GenerateRequest, includeUsage bool, omit map[str
 	return data, nil
 }
 
-// toChatMessage 转换单条消息。omit 命中的 reasoning_content 不回传（D42 剥离兜底）。
+// toChatMessage 转换单条消息。思维链的键名按 omit 决定（D42 / 键名映射）：默认
+// `reasoning_content`；端点拒过它，就改用 `reasoning`；两个键都被拒才彻底不发。
 // 历史里的工具调用名同样换算成端点别名（D195）：端点看到的名字必须与声明一致。
 func toChatMessage(m port.PromptMessage, omit map[string]bool, wn *wireNames) (chatMessage, error) {
 	cm := chatMessage{Role: string(m.Role)}
@@ -143,8 +148,15 @@ func toChatMessage(m port.PromptMessage, omit map[string]bool, wn *wireNames) (c
 		cm.Content = flattenText(m.Content)
 		return cm, nil
 	case port.PromptAssistant:
-		if m.Reasoning != "" && !omit["reasoning_content"] {
-			cm.ReasoningContent = m.Reasoning // D42：思维链以消息级字段回传
+		if m.Reasoning != "" {
+			switch {
+			case !omit["reasoning_content"]:
+				cm.ReasoningContent = m.Reasoning // D42：思维链以消息级字段回传
+			case !omit["reasoning"]:
+				// 端点不认生态事实标准名，但认 vLLM/GPT-OSS 那个：同一份内容换个键，
+				// 回传不断（断掉的代价是下一轮失忆，比多试一次贵得多）。
+				cm.Reasoning = m.Reasoning
+			}
 		}
 		if len(m.ToolCalls) > 0 {
 			for _, call := range m.ToolCalls {

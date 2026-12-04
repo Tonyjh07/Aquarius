@@ -569,6 +569,126 @@ func TestGenerateStripsUnsupportedReasoningContent(t *testing.T) {
 	}
 }
 
+// TestGenerateSwitchesReasoningKey 端点点名不认 `reasoning_content` 时，第二轮改发
+// `reasoning`（vLLM / GPT-OSS 那个键名）而不是把思维链整个丢掉——换键比失忆便宜。
+func TestGenerateSwitchesReasoningKey(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		first := len(bodies) == 1
+		mu.Unlock()
+		if first {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"message":"Unknown argument: 'messages[1].reasoning_content'"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"ok"}}]}`+"\n"+"data: [DONE]\n")
+	}))
+	defer srv.Close()
+
+	var noted []string
+	c, err := New(Config{
+		BaseURL:         srv.URL,
+		NoteUnsupported: func(f string) { noted = append(noted, f) },
+	})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	s, err := c.Generate(context.Background(), port.GenerateRequest{
+		Model: "m",
+		Messages: []port.PromptMessage{
+			{Role: port.PromptUser, Content: []port.PromptPart{{Kind: port.PromptText, Text: "hi"}}},
+			{Role: port.PromptAssistant, Reasoning: "think first", Content: []port.PromptPart{{Kind: port.PromptText, Text: "答案"}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("换键重试后应成功: %v", err)
+	}
+	_ = s.Close()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 2 {
+		t.Fatalf("requests = %d, want 2（首轮 + 换键重试）", len(bodies))
+	}
+	if !strings.Contains(bodies[1], `"reasoning":"think first"`) {
+		t.Fatalf("换键后应发 reasoning 字段: %.500s", bodies[1])
+	}
+	if strings.Contains(bodies[1], "reasoning_content") {
+		t.Fatalf("换键后不应同时带 reasoning_content: %.500s", bodies[1])
+	}
+	if !strings.Contains(bodies[1], "答案") {
+		t.Fatalf("换键只动思维链字段，正文须保留: %.500s", bodies[1])
+	}
+}
+
+// TestGenerateDropsReasoningWhenBothKeysRejected 两个键名都不认：第三轮彻底不发，
+// 记录两个名字——不这样的话每次请求都要多打一次必然失败的往返。
+func TestGenerateDropsReasoningWhenBothKeysRejected(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		n := len(bodies)
+		mu.Unlock()
+		switch n {
+		case 1:
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"message":"Unknown argument: 'messages[1].reasoning_content'"}}`)
+			return
+		case 2:
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"message":"Unknown argument: 'messages[1].reasoning'"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"ok"}}]}`+"\n"+"data: [DONE]\n")
+	}))
+	defer srv.Close()
+
+	var noted []string
+	c, err := New(Config{
+		BaseURL:         srv.URL,
+		NoteUnsupported: func(f string) { noted = append(noted, f) },
+	})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	s, err := c.Generate(context.Background(), port.GenerateRequest{
+		Model: "m",
+		Messages: []port.PromptMessage{
+			{Role: port.PromptUser, Content: []port.PromptPart{{Kind: port.PromptText, Text: "hi"}}},
+			{Role: port.PromptAssistant, Reasoning: "先想", Content: []port.PromptPart{{Kind: port.PromptText, Text: "答案"}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("两键都剥后应成功: %v", err)
+	}
+	_ = s.Close()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 3 {
+		t.Fatalf("requests = %d, want 3（首轮 + 两次剥离）", len(bodies))
+	}
+	last := bodies[2]
+	if strings.Contains(last, "reasoning") {
+		t.Fatalf("两个键都被拒后不应再带思维链: %.500s", last)
+	}
+	if !strings.Contains(last, "答案") {
+		t.Fatalf("正文须保留: %.500s", last)
+	}
+	if len(noted) != 2 || noted[0] != "reasoning_content" || noted[1] != "reasoning" {
+		t.Fatalf("noted = %v, want [reasoning_content reasoning]", noted)
+	}
+}
+
 // TestGenerateEnumErrorNotStripped D34：枚举值错误不是"未知参数"——不剥离、不记录、
 // 照常报 400，不掩盖配置问题。
 func TestGenerateEnumErrorNotStripped(t *testing.T) {
