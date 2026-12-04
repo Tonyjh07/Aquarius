@@ -3,7 +3,7 @@
 </p>
 
 # Aquarius
-<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
+<!-- docs-sync: 2026-12-04 @ 342a365 -->
 
 面向个人的 AI 助手。对话优先，支持图片、文档与语音输入，长期记忆以 markdown 文档存放，模型与工具均可替换。Go 编写，交付单个二进制。
 
@@ -71,10 +71,10 @@ go build ./cmd/aquarius     # Windows 上产物为 aquarius.exe
 
 ## 状态
 
-`v1.1.0` 已于 2026-11-30 发布：插件可以放进目录即用（动态插件，实验性），工具与命令统一成
-`host` / `plugin` / `mcp` 三级命名空间。编译期插件的契约在 v1 系列内只增不改（承诺见
-[稳定声明](docs/stability.md)）。已完成的里程碑见 [docs/roadmap.md](docs/roadmap.md)，
-接下来做什么见 [docs/plan.md](docs/plan.md)。
+`v1.2.0` 已于 2026-12-04 发布：正文里的公式与 mermaid 图直接渲染，代码块带顶栏与高亮；模型
+经 `@host`、`host_help` 与内置技能知道宿主能做什么；MCP 支持富内容回传与运行期增删改 server。
+插件契约在 v1 系列内只增不改（承诺见[稳定声明](docs/stability.md)）。已完成的里程碑见
+[docs/roadmap.md](docs/roadmap.md)，接下来做什么见 [docs/plan.md](docs/plan.md)。
 
 ## 许可证
 
