@@ -19,6 +19,7 @@ var enTreeTexts = map[string]string{
 	"usage.tag":       "Usage: /tag <conversation> [name...] (tags it; several allowed) | --rm <name> (removes a tag, repeatable) | /tag <conversation> (shows the current tags)",
 	"usage.pin":       "Usage: /pin <conversation> (pin / unpin, as a toggle)",
 	"usage.clock":     "Usage: /clock (show the current mode) | /clock off|live|tree (session-scoped switch, not persisted)",
+	"usage.mode":      "Usage: /mode (show the current tier) | /mode a|b|c (session-scoped switch, not persisted)",
 	"usage.list":      "Usage: /list (list conversations) | /list --tag <name> (list only those carrying all the tags, repeatable)",
 	"usage.search":    "Usage: /search <query> (search titles and message text, case-insensitive) | /search <pattern> --regex (regular expression) | --tag <name> (repeatable; only search tagged conversations)",
 

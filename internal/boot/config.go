@@ -271,6 +271,12 @@ type promptsConfig struct {
 	// UserName 用户希望在卡里被怎么称呼 = `{{user}}` / `<USER>` 的取值（§7.7）；空则
 	// 取 "User"。只在装配/投影时替换，不进领域。
 	UserName string `json:"user_name,omitempty"`
+	// Mode 默认工作档位（MODE-1）：a|b|c；键缺失 = b。只影响新建会话——会话内 `/mode`
+	// 不写盘（档位是控制旋钮，写盘会让「改一次」变成永久默认）。
+	Mode *string `json:"mode,omitempty"`
+	// ModeForm 档位判据的落位（MODE-1）：resident（缺省）| inline。建会话时的快照项：
+	// 运行期改它等于中途改 system 前缀，前缀整段重算，所以只在下次建会话时生效。
+	ModeForm *string `json:"mode_form,omitempty"`
 }
 
 // charactersConfig 角色卡投影开关（§5.17/D247）。两个默认开的开关用 *bool：键缺失 = 开
@@ -383,6 +389,33 @@ func (c *fileConfig) promptSpec() app.PromptSpec {
 		}
 	}
 	return spec
+}
+
+// promptMode 默认工作档位（MODE-1）：键缺失 = b；词表外启动报错（同 clockMode 口径）。
+// 只决定新建会话的初值——会话内 `/mode` 不写盘。
+func (c *fileConfig) promptMode() (string, error) {
+	if c.Prompts.Mode == nil {
+		return "b", nil
+	}
+	switch m := strings.ToLower(strings.TrimSpace(*c.Prompts.Mode)); m {
+	case "a", "b", "c":
+		return m, nil
+	default:
+		return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode", "value", *c.Prompts.Mode))
+	}
+}
+
+// promptModeForm 档位判据的落位（MODE-1）：键缺失 = resident；词表外启动报错。
+func (c *fileConfig) promptModeForm() (string, error) {
+	if c.Prompts.ModeForm == nil {
+		return "resident", nil
+	}
+	switch m := strings.ToLower(strings.TrimSpace(*c.Prompts.ModeForm)); m {
+	case "resident", "inline":
+		return m, nil
+	default:
+		return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", *c.Prompts.ModeForm))
+	}
 }
 
 // toolsConfig 工具面配置（S6/D143）。

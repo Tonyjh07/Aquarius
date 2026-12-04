@@ -20,6 +20,10 @@ func composeChar(t *testing.T, spec PromptSpec) string {
 // envBlockZero 零环境的 @env 展开（仅日期行），供逐字节断言。
 const envBlockZero = "Runtime environment:\n- Current date: 2026-10-18"
 
+// modeBlockZero 零配置下 @mode 的展开（MODE-1）：共同前言 + 三档判据，档间换行。
+var modeBlockZero = modePreamble + "\n" + modeTierText(modeStrict) + "\n" +
+	modeTierText(modeStandard) + "\n" + modeTierText(modeProactive)
+
 // TestComposeCharacterFields 卡字段进模块树（§5.17/D247）：字段各成独立叶子，
 // 默认模式下用户人格在前、卡的人格段接上；空字段不出（不计缺失）。
 func TestComposeCharacterFields(t *testing.T) {
@@ -31,7 +35,7 @@ func TestComposeCharacterFields(t *testing.T) {
 	}}
 	got := composeChar(t, spec)
 
-	want := defaultSystem + "\n\n" + envBlockZero + "\n\n" +
+	want := defaultSystem + "\n\n" + envBlockZero + "\n\n" + modeBlockZero + "\n\n" +
 		"You are Aria.\nDescription:\nA helpful bot.\nPersonality:\nCalm\nScenario:\nA quiet room"
 	if got != want {
 		t.Fatalf("character compose mismatch:\n--- got ---\n%s\n--- want ---\n%s", got, want)
@@ -151,7 +155,7 @@ func TestComposeCharacterConstantBook(t *testing.T) {
 // TestComposeNoCharacterByteIdentical 安全绳（§5.17）：不带卡时输出逐字节不变——
 // 这是整批角色卡改动的底线；`@char.*` 是条件内置，留在引用里也不改普通会话的输出。
 func TestComposeNoCharacterByteIdentical(t *testing.T) {
-	baseline := defaultSystem + "\n\n" + envBlockZero
+	baseline := defaultSystem + "\n\n" + envBlockZero + "\n\n" + modeBlockZero
 
 	got, missing := NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, fixedNow).Compose()
 	if got != baseline {
@@ -162,9 +166,14 @@ func TestComposeNoCharacterByteIdentical(t *testing.T) {
 	}
 
 	// 普通会话里引用 @char.*：模块为空、不计缺失、输出与不引用时相同。
-	ref, missing := NewPersonaComposer(PromptSpec{Persona: []string{"@default", "@env", "@char", "@char.description"}}, RuntimeEnv{}, fixedNow).Compose()
-	if ref != baseline {
-		t.Fatalf("@char.* in a non-character session changed the output:\n%s", ref)
+	// 基线取同样只引 @default/@env 的那一份——`@mode` 现在是默认人格的一部分，
+	// 用零规格的基线比会把「引用列表不同」误报成「@char 改了输出」。
+	flavor := NewPersonaComposer(PromptSpec{Persona: []string{"@default", "@env", "@char", "@char.description"}},
+		RuntimeEnv{}, fixedNow)
+	ref, missing := flavor.Compose()
+	refBase, _ := NewPersonaComposer(PromptSpec{Persona: []string{"@default", "@env"}}, RuntimeEnv{}, fixedNow).Compose()
+	if ref != refBase {
+		t.Fatalf("@char.* in a non-character session changed the output:\n--- got ---\n%s\n--- want ---\n%s", ref, refBase)
 	}
 	if len(missing) != 0 {
 		t.Fatalf("@char.* must not count as missing, got %v", missing)

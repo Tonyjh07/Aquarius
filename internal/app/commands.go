@@ -369,6 +369,12 @@ func configCommands() []commandEntry {
 				Desc: "cmd.clock.p1.desc",
 			}},
 			Run: argsOnly((*Session).execClock)},
+		{Names: []string{"mode"}, Usage: "cmd.mode.usage", Desc: "cmd.mode.desc",
+			Params: []port.CommandParam{{
+				Name: "cmd.mode.p1.name", Kind: port.ParamChoice, Values: []string{"a", "b", "c"},
+				Desc: "cmd.mode.p1.desc",
+			}},
+			Run: argsOnly((*Session).execMode)},
 		{Names: []string{"help"}, Desc: "cmd.help.desc", Run: helpCommand}}
 }
 

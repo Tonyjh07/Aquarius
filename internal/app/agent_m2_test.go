@@ -481,8 +481,8 @@ func TestUsageReportExactCounter(t *testing.T) {
 	if !rep.Exact {
 		t.Fatal("实现 TokenCounter 应走精确计数②")
 	}
-	// Run 后 path = root,user,assistant → 装配 3 条（system 兜底 + user + assistant）。
-	if want := 777 + 3*perMessageOverhead; rep.Estimate != want {
+	// Run 后 path = root,user,assistant → 装配 4 条（system 兜底 + user + assistant + 档位行）。
+	if want := 777 + 4*perMessageOverhead; rep.Estimate != want {
 		t.Fatalf("estimate = %d, want %d（777 + 3×结构开销）", rep.Estimate, want)
 	}
 	if rep.SumIn != 50 || rep.SumOut != 5 {

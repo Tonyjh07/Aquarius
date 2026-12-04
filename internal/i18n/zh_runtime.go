@@ -29,6 +29,11 @@ var zhRuntimeTexts = map[string]string{
 	"code.header":              "最近一次 run_code 脚本（{at}）：",
 	"code.empty":               "这个会话还没跑过 run_code 脚本。",
 	"clock.switched":           "时间感知已切到 {mode}（会话内生效，重启回到配置档位）",
+	"mode.show":                "工作档位: {tier} {label}（/mode a|b|c 切换，本会话有效）｜A 严格：只做说的｜B 标准：做完这件事｜C 主动：找齐再收",
+	"mode.switched":            "工作档位已切到 {tier} {label}（本会话有效，重启回到配置档位）",
+	"mode.tier.a":              "严格",
+	"mode.tier.b":              "标准",
+	"mode.tier.c":              "主动",
 
 	// 多模态输入：认不出输入类型时说明当前支持面
 	"session.ingest.no_ingestor": "没有可用的摄取器处理 {kind} 输入（当前支持文件与剪贴板；语音输入尚未启用）",

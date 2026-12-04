@@ -121,8 +121,8 @@ func (a *Agent) saveLast(at time.Time, conv conversation.ID, req port.GenerateRe
 }
 
 // prefixStability 与上一份快照比前缀稳定性（D318）：两份都按 sectionMark 摊平、跳过 clock
-// 段（时间感知戳每轮必变），取段序拼接文本的最长公共前缀。prev 缺失或会话不同 → ok=false
-// （缺数据与数据差是两回事）。
+// 与 mode 段（前者的时间戳每轮必变，后者切档就变），取段序拼接文本的最长公共前缀。
+// prev 缺失或会话不同 → ok=false（缺数据与数据差是两回事）。
 func (a *Agent) prefixStability(cur, prev *contextSnapshot) (chars, total int, ok bool) {
 	if prev == nil || cur == nil || prev.conv != cur.conv {
 		return 0, 0, false
@@ -145,15 +145,15 @@ func (a *Agent) prefixStability(cur, prev *contextSnapshot) (chars, total int, o
 	return i, len([]rune(aText)), true
 }
 
-// flattenSections 快照 → 段序拼接的文本（clock 段除外，D318）。marks 无效或为空 = 不可比。
+// flattenSections 快照 → 段序拼接的文本（clock / mode 段除外，D318）。marks 无效或为空 = 不可比。
 func flattenSections(snap *contextSnapshot) (string, bool) {
 	if snap == nil || len(snap.marks) == 0 {
 		return "", false
 	}
 	var b strings.Builder
 	for _, mk := range snap.marks {
-		if mk.Kind == labelClock {
-			continue // 时间感知戳每轮必变（D317），排除口径在决策里已排好
+		if mk.Kind == labelClock || mk.Kind == labelMode {
+			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1），排除口径已在决策里排好
 		}
 		if mk.Msg < 0 || mk.Msg >= len(snap.req.Messages) {
 			continue

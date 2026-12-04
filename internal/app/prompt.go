@@ -50,6 +50,10 @@ type PromptSpec struct {
 	// profile 填。零值 = `@host` 整组不出（空组不出这条规则兜底），所以直接构造组合器的
 	// 测试与嵌入方保持旧形状。
 	Host HostFacts
+	// ModeForm 工作档位判据的落位（MODE-1，config `prompts.mode_form`）：空 = resident
+	// （三档判据常驻 `@mode`，尾部只放一行指针）；inline = 人格里只留共同前言、当前档
+	// 的正文每轮注入。这是**建会话时的快照项**，与 prompts.persona 其余改动同规则。
+	ModeForm string
 }
 
 // CharacterPrompt 一张卡在装配时需要的取值（§5.17/D247）。
@@ -68,7 +72,7 @@ type CharacterPrompt struct {
 }
 
 // DefaultPersonaRefs prompts.persona 为空时的默认顶层引用（D144）。
-var DefaultPersonaRefs = []string{"@default", "@env", "@host"}
+var DefaultPersonaRefs = []string{"@default", "@env", "@host", "@mode"}
 
 // reservedModulePrefix 内置模块名保留前缀（用户模块不得占用，引擎侧一律以内置为准）。
 const reservedModulePrefix = "@"
@@ -86,6 +90,11 @@ var builtinEnvRefs = []string{"@env.platform", "@env.terminal", "@env.sandbox", 
 // 用户自己写「输出形式」那段时，只丢 `@host.render` 即可，不必整块抄一遍。
 var builtinHostRefs = []string{"@host.surface", "@host.render", "@host.storage", "@host.help"}
 
+// builtinModeRefs 内置 @mode 组模块的子模块（MODE-1）：一档一条判据，顺序 A→C。
+// resident 形态下三个子模块都有正文；inline 形态下子模块不挂（组里只有共同前言），
+// 当前档的正文由尾部注入承担。
+var builtinModeRefs = []string{"@mode.a", "@mode.b", "@mode.c"}
+
 // builtinCharRefs 内置 @char 组模块的子模块（§4.1/D247）：卡的角色描述三件套 + 身份行；
 // `@char.system` / `@char.book` 是平级叶子，不在组里（可以单独作顶层引用）。
 var builtinCharRefs = []string{"@char.identity", "@char.description", "@char.personality", "@char.scenario", "@char.system", "@char.book"}
@@ -93,11 +102,13 @@ var builtinCharRefs = []string{"@char.identity", "@char.description", "@char.per
 // BuiltinModuleNames 内置模块引用名（含 `@` 前缀，展示序：@default → @env → 各子模块 →
 // @char → 各子模块）。设置窗用这份清单列出「可引用的内置模块」（S7/D144）；返回副本，调用方可安全改写。
 func BuiltinModuleNames() []string {
-	out := make([]string, 0, 5+len(builtinEnvRefs)+len(builtinHostRefs)+len(builtinCharRefs))
+	out := make([]string, 0, 6+len(builtinEnvRefs)+len(builtinHostRefs)+len(builtinModeRefs)+len(builtinCharRefs))
 	out = append(out, "@default", "@env")
 	out = append(out, builtinEnvRefs...)
 	out = append(out, "@host")
 	out = append(out, builtinHostRefs...)
+	out = append(out, "@mode")
+	out = append(out, builtinModeRefs...)
 	out = append(out, "@char")
 	return append(out, builtinCharRefs...)
 }
@@ -143,6 +154,25 @@ func (c *PersonaComposer) Compose() (string, []string) {
 	return text, missing
 }
 
+// ModeResident 本次装配的人格里是否带着三档判据（MODE-1）：resident 形态且顶层引用
+// 没有丢掉 `@mode`。尾部那行据此决定是只放指针，还是自带一句判据——自定义人格常常
+// 只引 `@default` 与自己写的模块，判据不在人格里，光给一个字母模型无从判定。
+func (c *PersonaComposer) ModeResident() bool {
+	if c.spec.ModeForm == modeFormInline {
+		return false
+	}
+	refs := c.spec.Persona
+	if len(refs) == 0 {
+		refs = DefaultPersonaRefs
+	}
+	for _, r := range c.effectiveRefs(refs) {
+		if isModeRef(r) {
+			return true
+		}
+	}
+	return false
+}
+
 // WithCharacter 复制一个绑定了角色卡投影的组合器（§5.17：人格是快照，卡只影响这一份）。
 // 副本共享模块规格、环境与时钟，不改变原组合器——同一份用户配置可以开多个角色的会话。
 func (c *PersonaComposer) WithCharacter(cp *CharacterPrompt) *PersonaComposer {
@@ -170,7 +200,7 @@ func (c *PersonaComposer) userPersona(base map[string]PromptModule) string {
 func userOnlyRefs(refs []string) []string {
 	out := make([]string, 0, len(refs))
 	for _, r := range refs {
-		if isEnvRef(r) || isHostRef(r) || isCharRef(r) {
+		if isEnvRef(r) || isHostRef(r) || isModeRef(r) || isCharRef(r) {
 			continue
 		}
 		out = append(out, r)
@@ -178,23 +208,25 @@ func userOnlyRefs(refs []string) []string {
 	return out
 }
 
-// isEnvRef / isHostRef / isCharRef 判定一个引用是否落在内置 @env / @host / @char 名下（含子模块）。
+// isEnvRef / isHostRef / isModeRef / isCharRef 判定一个引用是否落在内置 @env / @host /
+// @mode / @char 名下（含子模块）。
 func isEnvRef(r string) bool  { return r == "@env" || strings.HasPrefix(r, "@env.") }
 func isHostRef(r string) bool { return r == "@host" || strings.HasPrefix(r, "@host.") }
+func isModeRef(r string) bool { return r == "@mode" || strings.HasPrefix(r, "@mode.") }
 func isCharRef(r string) bool { return r == "@char" || strings.HasPrefix(r, "@char.") }
 
 // effectiveRefs 组装时真正展开的顶层引用（§5.17/D247）：
 //   - 不带卡：用户引用原样（空则 DefaultPersonaRefs），不追加 —— 输出与改动前逐字节相同；
 //   - 默认模式：用户引用原样保留，再追加 `["@char.book","@char","@char.system"]`（去重）；
-//   - 替换模式（prefer_system_prompt 且 S 非空）：用户人格引用整体让位，`@env` 与 `@host`
-//     保留——运行环境与宿主事实不是人格，卡的提示词顶不掉它们。
+//   - 替换模式（prefer_system_prompt 且 S 非空）：用户人格引用整体让位，`@env`、`@host`
+//     与 `@mode` 保留——运行环境、宿主事实与工作档位判据都不是人格，卡的提示词顶不掉它们。
 func (c *PersonaComposer) effectiveRefs(userRefs []string) []string {
 	cp := c.spec.Character
 	if cp == nil {
 		return userRefs
 	}
 	if replacementMode(cp) {
-		return []string{"@char.system", "@char.book", "@char", "@env", "@host"}
+		return []string{"@char.system", "@char.book", "@char", "@env", "@host", "@mode"}
 	}
 	out := append([]string(nil), userRefs...)
 	for _, r := range []string{"@char.book", "@char", "@char.system"} {
@@ -328,6 +360,20 @@ func (c *PersonaComposer) baseModules() map[string]PromptModule {
 		"@default": {Text: c.expandPromptText(defaultPersonaText(c.spec.Legacy))},
 		"@env":     {Text: "Runtime environment:", Children: builtinEnvRefs},
 		"@host":    {Text: "Host facts for this build:", Children: builtinHostRefs},
+		"@mode":    {Text: modePreamble, Children: builtinModeRefs},
+	}
+	// inline 形态：子模块不挂，组里只剩共同前言（当前档的正文由尾部注入承担）。
+	// 子模块本身照样登记为空模块，引用了也不算「缺失」。
+	if c.spec.ModeForm == modeFormInline {
+		mods["@mode"] = PromptModule{Text: modePreamble}
+	}
+	for _, name := range builtinModeRefs {
+		mods[name] = PromptModule{}
+	}
+	if c.spec.ModeForm != modeFormInline {
+		mods["@mode.a"] = PromptModule{Text: modeTierText(modeStrict)}
+		mods["@mode.b"] = PromptModule{Text: modeTierText(modeStandard)}
+		mods["@mode.c"] = PromptModule{Text: modeTierText(modeProactive)}
 	}
 	for name, text := range envLines(c.env) {
 		mods[name] = PromptModule{Text: text}
@@ -497,6 +543,7 @@ const (
 	labelNote   = "note"
 	labelTail   = "tail"
 	labelClock  = "clock" // D317：时间感知戳（尾部 system）
+	labelMode   = "mode"  // MODE-1：工作档位行（尾部 system）
 )
 
 // assemblePath 把 Path() 装配为模型消息序列（§7.1，含 D21 水位裁剪）：

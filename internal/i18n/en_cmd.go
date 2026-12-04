@@ -397,6 +397,10 @@ var enCmdTexts = map[string]string{
 	"cmd.clock.usage":    "[mode]",
 	"cmd.clock.p1.name":  "mode",
 	"cmd.clock.p1.desc":  "off = inject nothing; live = one timestamp at the end of each request; tree = also annotate historical user messages",
+	"cmd.mode.desc":      "Work mode a|b|c (session-scoped switch, not persisted)",
+	"cmd.mode.usage":     "[tier]",
+	"cmd.mode.p1.name":   "tier",
+	"cmd.mode.p1.desc":   "a = strict: only what was asked; b = standard: finish the task; c = proactive: find the whole job. Permissions are identical in all three",
 
 	// /help
 	"cmd.help.desc": "List every command (the static catalog plus registered dynamic ones)",

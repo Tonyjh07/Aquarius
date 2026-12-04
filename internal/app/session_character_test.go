@@ -232,11 +232,17 @@ func TestBuildRequestAppendsTail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildRequest: %v", err)
 	}
-	last := req.Messages[len(req.Messages)-1]
-	if last.Role != port.PromptSystem || msgText(last) != "Stay in character." {
-		t.Fatalf("last message = %+v, want the tail system", last)
+	// 档位行恒在最末（MODE-1），尾部指令排在它前面、仍在历史之后。
+	n := len(req.Messages)
+	last := req.Messages[n-1]
+	if msgText(last) != "Work mode = B." {
+		t.Fatalf("last message = %+v, want 工作档位行", last)
 	}
-	if req.Messages[len(req.Messages)-2].Role != port.PromptUser {
+	tail := req.Messages[n-2]
+	if tail.Role != port.PromptSystem || msgText(tail) != "Stay in character." {
+		t.Fatalf("tail message = %+v, want the tail system", tail)
+	}
+	if req.Messages[n-3].Role != port.PromptUser {
 		t.Fatalf("tail must come after history: %+v", req.Messages)
 	}
 }
@@ -276,7 +282,8 @@ func TestBuildRequestBlankTailSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildRequest: %v", err)
 	}
-	if req.Messages[len(req.Messages)-1].Role != port.PromptUser {
+	n := len(req.Messages)
+	if msgText(req.Messages[n-1]) != "Work mode = B." || req.Messages[n-2].Role != port.PromptUser {
 		t.Fatalf("blank tail must not add a message: %+v", req.Messages)
 	}
 }

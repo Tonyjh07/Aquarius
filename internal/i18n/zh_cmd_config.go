@@ -137,6 +137,8 @@ var zhCmdConfigTexts = map[string]string{
 
 	// config_audio.go：语音
 	"cmd.config.err.clock_mode":            `clock.mode 取值不认识: {value}（可选 off / live / tree）`,
+	"cmd.config.err.mode":                  `prompts.mode 取值不认识: {value}（可选 a / b / c）`,
+	"cmd.config.err.mode_form":             `prompts.mode_form 取值不认识: {value}（可选 resident / inline）`,
 	"cmd.config.err.tools_mode":            `tools.mode 取值不认识: {value}（可选 native / ptc）`,
 	"cmd.config.err.context_part":          `context.disabled 里有不认识的名字: {value}（可选 note / date_note）`,
 	"cmd.config.err.memory_source":         `memory.source 取值不认识: {value}（可选 off / builtin / plugin:<插件名>）`,

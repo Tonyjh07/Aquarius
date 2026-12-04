@@ -96,6 +96,7 @@ var cjkAllowed = map[string][]string{
 // 前缀下的 key 都是英文标识，那边保证每个页面标识都取得到词。
 var i18nDynamicKeyPrefixes = []string{
 	"ui.settings.page.",
+	"mode.tier.", // MODE-1：三档名按档位代号拼（`"mode.tier." + strings.ToLower(tier)`）
 }
 
 // TestNoCJKLiterals 守住「界面文案只来自文案表」：非测试源码里出现中文字面量即失败。

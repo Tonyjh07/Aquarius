@@ -58,10 +58,13 @@ func TestRunTextRound(t *testing.T) {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
 
-	// 请求装配：system 在首位 + 用户消息；关联 ID 即提交节点 ID。
+	// 请求装配：system 在首位 + 用户消息，末尾一条工作档位（MODE-1）；关联 ID 即提交节点 ID。
 	req := llm.requests[0]
-	if len(req.Messages) != 2 || req.Messages[0].Role != port.PromptSystem || req.Messages[1].Role != port.PromptUser {
+	if len(req.Messages) != 3 || req.Messages[0].Role != port.PromptSystem || req.Messages[1].Role != port.PromptUser {
 		t.Fatalf("messages = %+v", req.Messages)
+	}
+	if msgText(req.Messages[2]) != "Work mode = B." {
+		t.Fatalf("messages[2] = %+v, want 工作档位行", req.Messages[2])
 	}
 	if req.Messages[1].Content[0].Text != "hi" || req.Model != "test-model" {
 		t.Fatalf("request = %+v", req)
@@ -140,8 +143,8 @@ func TestRunToolRound(t *testing.T) {
 		t.Fatalf("requests = %d, want 2", len(llm.requests))
 	}
 	msgs := llm.requests[1].Messages
-	if len(msgs) != 4 {
-		t.Fatalf("second request msgs = %d, want 4", len(msgs))
+	if len(msgs) != 5 { // system + user + assistant(tool_calls) + tool + 档位行
+		t.Fatalf("second request msgs = %d, want 5", len(msgs))
 	}
 	last := msgs[3]
 	if last.Role != port.PromptTool || last.CallID != "call_1" || last.Content[0].Text != "pong" {
@@ -520,12 +523,12 @@ func TestRunMultiRoundSingleNode(t *testing.T) {
 	}
 	// 第 2 轮请求：in-flight 投影含第 1 轮调用声明与 tool 应答。
 	msgs2 := llm.requests[1].Messages
-	if len(msgs2) != 4 || msgs2[2].ToolCalls[0].ID != "c1" || msgs2[3].Role != port.PromptTool || msgs2[3].Content[0].Text != "一" {
+	if len(msgs2) != 5 || msgs2[2].ToolCalls[0].ID != "c1" || msgs2[3].Role != port.PromptTool || msgs2[3].Content[0].Text != "一" {
 		t.Fatalf("round2 request = %+v", msgs2)
 	}
 	// 第 3 轮请求：两轮分片同段投影（assistant 双调用 + 双应答）。
 	msgs3 := llm.requests[2].Messages
-	if len(msgs3) != 5 || len(msgs3[2].ToolCalls) != 2 ||
+	if len(msgs3) != 6 || len(msgs3[2].ToolCalls) != 2 ||
 		msgs3[3].CallID != "c1" || msgs3[4].CallID != "c2" {
 		t.Fatalf("round3 request = %+v", msgs3)
 	}
@@ -774,8 +777,8 @@ func TestBuildRequestConfigFallbackWithoutPersona(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildRequest: %v", err)
 	}
-	if len(req.Messages) != 3 {
-		t.Fatalf("messages = %d, want 3 (config system, 摘要, 新问题): %+v", len(req.Messages), req.Messages)
+	if len(req.Messages) != 4 {
+		t.Fatalf("messages = %d, want 4 (config system, 摘要, 新问题, 档位行): %+v", len(req.Messages), req.Messages)
 	}
 	if req.Messages[0].Role != port.PromptSystem || !strings.HasPrefix(req.Messages[0].Content[0].Text, defaultSystem) {
 		t.Fatalf("messages[0] = %+v, want 内置 system 兜底", req.Messages[0])
@@ -785,6 +788,9 @@ func TestBuildRequestConfigFallbackWithoutPersona(t *testing.T) {
 	}
 	if req.Messages[2].Role != port.PromptUser || req.Messages[2].Content[0].Text != "新问题" {
 		t.Fatalf("messages[2] = %+v", req.Messages[2])
+	}
+	if msgText(req.Messages[3]) != "Work mode = B." {
+		t.Fatalf("messages[3] = %+v, want 档位行", req.Messages[3])
 	}
 }
 
@@ -830,8 +836,8 @@ func TestBuildRequestTreePersonaReplacesConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildRequest: %v", err)
 	}
-	if len(req.Messages) != 2 {
-		t.Fatalf("messages = %d, want 2 (persona system + user)", len(req.Messages))
+	if len(req.Messages) != 3 {
+		t.Fatalf("messages = %d, want 3 (persona system + user + 档位行)", len(req.Messages))
 	}
 	if req.Messages[0].Role != port.PromptSystem || req.Messages[0].Content[0].Text != "树内人格" {
 		t.Fatalf("messages[0] = %+v, want 树内 persona", req.Messages[0])

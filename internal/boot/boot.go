@@ -552,6 +552,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// HelpTool：host_help 已注册，末行指向它（HOST-2）。
 	personaSpec.Host = w.hostFacts()
 	personaSpec.Host.HelpTool = true
+	// 工作档位（MODE-1）：默认档与判据形态，词表外启动报错。形态在**建会话**时就定下——
+	// `@mode` 组里挂不挂三档判据由它决定（inline 只留共同前言），所以要赶在组合器之前。
+	modeTier, err := w.cfg.promptMode()
+	if err != nil {
+		return w.abort("%v", err)
+	}
+	modeForm, err := w.cfg.promptModeForm()
+	if err != nil {
+		return w.abort("%v", err)
+	}
+	personaSpec.ModeForm = modeForm
 	agentPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, nil)
 	sessPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, systemClock{}.Now)
 	if _, missing := agentPersona.Compose(); len(missing) > 0 {
@@ -590,6 +601,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			ServerCaps:   w.cfg.Model.chainServerCaps(),
 			TitleEnabled: w.cfg.titleEnabled(),   // D309：标题由模型顺带生成（键缺失 = 开）
 			ClockMode:    clockMode,              // D317：装配根显式传（app 零值 = off）
+			ModeTier:     modeTier,               // MODE-1：默认工作档位（app 零值 = b）
+			ModeForm:     modeForm,               // MODE-1：判据落位（app 零值 = resident）
 			ContextOff:   contextOff,             // context.disabled：键缺失 = 全开
 			ReadURL:      w.cfg.readURLEnabled(), // D310：本地抓不到正文时改由服务端读
 			// §5.17/D247：会话尾部指令（卡的 post_history_instructions）是否随每轮装配发出。

@@ -87,9 +87,13 @@ func TestManageTruncateCuts(t *testing.T) {
 	llm := &scriptLLM{t: t, streams: []*scriptStream{textStream("回答")}}
 	rec := &recorder{}
 	a := newAgent(t, llm, rec, Deps{}, Config{
-		MaxContextTokens: 100,
-		ContextOff:       ContextOff{Note: true}, // 常驻声明属前导 system，裁不掉；先关掉它
-		Manage:           ManageConfig{Mode: ManageTruncate, Strategy: TruncateOldest, Threshold: 0.7},
+		MaxContextTokens: 1000,
+		// 小人格 + 低阈值/低目标：本用例测的是「达阈值就裁」，不是人格体积；默认人格
+		// 带三档判据（MODE-1），在原来的 100 token 预算里连一条消息都放不下。
+		Persona:    NewPersonaComposer(PromptSpec{Legacy: "p"}, RuntimeEnv{}, nil),
+		ContextOff: ContextOff{Note: true}, // 常驻声明属前导 system，裁不掉；先关掉它
+		Manage: ManageConfig{Mode: ManageTruncate, Strategy: TruncateOldest,
+			Threshold: 0.1, TargetRatio: 0.1},
 	})
 	c := longConv(t)
 	before := len(c.Path())

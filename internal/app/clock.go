@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // 时间感知的三个档位名：off 不注入、live 请求末尾一条时间戳、tree 再给历史用户消息
@@ -47,6 +48,20 @@ func clockStamp(now time.Time, buf *turnBuffer, mode string) string {
 		fmt.Fprintf(&b, " Previous tool batch: %s.", strings.Join(items, ", "))
 	}
 	return b.String()
+}
+
+// appendClockTail 在请求最末追加时间戳那条 system 并记下标签。off 档不加消息也不加 mark
+// （请求体与旧形状逐字节相同，app 零值即 off）。
+func (a *Agent) appendClockTail(buf *turnBuffer, msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark) {
+	m := a.clockState()
+	if m == modeClockOff {
+		return msgs, marks
+	}
+	msgs = append(msgs, port.PromptMessage{
+		Role:    port.PromptSystem,
+		Content: []port.PromptPart{{Kind: port.PromptText, Text: clockStamp(a.clock.Now(), buf, m)}},
+	})
+	return msgs, append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelClock})
 }
 
 // elapsedHuman 时长的读法：不到 1s 显示毫秒级粒度、其余分秒——模型读相对刻度比读

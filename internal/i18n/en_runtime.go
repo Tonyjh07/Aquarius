@@ -25,6 +25,11 @@ var enRuntimeTexts = map[string]string{
 	"code.header":              "latest run_code script ({at}):",
 	"code.empty":               "no run_code script has run in this session yet.",
 	"clock.switched":           "time perception switched to {mode} (this session only; startup restores the configured mode)",
+	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; this session only) | A strict: only what was asked | B standard: finish the task | C proactive: find the whole job",
+	"mode.switched":            "work mode switched to {tier} {label} (this session only; startup restores the configured tier)",
+	"mode.tier.a":              "strict",
+	"mode.tier.b":              "standard",
+	"mode.tier.c":              "proactive",
 
 	// 多模态输入：认不出 kinds 时说明当前支持面
 	"session.ingest.no_ingestor": "no ingestor can handle {kind} input (files and clipboard are supported; voice input is not enabled yet)",

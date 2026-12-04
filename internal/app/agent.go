@@ -114,6 +114,13 @@ type Config struct {
 	// ClockMode 时间感知档位（D317）：off | live | tree。**零值 = off**——直接构造 Agent
 	// 的路径（测试与嵌入方）保持旧形状；装配根显式传解析后的档位（文件层缺键 = live）。
 	ClockMode string
+	// ModeTier 工作档位初值（MODE-1，config `prompts.mode`）：A | B | C。零值 = B——
+	// 直接构造 Agent 的路径保持旧行为；`/mode` 在会话内改，不写配置。
+	ModeTier string
+	// ModeForm 档位判据的落位（config `prompts.mode_form`）：resident | inline。零值 =
+	// resident。这是建会话时的快照项，运行期只读：切换它等于中途改 system，前缀整段重算。
+	// 人格侧的同一份取值走 PromptSpec.ModeForm（装配根两处一起填）。
+	ModeForm string
 	// ContextOff 关掉的上下文注入（config `context.disabled`）。零值 = 全开：直接构造
 	// Agent 的路径（测试与嵌入方）保持旧形状。开关只作用于**之后新加进来的**内容——
 	// 已入树的节点不回溯清理，树是回溯与审计的依据。
@@ -148,6 +155,7 @@ type Agent struct {
 	model     atomic.Value // string：当前生成模型（/model 热切换，D32；取代 cfg.Model 读取）
 	think     atomic.Pointer[bool]
 	clockMode atomic.Value // string：时间感知档位（clock.mode，D317；/clock 会话内切换）
+	modeTier  atomic.Value // string：工作档位（prompts.mode，MODE-1；/mode 会话内切换）
 	effort    atomic.Value // string：推理档位（/effort 热切换，D34）
 	persona   *PersonaComposer
 	maxTurns  int
@@ -259,6 +267,13 @@ func New(d Deps, cfg Config) (*Agent, error) {
 	// 时间感知初值（D317）：cfg 零值 = off（直接构造 Agent 的路径保持旧行为）；
 	// 装配根传解析后的档位（off/live/tree）。
 	ag.clockMode.Store(cfg.ClockMode)
+	// 工作档位初值（MODE-1）：cfg 零值 = B；词表外的值同样落回 B，不让一个拼写错误
+	// 变成「没有档位」。
+	if tier, ok := normalizeModeTier(cfg.ModeTier); ok {
+		ag.modeTier.Store(tier)
+	} else {
+		ag.modeTier.Store(modeStandard)
+	}
 	ag.effort.Store(cfg.ReasoningEffort)
 	if d.Characters != nil {
 		ag.lore = &loreSource{catalog: d.Characters}
@@ -590,16 +605,10 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 		})
 		marks = append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelTail})
 	}
-	// 时间感知（D317）：尾部 system，装配时生成——每个工具轮拿到当下时刻。off 不加消息
-	// 也不加 mark（请求体与旧形状逐字节相同，app 零值即 off）。
-	if m := a.clockState(); m != modeClockOff {
-		text := clockStamp(a.clock.Now(), buf, m)
-		msgs = append(msgs, port.PromptMessage{
-			Role:    port.PromptSystem,
-			Content: []port.PromptPart{{Kind: port.PromptText, Text: text}},
-		})
-		marks = append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelClock})
-	}
+	// 时间感知（D317）：尾部 system，装配时生成——每个工具轮拿到当下时刻。
+	msgs, marks = a.appendClockTail(buf, msgs, marks)
+	// 工作档位（MODE-1）：尾部 system，位置在所有缓存前缀之后。
+	msgs, marks = a.appendModeTail(msgs, marks)
 
 	req := port.GenerateRequest{
 		Model:    a.modelName(),

@@ -398,6 +398,10 @@ var zhCmdTexts = map[string]string{
 	"cmd.clock.usage":    "[档位]",
 	"cmd.clock.p1.name":  "档位",
 	"cmd.clock.p1.desc":  "off = 不注入；live = 请求末尾一条时间戳；tree = 再给历史用户消息补各自时刻",
+	"cmd.mode.desc":      "工作档位 a|b|c（会话内切换，不写配置）",
+	"cmd.mode.usage":     "[档位]",
+	"cmd.mode.p1.name":   "档位",
+	"cmd.mode.p1.desc":   "a = 严格：只做说的；b = 标准：做完这件事；c = 主动：找齐再收。三者权限一致",
 
 	// /help
 	"cmd.help.desc": "列出全部命令（静态清单 + 已注册的动态命令）",
