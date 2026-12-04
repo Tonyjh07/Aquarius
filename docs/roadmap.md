@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-04 @ b561663 -->
+<!-- docs-sync: 2026-12-04 @ 4c1a6b6 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -274,7 +274,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.2.0-MERMAID1 | mermaid 图（D367）：`mdDiagram` 块 + `go-mermaid` display list 自绘光栅（底色/线稿两层掩码、4 单位排版后整体缩放、宿主字体度量）、五类图支持与两类回落（不支持的类型卡脚说明、语法错静默回落）、边标签错开与抬行、图块宽度按可用宽报（顺带修块级公式同款居中越界） | 已完成 2026-12-03 |
 | v1.2.0-MCP2 | MCP 富内容回传：`contentParts` 把 `image` 与内嵌图片资源经 `AttachmentStore` 落库并回填 `Result.Images`（附件库由 `NewDialer` 注入，与内置工具同一实现）、两道限制先缩后落（长边 1600／字节 20 MiB，按源格式重编码，解码前 `DecodeConfig` 挡 64 Mi 像素）、正文去占位行、内嵌文本展开、非图片二进制与 `ResourceLink` 只留一行；契约 §6.3 同步内容映射口径 | 已完成 2026-12-03 |
 | v1.2.0-MCP3 | 协议口径核实：SDK 升到 v1.9.0（数值精度与重定向硬化，其余 API 不变）；客户端能力面由 SDK 默认（自带 `roots.listChanged`）改为显式清空，sampling/elicitation 一并不声明；服务端按 MRTR 要求交互时把 SDK 的 multi-round-trip 错误串翻成一句可执行说明；契约 §6.3 补「协议版本与能力面」（版本由 SDK 协商、`plugin.Session` 不是协议 session、独立 SSE 关闭带来的 prompts 快照定格） | 已完成 2026-12-03 |
-| v1.2.0-MERMAID2 | 图错回写（D368）：轮末扫新增 assistant 文本的 mermaid 围栏，解析失败经 `port.Injection`（来源 `diagram`、`TrustHost`、`Trigger`）写回块序号/行号/原因；体检走 `port.DiagramLint` → `adapter/diagram`（app 不认识 mermaid）；上限连续两次、用户开口或图恢复即归零、不支持类型与空块不触发；`ui.diagram.repair`（auto/off） | 已完成 2026-12-03（手动重写入口未做） |
+| v1.2.0-MERMAID2 | 图错回写（D368）：轮末扫新增 assistant 文本的 mermaid 围栏，解析失败经 `port.Injection`（来源 `diagram`、`TrustHost`、`Trigger`）写回块序号/行号/原因；体检走 `port.DiagramLint` → `adapter/diagram`（app 不认识 mermaid）；上限连续两次、用户开口或图恢复即归零、不支持类型与空块不触发；`ui.diagram.repair`（auto/off） | 已完成 2026-12-03（手动入口见 v1.2.0-REDRAW） |
 | v1.2.0-HOST2 | 宿主说明工具（D369）：`host_help` 五页 + 索引（commands/render/storage/export/limits），单页 4 KiB 按行截断；事实面与 `@host` 同源；只给结构性事实、不搬界面语言的命令描述与格式损失文案；`DataDir` 为空时不注册但恒在 `Names()`；契约 §4.3 工具表同步 | 已完成 2026-12-03 |
 | v1.2.0-HOST3 | 内置技能（D370）：两篇 SKILL.md embed 进二进制、走同一套 `parseSkillText` 校验；`SkillInfo.Builtin`、清单最前且先占名字（磁盘同名跳过并告警、安装同名直拒）、跳出清单预算裁剪；载入与 `/skill` 注入不给目录（正文即全部）；`/skill list` 与技能页标 `[内置]`；契约 §5.15 同步 | 已完成 2026-12-03 |
 | v1.2.0-HOST4 | 内置技能隐藏（D371）：`skills.disabled` 收名字，`List`/`Load`/`Names` 都当它不存在但名字仍被占着；技能页「隐藏 / 恢复」开关与 `[已隐藏]` 标记，`/skill list` 单列一段；`Hidden()` 走可选接口不进端口；`persistSkillDirs` 改为只删子键（不再整段删 `skills`）；契约 §5.15 与配置 §skills 同步 | 已完成 2026-12-03 |
@@ -282,6 +282,10 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.2.0-SKILL1 | 磁盘技能可隐藏：`skills.disabled` 扩到清单里任何名字（`Rescan` 先扫全量再分区、`Catalog.Has` 校验）、`Hidden()` 返两类并带目录与来源、`SetHidden` 取代 `SetBuiltinEnabled`、安装后被隐藏的技能自动恢复、技能页行内「隐藏 / 恢复」按钮（隐藏中只给恢复）、`[内置]` 标签按条目自己打；配置 §skills 与契约 §5.15 同步 | 已完成 2026-12-03 |
 | v1.2.0-CTX2 | 上下文管理三态：`context.manage.mode`（none / truncate / compact，键缺失 = compact 且阈值 0.7）；`limits.compact_threshold` 改指针以区分显式写，新旧阈值双写启动报错、设置窗回写新键；none 到上限不发请求、消息留树、三条出口，`/context mode` 热切换并摘 `context_compact`；truncate 的 oldest / tool_first + keep_recent_turns + target_ratio，compact 失败回退读同一份配置；`prompt_file` 整体替换且跳过节校验；`/context` 头部管理行与预算行；`Run` 收场拆到 `runsettle.go`；配置 §context 与契约 §7.1 同步 | 已完成 2026-12-04 |
 | v1.2.0-MEM1 | 记忆来源选择器（D372）：`memory.source` 单选 `off` / `builtin` / `plugin:<名>`，键缺失时「恰好一个记忆插件已启用」视为选中它；启用 ≠ 选中，注册表不再拒第二个记忆插件；非选中插件的 `memory_*` 经 `plugingo.ToolSet.SetFilter` 按前缀过滤；选中不可用回退内置并标 `fallback:builtin`、不写回配置，用户主动停用选中插件才写回 `builtin`；设置窗新增「记忆」页，`/memory` 无参给状态行（打开文件改用 `/memory global`），`/context` 头部一行；配置 §memory 与契约 §4.4/§5.4 同步 | 已完成 2026-12-04 |
+| v1.2.0-REDRAW | 图重画的手动入口（MERMAID-2 收尾）：`/redraw <id> <N>` 与图块角「让 AI 重画」按钮走同一条命令（界面经 `inCh` 投递，仍用现有「界面动作 → 内核命令」通道，不新增端口、不经待发清单）；注入措辞与自动回写分开（用户要求 vs 解析失败）、不受两次上限约束并把自动计数归零；按钮叠在块角，画成的图与回落代码卡都有 | 已完成 2026-12-04 |
+| v1.2.0-CODEPAGE | 非 GBK 代码页识别：`jobproc` 解码按 `GetConsoleOutputCP`（无控制台退`GetOEMCP`）查表——949/950/932/437/850/852/866/874/1250–1258，65001 与 20127 不转码，表外回落 GBK（升级前行为）；代码页每批现取，`chcp` 切换后立即生效 | 已完成 2026-12-04 |
+| v1.2.0-RSNKEY | 思维链键名双向映射：端点拒 `reasoning_content` 时剥离重试改发 `reasoning`（vLLM / GPT-OSS 那个键名），两键都拒才彻底不发；剥离重试改成最多两轮并累计剥离名单，免得每次请求都多打一次必然失败的往返 | 已完成 2026-12-04 |
+| v1.2.0-DEPS | `lipgloss` 从 v1.1.1 的伪版本换正式 tag v1.1.1 | 已完成 2026-12-04 |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /
