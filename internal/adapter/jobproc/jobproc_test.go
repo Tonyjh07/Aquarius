@@ -134,7 +134,10 @@ func TestRunEcho(t *testing.T) {
 // TestRunDecodesGBKOutput 同步输出按 D41 解码：GBK 行出中文、ASCII 行原样、
 // 结构非法字节落 U+FFFD（Windows cmd 默认 OEM 代码页场景的跨平台复现）。
 func TestRunDecodesGBKOutput(t *testing.T) {
-	t.Parallel()
+	// 固定代码页：断的是「输出真的解码」，不是「本机控制台是哪张表」。
+	// 例如在 `chcp 65001` 的终端里跑测试时，实际代码页是 65001，按原样透传。
+	defer func(old func() uint32) { consoleCP = old }(consoleCP)
+	consoleCP = func() uint32 { return 936 }
 	m, err := New(t.TempDir())
 	if err != nil {
 		t.Fatalf("new: %v", err)
@@ -567,7 +570,9 @@ func TestLogsTail(t *testing.T) {
 
 // TestLogsDecodesGBKOutput 后台任务日志读出与 Run 同规则按 D41 解码（job_logs 路径）。
 func TestLogsDecodesGBKOutput(t *testing.T) {
-	t.Parallel()
+	// 同上：固定代码页，别让本机控制台的 chcp 决定期望。
+	defer func(old func() uint32) { consoleCP = old }(consoleCP)
+	consoleCP = func() uint32 { return 936 }
 	m, err := New(t.TempDir())
 	if err != nil {
 		t.Fatalf("new: %v", err)
