@@ -71,7 +71,7 @@ func TestResultsAreASCIIModelFacing(t *testing.T) {
 		{"memory_search", `{"query":"fact"}`},
 		{"memory_search", `{"query":"missing"}`},
 		{"memory_write", `{"name":` + js(port.SessionMemoryDoc("s1")) + `,"content":"- x"}`},
-		{"think", `{"text":"plan"}`},
+		{"think", `{"thought":"plan"}`},
 		{"sleep", `{"seconds":0}`},
 		{"job_start", `{}`},
 		{"job_list", `{}`},
