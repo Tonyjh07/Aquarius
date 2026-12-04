@@ -38,16 +38,54 @@ func TestModeInlinePersona(t *testing.T) {
 	}
 }
 
+// TestModeTierContract 判据正文的六处措辞锁：这几句是写给模型的边界，删掉或改软都会让
+// 相邻两档重新变得不可区分（背景见 decisions 的 D373「后来」注）。
+func TestModeTierContract(t *testing.T) {
+	// 共有不变量：验证与「做了什么、没做什么」的报告对所有档生效，只写一次。
+	for _, want := range []string{"In every tier, check that the change works", "what you left undone"} {
+		if !strings.Contains(modePreamble, want) {
+			t.Fatalf("前言缺共有条款 %q", want)
+		}
+	}
+	// 每档标题带英文名：尾部那行给「代号 + 名字」，模型不必回溯 @mode 才知道 A 是什么。
+	for tier, name := range map[string]string{
+		modeStrict: "only asked", modeStandard: "the task", modeProactive: "the whole job",
+	} {
+		if got := modeTierText(tier); !strings.Contains(got, "("+name+")") {
+			t.Fatalf("%s 档标题缺名字 %q:\n%s", tier, name, got)
+		}
+	}
+	a := modeTierText(modeStrict)
+	for _, want := range []string{
+		"do the literal request, not what it implies",   // 与 B 的差别是范围，不是语气
+		"Checking that it works is part of that change", // 「不做额外的事」≠「不做检查」
+		"stop and say so", // 具名禁令要给出「确实需要时」的出口
+	} {
+		if !strings.Contains(a, want) {
+			t.Fatalf("A 档缺 %q:\n%s", want, a)
+		}
+	}
+	c := modeTierText(modeProactive)
+	for _, want := range []string{
+		"state in your reply what is still missing", // 清单必须可见，不能只在内部列
+		"not a redesign of it",                      // 没有分类器守 intent，上限要写死
+	} {
+		if !strings.Contains(c, want) {
+			t.Fatalf("C 档缺 %q:\n%s", want, c)
+		}
+	}
+}
+
 // TestModeStampShapes 尾部三形：常驻指针 / 自带一句 / inline 整段，正文同源。
 func TestModeStampShapes(t *testing.T) {
-	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B."; got != want {
+	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B (the task)."; got != want {
 		t.Fatalf("resident = %q, want %q", got, want)
 	}
 	// 自定义人格没引 @mode：判据不在人格里，这一行必须自带一句。
 	custom := NewPersonaComposer(PromptSpec{Persona: []string{"@default"}}, RuntimeEnv{}, fixedNow)
 	a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: custom})
 	if !a.persona.ModeResident() {
-		if got, want := a.modeStamp(), "Work mode = B: "+modeTierShort(modeStandard); got != want {
+		if got, want := a.modeStamp(), "Work mode = B (the task): "+modeTierShort(modeStandard); got != want {
 			t.Fatalf("custom = %q, want %q", got, want)
 		}
 	} else {
@@ -56,8 +94,12 @@ func TestModeStampShapes(t *testing.T) {
 	// inline：整段正文来自 modeTierText，不另写一份措辞。
 	inline := NewPersonaComposer(PromptSpec{ModeForm: modeFormInline}, RuntimeEnv{}, fixedNow)
 	b := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: inline, ModeForm: modeFormInline})
-	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B.") || !strings.Contains(got, modeTierText(modeStandard)) {
+	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (the task).") || !strings.Contains(got, modeTierText(modeStandard)) {
 		t.Fatalf("inline stamp = %q", got)
+	}
+	// inline 的判据在尾部：人格里没引 @mode 时，这句是唯一的「档位不改权限」。
+	if got := b.modeStamp(); !strings.Contains(got, "never changes permissions") {
+		t.Fatalf("inline stamp 缺权限澄清 = %q", got)
 	}
 }
 
@@ -78,7 +120,7 @@ func TestBuildRequestOneModeLine(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("档位行 %d 条，want 1：%+v", n, req.Messages)
 	}
-	if msgText(req.Messages[len(req.Messages)-1]) != "Work mode = B." {
+	if msgText(req.Messages[len(req.Messages)-1]) != "Work mode = B (the task)." {
 		t.Fatalf("末条不是档位行：%+v", req.Messages[len(req.Messages)-1])
 	}
 	seen := false
@@ -105,7 +147,7 @@ func TestModeSwitchNextRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	if msgText(after.Messages[len(after.Messages)-1]) != "Work mode = C." {
+	if msgText(after.Messages[len(after.Messages)-1]) != "Work mode = C (the whole job)." {
 		t.Fatalf("切档后末条 = %q", msgText(after.Messages[len(after.Messages)-1]))
 	}
 	// 前缀（首条 system）必须一致——这是 resident 形态的全部理由。

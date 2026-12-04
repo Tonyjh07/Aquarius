@@ -63,7 +63,7 @@ func TestRunTextRound(t *testing.T) {
 	if len(req.Messages) != 3 || req.Messages[0].Role != port.PromptSystem || req.Messages[1].Role != port.PromptUser {
 		t.Fatalf("messages = %+v", req.Messages)
 	}
-	if msgText(req.Messages[2]) != "Work mode = B." {
+	if msgText(req.Messages[2]) != "Work mode = B (the task)." {
 		t.Fatalf("messages[2] = %+v, want 工作档位行", req.Messages[2])
 	}
 	if req.Messages[1].Content[0].Text != "hi" || req.Model != "test-model" {
@@ -789,7 +789,7 @@ func TestBuildRequestConfigFallbackWithoutPersona(t *testing.T) {
 	if req.Messages[2].Role != port.PromptUser || req.Messages[2].Content[0].Text != "新问题" {
 		t.Fatalf("messages[2] = %+v", req.Messages[2])
 	}
-	if msgText(req.Messages[3]) != "Work mode = B." {
+	if msgText(req.Messages[3]) != "Work mode = B (the task)." {
 		t.Fatalf("messages[3] = %+v, want 档位行", req.Messages[3])
 	}
 }

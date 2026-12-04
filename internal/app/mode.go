@@ -33,12 +33,16 @@ const (
 	modeFormInline   = "inline"
 )
 
-// modePreamble `@mode` 组的组头：三档是什么、档位不改权限、以哪一行为准。
-// 这一段在两种形态下都常驻（inline 形态下它就是整个 `@mode`）。
-const modePreamble = "Work mode tiers set how far this turn goes: A strict, B standard, C proactive. " +
+// modePreamble `@mode` 组的组头：三档是什么、档位不改权限、三档共有的验收与交代、
+// 以哪一行为准。这一段在两种形态下都常驻（inline 形态下它就是整个 `@mode`）。
+//
+// 三条共有的不变量写在这里而不是每档各抄一遍：验证与「做了什么、没做什么」的报告是三档
+// 共有的义务，只有范围不同——写一次才不会某一档漏掉（B 档原先就完全没要求报告）。
+const modePreamble = "Work mode tiers set how far this turn goes: A only asked, B the task, C the whole job. " +
 	"The tier never changes permissions — tool confirmation, destructive actions and injection trust " +
-	"are identical in all three. The active tier is the last `Work mode` line in this request; " +
-	"if there is none, use B."
+	"are identical in all three. In every tier, check that the change works before you report it, " +
+	"and say what you did and what you left undone. The active tier is the last `Work mode` line " +
+	"in this request; if there is none, use B."
 
 // modeTierText 单档的判据正文（进模型上下文，英文——D275 口径，不进 i18n 表）。
 //
@@ -47,19 +51,28 @@ const modePreamble = "Work mode tiers set how far this turn goes: A strict, B st
 func modeTierText(tier string) string {
 	switch tier {
 	case modeStrict:
-		return "Work mode A (strict): do exactly what was asked.\n" +
-			"- Do: the one change the user described, in the place they described.\n" +
-			"- Don't: fix adjacent problems, refactor, rename or reformat. Report what you noticed instead.\n" +
+		// 「字面优先」要写死：只写「做点明的事」，模型会把它读成「认真做这件事」，
+		// 与 B 的差别就变成语气而不是范围。验证也得点名，否则「不做额外的事」会被
+		// 连读成「不做检查」。
+		return "Work mode A (only asked): do the literal request, not what it implies.\n" +
+			"- Do: the one change the user described, in the place they described. " +
+			"Checking that it works is part of that change, not extra work.\n" +
+			"- Don't: fix adjacent problems, refactor, rename or reformat. If the task itself cannot " +
+			"be done without a refactor, stop and say so. Report anything else you noticed instead.\n" +
 			"- Stop: when the task cannot be finished without touching something outside the named scope, " +
 			"or when a step is destructive — ask first."
 	case modeProactive:
-		return "Work mode C (proactive): find the whole job, then finish it.\n" +
-			"- Do: first list what is still missing for this to work, then do the reversible parts of it.\n" +
+		// 清单要落到回复里：内部列完清单就扩范围，用户看不到依据。上限也要给——
+		// 没有天花板时「加个导出」会被读成重写导出框架，而这里没有独立分类器兜底。
+		return "Work mode C (the whole job): find the whole job, then finish it.\n" +
+			"- Do: first state in your reply what is still missing for this to work, then do the " +
+			"reversible parts of it. The whole job means what this request needs to work, " +
+			"not a redesign of it.\n" +
 			"- Don't: act on anything irreversible, over budget, or in conflict with what the user asked.\n" +
 			"- Stop: when one of those appears — ask. At the end, report what you did, what you left, " +
 			"and what you suggest."
 	default:
-		return "Work mode B (standard): finish the task, not more.\n" +
+		return "Work mode B (the task): finish the task, not more.\n" +
 			"- Do: the task and what it implies — tests for the code you touched, docs for the behavior you changed.\n" +
 			"- Don't: unrelated refactors, drive-by cleanups, or new dependencies.\n" +
 			"- Stop: before deleting data or changing a public contract — ask first."
@@ -71,11 +84,24 @@ func modeTierText(tier string) string {
 func modeTierShort(tier string) string {
 	switch tier {
 	case modeStrict:
-		return "do exactly what was asked."
+		return "do the literal request, not what it implies."
 	case modeProactive:
 		return "find the whole job, then finish it."
 	default:
 		return "finish the task, not more."
+	}
+}
+
+// modeTierName 单档的英文显示名（与 i18n 的 `mode.tier.*` 同名同义）：尾部那行要同时给
+// 代号和名字——只给一个字母，模型得跨几万 token 回溯 `@mode` 才知道 A 是什么。
+func modeTierName(tier string) string {
+	switch tier {
+	case modeStrict:
+		return "only asked"
+	case modeProactive:
+		return "the whole job"
+	default:
+		return "the task"
 	}
 }
 
@@ -123,15 +149,18 @@ func (a *Agent) appendModeTail(msgs []port.PromptMessage, marks []sectionMark) (
 // modeStamp 尾部那行（连同 inline 形态的整段判据）。位置必须在所有缓存前缀之后。
 func (a *Agent) modeStamp() string {
 	tier := a.modeState()
+	head := "Work mode = " + tier + " (" + modeTierName(tier) + ")"
 	if a.modeInline() {
-		return "Work mode = " + tier + ".\n\n" + modeTierText(tier)
+		// inline 形态下判据在尾部、不在人格里：一句「不改权限」得跟着走，否则人格里没有
+		// `@mode` 的那些只能看到当前档正文，读不出档位与权限无关。
+		return head + ". The tier never changes permissions.\n\n" + modeTierText(tier)
 	}
 	// 判据常驻时尾部只放指针；但自定义人格没引 `@mode` 的时候人格里没有判据，
 	// 这一行得自带一句，否则档位就只剩一个字母。
 	if a.persona != nil && a.persona.ModeResident() {
-		return "Work mode = " + tier + "."
+		return head + "."
 	}
-	return "Work mode = " + tier + ": " + modeTierShort(tier)
+	return head + ": " + modeTierShort(tier)
 }
 
 // execMode 实现 /mode：无参显示当前档与三档一句话；有参切换（会话级，不写配置）。
