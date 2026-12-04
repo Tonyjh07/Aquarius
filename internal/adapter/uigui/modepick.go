@@ -32,6 +32,8 @@ const (
 	modePickCardDp unit.Dp = 168
 	modePickPadDp  unit.Dp = 6
 	modePickGapDp  unit.Dp = 2
+	// modePickFootDp 卡底说明的高度：两行小字（中英文都放得下，超出按 MaxLines 截）。
+	modePickFootDp unit.Dp = 30
 )
 
 // modeTiers 三档代号（顺序即列表顺序；与 app 侧 modeStrict/modeStandard/modeProactive 一致）。
@@ -116,7 +118,8 @@ func modePickRects(gtx layout.Context, chip image.Rectangle, minTop int) (image.
 	n := len(modeTiers)
 	rowH, pad, gap := gtx.Dp(modePickRowDp), gtx.Dp(modePickPadDp), gtx.Dp(modePickGapDp)
 	cardW := gtx.Dp(modePickCardDp)
-	cardH := 2*pad + n*rowH + (n-1)*gap
+	footH := gtx.Dp(modePickFootDp)
+	cardH := 2*pad + n*rowH + (n-1)*gap + footH
 	bottom := chip.Min.Y - gtx.Dp(complAnchorGapDp)
 	card := image.Rect(chip.Min.X, bottom-cardH, chip.Min.X+cardW, bottom)
 	if card.Min.Y < minTop { // 越过窗顶：整体下移（宁可压住胶囊也不出窗）
@@ -148,13 +151,13 @@ func (u *UI) drawModePick(gtx layout.Context, absY int, chip image.Rectangle) {
 		u.modeRows = append(u.modeRows, win)
 		u.modeRow(gtx, i, r, win, cur)
 	}
-	pad := gtx.Dp(modePickPadDp)
-	fo := op.Offset(image.Pt(card.Min.X+pad, rows[len(rows)-1].Max.Y+gtx.Dp(modePickGapDp)*2)).Push(gtx.Ops)
+	pad, footH := gtx.Dp(modePickPadDp), gtx.Dp(modePickFootDp)
+	fo := op.Offset(image.Pt(card.Min.X+pad, rows[len(rows)-1].Max.Y+gtx.Dp(modePickGapDp))).Push(gtx.Ops)
 	l := material.Caption(u.th, i18n.T("ui.mode.note"))
 	l.Color = tok().popDim
 	l.MaxLines = 2
 	gtx2 := gtx
-	gtx2.Constraints = layout.Constraints{Max: image.Pt(card.Dx()-2*pad, gtx.Dp(2*modePickRowDp))}
+	gtx2.Constraints = layout.Constraints{Max: image.Pt(card.Dx()-2*pad, footH)}
 	l.Layout(gtx2)
 	fo.Pop()
 	// 按下登记只铺**卡以上**那片（转写区），不铺整窗：整窗会把输入栏自己的控件压在

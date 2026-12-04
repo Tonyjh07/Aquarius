@@ -65,6 +65,7 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 	// MODE-2：chip 的内容系矩形由 pillContent 记下，这里换成窗口系（浮层锚定与悬停判定）。
 	u.modeChipLocal = image.Rectangle{}
 	u.modeChipWin = image.Rectangle{}
+	u.modeChipBox = image.Rectangle{}
 	paint.FillShape(gtx.Ops, tok().pillBg, clip.UniformRRect(pill, rowH/2).Op(gtx.Ops))
 	pst := clip.UniformRRect(pill, rowH/2).Push(gtx.Ops)
 	inner := op.Offset(contentOrigin).Push(gtx.Ops)
@@ -80,7 +81,10 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 	inner.Pop()
 	pst.Pop()
 	if !u.modeChipLocal.Empty() {
-		u.modeChipWin = u.modeChipLocal.Add(contentOrigin).Add(image.Pt(0, absY))
+		// 内容系 → 窗口系：contentOrigin + 胶囊内边距（chip 记的是 Inset 内侧的原点）。
+		chip := u.modeChipLocal.Add(contentOrigin).Add(image.Pt(gtx.Dp(inputPadDp), 0))
+		u.modeChipWin = chip.Add(image.Pt(0, absY))
+		u.modeChipBox = chip
 		u.record(u.modeChipWin, gtx.Dp(6), tok().popSel, clipRect)
 	}
 	u.record(pill.Add(image.Pt(0, absY)), rowH/2, tok().pillBg, clipRect)
@@ -183,7 +187,7 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 	u.drawLevelPick(gtx, absY, pill)
 	// MODE-2 工作档位列表：锚在 chip 上方，画在最后（压在补全与档位列表之上——一次只
 	// 开一个，顺序只为「后画的在上」这条规则不留例外）。
-	u.drawModePick(gtx, absY, u.modeChipLocal)
+	u.drawModePick(gtx, absY, u.modeChipBox)
 }
 
 // inputExtraDp 展开态输入带增高量（D106 单源，dp）：胶囊增高超出常排 48 的部分。

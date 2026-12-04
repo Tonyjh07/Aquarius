@@ -37,6 +37,46 @@ func TestReviewShots(t *testing.T) {
 	// 插件名很长时分段控件怎么摆，是本页唯一容易放不下的地方。
 	shotMemoryPage(t, filepath.Join(dir, "settings-memory-long.png"),
 		[]string{"memory-notes-with-a-very-long-plugin-name"})
+	// MODE-2：胶囊首格的档位 chip 与点开后的三档列表。
+	shotModeChip(t, filepath.Join(dir, "mode-chip-light.png"), 720, false, false)
+	shotModeChip(t, filepath.Join(dir, "mode-chip-pick.png"), 720, false, true)
+	shotModeChip(t, filepath.Join(dir, "mode-chip-dark.png"), 720, true, true)
+	shotModeChipExpanded(t, filepath.Join(dir, "mode-chip-expanded.png"))
+}
+
+// shotModeChip 输入栏档位 chip 的出图：open = 三档列表展开。
+func shotModeChip(t *testing.T, path string, w int, dark, open bool) {
+	t.Helper()
+	u := newFrameUI()
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
+	}
+	u.opts.Status = func() Status { return Status{Mode: "B"} }
+	u.pillAlpha = 1 // 无帧循环推进淡入时间线，这里直接给终值
+	u.followTail = true
+	u.m.addMsg(blockUser, "把这批改动收个尾", "u1")
+	u.m.addMsg(blockAssistant, "好，我先看还剩什么。", "a1")
+	q := new(input.Router)
+	h := 360
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	u.modePickOpen = open
+	gtx, ops := frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	gtx, ops = frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	gtx, ops = frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
 }
 
 // redrawReply 一张画得出的图 + 一张渲染层不支持的类型（后者回落代码卡，两处都该有重画钮）。
@@ -149,4 +189,30 @@ func snapOps(t *testing.T, path string, w, h int, ops *op.Ops) {
 		t.Fatalf("encode: %v", err)
 	}
 	t.Log("wrote", path)
+}
+
+// shotModeChipExpanded 展开态：chip 落在工具行首（附件槽左边），列表锚点跟着走。
+func shotModeChipExpanded(t *testing.T, path string) {
+	t.Helper()
+	u := newFrameUI()
+	u.wins = newWinHost(nil)
+	u.applyTheme("light")
+	u.opts.Status = func() Status { return Status{Mode: "C"} }
+	u.pillAlpha = 1
+	u.followTail = true
+	u.m.addMsg(blockUser, "把这批改动收个尾", "u1")
+	u.m.addMsg(blockAssistant, "好，我先看还剩什么。", "a1")
+	u.expanded = true
+	u.modePickOpen = true
+	q := new(input.Router)
+	w, h := 720, 360
+	for i := 0; i < 3; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	gtx, ops := frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
 }

@@ -331,7 +331,8 @@ type UI struct {
 	modePickOpen  bool
 	modeBtns      [3]widget.Clickable
 	modeRows      []image.Rectangle   // 各行命中矩形（窗口系，随帧重登记）
-	modeChipLocal image.Rectangle     // chip 在胶囊内容坐标系里的位置（浮层锚定用）
+	modeChipLocal image.Rectangle     // chip 在胶囊内容坐标系里的位置（pillContent 记）
+	modeChipBox   image.Rectangle     // chip 在输入栏局部坐标里的位置（浮层锚定与命中用）
 	modeChipWin   image.Rectangle     // chip 的窗口系矩形（悬停判定与「点在 chip 上」）
 	modeCardWin   image.Rectangle     // 列表卡的窗口系矩形（点卡外 = 收起）
 	modeTag       struct{}            // 整窗按下登记（列表展开期间才注册）
