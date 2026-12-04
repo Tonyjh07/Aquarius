@@ -10,7 +10,7 @@ require (
 	github.com/Tonyjh07/Aquarius/pluginapi v0.0.0-00010101000000-000000000000
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v1.0.0
-	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
+	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/coder/acp-go-sdk v0.13.5
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/gomutex/godocx v0.1.5
