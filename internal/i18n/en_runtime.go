@@ -25,12 +25,16 @@ var enRuntimeTexts = map[string]string{
 	"code.header":              "latest run_code script ({at}):",
 	"code.empty":               "no run_code script has run in this session yet.",
 	"clock.switched":           "time perception switched to {mode} (this session only; startup restores the configured mode)",
-	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; this session only) | A strict: only what was asked | B standard: finish the task | C proactive: find the whole job",
+	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; this session only) | A only asked: the one change named | B the task: it and its direct consequences | C the whole job: find what is missing, then do the reversible parts",
 	"mode.switched":            "work mode switched to {tier} {label} (this session only; startup restores the configured tier)",
-	"mode.tier.a":              "strict",
-	"mode.tier.b":              "standard",
-	"mode.tier.c":              "proactive",
-	"mode.err.no_session":      "no session yet; send a message or run /new first",
+	"mode.tier.a":              "only asked",
+	"mode.tier.b":              "the task",
+	"mode.tier.c":              "the whole job",
+	// 英文没有单字可放：chip 仍给代号（刻度在面板里，这枚只要认得出是哪一档）。
+	"mode.chip.a":         "A",
+	"mode.chip.b":         "B",
+	"mode.chip.c":         "C",
+	"mode.err.no_session": "no session yet; send a message or run /new first",
 
 	// 多模态输入：认不出 kinds 时说明当前支持面
 	"session.ingest.no_ingestor": "no ingestor can handle {kind} input (files and clipboard are supported; voice input is not enabled yet)",

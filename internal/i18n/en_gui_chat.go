@@ -74,15 +74,18 @@ var enGuiChatTexts = map[string]string{
 	"ui.input.startup_hint":       "Aquarius — type /help for commands, /quit to exit; click the square on the right to stop generating",
 	"ui.input.placeholder":        "Ask anything or type a command…",
 	"ui.input.tip_attach":         "Attach",
-	"ui.input.tip_mode":           "Work mode {tier} {label} (click to switch; this session only)",
+	"ui.input.tip_mode":           "Work mode {tier} {label} (click to adjust; this session only)",
 	"ui.input.tip_send":           "Send",
 	"ui.input.tip_voice":          "Voice input",
 	"ui.input.tip_stop_recording": "Stop recording",
 	"ui.input.tip_stop":           "Stop",
 	"ui.input.voice_failed":       "Voice input failed: {err}",
 
-	// ── work mode picker
-	"ui.mode.note": "The tier only affects this session and never changes permissions",
+	// ── runtime knobs (modepick.go)
+	"ui.knob.title_mode":     "Work mode",
+	"ui.knob.title_effort":   "Reasoning effort",
+	"ui.knob.effort_default": "Reset to default",
+	"ui.knob.note":           "Session-only mode · effort is global",
 
 	// ── 提问面板
 	"ui.ask.counter":          "Question {i}/{total}",

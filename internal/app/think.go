@@ -79,8 +79,8 @@ func (s *Session) execThink(_ context.Context, args []string) (string, error) {
 	return out, nil
 }
 
-// execEffort /effort [档位]（D34）：无参显示当前档位；有参校验（off=清除）后写回
-// config 再热切。**只存值**：是否真发由 /think 总开关决定。
+// execEffort /effort [档位]（D34）：无参显示当前档位；有参交给 SetEffort。
+// **只存值**：是否真发由 /think 总开关决定。
 func (s *Session) execEffort(_ context.Context, args []string) (string, error) {
 	if len(args) == 0 {
 		if e := s.agent.Effort(); e != "" {
@@ -91,9 +91,19 @@ func (s *Session) execEffort(_ context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New(i18n.T("usage.effort"))
 	}
-	v, err := ParseEffort(args[0])
-	if err != nil {
-		return "", err
+	return s.SetEffort(args[0])
+}
+
+// SetEffort 推理档位的热切换（`/effort` 与界面刻度面板同一条路径）。
+// 空串 = 恢复模型默认（清除态）；"off" 同样落到空串。
+func (s *Session) SetEffort(raw string) (string, error) {
+	v := ""
+	if raw != "" {
+		parsed, err := ParseEffort(raw)
+		if err != nil {
+			return "", err
+		}
+		v = parsed
 	}
 	if v == s.agent.Effort() {
 		if v == "" {

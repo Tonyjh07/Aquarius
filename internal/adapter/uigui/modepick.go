@@ -1,16 +1,18 @@
 package uigui
 
-// 输入栏的工作档位 chip 与三档列表（MODE-2）。
+// modepick.go 输入栏的运行旋钮（MODE-2）：一枚 chip + 一块两段刻度的面板。
 //
-// 为什么要有这个入口：档位是每轮都在起作用的东西，只在 `/mode` 里可见等于藏起来了。
-// chip 常驻显示当前档（一个字母），点开出 A/B/C 三行——三档是互斥的一次选择，不是
-// 逐档加减，所以列三行而不是「升一档」。
+// 为什么改成刻度：字母 chip 要记（A/B/C 本身没有含义，用户不看文档不知道哪档做什么），
+// 而档位是离散的「用力程度」——刻度的位置、两端的档名、当前点的颜色都是自解释的。
+// 面板里放两条：工作模式（本会话）与推理强度（全局）。
 //
-// 与权限档列表（levelpick.go）的分工：那张卡挂在确认态、改的是**全局**权限档；这张
-// 挂在输入栏、改的是**本会话**的工作档位，不写配置。两者共用同一套浮层形状与行样式。
+// 权限不进这块面板：它是安全边界，跟「用多大劲」不是一类东西，做成可随手点数的一排点
+// 会被当成第三个性能旋钮。权限档留在 logo 菜单与设置窗，进 full-access 另有确认。
 
 import (
 	"image"
+	"image/color"
+	"math"
 
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -24,31 +26,39 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// 档位 chip 与列表的几何（dp）：chip 是方块（一个字母），卡宽够放「C 主动」加「当前」标。
+// 面板几何（dp）：卡宽要容下四个英文档名（minimal…high）与右上角当前值。
 const (
-	modeChipDp     unit.Dp = 22
-	modeChipGapDp  unit.Dp = 8
-	modePickRowDp  unit.Dp = 28
-	modePickCardDp unit.Dp = 168
-	modePickPadDp  unit.Dp = 6
-	modePickGapDp  unit.Dp = 2
-	// modePickFootDp 卡底说明的高度：两行小字（中英文都放得下，超出按 MaxLines 截）。
-	modePickFootDp unit.Dp = 30
+	knobChipDp    unit.Dp = 22
+	knobChipGapDp unit.Dp = 8
+	knobCardDp    unit.Dp = 300
+	knobPadDp     unit.Dp = 14
+	knobTitleDp   unit.Dp = 20
+	knobTrackDp   unit.Dp = 24
+	knobLabelDp   unit.Dp = 18
+	knobSectGapDp unit.Dp = 18
+	knobFootDp    unit.Dp = 24
+	knobDotDp     unit.Dp = 10
 )
 
-// modeTiers 三档代号（顺序即列表顺序；与 app 侧 modeStrict/modeStandard/modeProactive 一致）。
+// modeTiers 三档代号（顺序即刻度顺序；与 app 侧 modeStrict/modeStandard/modeProactive 一致）。
 var modeTiers = []string{"A", "B", "C"}
 
-// ModeSwitcher 工作档位切换面（装配根实现）：会话内切档，不写配置。
-//
-// 与 LevelSwitcher 同理走热路径而不是投命令：命令只在轮次边界被取用，用户点完档位
-// 到下一轮之间那段仍在跑的工具轮还会按旧档判——那正是「点了不管用」的样子。
+// effortTiers 推理强度四档（顺序即刻度顺序；空串 = 未设，不占刻度，见「恢复默认」）。
+var effortTiers = []string{"minimal", "low", "medium", "high"}
+
+// ModeSwitcher 工作模式切换面（装配根实现）：会话内切档，不写配置。
 type ModeSwitcher interface {
 	// SetMode 切档并返回回执文案；error 非空 = 没切成（词表外的值、未接线）。
 	SetMode(tier string) (string, error)
 }
 
-// currentMode 当前档次（状态快照未就绪 = B，与装配侧默认档一致）。
+// EffortSwitcher 推理强度切换面（装配根实现）：写盘 + 热切（D34）。
+type EffortSwitcher interface {
+	// SetEffort 切档并返回回执；空串 = 恢复模型默认。
+	SetEffort(level string) (string, error)
+}
+
+// currentMode 当前档位（状态快照未就绪 = B，与装配侧默认档一致）。
 func (u *UI) currentMode() string {
 	if u.opts.Status != nil {
 		if m := u.opts.Status().Mode; m != "" {
@@ -58,23 +68,106 @@ func (u *UI) currentMode() string {
 	return "B"
 }
 
-// modeChipSlot chip 在横排里的一格：chip + 右间隙。
-func (u *UI) modeChipSlot(gtx layout.Context, expanded bool) layout.Dimensions {
+// currentEffort 当前推理强度（空串 = 模型默认）。
+func (u *UI) currentEffort() string {
+	if u.opts.Status != nil {
+		return u.opts.Status().Effort
+	}
+	return ""
+}
+
+// modeIndex 当前档在刻度上的下标。
+func (u *UI) modeIndex() int {
+	cur := u.currentMode()
+	for i, t := range modeTiers {
+		if t == cur {
+			return i
+		}
+	}
+	return 1
+}
+
+// effortIndex 当前强度在刻度上的下标；-1 = 未设（刻度上无选中点）。
+func (u *UI) effortIndex() int {
+	cur := u.currentEffort()
+	for i, t := range effortTiers {
+		if t == cur {
+			return i
+		}
+	}
+	return -1
+}
+
+// knobSection 一段刻度的三行矩形（输入栏局部坐标）。
+type knobSection struct {
+	title image.Rectangle // 标题行：左标题、右当前值
+	track image.Rectangle // 点的分布带（首点到末点，左右各留半个点）
+	label image.Rectangle // 档名行
+}
+
+// knobLayout 面板的整体几何。
+type knobLayout struct {
+	card   image.Rectangle
+	mode   knobSection
+	effort knobSection
+	foot   image.Rectangle // 卡底：左说明、右「恢复默认」
+}
+
+// knobPanelLayout 面板几何：卡在 chip 上方、左缘对齐 chip；窗顶放不下时整体下移。
+// 抽出来是为了可测——浮层不可见时没有控件能反推位置，几何错只能靠断言拿住。
+func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight int) knobLayout {
+	pad := gtx.Dp(knobPadDp)
+	titleH, trackH, labelH := gtx.Dp(knobTitleDp), gtx.Dp(knobTrackDp), gtx.Dp(knobLabelDp)
+	sectH := titleH + trackH + labelH
+	cardW := gtx.Dp(knobCardDp)
+	// 窄窗：卡右缘不越过窗口；再窄就按最小可用宽（档名会挤，但不越窗）。
+	if maxRight > 0 {
+		if lim := maxRight - chip.Min.X - gtx.Dp(8); cardW > lim {
+			cardW = lim
+		}
+	}
+	if floor := gtx.Dp(knobCardDp) * 3 / 5; cardW < floor {
+		cardW = floor
+	}
+	cardH := 2*pad + 2*sectH + gtx.Dp(knobSectGapDp) + gtx.Dp(knobFootDp)
+	bottom := chip.Min.Y - gtx.Dp(complAnchorGapDp)
+	card := image.Rect(chip.Min.X, bottom-cardH, chip.Min.X+cardW, bottom)
+	if card.Min.Y < minTop { // 卡顶越过窗顶：整体下移（宁可压住胶囊也不出窗）
+		card = card.Add(image.Pt(0, minTop-card.Min.Y))
+	}
+	half := gtx.Dp(knobDotDp) / 2
+	trackX0, trackX1 := card.Min.X+pad, card.Max.X-pad
+
+	sect := func(top int) knobSection {
+		return knobSection{
+			title: image.Rect(trackX0, top, trackX1, top+titleH),
+			track: image.Rect(trackX0+half, top+titleH, trackX1-half, top+titleH+trackH),
+			label: image.Rect(trackX0, top+titleH+trackH, trackX1, top+titleH+trackH+labelH),
+		}
+	}
+	return knobLayout{
+		card:   card,
+		mode:   sect(card.Min.Y + pad),
+		effort: sect(card.Min.Y + pad + sectH + gtx.Dp(knobSectGapDp)),
+		foot:   image.Rect(trackX0, card.Max.Y-pad-gtx.Dp(knobFootDp), trackX1, card.Max.Y-pad),
+	}
+}
+
+// knobChipSlot chip 在横排里的一格：chip + 右间隙。
+func (u *UI) knobChipSlot(gtx layout.Context, expanded bool) layout.Dimensions {
 	u.modeChipLocal = image.Rectangle{}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.modeChip(gtx, expanded) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Dimensions{Size: image.Pt(gtx.Dp(modeChipGapDp), 0)}
+			return layout.Dimensions{Size: image.Pt(gtx.Dp(knobChipGapDp), 0)}
 		}),
 	)
 }
 
-// modeChip 档位 chip（在胶囊内容坐标系里记下自己的位置给浮层锚定）：折叠态由外层
+// modeChip 旋钮 chip（在胶囊内容坐标系里记下自己的位置给面板锚定）：折叠态由外层
 // Flex Middle 垂直居中，展开态落在工具行首、顶距 pillToolTopDp。
-//
-// 画在自己的原点（0,0）上——位置由布局给定，这里只负责记边界，两套坐标不混算。
 func (u *UI) modeChip(gtx layout.Context, expanded bool) layout.Dimensions {
-	d := gtx.Dp(modeChipDp)
+	d := gtx.Dp(knobChipDp)
 	y := gtx.Dp(pillToolTopDp)
 	if !expanded {
 		y = (gtx.Constraints.Max.Y - d) / 2
@@ -90,8 +183,7 @@ func (u *UI) modeChip(gtx layout.Context, expanded bool) layout.Dimensions {
 	return layout.Dimensions{Size: box.Size()}
 }
 
-// drawModeChipBox chip 本体：圆角面 + 字母。开着列表或光标停在上面时加一圈描边——
-// 本窗没有阴影可用（ULW 位图），分层只能靠面阶与描边。
+// drawModeChipBox chip 本体：圆角面 + 当前档单字。开着面板或悬停时加一圈描边。
 func (u *UI) drawModeChipBox(gtx layout.Context, d int) {
 	p := tok()
 	box := image.Rectangle{Max: image.Pt(d, d)}
@@ -99,126 +191,244 @@ func (u *UI) drawModeChipBox(gtx layout.Context, d int) {
 	st := clip.UniformRRect(box, radius).Push(gtx.Ops)
 	paint.Fill(gtx.Ops, p.popSel)
 	st.Pop()
-	hot := u.modePickOpen || u.cursorHitsRect(u.modeChipWin, u.cursorPos())
-	if hot {
+	if u.modePickOpen || u.cursorHitsRect(u.modeChipWin, u.cursorPos()) {
 		path := clip.UniformRRect(box, radius).Path(gtx.Ops)
 		paint.FillShape(gtx.Ops, p.popAccent, clip.Stroke{Path: path, Width: float32(gtx.Dp(unit.Dp(1)))}.Op())
 	}
-	l := material.Caption(u.th, u.currentMode())
-	l.TextSize = unit.Sp(11)
-	l.Color = p.popAccent
+	cur := u.modeIndex()
+	l := material.Caption(u.th, i18n.T("mode.chip."+lowerTier(modeTiers[cur])))
+	l.TextSize = unit.Sp(12)
+	l.Color = p.meter[min(cur, len(p.meter)-1)]
 	gtx2 := gtx
 	gtx2.Constraints = layout.Exact(box.Size())
 	layout.Center.Layout(gtx2, l.Layout)
 }
 
-// modePickRects 列表的几何（输入栏局部坐标）：卡在 chip 上方、左缘对齐 chip。
-// 抽出来是为了可测——浮层不可见时没有控件能反推位置，几何错只能靠断言拿住。
-func modePickRects(gtx layout.Context, chip image.Rectangle, minTop int) (image.Rectangle, []image.Rectangle) {
-	n := len(modeTiers)
-	rowH, pad, gap := gtx.Dp(modePickRowDp), gtx.Dp(modePickPadDp), gtx.Dp(modePickGapDp)
-	cardW := gtx.Dp(modePickCardDp)
-	footH := gtx.Dp(modePickFootDp)
-	cardH := 2*pad + n*rowH + (n-1)*gap + footH
-	bottom := chip.Min.Y - gtx.Dp(complAnchorGapDp)
-	card := image.Rect(chip.Min.X, bottom-cardH, chip.Min.X+cardW, bottom)
-	if card.Min.Y < minTop { // 越过窗顶：整体下移（宁可压住胶囊也不出窗）
-		card = card.Add(image.Pt(0, minTop-card.Min.Y))
-	}
-	rows := make([]image.Rectangle, n)
-	y := card.Min.Y + pad
-	for i := range rows {
-		rows[i] = image.Rect(card.Min.X+pad, y, card.Max.X-pad, y+rowH)
-		y += rowH + gap
-	}
-	return card, rows
-}
-
-// drawModePick 画三档列表（输入栏局部坐标：负 y = 溢出到转写区之上）。光标整窗登记，
-// 用来把「点在卡外」判成收起——列表是模态感的小卡，点别处还不消失会挡住输入框。
-func (u *UI) drawModePick(gtx layout.Context, absY int, chip image.Rectangle) {
-	u.modeRows = u.modeRows[:0]
-	u.modeCardWin = image.Rectangle{}
+// drawKnobPanel 画面板（输入栏局部坐标：负 y = 溢出到转写区之上）。每档一个点击槽，
+// 卡以上那片登记成「点卡外收起」。
+func (u *UI) drawKnobPanel(gtx layout.Context, absY int, chip image.Rectangle) {
+	u.knobCardWin = image.Rectangle{}
+	u.modeTrackWin, u.effortTrackWin = image.Rectangle{}, image.Rectangle{}
 	if !u.modePickOpen || chip.Empty() {
 		return
 	}
-	card, rows := modePickRects(gtx, chip, -absY)
-	u.modeCardWin = card.Add(image.Pt(0, absY))
-	u.popCard(gtx, card, gtx.Dp(popRadiusDp), u.modeCardWin)
-	cur := u.currentMode()
-	for i, r := range rows {
-		win := r.Add(image.Pt(0, absY))
-		u.modeRows = append(u.modeRows, win)
-		u.modeRow(gtx, i, r, win, cur)
+	lay := knobPanelLayout(gtx, chip, -absY, u.frameSize.X)
+	u.knobCardWin = lay.card.Add(image.Pt(0, absY))
+	u.popCard(gtx, lay.card, gtx.Dp(popRadiusDp), u.knobCardWin)
+	p := tok()
+
+	u.modeTrackWin = lay.mode.track.Add(image.Pt(0, absY))
+	u.drawKnobSection(gtx, lay.mode, i18n.T("ui.knob.title_mode"),
+		i18n.T("mode.tier."+lowerTier(modeTiers[u.modeIndex()])), modeTierLabels(), u.modeIndex(),
+		0, p.meter)
+
+	eff := i18n.T("ui.common.unset")
+	if cur := u.currentEffort(); cur != "" {
+		eff = cur
 	}
-	pad, footH := gtx.Dp(modePickPadDp), gtx.Dp(modePickFootDp)
-	fo := op.Offset(image.Pt(card.Min.X+pad, rows[len(rows)-1].Max.Y+gtx.Dp(modePickGapDp))).Push(gtx.Ops)
-	l := material.Caption(u.th, i18n.T("ui.mode.note"))
-	l.Color = tok().popDim
-	l.MaxLines = 2
-	gtx2 := gtx
-	gtx2.Constraints = layout.Constraints{Max: image.Pt(card.Dx()-2*pad, footH)}
-	l.Layout(gtx2)
-	fo.Pop()
-	// 按下登记只铺**卡以上**那片（转写区），不铺整窗：整窗会把输入栏自己的控件压在
-	// 下面，点发送/附件反而先被这里吃掉。本段在输入栏局部坐标里画（原点已按 absY 下移），
-	// 窗口矩形换算回局部是 y ∈ [-absY, H-absY]。
-	if top := card.Min.Y; top > -absY {
-		area := clip.Rect{Min: image.Pt(0, -absY), Max: image.Pt(u.frameSize.X, top)}.Push(gtx.Ops)
+	u.effortTrackWin = lay.effort.track.Add(image.Pt(0, absY))
+	u.drawKnobSection(gtx, lay.effort, i18n.T("ui.knob.title_effort"), eff,
+		effortTiers, u.effortIndex(), len(modeTiers), p.meter)
+
+	u.drawKnobFoot(gtx, lay.foot)
+
+	// 卡以上那片登记成「点卡外收起」，不铺整窗——整窗会把输入栏自己的控件压在下面。
+	if top := lay.card.Min.Y; top > -absY {
+		outside := clip.Rect{Min: image.Pt(0, -absY), Max: image.Pt(u.frameSize.X, top)}.Push(gtx.Ops)
 		event.Op(gtx.Ops, &u.modeTag)
-		area.Pop()
+		outside.Pop()
 	}
 }
 
-// modeRow 一行档位（整行可点）：字母 + 档名，当前档整行着底色并在右端标「当前」。
-func (u *UI) modeRow(gtx layout.Context, i int, r, win image.Rectangle, cur string) {
-	tier := modeTiers[i]
-	current := tier == cur
-	cl := &u.modeBtns[i]
+// modeTierLabels 三档的展示名（刻度两端的档名）。
+func modeTierLabels() []string {
+	out := make([]string, len(modeTiers))
+	for i, t := range modeTiers {
+		out[i] = i18n.T("mode.tier." + lowerTier(t))
+	}
+	return out
+}
+
+// drawKnobSection 画一段：标题行 + 轨道 + 档名行。位置由 rects 给定，本段不参与排版。
+// btnBase = 这一段各档在 knobBtns 里的起始下标。
+func (u *UI) drawKnobSection(gtx layout.Context, s knobSection, title, value string, labels []string, cur, btnBase int, tint [4]color.NRGBA) {
+	u.knobTitleRow(gtx, s.title, title, value)
+	u.drawKnobTrack(gtx, s.track, len(labels), cur, btnBase, tint)
+	u.drawKnobLabels(gtx, s.label, s.track, labels)
+}
+
+// knobTitleRow 标题行：左标题（灰小字），右当前值（大字）。
+func (u *UI) knobTitleRow(gtx layout.Context, r image.Rectangle, title, value string) {
 	gtx2 := gtx
 	gtx2.Constraints = layout.Exact(r.Size())
 	off := op.Offset(r.Min).Push(gtx.Ops)
-	cl.Layout(gtx2, func(gtx layout.Context) layout.Dimensions {
-		if current || u.cursorHitsRect(win, u.cursorPos()) {
-			st := clip.UniformRRect(image.Rectangle{Max: r.Size()}, gtx.Dp(6)).Push(gtx.Ops)
-			paint.Fill(gtx.Ops, tok().popSel)
-			st.Pop()
-		}
-		return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.Y = 0
-					l := material.Body2(u.th, tier+" "+i18n.T("mode.tier."+lowerTier(tier)))
-					l.TextSize = unit.Sp(13)
-					l.Color = tok().popText
-					return l.Layout(gtx)
-				}),
-				layout.Flexed(1, layout.Spacer{}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if !current {
-						return layout.Dimensions{}
-					}
-					gtx.Constraints.Min.Y = 0
-					l := material.Caption(u.th, i18n.T("ui.confirm.level_current"))
-					l.Color = tok().popDim
-					return l.Layout(gtx)
-				}),
-			)
-		})
-	})
+	layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx2,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			l := material.Caption(u.th, title)
+			l.Color = tok().popDim
+			return l.Layout(gtx)
+		}),
+		layout.Flexed(1, layout.Spacer{}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			l := material.Body1(u.th, value)
+			l.TextSize = unit.Sp(15)
+			l.Color = tok().popText
+			return l.Layout(gtx)
+		}),
+	)
 	off.Pop()
 }
 
-// modePickClicks 列表的事件：点中一行即选；点在卡与 chip 之外即收起。
-func (u *UI) modePickClicks(gtx layout.Context) {
+// drawKnobTrack 轨道与刻度点：轨道底 + 已走段（按当前档着色）+ 各档圆点，并给每档铺
+// 一个点击槽（Clickable 必须在 layout 里登记，命中才成立）。
+func (u *UI) drawKnobTrack(gtx layout.Context, track image.Rectangle, n, cur, btnBase int, tint [4]color.NRGBA) {
+	if n < 2 || track.Dx() <= 0 {
+		return
+	}
+	p := tok()
+	cy := track.Min.Y + track.Dy()/2
+	xs := knobDots(track, n)
+	paint.FillShape(gtx.Ops, p.popEdge,
+		clip.Rect{Min: image.Pt(track.Min.X, cy), Max: image.Pt(track.Max.X, cy+1)}.Op())
+	if cur >= 0 {
+		paint.FillShape(gtx.Ops, tint[min(cur, len(tint)-1)],
+			clip.Rect{Min: image.Pt(track.Min.X, cy), Max: image.Pt(xs[cur], cy+1)}.Op())
+	}
+	d := gtx.Dp(knobDotDp)
+	for i, x := range xs {
+		size, fill := d, p.popEdge
+		if i == cur {
+			size, fill = d+gtx.Dp(4), tint[min(i, len(tint)-1)]
+			ring := image.Rect(x-size/2-2, cy-size/2-2, x-size/2+size+2, cy-size/2+size+2)
+			paint.FillShape(gtx.Ops, p.popBg, clip.Ellipse{Min: ring.Min, Max: ring.Max}.Op(gtx.Ops))
+		}
+		box := image.Rect(x-size/2, cy-size/2, x-size/2+size, cy-size/2+size)
+		paint.FillShape(gtx.Ops, fill, clip.Ellipse{Min: box.Min, Max: box.Max}.Op(gtx.Ops))
+	}
+	for i := 0; i < n; i++ {
+		if btnBase+i >= len(u.knobBtns) { // 槽表按当前档数固定（3+4）
+			break
+		}
+		x0, x1 := knobSlot(track, n, i)
+		sz := image.Pt(x1-x0, track.Dy())
+		gtx2 := gtx
+		gtx2.Constraints = layout.Exact(sz)
+		off := op.Offset(image.Pt(x0, track.Min.Y)).Push(gtx.Ops)
+		u.knobBtns[btnBase+i].Layout(gtx2, func(gtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{Size: sz}
+		})
+		off.Pop()
+	}
+}
+
+// knobSlot 第 i 档的点击槽（局部 x 范围）：到相邻档的中点，首末两档向外多给半个点。
+func knobSlot(track image.Rectangle, n, i int) (int, int) {
+	xs := knobDots(track, n)
+	switch {
+	case i == 0:
+		return track.Min.X - 6, (xs[0] + xs[1]) / 2
+	case i == n-1:
+		return (xs[n-2] + xs[n-1]) / 2, track.Max.X + 6
+	default:
+		return (xs[i-1] + xs[i]) / 2, (xs[i] + xs[i+1]) / 2
+	}
+}
+
+// knobDots 各档圆心的 x（首末点落在 track 两端）。
+func knobDots(track image.Rectangle, n int) []int {
+	xs := make([]int, n)
+	for i := range xs {
+		xs[i] = track.Min.X + int(math.Round(float64(i)*float64(track.Dx())/float64(n-1)))
+	}
+	return xs
+}
+
+// drawKnobLabels 档名行：每个档名以对应刻度点为中轴，首尾夹在卡内。
+func (u *UI) drawKnobLabels(gtx layout.Context, row, track image.Rectangle, labels []string) {
+	n := len(labels)
+	if n < 2 || track.Dx() <= 0 {
+		return
+	}
+	xs := knobDots(track, n)
+	for i, name := range labels {
+		l := material.Caption(u.th, name)
+		l.Color = tok().popDim
+		l.MaxLines = 1
+		w := measureLabel(gtx, l)
+		left := xs[i] - w/2
+		if left < row.Min.X {
+			left = row.Min.X
+		}
+		if left+w > row.Max.X {
+			left = row.Max.X - w
+		}
+		gtx2 := gtx
+		gtx2.Constraints = layout.Constraints{Max: image.Pt(row.Dx(), row.Dy())}
+		off := op.Offset(image.Pt(left, row.Min.Y)).Push(gtx.Ops)
+		l.Layout(gtx2)
+		off.Pop()
+	}
+}
+
+// measureLabel 只量宽度、不出图：文字画进临时 op 列表，丢掉即可。
+func measureLabel(gtx layout.Context, l material.LabelStyle) int {
+	probe := gtx
+	probe.Ops = new(op.Ops)
+	probe.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	return l.Layout(probe).Size.X
+}
+
+// drawKnobFoot 卡底：左说明，右「恢复默认」（仅当推理强度已设时可见可点）。
+func (u *UI) drawKnobFoot(gtx layout.Context, r image.Rectangle) {
+	gtx2 := gtx
+	gtx2.Constraints = layout.Exact(r.Size())
+	off := op.Offset(r.Min).Push(gtx.Ops)
+	layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx2,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			l := material.Caption(u.th, i18n.T("ui.knob.note"))
+			l.Color = tok().popDim
+			l.MaxLines = 1
+			return l.Layout(gtx)
+		}),
+		layout.Flexed(1, layout.Spacer{}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if u.currentEffort() == "" {
+				return layout.Dimensions{}
+			}
+			return u.knobResetBtn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.Y = 0
+				l := material.Caption(u.th, i18n.T("ui.knob.effort_default"))
+				l.Color = tok().popAccent
+				return l.Layout(gtx)
+			})
+		}),
+	)
+	off.Pop()
+}
+
+// knobClicks 面板的事件：点某档的槽 = 选该档；点「恢复默认」= 清空强度；点卡外收起。
+func (u *UI) knobClicks(gtx layout.Context) {
 	if !u.modePickOpen {
 		return
 	}
-	for i := range u.modeBtns {
-		if i < len(modeTiers) && u.modeBtns[i].Clicked(gtx) {
+	for i := range modeTiers {
+		if u.knobBtns[i].Clicked(gtx) {
 			u.pickMode(modeTiers[i])
 			return
 		}
+	}
+	for i := range effortTiers {
+		if u.knobBtns[len(modeTiers)+i].Clicked(gtx) {
+			u.pickEffort(effortTiers[i])
+			return
+		}
+	}
+	if u.knobResetBtn.Clicked(gtx) && u.currentEffort() != "" {
+		u.pickEffort("")
+		return
 	}
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: &u.modeTag, Kinds: pointer.Press})
@@ -230,7 +440,7 @@ func (u *UI) modePickClicks(gtx layout.Context) {
 			continue
 		}
 		pt := pe.Position.Round()
-		if !pt.In(u.modeCardWin) && !pt.In(u.modeChipWin) {
+		if !pt.In(u.knobCardWin) && !pt.In(u.modeChipWin) {
 			u.modePickOpen = false
 			return
 		}
@@ -249,7 +459,22 @@ func (u *UI) pickMode(tier string) {
 	u.m.submitCommand(commandLine(uiCmdMode, tier))
 }
 
-// toggleModePick chip 点击：开/收列表（确认态不弹——那时胶囊换成原因编辑器）。
+// pickEffort 选了强度：同上；空串 = 恢复默认。
+func (u *UI) pickEffort(level string) {
+	u.modePickOpen = false
+	if u.opts.Efforts != nil {
+		if _, err := u.opts.Efforts.SetEffort(level); err != nil {
+			u.m.addErr(err.Error())
+		}
+		return
+	}
+	if level == "" {
+		level = "off"
+	}
+	u.m.submitCommand(commandLine(uiCmdEffort, level))
+}
+
+// toggleModePick chip 点击：开/收面板（确认态不弹——那时胶囊换成原因编辑器）。
 func (u *UI) toggleModePick() {
 	u.modePickOpen = !u.modePickOpen && u.m.confirm == nil
 }

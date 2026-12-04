@@ -974,6 +974,22 @@ func (m modeSettings) SetMode(tier string) (string, error) {
 	return sess.SetModeTier(tier)
 }
 
+// effortSettings 实现 uigui.EffortSwitcher（MODE-2）：输入栏面板里的推理强度刻度。
+//
+// 与档位不同，effort 是**写盘**的全局值（D34）：改一次就是下次启动的默认，面板上
+// 因此标「全局」。仍走热路径——运行中调档不该等本轮结束。
+type effortSettings struct{ w *wiring }
+
+var _ uigui.EffortSwitcher = effortSettings{}
+
+func (e effortSettings) SetEffort(level string) (string, error) {
+	sess := e.w.sessPtr.Load()
+	if sess == nil {
+		return "", errors.New(i18n.T("mode.err.no_session"))
+	}
+	return sess.SetEffort(level)
+}
+
 // thinkSettings 实现 app.ThinkingSettings（`/think` 与 `/effort` 的写回）。
 type thinkSettings struct{ w *wiring }
 

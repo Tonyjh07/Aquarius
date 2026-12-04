@@ -97,6 +97,7 @@ var cjkAllowed = map[string][]string{
 var i18nDynamicKeyPrefixes = []string{
 	"ui.settings.page.",
 	"mode.tier.", // MODE-1：三档名按档位代号拼（`"mode.tier." + strings.ToLower(tier)`）
+	"mode.chip.", // MODE-2：chip 单字同样按代号拼（英文侧是代号本身）
 }
 
 // TestNoCJKLiterals 守住「界面文案只来自文案表」：非测试源码里出现中文字面量即失败。

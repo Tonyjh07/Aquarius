@@ -400,7 +400,7 @@ var enCmdTexts = map[string]string{
 	"cmd.mode.desc":      "Work mode a|b|c (session-scoped switch, not persisted)",
 	"cmd.mode.usage":     "[tier]",
 	"cmd.mode.p1.name":   "tier",
-	"cmd.mode.p1.desc":   "a = strict: only what was asked; b = standard: finish the task; c = proactive: find the whole job. Permissions are identical in all three",
+	"cmd.mode.p1.desc":   "a = only asked: the one change named; b = the task: it and its direct consequences; c = the whole job: find what is missing, then do the reversible parts. Permissions are identical in all three",
 
 	// /help
 	"cmd.help.desc": "List every command (the static catalog plus registered dynamic ones)",

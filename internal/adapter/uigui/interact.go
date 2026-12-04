@@ -272,9 +272,9 @@ func (u *UI) updateClicks(gtx layout.Context) {
 		u.plat.RequestFileDialog() // D104：附件槽 → shell 线程文件选择框（模态泵不嵌 Gio 泵）
 	}
 	if u.modeBtn.Clicked(gtx) {
-		u.toggleModePick() // MODE-2：开/收三档列表
+		u.toggleModePick() // MODE-2：开/收运行旋钮面板
 	}
-	u.modePickClicks(gtx) // 列表行点击与「点卡外收起」
+	u.knobClicks(gtx) // 面板的点选与「点卡外收起」
 	if u.attachClear.Clicked(gtx) {
 		u.m.clearAttach() // D186：收起态汇总 chip 点击 = 清空全部暂存
 	}

@@ -29,12 +29,16 @@ var zhRuntimeTexts = map[string]string{
 	"code.header":              "最近一次 run_code 脚本（{at}）：",
 	"code.empty":               "这个会话还没跑过 run_code 脚本。",
 	"clock.switched":           "时间感知已切到 {mode}（会话内生效，重启回到配置档位）",
-	"mode.show":                "工作档位: {tier} {label}（/mode a|b|c 切换，本会话有效）｜A 严格：只做说的｜B 标准：做完这件事｜C 主动：找齐再收",
+	"mode.show":                "工作档位: {tier} {label}（/mode a|b|c 切换，本会话有效）｜A 只做：只改点明的那处｜B 做完：任务及其直接后果｜C 全做：找齐缺口再做可逆部分",
 	"mode.switched":            "工作档位已切到 {tier} {label}（本会话有效，重启回到配置档位）",
-	"mode.tier.a":              "严格",
-	"mode.tier.b":              "标准",
-	"mode.tier.c":              "主动",
-	"mode.err.no_session":      "还没有会话，先发一条消息或 /new",
+	"mode.tier.a":              "只做",
+	"mode.tier.b":              "做完",
+	"mode.tier.c":              "全做",
+	// chip 只放一个字：档名是两字的动词，取首字就能读出范围（只 < 完 < 全）。
+	"mode.chip.a":         "只",
+	"mode.chip.b":         "完",
+	"mode.chip.c":         "全",
+	"mode.err.no_session": "还没有会话，先发一条消息或 /new",
 
 	// 多模态输入：认不出输入类型时说明当前支持面
 	"session.ingest.no_ingestor": "没有可用的摄取器处理 {kind} 输入（当前支持文件与剪贴板；语音输入尚未启用）",

@@ -401,7 +401,7 @@ var zhCmdTexts = map[string]string{
 	"cmd.mode.desc":      "工作档位 a|b|c（会话内切换，不写配置）",
 	"cmd.mode.usage":     "[档位]",
 	"cmd.mode.p1.name":   "档位",
-	"cmd.mode.p1.desc":   "a = 严格：只做说的；b = 标准：做完这件事；c = 主动：找齐再收。三者权限一致",
+	"cmd.mode.p1.desc":   "a = 只做：只改点明的那处；b = 做完：任务及其直接后果；c = 全做：找齐缺口再做可逆部分。三者权限一致",
 
 	// /help
 	"cmd.help.desc": "列出全部命令（静态清单 + 已注册的动态命令）",

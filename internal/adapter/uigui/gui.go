@@ -80,6 +80,9 @@ type Options struct {
 	// Modes 工作档位切换（MODE-2）：输入栏 chip 的选档走这里，同 Perms 的理由。
 	// nil = 走命令通道。
 	Modes ModeSwitcher
+	// Efforts 推理档位切换（MODE-2）：面板里的刻度条走这里，同 Perms 的理由——
+	// /effort 要等轮末，运行中改档会显得「点了不管用」。nil = 走命令通道。
+	Efforts EffortSwitcher
 	// Status 状态栏数据源；nil = 底栏只显示"思考中/生成中"。
 	Status func() Status
 	// Log 运行日志出口（D288）：托盘、快捷键、图标、首帧上屏这些界面外的诊断走这里，
@@ -326,19 +329,22 @@ type UI struct {
 	levelPickOpen bool
 	levelBtns     [permLevelCount]widget.Clickable
 	levelRows     []image.Rectangle // 各行命中矩形（窗口系，随帧重登记）
-	// MODE-2 工作档位 chip 与三档列表：chip 常驻输入栏，列表点开。
-	modeBtn       widget.Clickable
-	modePickOpen  bool
-	modeBtns      [3]widget.Clickable
-	modeRows      []image.Rectangle   // 各行命中矩形（窗口系，随帧重登记）
-	modeChipLocal image.Rectangle     // chip 在胶囊内容坐标系里的位置（pillContent 记）
-	modeChipBox   image.Rectangle     // chip 在输入栏局部坐标里的位置（浮层锚定与命中用）
-	modeChipWin   image.Rectangle     // chip 的窗口系矩形（悬停判定与「点在 chip 上」）
-	modeCardWin   image.Rectangle     // 列表卡的窗口系矩形（点卡外 = 收起）
-	modeTag       struct{}            // 整窗按下登记（列表展开期间才注册）
-	attachBtn     widget.Clickable    // D104：附件槽（文件选择框入口，D49 灰槽实装）
-	attachClear   widget.Clickable    // D186：收起态汇总 chip（点击清空全部暂存）
-	attachClicks  []*widget.Clickable // D186：展开态逐项 chip（按暂存序号缓存，点删该项）
+	// MODE-2 运行旋钮：chip 常驻输入栏，点开是一块两段刻度的面板（工作模式 + 推理强度）。
+	// 字段仅事件循环 goroutine 读写；每档一个 Clickable 槽（点槽 = 选该档）。
+	modeBtn        widget.Clickable
+	modePickOpen   bool
+	modeChipLocal  image.Rectangle     // chip 在胶囊内容坐标系里的位置（pillContent 记）
+	modeChipBox    image.Rectangle     // chip 在输入栏局部坐标里的位置（面板锚定用）
+	modeChipWin    image.Rectangle     // chip 的窗口系矩形（悬停判定与「点在 chip 上」）
+	knobCardWin    image.Rectangle     // 面板卡的窗口系矩形（点卡外判定）
+	modeTrackWin   image.Rectangle     // 工作模式刻度带的窗口系矩形（测试与提示锚定）
+	effortTrackWin image.Rectangle     // 推理强度刻度带的窗口系矩形
+	knobBtns       [7]widget.Clickable // 七档槽（前三 = 工作模式，后四 = 推理强度）
+	knobResetBtn   widget.Clickable    // 卡底「恢复默认」
+	modeTag        struct{}            // 卡以上那片的按下登记（点卡外收起）
+	attachBtn      widget.Clickable    // D104：附件槽（文件选择框入口，D49 灰槽实装）
+	attachClear    widget.Clickable    // D186：收起态汇总 chip（点击清空全部暂存）
+	attachClicks   []*widget.Clickable // D186：展开态逐项 chip（按暂存序号缓存，点删该项）
 	// editAttClicks D188：编辑态已有附件的 chip（按节点内附件序号缓存，点击 = 标记删除/恢复）。
 	editAttClicks map[int]*widget.Clickable
 	expandBtn     widget.Clickable // D106：展开槽（输入框放大切换，D49 灰槽实装）

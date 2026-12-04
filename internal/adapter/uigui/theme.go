@@ -87,6 +87,9 @@ type palette struct {
 	// popAccent 浮层里的强调文字（补全的命令名/参数名）：品牌色在白面上只有 2.53:1，
 	// 够不着 AA，承载文字的场合取同色相的深一档（与次窗 accent/brand 的分工同规则）。
 	popAccent color.NRGBA
+	// meter 刻度条的档位色阶（MODE-2）：低档到高档逐级加重——浅色版加深、深色版提亮，
+	// 两版都在品牌色相内，不引入新色族。当前档取对应档色，已走段用同色淡一档。
+	meter [4]color.NRGBA
 	// depthMap 深度色带（D120§3.2，S3 关系图）：`Level mod 4` → 节点填充色——颜色是
 	// 层号的纯投影（A2）；浅色版以品牌色为首色族（相邻色相 ≥ 40°），深色版压低明度保证
 	// 深底可分辨。加色不改代码：纯数据预设（§15.4/D61）。
@@ -142,6 +145,13 @@ func lightPalette() palette {
 		popText:   color.NRGBA{R: 0x0F, G: 0x17, B: 0x2A, A: 0xFF},
 		popDim:    color.NRGBA{R: 0x66, G: 0x70, B: 0x7E, A: 0xFF},
 		popAccent: color.NRGBA{R: 0x0A, G: 0x76, B: 0xAE, A: 0xFF},
+		// 刻度色阶（浅色版）：同色相逐档加深，最低档也要在白浮层上看得见（≥ 2.5:1）。
+		meter: [4]color.NRGBA{
+			{R: 0x9D, G: 0xD1, B: 0xE9, A: 0xFF},
+			{R: 0x62, G: 0xB4, B: 0xDA, A: 0xFF},
+			{R: 0x2C, G: 0x93, B: 0xC9, A: 0xFF},
+			{R: 0x0A, G: 0x76, B: 0xAE, A: 0xFF},
+		},
 		// 深度色带浅色版（D120§3.2）：品牌色为首色族，相邻色相 ≥ 40°（198/32/275/144）。
 		depthMap: [4]color.NRGBA{
 			{R: 0x00, G: 0xAE, B: 0xEF, A: 0xFF},
@@ -198,6 +208,13 @@ func darkPalette() palette {
 		popText:   color.NRGBA{R: 0xE8, G: 0xEB, B: 0xEF, A: 0xFF},
 		popDim:    color.NRGBA{R: 0x9A, G: 0xA1, B: 0xAB, A: 0xFF},
 		popAccent: color.NRGBA{R: 0x4A, G: 0xA8, B: 0xE0, A: 0xFF},
+		// 刻度色阶（深色版）：同色相逐档提亮——深底上「越右越亮」才读得出强度。
+		meter: [4]color.NRGBA{
+			{R: 0x24, G: 0x5A, B: 0x74, A: 0xFF},
+			{R: 0x2E, G: 0x7B, B: 0x9F, A: 0xFF},
+			{R: 0x3E, G: 0xA3, B: 0xCB, A: 0xFF},
+			{R: 0x74, G: 0xCB, B: 0xF0, A: 0xFF},
+		},
 		// 深度色带深色版（D120§3.2）：压低明度、相邻色相 ≥ 40°（198/32/275/144）深底可辨。
 		depthMap: [4]color.NRGBA{
 			{R: 0x0B, G: 0x6F, B: 0xA8, A: 0xFF},
