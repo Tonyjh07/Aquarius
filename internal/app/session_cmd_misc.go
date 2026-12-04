@@ -104,21 +104,38 @@ func (s *Session) execPermission(ctx context.Context, cmd port.Command) (string,
 	return i18n.Tf("session.permission.switched", "level", level), nil
 }
 
-// execMemory 实现 /memory：打开记忆文件。
+// execMemory 实现 /memory：无参看来源，`global` 或会话 ID 打开对应文件（D372）。
+// 无参不再直接打开全局文件——那样状态与可选项无从查看；打开入口改成显式两个字。
 func (s *Session) execMemory(ctx context.Context, cmd port.Command) (string, error) {
-	if s.memories == nil {
-		return "", errors.New("session: " + i18n.T("err.memory_editor_unwired"))
-	}
 	if len(cmd.Args) > 1 {
 		return "", errors.New(i18n.T("usage.memory"))
 	}
+	if len(cmd.Args) == 0 {
+		// 接了来源信息就给状态行；没接（旧装配 / 测试）退回旧行为，直接开全局文件——
+		// 没有来源可报时，无参最有用的事还是打开文件。
+		if s.memState != nil {
+			return s.memoryReport(), nil
+		}
+		return s.openMemory(ctx, port.GlobalMemoryDoc)
+	}
+	if s.memories == nil {
+		return "", errors.New("session: " + i18n.T("err.memory_editor_unwired"))
+	}
 	name := port.GlobalMemoryDoc
-	if len(cmd.Args) == 1 {
+	if !strings.EqualFold(cmd.Args[0], "global") {
 		id, err := s.resolveConversation(ctx, cmd.Args[0])
 		if err != nil {
 			return "", err
 		}
 		name = port.SessionMemoryDoc(id)
+	}
+	return s.openMemory(ctx, name)
+}
+
+// openMemory 用系统编辑器打开一份记忆文档。
+func (s *Session) openMemory(_ context.Context, name string) (string, error) {
+	if s.memories == nil {
+		return "", errors.New("session: " + i18n.T("err.memory_editor_unwired"))
 	}
 	path, err := s.memories.Open(name)
 	if err != nil {

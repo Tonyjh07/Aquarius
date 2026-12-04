@@ -200,6 +200,9 @@ type SessionDeps struct {
 	Wake func() // Memories 用系统编辑器打开记忆文档（D24，装配根实现）；返回实际打开路径。
 	// nil 时 /memory 报"未配置编辑器"。
 	Memories MemoryOpener
+	// MemoryState 记忆来源状态（D372）：/memory 无参与 /context 头部各读一次。
+	// nil = 未接线，两处都不出行（与引入选择器之前一致）。
+	MemoryState MemoryStateFunc
 	// Plugins 插件管理面（/plugin，§7.3 / M4）；nil 时 /plugin 报"未配置"。
 	Plugins PluginAdmin
 	// Models 模型服务读侧（/model 无参展示，D32）；nil 时报"未配置模型服务"。
@@ -287,6 +290,7 @@ type Session struct {
 	ui               port.Presenter
 	wake             func()
 	memories         MemoryOpener
+	memState         MemoryStateFunc
 	plugins          PluginAdmin
 	models           ModelCatalog
 	modelSwitch      ModelSwitcher
@@ -449,6 +453,7 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 		ui:               d.UI,
 		wake:             d.Wake,
 		memories:         d.Memories,
+		memState:         d.MemoryState,
 		plugins:          d.Plugins,
 		models:           d.Models,
 		modelSwitch:      d.ModelSwitch,

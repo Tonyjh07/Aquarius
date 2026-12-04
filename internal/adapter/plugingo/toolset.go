@@ -22,6 +22,17 @@ type ToolSet struct {
 	name string
 	p    v1.ToolProvider
 	desc v1.Describer // nil = 插件没实现确认摘要
+	// filter 本轮的可见性判定（nil = 全可见）。宿主用它按选择状态藏起某些声明（D372：
+	// 非选中的记忆插件其 memory_* 不给模型看），每轮取清单时现问，切换即时生效。
+	filter func(bare string) bool
+}
+
+// SetFilter 设置可见性判定。装配期调一次；判定函数自带同步，这里不持锁。
+func (s *ToolSet) SetFilter(f func(bare string) bool) { s.filter = f }
+
+// visible 这条声明本轮是否该给模型看。
+func (s *ToolSet) visible(bare string) bool {
+	return s.filter == nil || s.filter(bare)
 }
 
 // NewToolSet 把插件的工具面接成工具源。名字既作报因与日志归组，也进工具的命名空间
@@ -52,6 +63,9 @@ func (s *ToolSet) Specs(ctx context.Context) ([]tool.Spec, error) {
 	}
 	out := make([]tool.Spec, 0, len(decls))
 	for _, d := range decls {
+		if !s.visible(d.Name) {
+			continue
+		}
 		spec := s.wrap(d).Spec()
 		spec.Name = s.qualify(d.Name)
 		out = append(out, spec)
@@ -67,6 +81,9 @@ func (s *ToolSet) Lookup(ctx context.Context, name string) (port.Tool, error) {
 		return nil, err
 	}
 	for _, d := range decls {
+		if !s.visible(d.Name) {
+			continue
+		}
 		if d.Name == name || s.qualify(d.Name) == name {
 			return s.wrap(d), nil
 		}

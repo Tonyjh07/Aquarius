@@ -181,6 +181,23 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.chat.tool_timeout":      "Tool timeout",
 	"ui.page.chat.tool_timeout_hint": "Seconds; the default timeout per call (empty = keep current)",
 
+	// Memory page (D372): one injection source at a time. Turning it off withdraws the
+	// model-side block and the built-in tools; the editor stays unless a plugin owns memory.
+	"ui.page.memory.section_source": "Injection source",
+	"ui.page.memory.src_off":        "Off",
+	"ui.page.memory.src_builtin":    "Built-in memory",
+	"ui.page.memory.hint": "Only one source answers at a time. When off, the model no longer " +
+		"receives a memory block and the built-in memory tools are withdrawn; `/memory` can still edit " +
+		"the existing files. The editor is hidden while a plugin owns memory.",
+	"ui.page.memory.active":               "Currently answered by \"{src}\".",
+	"ui.page.memory.fallback":             "The selected plugin is unavailable; falling back to built-in memory.",
+	"ui.page.memory.no_plugins":           "No memory plugin is enabled yet. Once enabled it shows up here.",
+	"ui.settings.memory.switched":         "Memory source switched.",
+	"ui.settings.memory.not_wired":        "Memory source is not wired.",
+	"ui.settings.memory.persist_failed":   "Failed to write config",
+	"ui.settings.memory.bad_source":       "Unknown memory source: {value}",
+	"ui.settings.memory.plugin_not_ready": "Plugin {name} is not enabled and cannot be the memory source",
+
 	// 高级页
 	"ui.page.adv.section_raw": "Raw config.json",
 	"ui.page.adv.raw_hint":    "Whole-file editing; JSON is validated before saving and the file is left untouched if parsing fails",

@@ -571,6 +571,19 @@ func (c *cfgWriter) persistToolsDisabled(disabled []string) error {
 	})
 }
 
+// persistMemorySource 写回 config 的 memory.source（D372）：只由设置窗与「用户停用了
+// 当前选中的插件」两条路径调用。写原值（off / builtin / plugin:<名>），不做归一。
+func (c *cfgWriter) persistMemorySource(source string) error {
+	return persistConfig(c.path, func(generic map[string]any) {
+		mem, _ := generic["memory"].(map[string]any)
+		if mem == nil {
+			mem = map[string]any{}
+			generic["memory"] = mem
+		}
+		mem["source"] = source
+	})
+}
+
 // persistPolicyOverrides 写回 config 的 permissions.overrides（D280）：设置窗改一条就
 // 调一次。空表写显式空数组而不是删键——「用户删掉了最后一条例外」与「没设过」在
 // 语义上不同，留着这个键能让下一次读配置的人分得清。

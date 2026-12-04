@@ -280,8 +280,9 @@ func TestEditorHelperProcess(t *testing.T) {
 // M3：term_exec / 后台任务（§12 M3 验收）
 // ---------------------------------------------------------------------------
 
-// TestRunMemoryCommandE2E /memory 端到端（M2 验收）：run() 注入的标准流直达编辑器
+// TestRunMemoryCommandE2E /memory global 端到端（M2 验收）：run() 注入的标准流直达编辑器
 // 子进程（helper 假编辑器）——收到目标路径、写入标记，stdout 出现打开提示。
+// 无参形态见 TestSessionMemoryCommand：它给的是来源状态行，不再直接开文件（D372）。
 func TestRunMemoryCommandE2E(t *testing.T) {
 	dir := t.TempDir()
 	writeConfig(t, dir, "http://127.0.0.1:1", "m") // /memory 不发起生成
@@ -290,7 +291,7 @@ func TestRunMemoryCommandE2E(t *testing.T) {
 	t.Setenv("AQUARIUS_EDITOR_HELPER", "1")
 
 	var out, errBuf bytes.Buffer
-	if code := run([]string{"-data", dir}, strings.NewReader("/memory\n/quit\n"), &out, &errBuf); code != 0 {
+	if code := run([]string{"-data", dir}, strings.NewReader("/memory global\n/quit\n"), &out, &errBuf); code != 0 {
 		t.Fatalf("code = %d, stderr = %q, stdout = %q", code, errBuf.String(), out.String())
 	}
 	got := out.String()

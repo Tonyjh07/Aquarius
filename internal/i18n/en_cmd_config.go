@@ -144,6 +144,7 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.config.err.clock_mode":            `clock.mode value not recognized: {value} (off / live / tree)`,
 	"cmd.config.err.tools_mode":            `tools.mode value not recognized: {value} (native / ptc)`,
 	"cmd.config.err.context_part":          `context.disabled has an unknown name: {value} (note / date_note)`,
+	"cmd.config.err.memory_source":         `memory.source value not recognized: {value} (off / builtin / plugin:<name>)`,
 	"cmd.config.err.context_mode":          `context.manage.mode value not recognized: {value} (none / truncate / compact)`,
 	"cmd.config.err.context_strategy":      `context.manage.truncate.strategy value not recognized: {value} (oldest / tool_first)`,
 	"cmd.config.err.context_ratio":         `context.manage.{key} value {value} is out of range (must be above 0 and below 1)`,

@@ -139,6 +139,7 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.config.err.clock_mode":            `clock.mode 取值不认识: {value}（可选 off / live / tree）`,
 	"cmd.config.err.tools_mode":            `tools.mode 取值不认识: {value}（可选 native / ptc）`,
 	"cmd.config.err.context_part":          `context.disabled 里有不认识的名字: {value}（可选 note / date_note）`,
+	"cmd.config.err.memory_source":         `memory.source 取值不认识: {value}（可选 off / builtin / plugin:<插件名>）`,
 	"cmd.config.err.context_mode":          `context.manage.mode 取值不认识: {value}（可选 none / truncate / compact）`,
 	"cmd.config.err.context_strategy":      `context.manage.truncate.strategy 取值不认识: {value}（可选 oldest / tool_first）`,
 	"cmd.config.err.context_ratio":         `context.manage.{key} 取值 {value} 越界（需大于 0 小于 1）`,

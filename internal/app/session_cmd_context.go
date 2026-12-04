@@ -74,7 +74,13 @@ func (s *Session) execContext(ctx context.Context, cmd port.Command) (string, er
 	if err != nil {
 		return "", err
 	}
-	return s.agent.renderContextSummary(rep), nil
+	out := s.agent.renderContextSummary(rep)
+	// 记忆来源一行只在概览里给（D372 决策 7）：关掉也要看得见。/context full 不动——
+	// 那份与实发请求逐字比对，多一行就不再是「实际会发什么」。
+	if line := s.memoryStateLine(); line != "" {
+		out = line + "\n" + out
+	}
+	return out, nil
 }
 
 // contextReport 取选定来源的报告：live = 下一轮将发送，last = 上一轮实发。

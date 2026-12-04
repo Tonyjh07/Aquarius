@@ -125,21 +125,55 @@ func TestStartTierOneSoftFailure(t *testing.T) {
 	}
 }
 
-func TestStartTierOneTwoMemoryOwners(t *testing.T) {
-	// 两个记忆插件同时 enabled：第一个接管，第二个被拒且接管者不受影响。
+func TestStartTierOneTwoMemoryPluginsCoexist(t *testing.T) {
+	// 两个记忆插件同时 enabled：都进选择器，谁都不自动接管（D372 决策 2）。
+	// 旧行为是第二份被拒、第一份静默赢——用户启用了 B 却拿到 A 的工具，还查不出原因。
 	w, _ := newBootWiring(t, `{}`,
 		bootFactory{name: "memA", provides: []string{"memory"}},
 		bootFactory{name: "memB", provides: []string{"memory"}})
 	w.startTierOne(context.Background())
-	if w.memRoute.Owner() != "memA" {
-		t.Fatalf("owner = %q, want memA", w.memRoute.Owner())
+	if got := w.memRoute.Plugins(); len(got) != 2 {
+		t.Fatalf("两个记忆插件都应注册：%v", got)
 	}
-	rec, _ := w.plugins1.Record("memB")
-	if rec.State != tierone.StateStopped || rec.Err == nil {
-		t.Fatalf("第二个记忆插件应被拒：%+v", rec)
+	if got := w.memRoute.Selected(); got != memorySourceBuiltin {
+		t.Fatalf("没有选中值时应用内置，实际 %q", got)
 	}
-	if _, _, active := w.plugins1.Active("memA"); !active {
-		t.Fatal("接管者应保持 active")
+	for _, n := range []string{"memA", "memB"} {
+		if _, _, active := w.plugins1.Active(n); !active {
+			t.Fatalf("%s 应保持 active", n)
+		}
+	}
+}
+
+func TestResolveMemorySourceInfersSinglePlugin(t *testing.T) {
+	// 键缺失且恰好一个记忆插件已启用 → 视为选中它，升级前后行为一致（D372 决策 6）。
+	w, _ := newBootWiring(t, `{"plugins":{"memA":{"enabled":true},"memB":{"enabled":false}}}`,
+		bootFactory{name: "memA", provides: []string{"memory"}},
+		bootFactory{name: "memB", provides: []string{"memory"}})
+	if err := w.resolveMemorySource(); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.memRoute.Selected(); got != "plugin:memA" {
+		t.Fatalf("选中 = %q, want plugin:memA", got)
+	}
+}
+
+func TestResolveMemorySourceExplicitOff(t *testing.T) {
+	// 显式写了 off：哪怕只有一个记忆插件也不用它。
+	w, _ := newBootWiring(t, `{"memory":{"source":"off"},"plugins":{"memA":{"enabled":true}}}`,
+		bootFactory{name: "memA", provides: []string{"memory"}})
+	if err := w.resolveMemorySource(); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.memRoute.Selected(); got != memorySourceOff {
+		t.Fatalf("选中 = %q, want off", got)
+	}
+}
+
+func TestResolveMemorySourceRejectsUnknown(t *testing.T) {
+	w, _ := newBootWiring(t, `{"memory":{"source":"pluginfull"}}`)
+	if err := w.resolveMemorySource(); err == nil {
+		t.Fatal("词表外的来源应启动报错")
 	}
 }
 

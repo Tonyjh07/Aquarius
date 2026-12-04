@@ -456,6 +456,7 @@ const (
 	pageProviders         // 模型服务：provider 编辑区（协议 / 端点 / 密钥池 / 模型能力表；D176）
 	pageSecrets           // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（S9-6b/D161）
 	pageChat              // 对话：限额
+	pageMemory            // 记忆：注入来源选择器（D372）
 	pagePrompt            // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览（S7b/D145 独立成页）
 	pageTools             // 工具与 MCP：内置工具启停 + MCP 与插件管理（S6/D143 起升级为可交互管理面）
 	pagePlugins           // 插件：插件自己声明的参数（D347；字段不由内核定义）

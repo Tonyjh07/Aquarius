@@ -65,6 +65,7 @@ var settingsPages = []settingsPage{
 	providersPage{},  // 模型服务：provider 管理（协议/端点/密钥池/模型能力表；D176 规则二）
 	secretsPage{},    // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（S9-6b/D161）
 	chatPage{},       // 对话：限额
+	memoryPage{},     // 记忆：注入来源选择器（D372）
 	promptPage{},     // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览
 	toolsPage{},      // 工具与 MCP：内置工具启停 + 插件管理
 	pluginsPage{},    // 插件：插件自己声明的参数（字段由插件给，宿主只渲染；D347）

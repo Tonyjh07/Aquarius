@@ -37,8 +37,15 @@ var enSessionTexts = map[string]string{
 	"session.permission.tools_free":       "tools: all pre-approved",
 
 	// /memory
-	"usage.memory":          "Usage: /memory [conversation id prefix] (the global memory file by default)",
-	"session.memory.opened": "Opened {path} in the system editor (takes effect on the next read after you save)",
+	"usage.memory":                  "Usage: /memory (show the current source) · /memory global (open the global file) · /memory <conversation id prefix>",
+	"session.memory.opened":         "Opened {path} in the system editor (takes effect on the next read after you save)",
+	"session.memory.src_off":        "off",
+	"session.memory.src_builtin":    "built-in memory",
+	"session.memory.no_state":       "This build does not expose the memory source.",
+	"session.memory.state":          "Memory source: {source}",
+	"session.memory.state_fallback": " (the selected plugin is unavailable, using {source})",
+	"session.memory.options":        "Available: {list} (switch on the Memory page in settings)",
+	"session.memory.open_hint":      "/memory global opens the global memory file; /memory <conversation id prefix> opens a conversation memory",
 
 	// /usage
 	"session.usage.mode_estimate": "estimated (calibrated against the usage the server reports, ×{ratio})",
@@ -84,6 +91,8 @@ var enSessionTexts = map[string]string{
 	"session.ctx.head":                       "Model {model} · context {est} / {max} ({pct}%) · compact at {at}",
 	"session.ctx.params":                     "Sampling: {params}",
 	"session.ctx.src_live":                   "Source: what the next round would send (the uncommitted buffer of this turn is not part of it)",
+	"session.ctx.memory":                     "Memory: {source}",
+	"session.ctx.memory_fallback":            " (selected plugin {source} unavailable, using built-in)",
 	"session.ctx.src_last":                   "Source: what the last round actually sent (after automatic compaction)",
 	"session.ctx.off":                        "Switched off (context.disabled): {parts}",
 	"session.ctx.manage_none":                "Context management: do nothing (stop at the limit)",

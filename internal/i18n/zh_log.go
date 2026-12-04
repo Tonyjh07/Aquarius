@@ -183,7 +183,6 @@ var zhLogTexts = map[string]string{
 	"log.act.keep_first":              "先注册者优先",
 	"log.plugin.t1_dir_failed":        "插件 {name} 的目录 {dir} 建不出来：{err}",
 	"log.plugin.t1_shutdown_failed":   "插件 {name} 停用时收尾报错：{err}",
-	"log.plugin.t1_memory_takeover":   "插件 {name} 接管记忆：内置记忆工具与 /memory 已退出",
 	"log.plugin.t1_llm_attached":      "插件 {name} 的模型已进模型清单：{models}",
 	"log.plugin.t1_llm_models_failed": "插件 {name} 的模型清单拉取失败，模型面未挂：{err}",
 	"log.plugin.t1_ingest_attached":   "插件 {name} 的摄取器已接入（排在内置之后）",

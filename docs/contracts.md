@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-04 @ 9859bf0 -->
+<!-- docs-sync: 2026-12-04 @ b561663 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -316,8 +316,10 @@
   （随会话文件夹就近存放，D23）。用户可直接用编辑器改，`/memory` 即用系统编辑器打开（D24），下次读取即生效。
 - `memory_*` 工具只操作**全局 + 当前会话**两份，按文档名寻址（`memories.md` / `<id>.memory.md`）。
 - 无 embedding、无自动遗忘、无冲突消解；检索 = 关键词匹配。**这是内置实现的形状**：插件要
-  接管记忆走 `pluginapi.Memory` 的完全替代（plugin-guide.md §4.5），接管期间 `memory_*` 四工具
-  与 `/memory` 退出、内置记忆转只读并只作一次性迁移素材（`LegacyMemoryHost`）。
+  提供记忆走 `pluginapi.Memory` 的完全替代（plugin-guide.md §4.5）。谁回答由 `memory.source`
+  选中决定（§5.4），同一时刻只有一个：选中的是插件时 `memory_*` 四工具与 `/memory` 都退出，
+  内置记忆转只读并只作一次性迁移素材（`LegacyMemoryHost`）；`off` 时撤注入与四工具，但
+  `/memory` 编辑器保留。
 
 ## 5. 端口设计（`internal/port`）
 
@@ -398,8 +400,10 @@ port 以接口与 DTO 为主，允许无状态纯函数助手（如 `ResolveJobI
 （plugin-guide.md §4.5）。
 
 注入面单独一个端口 `MemorySource`：`Recall(ctx, 会话 ID, 软预算)` 返回一块 markdown 与段细目，
-Agent 只认这个端口。内置回答者是 `memoryfs.Source`（上面五件拼成的内置形状），记忆插件接管后由装配根
-的路由器换人（D342）——换人不动 Agent，也不重启进程。
+Agent 只认这个端口。内置回答者是 `memoryfs.Source`（上面五件拼成的内置形状），选择另一个来源
+（内置 / 关闭 / 某个已启用的记忆插件）由装配根的路由器在它背后换人（D372）——换人不动 Agent，
+也不重启进程。选中插件不可用时路由器回退内置并在块细目上标 `fallback:builtin`；选中 `off` 时
+返回空块，宿主按「空文本 = 不注入」处理，`/context` 因此不会出现空段。
 
 ### 5.5 `blob.go` —— 附件端口
 

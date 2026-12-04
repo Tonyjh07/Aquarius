@@ -179,7 +179,6 @@ var enLogTexts = map[string]string{
 	"log.act.keep_first":              "the first registration wins",
 	"log.plugin.t1_dir_failed":        "cannot create directory {dir} for plugin {name}: {err}",
 	"log.plugin.t1_shutdown_failed":   "plugin {name} reported an error while shutting down: {err}",
-	"log.plugin.t1_memory_takeover":   "plugin {name} took over memory: the built-in memory tools and /memory have stepped aside",
 	"log.plugin.t1_llm_attached":      "plugin {name} models joined the model list: {models}",
 	"log.plugin.t1_llm_models_failed": "plugin {name} failed to report its model list; the model face is not wired: {err}",
 	"log.plugin.t1_ingest_attached":   "plugin {name} ingestor joined (after the built-ins)",

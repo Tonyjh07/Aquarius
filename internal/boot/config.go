@@ -52,6 +52,9 @@ type fileConfig struct {
 	// `date_note`，`manage` 选 none / truncate / compact。开关只作用于之后新加进来的
 	// 内容，已入树的节点不回溯清理。
 	Context contextConfig `json:"context"`
+	// Memory 记忆注入的来源（D372）：`source` 取 off / builtin / plugin:<名>，
+	// 键缺失且恰好一个记忆插件已启用时视为选中它（升级前后行为一致）。
+	Memory memoryConfig `json:"memory"`
 	// Files 文档交给服务端解析（D315）：DeepSeek Files API 的 purpose 档与服务端保留时长。
 	Files filesConfig `json:"files"`
 	// Delegate 外部代理转交（§5.18/D244）：agents 是唯一事实源（不内置预设）。
@@ -95,6 +98,33 @@ func (c *fileConfig) clockMode() (string, error) {
 	default:
 		return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.clock_mode", "value", *c.Clock.Mode))
 	}
+}
+
+// memoryConfig 记忆注入的来源（D372）：一个值回答「谁在回答」，不设第二个开关。
+type memoryConfig struct {
+	Source *string `json:"source,omitempty"`
+}
+
+// memorySource 解析 `memory.source`：off / builtin / plugin:<名>，返回空串 = 键缺失。
+// 词表外、`plugin:` 后为空、`plugin:` 之后是保留字都启动报错——拼错会变成「以为换了来源，
+// 其实还在内置」，而这件事除了「记忆内容不对」没有别的可见信号。
+func (c *fileConfig) memorySource() (string, error) {
+	if c.Memory.Source == nil {
+		return "", nil
+	}
+	v := strings.TrimSpace(*c.Memory.Source)
+	switch strings.ToLower(v) {
+	case "":
+		return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.memory_source", "value", *c.Memory.Source))
+	case memorySourceOff:
+		return memorySourceOff, nil
+	case memorySourceBuiltin:
+		return memorySourceBuiltin, nil
+	}
+	if name, ok := pluginNameOf(v); ok {
+		return memorySourcePlugin + name, nil
+	}
+	return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.memory_source", "value", *c.Memory.Source))
 }
 
 // contextConfig 上下文注入的开关（`context.disabled`）与管理策略（`context.manage`）。

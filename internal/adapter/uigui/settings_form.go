@@ -32,7 +32,12 @@ type settingsForm struct {
 	navPage int
 
 	// 工具与 MCP 页：内置工具逐条开关 + 已连 server 的状态与动作（D143）。
-	tools       ToolsAdmin                   // nil = 只读占位（未接线）
+	tools ToolsAdmin // nil = 只读占位（未接线）
+	// 记忆页（D372）：来源选择器。候选随已启用的记忆插件变，每帧向管理面现取。
+	mem         MemoryAdmin
+	memSeg      segmented
+	memStatus   string
+	memErr      bool
 	toolsSnap   ToolsSnapshot                // 每帧原子快照（本窗 goroutine 独占）
 	toolsRev    int64                        // 上帧 Revision（变了才重建行/按钮）
 	toolBtns    map[string]*widget.Clickable // 动作按钮（get-or-create 按 key）
@@ -387,6 +392,7 @@ func newSettingsForm(u *UI) *settingsForm {
 		f.loadChainChoices(snap) // D176 规则三：降级链的 provider 选项
 	}
 	f.tools = u.opts.Tools          // S6/D143：工具与 MCP 管理面（nil = 只读占位）
+	f.mem = u.opts.Memory           // D372：记忆来源选择面（nil = 只读说明）
 	f.mcp = u.opts.MCP              // v1.2.0：MCP 声明管理面（nil = 只读清单）
 	f.mcpAddT = mcpTransportField() // 新增区的传输方式选择器（选项随语言走，构造时才定）
 	f.mcpAddN.SingleLine = true

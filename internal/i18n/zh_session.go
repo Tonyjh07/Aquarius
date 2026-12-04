@@ -41,8 +41,15 @@ var zhSessionTexts = map[string]string{
 	"session.permission.tools_free":       "工具全免确认",
 
 	// /memory
-	"usage.memory":          "用法: /memory [会话 ID 前缀]（缺省打开全局记忆文件）",
-	"session.memory.opened": "已用系统编辑器打开 {path}（保存后下次读取即生效）",
+	"usage.memory":                  "用法: /memory（看当前来源）· /memory global（打开全局记忆文件）· /memory <会话 ID 前缀>",
+	"session.memory.opened":         "已用系统编辑器打开 {path}（保存后下次读取即生效）",
+	"session.memory.src_off":        "关闭",
+	"session.memory.src_builtin":    "内置记忆",
+	"session.memory.no_state":       "本构建没有接入记忆来源信息。",
+	"session.memory.state":          "记忆来源：{source}",
+	"session.memory.state_fallback": "（所选插件不可用，已回退到{source}）",
+	"session.memory.options":        "可选：{list}（在设置窗「记忆」页切换）",
+	"session.memory.open_hint":      "/memory global 打开全局记忆文件，/memory <会话 ID 前缀> 打开会话记忆",
 
 	// /usage
 	"session.usage.mode_estimate": "估算（按服务端返回的 usage 校准 ×{ratio}）",
@@ -88,6 +95,8 @@ var zhSessionTexts = map[string]string{
 	"session.ctx.head":                       "模型 {model} · 上下文 {est} / {max}（{pct}%）· 压缩线 {at}",
 	"session.ctx.params":                     "采样：{params}",
 	"session.ctx.src_live":                   "来源：下一轮将发送（本回合尚未提交的缓冲不在其中）",
+	"session.ctx.memory":                     "记忆：{source}",
+	"session.ctx.memory_fallback":            "（所选插件 {source} 不可用，已回退内置）",
 	"session.ctx.src_last":                   "来源：上一轮实际发送（含自动压缩后的形态）",
 	"session.ctx.off":                        "已关闭（context.disabled）：{parts}",
 	"session.ctx.manage_none":                "上下文管理：不处理（到上限中断）",

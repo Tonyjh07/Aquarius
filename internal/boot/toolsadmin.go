@@ -145,7 +145,7 @@ func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
 	for _, name := range builtinToolNames() {
 		// 记忆被插件接管时，内置记忆工具已从模型面撤下、名字也让给了插件（D337）：
 		// 列在这里只会让人点开一个按不动的开关。
-		if a.w.memRoute != nil && a.w.memRoute.Blocking() && isMemoryTool(name) {
+		if a.w.memRoute != nil && !a.w.memRoute.BuiltinAnswering() && isMemoryTool(name) {
 			continue
 		}
 		s.Builtins = append(s.Builtins, uigui.BuiltinToolState{
@@ -181,7 +181,7 @@ func (a *toolsAdmin) SetBuiltinEnabled(name string, enabled bool) error {
 	if !containsStr(builtinToolNames(), name) {
 		return fmt.Errorf("%s", i18n.Tf("cmd.tools.err.unknown_builtin", "name", strconv.Quote(name)))
 	}
-	if a.w.memRoute != nil && a.w.memRoute.Blocking() && isMemoryTool(name) {
+	if a.w.memRoute != nil && !a.w.memRoute.BuiltinAnswering() && isMemoryTool(name) {
 		return fmt.Errorf("%s", i18n.Tf("cmd.tools.err.memory_taken", "name", name))
 	}
 	a.w.disabledTools.setEnabled(name, enabled)

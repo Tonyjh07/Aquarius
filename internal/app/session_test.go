@@ -552,6 +552,9 @@ func TestSessionMemoryCommand(t *testing.T) {
 	s, err := NewSession(context.Background(), SessionDeps{
 		Store: store, Agent: newTestAgent(t), IDs: &seqIDs{}, Clock: fixedClock{testTime},
 		Memories: mem,
+		MemoryState: func() MemoryState {
+			return MemoryState{Source: "builtin", Active: "builtin", Plugins: []string{"memplug"}}
+		},
 	})
 	if err != nil {
 		t.Fatalf("new session: %v", err)
@@ -564,7 +567,18 @@ func TestSessionMemoryCommand(t *testing.T) {
 	}
 	cur := string(s.Current().ID)
 
+	// 无参：给来源状态行与可选项，不打开文件（D372）。
 	out, err := s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "memory"}})
+	if err != nil || len(mem.opened) != 0 {
+		t.Fatalf("无参: out=%q err=%v opened=%v", out, err, mem.opened)
+	}
+	if !strings.Contains(out, i18n.T("session.memory.src_builtin")) || !strings.Contains(out, "memplug") {
+		t.Fatalf("状态行应报来源与候选: %q", out)
+	}
+	// 显式 global 才打开全局文件。
+	out, err = s.Handle(context.Background(), port.UserInput{Command: &port.Command{
+		Name: "memory", Args: []string{"global"},
+	}})
 	if err != nil || len(mem.opened) != 1 || mem.opened[0] != port.GlobalMemoryDoc {
 		t.Fatalf("全局: out=%q err=%v opened=%v", out, err, mem.opened)
 	}

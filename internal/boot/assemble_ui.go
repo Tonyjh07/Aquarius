@@ -165,6 +165,7 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			// D347：插件自己声明的参数（设置窗「插件」页的分区表与提交）。
 			PluginSettings: pluginSettings{reg: w.pluginRegistry},
 			PluginAdmin:    tierOneAdmin{w: w},
+			Memory:         memoryAdmin{w: w}, // D372：设置窗「记忆」页的来源选择器
 			Status: func() uigui.Status {
 				if agent := w.agentPtr.Load(); agent != nil {
 					st := uigui.Status{

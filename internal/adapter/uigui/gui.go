@@ -154,6 +154,8 @@ type Options struct {
 	// Tools 工具与 MCP 管理面（S6/D143）：设置窗「工具与 MCP」页数据面 + 异步动作
 	// （内置启停热生效 / 插件启停 / 授权撤销与预授权 / 信任撤销 / 日志）；nil = 该页只读占位。
 	Tools ToolsAdmin
+	// Memory 记忆来源选择面（D372）：设置窗「记忆」页的现状与切换；nil = 该页只读说明。
+	Memory MemoryAdmin
 	// MCP MCP server 声明的管理面（v1.2.0）：设置窗「工具与 MCP」页的新增 / 编辑 / 删除 /
 	// 连通测试；nil = 该区只读（只列当前盘上的声明）。
 	MCP MCPAdmin

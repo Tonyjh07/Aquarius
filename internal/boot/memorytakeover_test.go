@@ -17,23 +17,14 @@ import (
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )
 
-// memFactory 一个记忆类 Tier-1 插件：声明 provides: memory，并沿用内置工具名
-// （`memory_list`）——这正是 D340 要求「先撤内置、再启用」的那条路径。
-type memFactory struct{ name string }
-
-func (f memFactory) Manifest() v1.Manifest {
-	return v1.Manifest{Name: f.name, API: v1.APIVersion, Provides: []string{"memory", "tool"}}
-}
-
-func (f memFactory) Create(v1.Host) (v1.Instance, error) { return memInstance{}, nil }
-
-type memInstance struct{}
+// memInstance 记忆插件的替身；回填文本带上插件名，便于断言「谁在回答」。
+type memInstance struct{ name string }
 
 func (memInstance) Start() error                   { return nil }
 func (memInstance) Shutdown(context.Context) error { return nil }
 
-func (memInstance) Recall(context.Context, v1.MemoryRequest) (v1.MemoryContext, error) {
-	return v1.MemoryContext{Text: "## memory\n- sit for 20 minutes"}, nil
+func (m memInstance) Recall(context.Context, v1.MemoryRequest) (v1.MemoryContext, error) {
+	return v1.MemoryContext{Text: "## memory\n- " + m.name}, nil
 }
 
 func (memInstance) Tools(context.Context) []v1.ToolSpec {
@@ -43,6 +34,15 @@ func (memInstance) Tools(context.Context) []v1.ToolSpec {
 func (memInstance) Execute(context.Context, v1.ToolCall) (v1.ToolResult, error) {
 	return v1.ToolResult{}, nil
 }
+
+// namedMemFactory 让替身知道自己叫什么（断言「谁回答」用）。
+type namedMemFactory struct{ name string }
+
+func (f namedMemFactory) Manifest() v1.Manifest {
+	return v1.Manifest{Name: f.name, API: v1.APIVersion, Provides: []string{"memory", "tool"}}
+}
+
+func (f namedMemFactory) Create(v1.Host) (v1.Instance, error) { return memInstance{name: f.name}, nil }
 
 // brokenMemFactory 声明记忆但造不出来：用来验证失败路径不带走内置记忆面。
 type brokenMemFactory struct{}
@@ -55,7 +55,7 @@ func (brokenMemFactory) Create(v1.Host) (v1.Instance, error) {
 	return nil, errors.New("cannot open the store")
 }
 
-// fixedTool 一件静态内置工具（占住名字，验证接管期被撤掉）。
+// fixedTool 一件静态内置工具（占住名字，验证非内置回答时被撤掉）。
 type fixedTool struct{ name string }
 
 func (t fixedTool) Spec() tool.Spec { return tool.Spec{Name: t.name, Description: "builtin"} }
@@ -64,7 +64,7 @@ func (t fixedTool) Execute(context.Context, tool.Call) (tool.Result, error) {
 	return tool.Result{}, nil
 }
 
-// fakeBuiltin 内置记忆面的替身：接管前必须问得到，接管后必须问不到。
+// fakeBuiltin 内置记忆面的替身：内置回答时问得到，被选中插件顶替时问不到。
 type fakeBuiltin struct{}
 
 func (fakeBuiltin) Recall(context.Context, conversation.ID, port.MemoryQuery) (port.MemoryBlock, error) {
@@ -100,22 +100,23 @@ func newMemoryWiring(t *testing.T, factories ...v1.Factory) *wiring {
 	return w
 }
 
-// TestMemoryTakeoverRemovesBuiltinTools 启用记忆插件：内置四工具从模型面撤下，插件自己的
-// 同名工具顶上；停用后原样还回来（D337 决策 3 / D340 装配顺序）。
-func TestMemoryTakeoverRemovesBuiltinTools(t *testing.T) {
-	w := newMemoryWiring(t, memFactory{name: "memplug"})
+// TestMemorySelectedPluginAnswers 选中一个记忆插件：注入改问插件，内置四工具撤下，
+// 插件的同名工具顶上；停用后选择写回内置，内置面原样回来（D372 决策 2/3/5）。
+func TestMemorySelectedPluginAnswers(t *testing.T) {
+	w := newMemoryWiring(t, namedMemFactory{name: "memplug"})
 	admin := tierOneAdmin{w: w}
 	ctx := context.Background()
+	w.memRoute.SetSource("plugin:memplug")
 
 	if err := admin.Enable(ctx, "memplug"); err != nil {
 		t.Fatalf("启用失败：%v", err)
 	}
-	if got := w.memRoute.Owner(); got != "memplug" {
-		t.Fatalf("接管者 = %q, want memplug", got)
+	if got := w.memRoute.Selected(); got != "plugin:memplug" {
+		t.Fatalf("选中 = %q", got)
 	}
 	blk, err := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{})
-	if err != nil || !strings.Contains(blk.Text, "sit for 20 minutes") {
-		t.Fatalf("接管后应问插件：%+v / %v", blk, err)
+	if err != nil || !strings.Contains(blk.Text, "- memplug") {
+		t.Fatalf("选中后应问插件：%+v / %v", blk, err)
 	}
 	if blk.Detail != "plugin:memplug" {
 		t.Fatalf("段细目 = %q", blk.Detail)
@@ -139,11 +140,11 @@ func TestMemoryTakeoverRemovesBuiltinTools(t *testing.T) {
 	if err := admin.Disable("memplug"); err != nil {
 		t.Fatalf("停用失败：%v", err)
 	}
-	if got := w.memRoute.Owner(); got != "" {
-		t.Fatalf("停用后应交还内置，实际接管者 %q", got)
+	if got := w.memRoute.Selected(); got != memorySourceBuiltin {
+		t.Fatalf("停用当前选中的插件后应写回内置，实际 %q", got)
 	}
 	if blk, _ := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{}); !strings.Contains(blk.Text, "builtin-memory") {
-		t.Fatalf("交还后应问内置：%+v", blk)
+		t.Fatalf("写回后应问内置：%+v", blk)
 	}
 	specs, err = w.runner.Specs(ctx)
 	if err != nil {
@@ -151,40 +152,106 @@ func TestMemoryTakeoverRemovesBuiltinTools(t *testing.T) {
 	}
 	for _, n := range memoryToolNames {
 		if !hasSpec(t, specs, n) {
-			t.Fatalf("交还后内置 %s 应回来", n)
+			t.Fatalf("写回后内置 %s 应回来", n)
 		}
 	}
 }
 
-// TestMemoryTakeoverRefusesSecondOwner 两个记忆插件不能同时接管：第二份被拒之后，
-// 内置面与第一份的接管都必须原样保留（不能因为一次被拒的启用把已生效的接管撤掉）。
-func TestMemoryTakeoverRefusesSecondOwner(t *testing.T) {
-	w := newMemoryWiring(t, memFactory{name: "mem1"}, memFactory{name: "mem2"})
+// TestMemoryNonSelectedPluginToolsFiltered 两个记忆插件同时启用、只选中一个：只出现选中者
+// 的 `memory_*`，另一个按前缀过滤（D372 决策 3）。这正是旧行为里「先到者静默赢」的修法。
+func TestMemoryNonSelectedPluginToolsFiltered(t *testing.T) {
+	w := newMemoryWiring(t, namedMemFactory{name: "mem1"}, namedMemFactory{name: "mem2"})
 	ctx := context.Background()
-	if err := w.setTierOne(ctx, "mem1", true, false); err != nil {
-		t.Fatalf("第一份启用失败：%v", err)
+	w.memRoute.SetSource("plugin:mem1")
+	for _, n := range []string{"mem1", "mem2"} {
+		if err := w.setTierOne(ctx, n, true, false); err != nil {
+			t.Fatalf("启用 %s 失败：%v", n, err)
+		}
 	}
-	if err := w.setTierOne(ctx, "mem2", true, false); err == nil {
-		t.Fatal("第二份记忆插件应被拒")
+	if got := w.memRoute.Plugins(); len(got) != 2 {
+		t.Fatalf("两个插件都应进选择器：%v", got)
 	}
-	if got := w.memRoute.Owner(); got != "mem1" {
-		t.Fatalf("被拒的那次不该动接管者：%q", got)
+	specs, err := w.runner.Specs(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if blk, _ := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{}); !strings.Contains(blk.Text, "sit for 20 minutes") {
-		t.Fatalf("接管应仍在第一份手里：%+v", blk)
+	// 内置四工具已撤下，所以选中者的 memory_list 拿到短名（唯一个末段）。
+	if !hasSpec(t, specs, "memory_list") && !hasSpec(t, specs, "plugin:mem1:memory_list") {
+		t.Fatalf("选中者的工具应可见：%v", specNames(specs))
+	}
+	for _, s := range specs {
+		if strings.HasPrefix(s.Name, "plugin:mem2:") {
+			t.Fatalf("未选中插件的工具不该出现：%s", s.Name)
+		}
+	}
+	if blk, _ := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{}); !strings.Contains(blk.Text, "- mem1") {
+		t.Fatalf("应由选中者回答：%+v", blk)
 	}
 }
 
-// TestMemoryTakeoverRevertsOnFailure 启用失败不得带走内置记忆面：一次失败的用户操作
+// TestMemorySelectionFallsBack 选中的插件不在位：回退内置且标出来（D372 决策 5）。
+func TestMemorySelectionFallsBack(t *testing.T) {
+	w := newMemoryWiring(t)
+	ctx := context.Background()
+	w.memRoute.SetSource("plugin:gone")
+	blk, err := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(blk.Text, "builtin-memory") {
+		t.Fatalf("应回退内置：%+v", blk)
+	}
+	if blk.Detail != "fallback:builtin" {
+		t.Fatalf("段细目应标回退，实际 %q", blk.Detail)
+	}
+	st := w.memRoute.State()
+	if !st.Fallback || st.Source != "plugin:gone" || st.Active != memorySourceBuiltin {
+		t.Fatalf("状态 = %+v", st)
+	}
+	// 回退不写配置：插件稍后可能恢复，写回等于把用户的选择抹了。
+	if got := w.memRoute.Selected(); got != "plugin:gone" {
+		t.Fatalf("选中值不该被改写：%q", got)
+	}
+}
+
+// TestMemoryOffNoInjection 关闭注入：不产生记忆块，内置四工具撤下，但编辑器不隐藏
+// ——关的是模型面，不是用户的整理入口（D372 决策 4）。
+func TestMemoryOffNoInjection(t *testing.T) {
+	w := newMemoryWiring(t)
+	ctx := context.Background()
+	w.memRoute.SetSource(memorySourceOff)
+	blk, err := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{})
+	if err != nil || strings.TrimSpace(blk.Text) != "" {
+		t.Fatalf("关闭后不该有注入块：%+v / %v", blk, err)
+	}
+	w.applyDisabled()
+	specs, err := w.runner.Specs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range memoryToolNames {
+		if hasSpec(t, specs, n) {
+			t.Fatalf("关闭后内置 %s 应退出模型面", n)
+		}
+	}
+	if w.memRoute.EditorHidden() {
+		t.Fatal("关闭注入不该隐藏 /memory 编辑器")
+	}
+}
+
+// TestMemoryEnableFailureKeepsBuiltin 启用失败不得带走内置记忆面：一次失败的用户操作
 // 不该让记忆从此消失。
-func TestMemoryTakeoverRevertsOnFailure(t *testing.T) {
+func TestMemoryEnableFailureKeepsBuiltin(t *testing.T) {
 	w := newMemoryWiring(t, brokenMemFactory{})
 	ctx := context.Background()
 	if err := w.setTierOne(ctx, "badmem", true, false); err == nil {
 		t.Fatal("造不出来的插件应启用失败")
 	}
-	if got := w.memRoute.Owner(); got != "" {
-		t.Fatalf("失败后应回到内置，实际接管者 %q", got)
+	if got := w.memRoute.Selected(); got != memorySourceBuiltin {
+		t.Fatalf("失败后选择应仍是内置，实际 %q", got)
+	}
+	if blk, _ := w.memRoute.Recall(ctx, "conv", port.MemoryQuery{}); !strings.Contains(blk.Text, "builtin-memory") {
+		t.Fatalf("失败后应仍问内置：%+v", blk)
 	}
 	specs, err := w.runner.Specs(ctx)
 	if err != nil {
@@ -195,4 +262,13 @@ func TestMemoryTakeoverRevertsOnFailure(t *testing.T) {
 			t.Fatalf("失败后内置 %s 应仍在", n)
 		}
 	}
+}
+
+// specNames 断言失败信息用（只列名字，避免把结构体打成一屏）。
+func specNames(specs []tool.Spec) []string {
+	out := make([]string, 0, len(specs))
+	for _, s := range specs {
+		out = append(out, s.Name)
+	}
+	return out
 }

@@ -256,6 +256,9 @@ const (
 	rowPlugRow       // 一行参数（field = 平铺行下标）
 	rowPlugSave      // 分区保存按钮（prov = 分区下标）
 	rowPlugStatus    // 保存反馈状态行
+	// 记忆页（D372）：来源选择器与状态说明。候选随已启用的记忆插件变化，行计划每帧现算。
+	rowMemSource // 来源分段（关闭 / 内置 / 各记忆插件）
+	rowMemNote   // 状态与说明（回退提示 / 关闭后模型面与编辑器各自的去留）
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出

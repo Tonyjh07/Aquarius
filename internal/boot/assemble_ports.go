@@ -84,9 +84,9 @@ func (w *wiring) assembleStores(ctx context.Context) error {
 	w.merged = &mergedMemory{
 		primary: mem,
 		extras: func() []port.MemoryStore {
-			// 记忆被插件接管时不投影 MCP resources（D337 决策 3）：插件是唯一的记忆所有者，
-			// 再混进一份只读投影就是两个记忆源同时进上下文。
-			if w.memRoute != nil && w.memRoute.Blocking() {
+			// 内置回答者不在位时不投影 MCP resources（D337 决策 3 / D372）：插件选中时它是
+			// 唯一的记忆所有者，关掉注入时更不该再混进一份只读投影。
+			if w.memRoute != nil && !w.memRoute.BuiltinAnswering() {
 				return nil
 			}
 			if w.host == nil {

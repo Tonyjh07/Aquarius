@@ -609,6 +609,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	// 插件宿主（M4，§6.4）：面刷新先备好（host 与 session 互依，经闭包后绑定）。
 	w.newPluginHost(ctx, tc.confirmer)
+	// 记忆来源（D372）：必须在会话与插件启动之前定下来——/memory 是否隐藏、内置四工具
+	// 是否可见都读它；插件实例稍后由 startTierOne 注册进同一份路由器。
+	if err := w.resolveMemorySource(); err != nil {
+		return w.abort("%v", err)
+	}
 
 	// 服务端文件解析（D315）：purpose 空 = 未接入；词表/区间错启动即报。
 	filesUp, filesPurpose, filesTTL, ferr := w.filesUploader2(ctx)
@@ -641,6 +646,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if w.cfg.UI.Kind != "gui" {
 		w.ui.Say(i18n.T("cmd.boot.banner"))
 	}
+	w.reconcileAndReplay(ctx)
+	// replay 停止键中断后立刻要发的那句引导（D274）：有这句引导就不等用户再敲一遍。
+	return w.mainLoop(ctx)
+}
+
+// reconcileAndReplay 启动期的两笔对账与历史回放。抽出来是因为 run() 贴着行数上限，
+// 而这三件事自成一段：都是「上次退出留下的东西，现在补一句事实」，且都在主循环之前。
+func (w *wiring) reconcileAndReplay(ctx context.Context) {
 	// 启动对账（D262）：上次退出时没来得及收尾的任务，补一条「该任务当时在跑/已结束」的
 	// 事实注入；紧接着的历史回放会把这条事实铺出来。台账读即清，补过就不会再报一次。
 	if items, jerr := w.jobs.Unfinished(ctx); jerr != nil {
@@ -672,7 +685,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			"log.act.continue", rerr.Error())
 	}
 	// replay 停止键中断后立刻要发的那句引导（D274）：有这句引导就不等用户再敲一遍。
-	return w.mainLoop(ctx)
 }
 
 // sessionDeps Session 的装配参数（§7.3）：字面量收进来一处——run() 已在长度上限，
@@ -701,6 +713,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		UI:          w.presenter,
 		Wake:        w.uiWake,
 		Memories:    memoryOpener{w: w},
+		MemoryState: w.memoryState, // D372：/context 头部与 /memory 无参读的来源状态
 		Plugins: pluginAdminAll{
 			mcp: hostAdmin{h: w.host, auditPath: filepath.Join(w.profileDir, "audit.log")},
 			t1:  tierOneAdmin{w: w},

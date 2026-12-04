@@ -377,19 +377,11 @@ func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) 
 	if w.plugins1 == nil {
 		return errors.New(i18n.T("plugin.t1.unwired"))
 	}
-	// 声明了 provides: memory 的插件在启用期间要让内置记忆面退出。判断看清单而不是实例：
-	// 启用的第一步就要腾名字（D340），那时实例还没造出来。
+	// 声明了 provides: memory 的插件要进选择器、并在选中时接管注入面（D372）。判断看清单
+	// 而不是实例：启停的早期步骤还没有实例。
 	memPlugin := w.memRoute != nil && w.providesMemory(name)
 	if on {
-		if memPlugin {
-			w.memRoute.Arm(name) // 先撤内置四工具与 /memory，插件的 memory_* 才不会撞名
-			w.syncMemorySurfaces()
-		}
 		if err := w.plugins1.SetEnabled(ctx, name, true); err != nil {
-			if memPlugin { // 没起来就还原：内置记忆面不能因为一次失败的启用而消失
-				w.memRoute.Release(name)
-				w.syncMemorySurfaces()
-			}
 			return err
 		}
 		w.attachToolSet(name)
@@ -411,8 +403,8 @@ func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) 
 		if w.ui != nil {
 			_ = w.ui.Emit(ctx, port.CloseViewEvent{Plugin: name})
 		}
-		if memPlugin { // 停用之后再交还：先让插件的 Recall 彻底退出，再恢复内置面
-			w.memRoute.Release(name)
+		if memPlugin { // 停用之后再摘登记：先让插件的 Recall 彻底退出
+			w.releaseMemory(name)
 			w.syncMemorySurfaces()
 		}
 	}
@@ -528,8 +520,8 @@ func (w *wiring) providesMemory(name string) bool {
 	return hasPort(rec.Provides, tierone.PortMemory)
 }
 
-// takeMemory 插件起来之后接管注入面。实例必须实现 Memory——`provides` 自检已经在启用时
-// 拦过这一类，这里拿不到就是没得接，保持内置面不变。
+// takeMemory 插件起来之后登记进记忆选择器（D372）：注册 ≠ 选中，它只是进了候选。
+// 实例必须实现 Memory——`provides` 自检已经在启用时拦过这一类，这里拿不到就是没得接。
 func (w *wiring) takeMemory(name string) {
 	inst, _, ok := w.plugins1.Active(name)
 	if !ok {
@@ -539,9 +531,28 @@ func (w *wiring) takeMemory(name string) {
 	if !ok {
 		return
 	}
-	w.memRoute.Take(name, plugingo.NewMemory(m))
-	w.note(logging.LevelInfo, logging.Plugin, "log.plugin.t1_memory_takeover",
+	w.memRoute.Register(name, plugingo.NewMemory(m))
+	w.note(logging.LevelInfo, logging.Plugin, "log.plugin.t1_memory_registered",
 		"log.act.ready", "name", name)
+}
+
+// releaseMemory 插件停用后从选择器摘掉。若它正是用户选中的那个，把选择写回内置——
+// 但只在**用户主动停用**这条路径上写（D372 决策 5）：写回等于告诉配置「你不再选它了」，
+// 只有用户的动作能这么说；插件崩溃或启动失败不写。
+func (w *wiring) releaseMemory(name string) {
+	w.memRoute.Unregister(name)
+	if w.memRoute.Selected() != memorySourcePlugin+name {
+		return
+	}
+	w.memRoute.SetSource(memorySourceBuiltin)
+	if err := w.persist.persistMemorySource(memorySourceBuiltin); err != nil {
+		w.note(logging.LevelWarn, logging.Plugin, "log.plugin.memory_source_unsaved",
+			"log.act.continue", "err", err)
+	}
+	if w.cfg != nil {
+		builtin := memorySourceBuiltin
+		w.cfg.Memory.Source = &builtin
+	}
 }
 
 // applyDisabled 把「用户禁用集 ∪ 记忆接管集」推给 Runner。接管集不进 disabledHolder：
@@ -551,7 +562,7 @@ func (w *wiring) applyDisabled() {
 		return
 	}
 	set := w.disabledTools.snapshot()
-	if w.memRoute != nil && w.memRoute.Blocking() {
+	if w.memRoute != nil && !w.memRoute.BuiltinAnswering() {
 		for _, n := range memoryToolNames {
 			set[n] = true
 		}
@@ -565,7 +576,8 @@ func (w *wiring) syncMemorySurfaces() {
 	w.applyDisabled()
 	if w.sess != nil {
 		var hidden []string
-		if w.memRoute != nil && w.memRoute.Blocking() {
+		// 只藏 /memory 编辑器：关闭模型面（off）时用户的整理入口要留着（D372 决策 4）。
+		if w.memRoute != nil && w.memRoute.EditorHidden() {
 			hidden = []string{"memory"}
 		}
 		w.sess.SetHiddenCommands(hidden)
@@ -602,6 +614,11 @@ func (w *wiring) attachToolSet(name string) {
 		return
 	}
 	set := plugingo.NewToolSet(name, tp)
+	// 非选中记忆插件的 `memory_*` 从模型面过滤（D372 决策 3）：按名字前缀过滤而不是整台摘掉
+	// ——记忆插件若还带别的工具，那些照常可用。过滤器每轮取清单时现问，切换选中即时生效。
+	set.SetFilter(func(bare string) bool {
+		return w.memRoute == nil || w.memRoute.PluginToolVisible(name, bare)
+	})
 	w.pluginSets[name] = set
 	w.runner.AddSet(set)
 }

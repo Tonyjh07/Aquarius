@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
+<!-- docs-sync: 2026-12-04 @ b561663 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -279,9 +279,10 @@ type Memory interface {
 
 五条后果：
 
-1. **独占**：同一时刻至多一个 `provides: memory` 的插件启用。两个同时启用由宿主拒绝，
-   没有「先声明的赢」。
-2. **内置退出**：接管期间 `memory_list` / `memory_read` / `memory_search` / `memory_write`
+1. **一个回答者**：可以同时启用多个 `provides: memory` 的插件，但同一时刻只有一个在回答，
+   由用户选中（设置窗「记忆」页，`memory.source`）。非选中的插件其 `memory_*` 工具从模型面
+   过滤掉，它带的其它工具照常可用。
+2. **内置退出**：被选中期间 `memory_list` / `memory_read` / `memory_search` / `memory_write`
    四件工具与 `/memory` 命令退出，MCP resources 不再投影记忆，内置记忆转只读。
    记忆的读写面由你自己提供——这正是要用 `tool` / `command` / `view` 的原因。
 3. **`Recall` 返回的是 markdown 原文**：宿主原样放进上下文，不解读、不重排、不加标题。

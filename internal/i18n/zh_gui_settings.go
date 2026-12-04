@@ -10,6 +10,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.page.providers":  "模型服务",
 	"ui.settings.page.secrets":    "密钥库",
 	"ui.settings.page.chat":       "对话",
+	"ui.settings.page.memory":     "记忆",
 	"ui.settings.page.prompt":     "系统提示词",
 	"ui.settings.page.tools":      "工具与 MCP",
 	"ui.settings.page.plugins":    "插件",

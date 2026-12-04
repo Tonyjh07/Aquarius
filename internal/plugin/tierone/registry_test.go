@@ -296,21 +296,21 @@ func TestEmptyToolListAllowed(t *testing.T) {
 	}
 }
 
-func TestMemoryIsExclusive(t *testing.T) {
+func TestMemoryPluginsCoexist(t *testing.T) {
+	// 记忆插件不再互斥（D372）：多份可以同时启用，谁回答由 memory.source 选中决定。
+	// 旧口径在这里拒掉第二个，结果是把「选哪个」交给注册顺序，用户查不到原因。
 	a := &fakePlugin{name: "a", provides: []string{PortMemory}}
 	b := &fakePlugin{name: "b", provides: []string{PortMemory}}
 	r := newRegistry(t, a, b)
-	if err := r.SetEnabled(context.Background(), "a", true); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"a", "b"} {
+		if err := r.SetEnabled(context.Background(), name, true); err != nil {
+			t.Fatalf("%s 启用应成功：%v", name, err)
+		}
 	}
-	if err := r.SetEnabled(context.Background(), "b", true); err == nil {
-		t.Fatal("两套记忆同时启用应被拒")
-	}
-	if err := r.SetEnabled(context.Background(), "a", false); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.SetEnabled(context.Background(), "b", true); err != nil {
-		t.Fatalf("前一个记忆插件停用后应能启用：%v", err)
+	for _, name := range []string{"a", "b"} {
+		if rec, _ := r.Record(name); rec.State != StateActive {
+			t.Fatalf("%s state=%v，want Active", name, rec.State)
+		}
 	}
 }
 
@@ -574,23 +574,20 @@ func TestRegisterDynamicFlag(t *testing.T) {
 	}
 }
 
-// TestRegisterMemoryExclusiveStillApplies 记忆独占对动态条目同样生效：动态记忆插件在
-// 既有记忆 owner 还活着时启用被拒，owner 停用后可启用。
-func TestRegisterMemoryExclusiveStillApplies(t *testing.T) {
+// TestRegisterMemoryPluginsCoexistForDynamic 动态记忆插件与编译期条目同口径（D372）：
+// 两个同时启用互不干扰，选中谁由选择器决定。
+func TestRegisterMemoryPluginsCoexistForDynamic(t *testing.T) {
 	base := &fakePlugin{name: "a", provides: []string{PortMemory}}
 	r := newRegistry(t, base)
 	if err := r.SetEnabled(context.Background(), "a", true); err != nil {
 		t.Fatal(err)
 	}
 	_ = r.Register(factory{p: &fakePlugin{name: "dyn-mem", provides: []string{PortMemory}}})
-	if err := r.SetEnabled(context.Background(), "dyn-mem", true); err == nil {
-		t.Fatal("记忆独占没拦住动态插件")
-	}
-	if err := r.SetEnabled(context.Background(), "a", false); err != nil {
-		t.Fatal(err)
-	}
 	if err := r.SetEnabled(context.Background(), "dyn-mem", true); err != nil {
-		t.Fatalf("owner 停用后动态插件应能启用：%v", err)
+		t.Fatalf("动态记忆插件应能与既有条目并存：%v", err)
+	}
+	if rec, _ := r.Record("dyn-mem"); rec.State != StateActive {
+		t.Fatalf("state=%v，want Active", rec.State)
 	}
 }
 

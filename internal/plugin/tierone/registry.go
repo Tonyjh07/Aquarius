@@ -254,12 +254,8 @@ func (r *Registry) enable(ctx context.Context, e *entry) error {
 	if e.validateErr != nil {
 		return e.validateErr
 	}
-	if provides(e.manifest, PortMemory) {
-		if other := r.memoryOwner(e.manifest.Name); other != "" {
-			return r.refuse(e, errors.New(i18n.Tf("plugin.t1.memory_busy",
-				"name", e.manifest.Name, "other", other)))
-		}
-	}
+	// 记忆插件不再互斥（D372）：多个可以同时启用，谁回答由 `memory.source` 选中决定。
+	// 从前在这里拒掉第二个，结果是「先到者静默赢」——用户启用了 B，拿到的却是 A。
 	inst, err := e.factory.Create(r.opts.NewHost(e.manifest))
 	if err != nil {
 		return r.refuse(e, err)
@@ -322,20 +318,6 @@ func (r *Registry) Close(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// memoryOwner 当前拥有记忆的插件名（不含 self）。空 = 没人拥有。
-func (r *Registry) memoryOwner(self string) string {
-	for _, name := range r.order {
-		e := r.entries[name]
-		if e == nil || name == self || e.state != StateActive {
-			continue
-		}
-		if provides(e.manifest, PortMemory) {
-			return name
-		}
-	}
-	return ""
 }
 
 // refuse 启用失败：落到 Stopped、记因、记日志，原样返回。
