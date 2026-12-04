@@ -42,6 +42,28 @@ func (a *Agent) writeContextOff(b *strings.Builder) {
 	}
 }
 
+// writeManage 「上下文管理」一行：档位与关键参数。值从 Agent 的当前配置取，不从快照取——
+// 它说的是「现在会怎么处理」，不是「上一份请求当时怎么处理」。
+// none 档额外给预算行：那是一档里唯一需要用户盯着的数。
+func (a *Agent) writeManage(b *strings.Builder, budget, est int) {
+	mg := a.manageConfig()
+	b.WriteByte('\n')
+	switch mg.Mode {
+	case ManageNone:
+		b.WriteString(i18n.T("session.ctx.manage_none"))
+		if budget > 0 {
+			b.WriteByte('\n')
+			b.WriteString(i18n.Tf("session.ctx.manage_budget",
+				"est", est, "max", budget, "warn", int(float64(budget)*mg.WarnAt+0.5)))
+		}
+	case ManageTruncate:
+		b.WriteString(i18n.Tf("session.ctx.manage_truncate",
+			"strategy", mg.Strategy, "ratio", mg.TargetRatio))
+	default:
+		b.WriteString(i18n.Tf("session.ctx.manage_compact", "at", a.compactAt))
+	}
+}
+
 // renderContextSummary 概览。
 func (a *Agent) renderContextSummary(rep ContextReport) string {
 	var b strings.Builder
@@ -61,6 +83,7 @@ func (a *Agent) renderContextSummary(rep ContextReport) string {
 		b.WriteString(i18n.T("session.ctx.src_live"))
 	}
 	a.writeContextOff(&b)
+	a.writeManage(&b, rep.Budget, rep.Total)
 	if rep.StabilityOK {
 		pct := 0.0
 		if rep.StabilityTotal > 0 {
@@ -220,6 +243,7 @@ func (a *Agent) renderContextDump(rep ContextReport) string {
 		b.WriteString(i18n.T("session.ctx.src_live"))
 	}
 	a.writeContextOff(&b)
+	a.writeManage(&b, rep.Budget, rep.Total)
 	if rep.StabilityOK {
 		pct := 0.0
 		if rep.StabilityTotal > 0 {

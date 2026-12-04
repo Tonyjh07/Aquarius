@@ -95,8 +95,12 @@ var zhAgentTexts = map[string]string{
 	"compact.generating":      "正在生成摘要…",
 	"compact.retry_notice":    "摘要输出未匹配模板，正在带提醒重试",
 	"compact.auto_done":       "上下文 ≈{est} tokens 达自动压缩阈值 {at}，已生成摘要",
-	"compact.auto_failed":     "自动压缩失败（{err}），已回退最旧裁剪",
-	"compact.auto_omitted":    "，已省略 {n} 条较早消息",
+	"compact.auto_failed":     "自动压缩失败（{err}），已回退截断",
+	// 上下文管理三态（2026-12-03）：none 的提示要给出三条能立刻执行的出口。
+	"compact.manage.blocked":    "上下文已到上限（{est} / {max} tokens），本轮没有发给模型，你这句话已保留。可 /compact 压缩、换更大窗口的模型，或 /context mode truncate 改用截断。",
+	"compact.manage.warn":       "上下文已用 {est} / {max} tokens（{pct}%），继续增长到上限会中断本轮。",
+	"compact.manage.truncated":  "：已省略 {n} 条较早消息（目标 {target} tokens）",
+	"compact.manage.still_over": "截断后仍超上限（{est} / {max} tokens），本轮没有发给模型；可 /compact 或换更大窗口的模型。",
 
 	// Turn 循环的报错（装配/切段/提交），短语进表、%w 留在 Go 里
 	"agent.err_segment":            "切段",

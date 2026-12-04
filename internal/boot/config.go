@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -45,11 +46,11 @@ type fileConfig struct {
 	Characters charactersConfig `json:"characters"`
 	// Backup 备份轮转（D254）：会话树写盘前保留的 .bak 代数，用户可自定义。
 	Backup backupConfig `json:"backup"`
-	// Files 文档交给服务端解析（D315）：DeepSeek Files API 的 purpose 档与服务端保留时长。
 	// Clock Agent 时间感知（D317）：mode 三档，键缺失 = live。
 	Clock clockConfig `json:"clock"`
-	// Context 上下文注入的开关（2026-12-03）：`disabled` 收 `note` / `date_note`，
-	// 键缺失 = 全开。开关只作用于之后新加进来的内容，已入树的节点不回溯清理。
+	// Context 上下文注入的开关与管理策略（2026-12-03）：`disabled` 收 `note` /
+	// `date_note`，`manage` 选 none / truncate / compact。开关只作用于之后新加进来的
+	// 内容，已入树的节点不回溯清理。
 	Context contextConfig `json:"context"`
 	// Files 文档交给服务端解析（D315）：DeepSeek Files API 的 purpose 档与服务端保留时长。
 	Files filesConfig `json:"files"`
@@ -96,12 +97,36 @@ func (c *fileConfig) clockMode() (string, error) {
 	}
 }
 
-// contextConfig 上下文注入的开关（`context.disabled`）：只收词表里的短名。
+// contextConfig 上下文注入的开关（`context.disabled`）与管理策略（`context.manage`）。
 //
 // 与 `tools.disabled` 那类清单不同，拼错的名字在这里**启动报错**而不是忽略：这一位管的是
 // 「外部内容是数据还是指令」的边界，静默忽略等于让用户以为关了、其实还开着。
 type contextConfig struct {
-	Disabled []string `json:"disabled,omitempty"`
+	Disabled []string     `json:"disabled,omitempty"`
+	Manage   manageConfig `json:"manage,omitempty"`
+}
+
+// manageConfig 上下文管理三态（2026-12-03）：none 不处理、truncate 截断、compact 自动压缩。
+// 键缺失 = compact 且阈值 0.7，即引入本配置之前的形状（请求体逐字节相同）。
+type manageConfig struct {
+	Mode     *string        `json:"mode,omitempty"`
+	WarnAt   *float64       `json:"warn_at,omitempty"` // none：到这个比例先提示
+	Truncate truncateConfig `json:"truncate,omitempty"`
+	Compact  compactConfig  `json:"compact,omitempty"`
+}
+
+// truncateConfig 截断策略与两个正交参数。
+type truncateConfig struct {
+	Strategy        *string  `json:"strategy,omitempty"` // oldest | tool_first
+	KeepRecentTurns int      `json:"keep_recent_turns,omitempty"`
+	TargetRatio     *float64 `json:"target_ratio,omitempty"`
+}
+
+// compactConfig 自动压缩的阈值与自定义提示词。`threshold` 与 `limits.compact_threshold`
+// 是同一个数，两者同时显式写时启动报错。
+type compactConfig struct {
+	Threshold  *float64 `json:"threshold,omitempty"`
+	PromptFile string   `json:"prompt_file,omitempty"`
 }
 
 // contextOff 解析 `context.disabled`：键缺失 = 全开（请求体与从前逐字节相同）。
@@ -121,6 +146,75 @@ func (c *fileConfig) contextOff() (app.ContextOff, error) {
 		}
 	}
 	return off, nil
+}
+
+// contextManage 解析 `context.manage`（2026-12-03）。词表外、区间外、阈值双写、提示词读不到
+// 一律启动报错：前三项拼错会变成「以为选了其实还在原档」，最后一项会静默换回内置提示词。
+// prompt_file 相对 profileDir 解析（绝对路径照原样）。
+func (c *fileConfig) contextManage(profileDir string) (app.ManageConfig, error) {
+	m := app.ManageConfig{
+		Mode:        app.ManageCompact,
+		WarnAt:      0.85,
+		Strategy:    app.TruncateOldest,
+		TargetRatio: 0.6,
+		Threshold:   app.DefaultCompactThreshold,
+	}
+	if raw := c.Context.Manage.Mode; raw != nil {
+		switch mode := strings.ToLower(strings.TrimSpace(*raw)); mode {
+		case app.ManageNone, app.ManageTruncate, app.ManageCompact:
+			m.Mode = mode
+		default:
+			return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_mode", "value", *raw))
+		}
+	}
+	if raw := c.Context.Manage.WarnAt; raw != nil {
+		if *raw <= 0 || *raw >= 1 {
+			return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_ratio", "key", "warn_at", "value", *raw))
+		}
+		m.WarnAt = *raw
+	}
+	if raw := c.Context.Manage.Truncate.Strategy; raw != nil {
+		switch s := strings.ToLower(strings.TrimSpace(*raw)); s {
+		case app.TruncateOldest, app.TruncateToolFirst:
+			m.Strategy = s
+		default:
+			return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_strategy", "value", *raw))
+		}
+	}
+	if n := c.Context.Manage.Truncate.KeepRecentTurns; n < 0 {
+		return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_turns", "value", n))
+	}
+	m.KeepRecentTurns = c.Context.Manage.Truncate.KeepRecentTurns
+	if raw := c.Context.Manage.Truncate.TargetRatio; raw != nil {
+		if *raw <= 0 || *raw >= 1 {
+			return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_ratio", "key", "target_ratio", "value", *raw))
+		}
+		m.TargetRatio = *raw
+	}
+	if raw := c.Context.Manage.Compact.Threshold; raw != nil {
+		if c.Limits.CompactThreshold != nil {
+			return m, fmt.Errorf("%s", i18n.T("cmd.config.err.context_threshold_dup"))
+		}
+		if *raw <= 0 || *raw >= 1 {
+			return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_ratio", "key", "threshold", "value", *raw))
+		}
+		m.Threshold = *raw
+	} else if c.Limits.CompactThreshold != nil && *c.Limits.CompactThreshold > 0 {
+		// 旧键是兼容别名：只在显式给了有效值时生效，<=0 仍归默认（改动前的语义）。
+		m.Threshold = *c.Limits.CompactThreshold
+	}
+	if path := strings.TrimSpace(c.Context.Manage.Compact.PromptFile); path != "" {
+		full := path
+		if !filepath.IsAbs(full) {
+			full = filepath.Join(profileDir, full)
+		}
+		body, err := os.ReadFile(full)
+		if err != nil {
+			return m, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_prompt_file", "path", path, "err", err))
+		}
+		m.Prompt = string(body)
+	}
+	return m, nil
 }
 
 // backupConfig 备份轮转（D254）。只有会话树用这段配置——密钥库按自己的单代规则走。
@@ -519,11 +613,11 @@ type uiKeysConfig struct {
 
 // limitsConfig 运行限额（§8）。
 type limitsConfig struct {
-	MaxContextTokens int     `json:"max_context_tokens"`
-	MaxTurns         int     `json:"max_turns"`
-	CompactThreshold float64 `json:"compact_threshold"` // 自动压缩阈值（D21 轨2，M2）
-	ToolOutputChars  int     `json:"tool_output_chars"` // 工具结果截断（ToolRunner，M2）
-	ToolTimeoutSec   int     `json:"tool_timeout_sec"`  // 工具超时秒（ToolRunner，M2）
+	MaxContextTokens int      `json:"max_context_tokens"`
+	MaxTurns         int      `json:"max_turns"`
+	CompactThreshold *float64 `json:"compact_threshold,omitempty"` // 自动压缩阈值（D21 轨2）；context.manage.compact.threshold 出现后退为兼容别名
+	ToolOutputChars  int      `json:"tool_output_chars"`           // 工具结果截断（ToolRunner，M2）
+	ToolTimeoutSec   int      `json:"tool_timeout_sec"`            // 工具超时秒（ToolRunner，M2）
 }
 
 // defaultSecretRef 密钥引用缺省回落（D35）：api_key 为空时按该常量取用（resolveAPIKey 与

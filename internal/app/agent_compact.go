@@ -14,6 +14,35 @@ import (
 // 文本面向模型（context_compact 工具回填），/compact 命令按 errors.Is 单独给中文提示。
 var ErrNothingToCompact = errors.New("agent: nothing to compact")
 
+// ErrContextBudgetBlocked none 档到上限：本轮不发请求，用户这句话留在树里。
+// Session 按 errors.Is 识别——不落空的 error 节点、不续跑待发队列（否则会反复撞墙）。
+var ErrContextBudgetBlocked = errors.New("agent: context budget blocked")
+
+// guardBudget none 档的预算闸：到 warn_at 先提示一次，到上限返回 -1 让 Run 中止本轮。
+// 只发提示、不改请求、不碰会话树——「不处理」的意思是程序不动内容，只把后果说清楚。
+func (a *Agent) guardBudget(ctx context.Context, est int) int {
+	mg := a.manageConfig()
+	if est >= a.maxCtx {
+		_ = a.ui.Emit(ctx, port.NoticeEvent{
+			Text:      i18n.Tf("compact.manage.blocked", "est", est, "max", a.maxCtx),
+			Attention: true,
+		})
+		return -1
+	}
+	warnAt := int(float64(a.maxCtx)*mg.WarnAt + 0.5)
+	if est >= warnAt && a.warnOnce() {
+		pct := 0.0
+		if a.maxCtx > 0 {
+			pct = 100 * float64(est) / float64(a.maxCtx)
+		}
+		_ = a.ui.Emit(ctx, port.NoticeEvent{
+			Text:      i18n.Tf("compact.manage.warn", "est", est, "max", a.maxCtx, "pct", fmt.Sprintf("%.0f", pct)),
+			Attention: true,
+		})
+	}
+	return est
+}
+
 // Compact 生成上下文压缩摘要（D21 手动轨，/compact）：
 // 把当前上下文（persona + 现有摘要 + 其后历史）交给模型转写为一条 system 摘要节点入树
 // （记 Model/Usage，链式吸收旧摘要），其上历史此后装配不再回传。
@@ -102,23 +131,9 @@ func (a *Agent) autoCompact(ctx context.Context, c *conversation.Conversation, r
 	case errors.Is(err, ErrNothingToCompact):
 		return req, marks, est // 摘要之上无新内容（如 persona 巨大）：无可压，维持原请求
 	default:
-		// 前导 system 的位置与 trimOldest 同一规则（trimOldest 不从这几条里裁）：算出来是为了把
-		// 段标签平移到裁剪后的下标，两处都从「消息序列本身」读，不各存一份状态。
-		lead := 0
-		for lead < len(req.Messages) && req.Messages[lead].Role == port.PromptSystem {
-			lead++
-		}
-		kept, omitted := a.est.trimOldest(ctx, req.Messages, a.compactAt, req.Tools...)
-		marks = shiftMarks(marks, lead, omitted)
-		req.Messages = kept
-		text := i18n.Tf("compact.auto_failed", "err", err)
-		if omitted > 0 {
-			text += i18n.Tf("compact.auto_omitted", "n", omitted)
-		}
-		// 回退裁剪改变了本轮模型看到的内容 → 必须立刻可见（D267）。
-		_ = a.ui.Emit(ctx, port.NoticeEvent{Text: text, Attention: true})
-		ne, _ := a.est.Estimate(ctx, req)
-		return req, marks, ne
+		// 回退读同一份 truncate 配置：用户调过的策略与参数在最需要它的时候必须生效，
+		// 否则就是藏着第二套「失败才用」的策略。
+		return a.applyTruncate(ctx, req, marks, est, err)
 	}
 }
 

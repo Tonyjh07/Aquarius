@@ -72,6 +72,9 @@ type Config struct {
 	SamplingFor func(model string) port.Sampling
 	Budget      port.TokenBudget
 	MaxTurns    int // <=0 = 32
+	// ToolOutputChars 单条工具结果的字符上限（config limits.tool_output_chars）。
+	// tool_first 策略据此把超长结果再压一档；<=0 用内置默认 20000。
+	ToolOutputChars int
 	// CompactThreshold 自动压缩阈值系数（×MaxContextTokens；<=0 = 0.7，D21 轨2/M2）。
 	CompactThreshold float64
 	// MaxContextTokens 上下文预算 tokens（<=0 = 256000，§8）。
@@ -115,6 +118,9 @@ type Config struct {
 	// Agent 的路径（测试与嵌入方）保持旧形状。开关只作用于**之后新加进来的**内容——
 	// 已入树的节点不回溯清理，树是回溯与审计的依据。
 	ContextOff ContextOff
+	// Manage 上下文管理三态（config `context.manage`）。零值 = 旧形状（compact + 旧阈值），
+	// 由 New 用 CompactThreshold 补齐；装配根显式传解析后的整份配置。
+	Manage ManageConfig
 }
 
 // ContextOff 关闭的上下文注入位（config `context.disabled` 的词表见装配根）。
@@ -146,8 +152,12 @@ type Agent struct {
 	persona   *PersonaComposer
 	maxTurns  int
 	est       *estimator // 三级 token 计数链②③（D26）
-	compactAt int        // 自动压缩阈值 tokens（= CompactThreshold × MaxContextTokens）
+	compactAt int        // 触发比例 × MaxContextTokens（三态共用；none 档下仅用于展示）
 	maxCtx    int        // 上下文预算 tokens
+	// manage 上下文管理的生效配置（三态 + 参数）；热切换整份替换，读侧只拿快照副本。
+	manage atomic.Pointer[ManageConfig]
+	// warned none 档的提前提示只发一次；换档时清零。
+	warned atomic.Bool
 	// pending 待发清单（D272/D273）：会话级一份，由 Session 在构造时注入；
 	// nil = 没有清单（直接构造 Agent 的测试），此时切段与队列续跑都退化成空操作。
 	pending *pendingList
@@ -199,7 +209,25 @@ func New(d Deps, cfg Config) (*Agent, error) {
 	}
 	threshold := cfg.CompactThreshold
 	if threshold <= 0 {
-		threshold = defaultCompactThreshold
+		threshold = DefaultCompactThreshold
+	}
+	mg := cfg.Manage
+	if mg.Mode == "" { // 直接构造 Agent：没有 manage 配置，沿用旧阈值与默认参数
+		mg = defaultManage(threshold)
+	}
+	// 只给档位没给参数（测试与嵌入方常见）时补齐其余默认值，别让零值变成
+	// 「warn_at=0 逢请求就提示」「target_ratio=0 永远裁不下来」这种假象。
+	if mg.Threshold <= 0 {
+		mg.Threshold = threshold
+	}
+	if mg.WarnAt <= 0 || mg.WarnAt >= 1 {
+		mg.WarnAt = 0.85
+	}
+	if mg.Strategy == "" {
+		mg.Strategy = TruncateOldest
+	}
+	if mg.TargetRatio <= 0 || mg.TargetRatio >= 1 {
+		mg.TargetRatio = 0.6
 	}
 	maxCtx := cfg.MaxContextTokens
 	if maxCtx <= 0 {
@@ -222,9 +250,10 @@ func New(d Deps, cfg Config) (*Agent, error) {
 		persona:   persona,
 		maxTurns:  maxTurns,
 		est:       newEstimator(counter),
-		compactAt: int(threshold*float64(maxCtx) + 0.5),
+		compactAt: int(mg.Threshold*float64(maxCtx) + 0.5),
 		maxCtx:    maxCtx,
 	}
+	ag.manage.Store(&mg)
 	ag.model.Store(cfg.Model) // 生成模型初值（/model 热切换，D32）
 	ag.think.Store(cfg.Think) // 思考三态初值（nil = 键缺失，D34）
 	// 时间感知初值（D317）：cfg 零值 = off（直接构造 Agent 的路径保持旧行为）；
@@ -371,93 +400,43 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 			}
 			return fmt.Errorf("%s: %w", i18n.T("agent.err_assemble"), err)
 		}
-		// 三级计数链（D26）：估算当前请求；达阈值 → 自动压缩（轨2）。
+		// 三级计数链（D26）：估算当前请求，按上下文管理档位分派。
+		// none 不碰请求也不碰树；truncate 只改本轮请求；compact 走摘要轨（失败回退截断）。
 		sentEstimate, _ := a.est.Estimate(ctx, req)
-		if !autoTried && sentEstimate >= a.compactAt {
+		req, marks, sentEstimate, blocked, tried := a.applyManagement(ctx, c, req, marks, sentEstimate, buf, autoTried)
+		if blocked {
+			return ErrContextBudgetBlocked
+		}
+		if tried {
 			autoTried = true
-			req, marks, sentEstimate = a.autoCompact(ctx, c, req, marks, sentEstimate, buf)
 		}
 		// 留档在压缩之后：`/context last` 要看的是「真正发出去的那份」，
 		// 压缩前后的差异正是最容易被误读的地方。
 		a.saveLast(a.clock.Now(), c.ID, req, marks)
 		stream, err := a.llm.Generate(ctx, req)
 		if err != nil {
+			// 发起阶段被取消按取消提交（与断流取消同 §10），其余落 error 节点。
 			if ctx.Err() != nil {
-				// 发起阶段被取消：按取消提交（Outcome: cancelled，返回 nil），
-				// 与断流取消一致（§10）——主循环经 ctx 状态收尾，不报 error 行。
-				if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeCancelled); cerr != nil {
-					return fmt.Errorf("%s: %w", i18n.T("agent.err_commit_cancel"), cerr)
-				}
-				return nil
+				return a.finishCanceled(ctx, c, buf, "agent.err_commit_cancel")
 			}
-			if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeError); cerr != nil {
-				return fmt.Errorf("%s: %w (commit failed: %v)", i18n.T("agent.err_start"), err, cerr)
-			}
-			return fmt.Errorf("%s: %w", i18n.T("agent.err_start"), err)
+			return a.finishWithError(ctx, c, buf, err, "agent.err_start")
 		}
 		calls, recvErr := a.consume(ctx, stream, buf, mid)
 		calls = a.normalizeCalls(calls)
 		if recvErr == nil && ctx.Err() != nil {
 			recvErr = ctx.Err() // 断流恰好落在取消瞬间：以取消为准
 		}
-		outcome := conversation.OutcomeDone
-		switch {
-		case recvErr == nil:
-		case errors.Is(recvErr, context.Canceled), errors.Is(recvErr, context.DeadlineExceeded):
-			outcome = conversation.OutcomeCancelled
-		default:
-			outcome = conversation.OutcomeError
-		}
-		// 服务端实测 usage 回校估算（D26①→③）：raw 与 actual 必须同请求，逐轮校准。
-		if ru := buf.round; ru.InputTokens > 0 {
-			a.est.Calibrate(sentEstimate, ru.InputTokens)
-		}
-		// 本轮思考/正文定稿进 Turn 缓冲（幂等；工具分片随后按到达序追加）。
-		buf.sealRound()
-
 		// 工具执行（D95 先执行后提交）：结果分片入缓冲，随 Turn 节点一次性入树。
 		// 非 done 终态不执行——半截调用不进缓冲（§10 取消提交语义）。
 		var toolErr error
 		if recvErr == nil {
 			toolErr = a.runTools(ctx, buf, mid, calls)
 		}
-
-		switch {
-		case recvErr != nil:
-			if outcome == conversation.OutcomeCancelled {
-				if _, cerr := a.finishTurn(ctx, c, buf, outcome); cerr != nil {
-					return fmt.Errorf("%s: %w", i18n.T("agent.err_commit_cancel"), cerr)
-				}
-				return nil // 取消已提交，不视为失败
-			}
-			if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeError); cerr != nil {
-				return fmt.Errorf("%s: %w (commit failed: %v)", i18n.T("agent.err_generate"), recvErr, cerr)
-			}
-			return fmt.Errorf("%s: %w", i18n.T("agent.err_generate"), recvErr)
-		case toolErr != nil:
-			// 装配级故障：失败结果已填进分片，提交 Turn 节点后上抛；
-			// 取消（Ctrl+C/超时）按取消收场，不作为错误呈现（§10）。
-			if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeDone); cerr != nil {
-				return fmt.Errorf("%w (commit failed: %v)", toolErr, cerr)
-			}
-			if errors.Is(toolErr, context.Canceled) || errors.Is(toolErr, context.DeadlineExceeded) {
-				return nil
-			}
-			return toolErr
-		case len(calls) == 0:
-			// 本可收场——但收尾之前再看一眼引导（D273）：有人插话就不收场，接着跑。
-			var cut bool
-			var cerr error
-			if mid, buf, cut, cerr = a.cutSegment(ctx, c, mid, buf); cerr != nil {
-				return fmt.Errorf("%s: %w", i18n.T("agent.err_segment"), cerr)
-			}
-			if cut {
-				continue
-			}
-			// Turn 正常收场：一次性提交（D95）。
-			if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeDone); cerr != nil {
-				return fmt.Errorf("%s: %w", i18n.T("agent.err_commit"), cerr)
-			}
+		cont, err := a.settleRound(ctx, c, &mid, &buf, calls, recvErr, toolErr, sentEstimate)
+		if err != nil {
+			return err
+		}
+		if !cont {
 			return nil
 		}
 		// 仍有调用 → 下一轮：请求构造会把未提交缓冲投影进上下文。
@@ -668,7 +647,8 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 		if err != nil {
 			return port.GenerateRequest{}, nil, fmt.Errorf("%s: %w", i18n.T("agent.err_tools"), err)
 		}
-		req.Tools = specs
+		// none 档摘掉模型侧的自助压缩工具；/compact 是用户动作，不在这里。
+		req.Tools = dropCompactTool(specs, a.manageMode())
 	}
 	return req, marks, nil
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -14,11 +15,12 @@ import (
 
 // session_cmd_context.go ` /context` 命令（§7.1）：看装配好、即将发给模型的上下文。
 //
-// 四种用法，都只读：
+// 五种用法，前四种只读：
 //   - `/context`        下一轮将发送的概览（分块 token 账）
 //   - `/context last`   上一轮**实际发出**的那份（含自动压缩后的形态）
 //   - `/context <n>`    概览里编号为 n 的那条消息全文
 //   - `/context full`   整份写进导出目录，回执给路径（`full last` 取上次实发）
+//   - `/context mode`   查看 / 会话内切换上下文管理档位（不写 config）
 //
 // 全文不铺进转写区：一份上下文动辄十几万字符，铺开要过 markdown 解析与逐行选区，
 // 而全文的实际用途是逐字比对、贴给别人、跨轮 diff——那三件事都更适合文件。
@@ -27,6 +29,21 @@ func (s *Session) execContext(ctx context.Context, cmd port.Command) (string, er
 	wantLast := false
 	switch {
 	case len(args) == 0:
+	case args[0] == "mode":
+		// `/context mode` 热切换上下文管理档位，不写 config——它是「这一会儿先这样」，
+		// 要长期生效请改 context.manage.mode。
+		args = args[1:]
+		if len(args) == 0 {
+			return i18n.Tf("session.ctx.mode_now", "mode", s.agent.manageMode()), nil
+		}
+		if len(args) != 1 {
+			return "", errors.New(i18n.T("usage.context"))
+		}
+		mode := strings.ToLower(strings.TrimSpace(args[0]))
+		if err := s.agent.setManageMode(mode); err != nil {
+			return "", err
+		}
+		return i18n.Tf("session.ctx.mode_set", "mode", mode), nil
 	case args[0] == "last":
 		wantLast = true
 		args = args[1:]

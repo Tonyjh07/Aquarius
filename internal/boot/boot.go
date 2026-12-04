@@ -568,6 +568,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return w.abort("%v", err)
 	}
+	manage, err := w.cfg.contextManage(w.profileDir) // context.manage：词表/阈值双写/提示词读取
+	if err != nil {
+		return w.abort("%v", err)
+	}
 	agent, err := app.New(
 		app.Deps{
 			LLM: gen, UI: w.presenter, IDs: ids, Clock: systemClock{},
@@ -576,8 +580,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		},
 		app.Config{
 			Model: w.cfg.Model.Name, Persona: agentPersona, MaxTurns: w.cfg.Limits.MaxTurns,
-			CompactThreshold: w.cfg.Limits.CompactThreshold, MaxContextTokens: w.maxContextBudget(), // D177：取小
-			Think: w.cfg.Model.Think, ReasoningEffort: w.cfg.Model.ReasoningEffort, // D34 初值
+			CompactThreshold: manage.Threshold, MaxContextTokens: w.maxContextBudget(), // D177：取小
+			Manage:          manage,                                                          // context.manage：三态与参数（新键优先，旧阈值退为别名）
+			ToolOutputChars: w.cfg.Limits.ToolOutputChars,                                    // tool_first 据此再压一档
+			Think:           w.cfg.Model.Think, ReasoningEffort: w.cfg.Model.ReasoningEffort, // D34 初值
 			EchoThinking: w.cfg.Model.EchoThinking == nil || *w.cfg.Model.EchoThinking, // D42：键缺失 = 回传
 			Caps:         w.cfg.Model.chainCaps(),                                      // D173：降级链取与
 			// D307/D309：服务端能力同样取与；端点不认就不发那一项，免得首轮撞 400。

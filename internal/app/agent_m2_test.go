@@ -441,7 +441,7 @@ func TestUsageReport(t *testing.T) {
 	if rep.Estimate <= 0 || rep.Estimate > rep.MaxCtx {
 		t.Fatalf("estimate = %d（max %d）", rep.Estimate, rep.MaxCtx)
 	}
-	thr := defaultCompactThreshold // 经变量打破常量折叠（int(常量小数) 非法）
+	thr := DefaultCompactThreshold // 经变量打破常量折叠（int(常量小数) 非法）
 	wantCompactAt := int(thr*float64(DefaultMaxContextTokens) + 0.5)
 	if rep.CompactAt != wantCompactAt {
 		t.Fatalf("compactAt = %d, want %d（默认阈值×DefaultMaxContextTokens）", rep.CompactAt, wantCompactAt)

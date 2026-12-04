@@ -31,10 +31,18 @@ var ErrNoHistoryAbove = errors.New("agent: no history above target")
 // 至多两次生成：输出为空或缺模板小节时发 NoticeEvent 并带提醒重试一次；两次都不合格按失败
 // 返回（调用方不写入会话树）。返回（摘要正文, 两次生成的累计用量, 错误）。
 func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, history []port.PromptMessage, existing bool) (string, conversation.Usage, error) {
+	// 自定义提示词整体替换内置模板（不区分首次/链式：用户给的是一份完整提示）。
+	// 小节校验是自家模板的形状，跟着一起跳过；空输出重试与 summaryPrefix 包装不是模板
+	// 的一部分，照旧保留。
+	custom := strings.TrimSpace(a.manageConfig().Prompt) != ""
+	prompt := compactPrompt(existing)
+	if custom {
+		prompt = a.manageConfig().Prompt
+	}
 	base := make([]port.PromptMessage, 0, len(history)+2)
 	base = append(base, port.PromptMessage{
 		Role:    port.PromptSystem,
-		Content: []port.PromptPart{{Kind: port.PromptText, Text: compactPrompt(existing)}},
+		Content: []port.PromptPart{{Kind: port.PromptText, Text: prompt}},
 	})
 	base = append(base, history...)
 	base = append(base, port.PromptMessage{
@@ -72,7 +80,7 @@ func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, 
 		}
 		usage = usage.Add(buf.round)
 		text = strings.TrimSpace(buf.text.String())
-		if text != "" && hasSummarySection(text) {
+		if text != "" && (custom || hasSummarySection(text)) {
 			break
 		}
 		if attempt == 1 {

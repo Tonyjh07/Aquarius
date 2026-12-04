@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-03 @ b9a94da -->
+<!-- docs-sync: 2026-12-04 @ 9859bf0 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -164,28 +164,33 @@
   - **验收**：键缺失时请求体与旧形状逐字节相同；`["note"]` 时概览、全文、实发三处都没有那句话，
     `injectFenceNote` 仍在；`["date_note"]` 跨午夜树不变、已有旧节点仍在；词表外名字启动报错
     并列出词表。
-- **CTX-2a · `context.manage.mode` 骨架**（M ≈ 1 小时）：三态 `none` / `truncate` / `compact`，
+- **CTX-2a · `context.manage.mode` 骨架**（**已完成** 2026-12-04）：三态 `none` / `truncate` / `compact`，
   键缺失 = `compact` 且阈值 0.7，即今天的形状。`context.manage.compact.threshold` 一旦出现，
   `limits.compact_threshold` 退为兼容别名；两者同时写**启动报错**——同一个数不许有两处真源，
   这正是 2026-12-03 清理决策状态时抓到的那类漂移。
-- **CTX-2b · `none`：提前提示与硬阻断**（M ≈ 1 小时）：`warn_at`（默认 0.85）到比例先提示一次；
+- **CTX-2b · `none`：提前提示与硬阻断**（**已完成** 2026-12-04）：`warn_at`（默认 0.85）到比例先提示一次；
   估算到 `limits.max_context_tokens` 时**不发请求**，本轮中止并给三条可执行出口（`/compact`、
   换更大窗口的模型、`/context mode truncate`）。用户这句话留在树里，不能静默删——否则用户
   看着自己说的话消失。`none` 时把模型侧 `context_compact` 从工具面摘掉（明确说「不处理」时
   模型不该自助生成摘要），`/compact` 与显式压缩不受 `mode` 影响。
-- **CTX-2c · `truncate` 两策略与参数**（M ≈ 1 小时）：`strategy` 两档——`oldest`（现状算法：
+- **CTX-2c · `truncate` 两策略与参数**（**已完成** 2026-12-04）：`strategy` 两档——`oldest`（现状算法：
   保前导 system 与最近、从最旧裁）/ `tool_first`（先把超长工具结果再压一档，不够再走 `oldest`；
   一轮读五个文件比十轮闲聊更占预算）；`keep_recent_turns`（0 = 按 token 目标自动）与
   `target_ratio`（默认 0.6，留余量免得每轮都裁）两个正交参数。`compact` 失败的回退改读**同一份**
   truncate 配置，不再写死最旧裁剪——否则用户调过的参数在最需要它的时候不生效，等于藏着第二套策略。
   - **不做**：图片 / 思考段 / 工具结果的逐类配额。那是第三套规范，留给上下文管理的下一轮重设计。
-- **CTX-2d · 自定义压缩提示词**（S ≈ 40 分钟）：`context.manage.compact.prompt_file` 单文件
+- **CTX-2d · 自定义压缩提示词**（**已完成** 2026-12-04）：`context.manage.compact.prompt_file` 单文件
   路径（空 = 内置模板）。自定义模板**跳过节校验**：小节齐全那条是自家模板的形状，用户写的模板
   不该被它判死；保留的只有空输出重试一次与 `summaryPrefix` 包装（D170 的边界，不属于模板）。
   文件读不出来启动报错，不静默回落——用户以为在用自己那份、结果拿到内置摘要，只会更莫名其妙。
   - **验收（CTX-2 整体）**：三态各自可复现；`none` 到上限不产生任何请求且消息不丢；`truncate`
     执行后估算低于 `target_ratio`；`compact` 自定义提示词生效且节校验不误杀；`/context` 头部
-    显示 `manage=…` 与 `off=…`。
+    显示当前档位与 `off=…`。
+  - **实作记录（2026-12-04）**：四小项一整块落地，没有半截上线——`none` / `truncate` 单独
+    上线只会静默当 `compact` 用。`limits.compact_threshold` 改为指针，才能区分「显式写」与
+    「缺省」；设置窗保存时若新键在位就回写新键，不再制造双写。`/context mode` 与 none 档同时
+    实现——提示里给了这条出口，命令就必须真能用。为守住函数行数基线，`Run` 的收场分派拆到
+    `runsettle.go`。
 - **SKILL-1 · 磁盘技能可隐藏**（**已完成** 2026-12-03）：`skills.disabled` 从「仅内置」扩到
   清单里的任何名字，语义统一成 HOST-4 那套隐藏——`List` / `Load` / `Names` 都当它不存在，但名字
   仍被原所有者占着（另一根的同名仍按重复跳过：隐藏不是让位）。`Hidden()` 改成返回两类，

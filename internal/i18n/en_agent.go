@@ -92,8 +92,12 @@ var enAgentTexts = map[string]string{
 	"compact.generating":      "Generating summary…",
 	"compact.retry_notice":    "The summary output did not match the template; retrying with a reminder",
 	"compact.auto_done":       "Context is ≈{est} tokens, past the auto-compaction threshold {at}; a summary was generated",
-	"compact.auto_failed":     "Auto-compaction failed ({err}); fell back to trimming the oldest messages",
-	"compact.auto_omitted":    ", {n} older messages omitted",
+	"compact.auto_failed":     "Auto-compaction failed ({err}); fell back to truncation",
+	// Context management modes (2026-12-03): the block notice lists three exits.
+	"compact.manage.blocked":    "Context hit its limit ({est} / {max} tokens). Nothing was sent this round and your message is kept. Use /compact, switch to a model with a larger window, or run /context mode truncate.",
+	"compact.manage.warn":       "Context is at {est} / {max} tokens ({pct}%); reaching the limit will stop this round.",
+	"compact.manage.truncated":  ": {n} older messages omitted (target {target} tokens)",
+	"compact.manage.still_over": "Still over the limit after truncation ({est} / {max} tokens); nothing was sent this round. Use /compact or switch to a model with a larger window.",
 
 	// Turn 循环的报错（装配/切段/提交），短语进表、%w 留在 Go 里
 	"agent.err_segment":            "cut segment",

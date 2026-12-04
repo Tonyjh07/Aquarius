@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
+	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -30,7 +31,8 @@ type textSettings struct {
 	Audio        audioConfig   `json:"audio"` // D179：识别与合成
 	Web          webConfig     `json:"web"`   // D200：联网搜索与抓取
 	Limits       limitsConfig  `json:"limits"`
-	Backup       backupConfig  `json:"backup"` // D254：会话树备份代数
+	Context      contextConfig `json:"context"` // 上下文管理（2026-12-03）：阈值新键是设置页的真源
+	Backup       backupConfig  `json:"backup"`  // D254：会话树备份代数
 	// Tools / Decide 工具页两段（v1.0.0；均为实验性，段缺失 = 功能「不存在」）。
 	Tools  toolsConfig  `json:"tools"`
 	Decide decideConfig `json:"decide"`
@@ -59,6 +61,19 @@ type textSettings struct {
 	} `json:"ui"`
 }
 
+// effectiveThreshold 设置页显示的自动压缩阈值：新键是真源，旧键是兼容别名。
+// 与 contextManage 的解析同一套优先级——设置页不能另算一个数，否则打开一次再保存
+// 就会把用户没动过的阈值改掉。
+func effectiveThreshold(raw *textSettings) float64 {
+	if raw.Context.Manage.Compact.Threshold != nil && *raw.Context.Manage.Compact.Threshold > 0 {
+		return *raw.Context.Manage.Compact.Threshold
+	}
+	if raw.Limits.CompactThreshold != nil && *raw.Limits.CompactThreshold > 0 {
+		return *raw.Limits.CompactThreshold
+	}
+	return app.DefaultCompactThreshold
+}
+
 // readTextSettings 读 config 的设置窗文本键与全量分组页数据（运行态四键由调用方
 // 补；读失败/解析失败返回零值——快照容错不阻断开窗，Q10；RawJSON 原文照带）。
 func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
@@ -77,7 +92,7 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		TTS:              raw.Output.TTS,
 		MaxTurns:         raw.Limits.MaxTurns,
 		MaxContextTokens: raw.Limits.MaxContextTokens,
-		CompactThreshold: raw.Limits.CompactThreshold,
+		CompactThreshold: effectiveThreshold(&raw),
 		ToolOutputChars:  raw.Limits.ToolOutputChars,
 		ToolTimeoutSec:   raw.Limits.ToolTimeoutSec,
 		BackupKeep:       raw.Backup.Keep,
@@ -309,7 +324,22 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 		limSec["max_context_tokens"] = p.MaxContextTokens
 	}
 	if p.CompactThreshold > 0 {
-		limSec["compact_threshold"] = p.CompactThreshold
+		// 新键是真源：config 里写了 context.manage.compact.threshold 就回写那里，否则
+		// 设置页一保存就变成「两处都写」，下次启动撞双写报错。
+		written := false
+		if ctxSec, ok := generic["context"].(map[string]any); ok {
+			if man, ok := ctxSec["manage"].(map[string]any); ok {
+				if comp, ok := man["compact"].(map[string]any); ok {
+					if _, has := comp["threshold"]; has {
+						comp["threshold"] = p.CompactThreshold
+						written = true
+					}
+				}
+			}
+		}
+		if !written {
+			limSec["compact_threshold"] = p.CompactThreshold
+		}
 	}
 	if p.ToolOutputChars > 0 {
 		limSec["tool_output_chars"] = p.ToolOutputChars

@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-03 @ b9a94da -->
+<!-- docs-sync: 2026-12-04 @ 9859bf0 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -256,7 +256,7 @@ Confirm 仅 full-access 免）。**执行接入已生效**；`network`/`secret` 
 |---|---|---|---|
 | `limits.max_turns` | int | 32 | 单次请求内"生成+工具"循环上限（终端类多步任务常见 8 轮以上） |
 | `limits.max_context_tokens` | int | 256000 | 上下文预算**上限**：实际预算 = min(本值, 当前模型声明的 `context_window`)，见上文「上下文窗口」。硬保底由截断装饰器执行 |
-| `limits.compact_threshold` | float | 0.7 | 自动压缩阈值（×max_context_tokens） |
+| `limits.compact_threshold` | float | 0.7 | 触发比例（×max_context_tokens）。`context.manage.compact.threshold` 出现后本键退为兼容别名；两者同时写启动报错，见 §context |
 | `limits.tool_output_chars` | int | 20000 | 工具结果截断 |
 | `limits.tool_timeout_sec` | int | 60 | 单次工具执行超时秒（模型可经保留参数 `timeout_sec` 逐次覆盖） |
 
@@ -393,7 +393,7 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 |---|---|---|---|
 | `clock.mode` | string | `live`（**键缺失 = live**） | 给请求注入时间感知：`off` = 不注入（请求体与从前一字节不差）；`live` = 每次请求末尾一条时间戳 system（含日期、时区偏移、星期、本 Turn 已跑多久、上一批工具耗时）；`tree` = live 之上再给历史 user 消息末尾拼各自时刻（不落盘，修订换新、克隆留旧）。词表外的值启动报错。会话内用 `/clock` 切换（不写回本键） |
 
-### context（上下文注入的开关）
+### context（上下文注入的开关与管理）
 
 **产品规则**：程序塞进模型上下文的东西，用户都应当可以关闭。只有一条限制——**开关只作用于之后
 新加进来的内容**，不回溯清理已入树的节点：会话树是回溯与审计的依据，删节点等于改写历史。
@@ -413,6 +413,31 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 
 关掉的东西**不会**在 `/context` 里留空段，只在头部多一行「已关闭（context.disabled）：…」——
 「一段 = 实际有内容」是 `/context full` 逐字比对的依据，空壳会把这条判据弄坏。
+
+**上下文管理**（`context.manage`）选的是「上下文快满了怎么办」，不是开关：
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `context.manage.mode` | string | `compact` | `none` / `truncate` / `compact`；键缺失 = 今天的形状。词表外启动报错 |
+| `context.manage.warn_at` | float | `0.85` | 仅 `none`：到 `max_context_tokens` 的这个比例先提示一次 |
+| `context.manage.truncate.strategy` | string | `oldest` | `oldest`（从最旧处逐条裁）/ `tool_first`（先把超长工具结果再压一档，不够再走 `oldest`） |
+| `context.manage.truncate.keep_recent_turns` | int | `0` | `0` = 按 token 目标自动；`>0` = 至少保最近 N 轮（按 user 消息计） |
+| `context.manage.truncate.target_ratio` | float | `0.6` | 裁到上限的这个比例，留余量免得每轮都裁 |
+| `context.manage.compact.threshold` | float | `0.7` | 触发比例。**与 `limits.compact_threshold` 是同一个数，两者同时写启动报错**；旧键在新键出现后退为兼容别名 |
+| `context.manage.compact.prompt_file` | string | `""` | 自定义压缩提示词，空 = 内置模板；相对 profile 目录解析，也可绝对路径。读不到启动报错，不静默回落 |
+
+- `none`：到 `warn_at` 先提示一次；到 `max_context_tokens` **不发请求**，本轮中止并给出三条
+  出口（`/compact`、换更大窗口的模型、`/context mode truncate`）。用户这句话留在树里，不能
+  静默删——否则看着像自己说的话消失了。这一档还会把模型侧的 `context_compact` 工具摘掉：
+  明确选了「不处理」，模型就不该自助压缩。
+- `truncate`：达触发比例就按策略裁本轮请求，发提示说明省略条数；裁完仍超上限则同 `none`
+  处理（提示而不硬发）。不改会话树。
+- `compact`：现有自动压缩轨，阈值可调；生成摘要失败时回退读**同一份** truncate 配置，不再
+  写死最旧裁剪——否则用户调过的参数在最需要它的时候不生效。
+
+`prompt_file` 的内容整体作为压缩提示词（不区分首次/链式两态）；自定义模板跳过小节校验，
+保留的只有空输出重试与摘要水位的标注。`/compact` 与显式压缩不受 `mode` 影响，但会用这里
+配的提示词。`/context mode [none|truncate|compact]` 可会话内切换，**不写回配置**。
 
 **不做开关的三处**（登记在此，免得下一轮又当缺口提）：工具产图回传与后台任务完成报告是一次
 工具调用的结果，关掉那个工具、或那个代理即可；`/skill` 载入的正文已入树，不追。

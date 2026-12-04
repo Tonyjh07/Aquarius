@@ -671,6 +671,11 @@ func (s *Session) runTurn(ctx context.Context) error {
 			s.lastStop.Store(true)
 			return runErr
 		}
+		if errors.Is(runErr, ErrContextBudgetBlocked) {
+			// 预算闸拦下：用户这句话已入树并随上面的 Save 落盘。既不落空的 error 节点，
+			// 也不续跑待发队列——同一份上下文再跑一次只会再撞一次墙。
+			return nil
+		}
 		if runErr != nil {
 			return runErr
 		}

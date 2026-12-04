@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-03 @ b9a94da -->
+<!-- docs-sync: 2026-12-04 @ 9859bf0 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -280,6 +280,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.2.0-HOST4 | 内置技能隐藏（D371）：`skills.disabled` 收名字，`List`/`Load`/`Names` 都当它不存在但名字仍被占着；技能页「隐藏 / 恢复」开关与 `[已隐藏]` 标记，`/skill list` 单列一段；`Hidden()` 走可选接口不进端口；`persistSkillDirs` 改为只删子键（不再整段删 `skills`）；契约 §5.15 与配置 §skills 同步 | 已完成 2026-12-03 |
 | v1.2.0-CTX1 | 上下文注入开关：`context.disabled`（`note` / `date_note`），词表外启动报错、键缺失全开且请求体逐字节不变；`app.ContextOff` 两位、两处门（`attachSystemNotes` 与 `noteDateChange` 内部）；`/context` 概览与 dump 的「已关闭」一行（不为关掉的段留空壳）；`date_note` 不与 `clock.mode` 联动（`@env.date` 恒在，联关会让模型把今天当过昨天）；配置 §context 与契约装配节同步 | 已完成 2026-12-03 |
 | v1.2.0-SKILL1 | 磁盘技能可隐藏：`skills.disabled` 扩到清单里任何名字（`Rescan` 先扫全量再分区、`Catalog.Has` 校验）、`Hidden()` 返两类并带目录与来源、`SetHidden` 取代 `SetBuiltinEnabled`、安装后被隐藏的技能自动恢复、技能页行内「隐藏 / 恢复」按钮（隐藏中只给恢复）、`[内置]` 标签按条目自己打；配置 §skills 与契约 §5.15 同步 | 已完成 2026-12-03 |
+| v1.2.0-CTX2 | 上下文管理三态：`context.manage.mode`（none / truncate / compact，键缺失 = compact 且阈值 0.7）；`limits.compact_threshold` 改指针以区分显式写，新旧阈值双写启动报错、设置窗回写新键；none 到上限不发请求、消息留树、三条出口，`/context mode` 热切换并摘 `context_compact`；truncate 的 oldest / tool_first + keep_recent_turns + target_ratio，compact 失败回退读同一份配置；`prompt_file` 整体替换且跳过节校验；`/context` 头部管理行与预算行；`Run` 收场拆到 `runsettle.go`；配置 §context 与契约 §7.1 同步 | 已完成 2026-12-04 |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /

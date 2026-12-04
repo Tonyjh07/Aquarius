@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-03 @ b9a94da -->
+<!-- docs-sync: 2026-12-04 @ 9859bf0 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1736,6 +1736,11 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 另把同一份正文投一条事件给有只读次窗的前端，行式界面忽略该事件——两份内容逐字节相同，
 忽略也不会丢信息。
 
+`/context mode [none|truncate|compact]` 是这些用法里唯一改运行态的：只换档位，不写配置，
+也不回溯清理已入树的内容。概览与 dump 的头部各有一行「上下文管理：…」，`none` 档再给一行
+预算（到多少提示、到上限中断）；值取自 Agent 当前配置而非快照——它说的是「现在会怎么处理」，
+不是「上一份请求当时怎么处理」。被关掉的注入同样只在头部报名字，不伪造空段。
+
 **原始返回怎么看**（D297）：`/context` 看发出去什么，`/raw` 看收回来什么。`/raw` 给元信息与
 帧目录（协议、状态码、收流耗时、首字节、字节数、结束原因、每帧的字节数与首行摘要），
 `/raw <n>` 给第 n 帧原文，`/raw -k` 往回数第 k 次请求（一轮 Turn 的多轮「生成 + 工具」各算
@@ -1771,14 +1776,19 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
    生成（目标 / 要求 / 决定 / 工作状态 / 下一步 / 相关文件 / 重要上下文七节，措辞对任意 agent
    通用接手）；首次与链式压缩分两态提示词，后者合并更新、新历史优先；persona 与系统设定恒
    回传、不入摘要；输出缺小节则带提醒重试一次（两次 Usage 累计入节点），仍不合格按失败处理。
-2. **自动**：**三级 token 计数链**（D26）估算当前请求占用，达 `limits.compact_threshold`
-   （默认 0.7 × max_context_tokens）自动触发——①已发生的用服务端实测 usage（自校准）；
-   ②未发送的优先用适配器精确计数（`port.TokenCounter`）；③不支持时回退通用估算。
-   每次 Run 至多自动压缩一次。
-3. **自触发**：模型经 `context_compact` 工具（Safe）自行管理上下文。
+2. **自动**：**三级 token 计数链**（D26）估算当前请求占用——①已发生的用服务端实测 usage
+   （自校准）；②未发送的优先用适配器精确计数（`port.TokenCounter`）；③不支持时回退通用估算。
+   达到触发比例后怎么办由 `context.manage.mode` 决定（字段与默认值见 configuration.md）：
+   `compact`（缺省，即引入该配置之前的形状）生成摘要；`truncate` 按配置的策略裁本轮请求；
+   `none` 不碰请求也不碰树，到 `warn_at` 提示一次，到 `max_context_tokens` **不发请求**并给三条
+   可执行出口（`/compact`、换更大窗口的模型、`/context mode truncate`），用户这句话留在树里。
+   每次 Run 至多自动处理一次。`none` 档从工具面摘掉 `context_compact`。
+3. **自触发**：模型经 `context_compact` 工具（Safe）自行管理上下文；`none` 档下不声明该工具。
+   用户的 `/compact` 是独立轨，任何档位都可用，并复用 `context.manage.compact.prompt_file`。
 
-压缩失败回退**最旧裁剪**（保 persona 与最近、丢中间，产出可发送的请求——
-不得留下孤立 tool 结果，并在 UI 提示"已省略 k 条"）；
+摘要生成失败回退读**同一份** truncate 配置（策略与参数都来自用户配置，不再写死最旧裁剪；
+保前导 system 与最近、丢中间，产出可发送的请求——不得留下孤立 tool 结果，并在 UI 提示
+"已省略 k 条"）；
 超预算的硬保底由截断装饰器执行（M4，D14：装饰器在装配根叠加，裁剪/估算逻辑由 `app`
 导出注入，装饰器不反向依赖 app；裁到 `max_context_tokens − max(本轮 MaxOutputTokens, 1024)` 之下，
 省略发生时发 `NoticeEvent`）。不做向量化、不进记忆文档。

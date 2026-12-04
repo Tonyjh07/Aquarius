@@ -25,11 +25,11 @@ const (
 	calMin, calMax     = 0.5, 2.0
 )
 
-// defaultCompactThreshold / DefaultMaxContextTokens Config 零值时的默认
+// DefaultCompactThreshold / DefaultMaxContextTokens Config 零值时的默认
 // （§8 limits.compact_threshold=0.7、max_context_tokens=256000）。
-// MaxContextTokens 导出供装配根的硬保底截断装饰器对齐同一预算（D14/§7.1）。
+// 两者都导出：装配根解析 context.manage 时要与 app 用同一个默认值，不能各写一遍。
 const (
-	defaultCompactThreshold = 0.7
+	DefaultCompactThreshold = 0.7
 	// DefaultMaxContextTokens 上下文预算默认值（见上注）。取 256k 是注意力、成本与长程
 	// 任务三者的平衡点：再小，一轮读几个文件就撞压缩；再大，长会话里早期的低相关历史
 	// 会持续占着注意力与费用。这只是「想用多少」的上限，模型声明的窗口比该上限小时按窗口走
@@ -192,6 +192,53 @@ func (e *estimator) trimOldest(ctx context.Context, msgs []port.PromptMessage, t
 	for isOrphanLead() {
 		kept = append(kept[:lead:lead], kept[lead+1:]...)
 		omitted++
+	}
+	return kept, omitted
+}
+
+// trimWithFloor 与 trimOldest 同一套裁剪规则，但 floor 及其之后的消息受保护，不参与裁剪。
+// floor<=lead 时退化为 trimOldest（`keep_recent_turns=0`）；floor>=len(msgs) 时一条不裁。
+// 保护区起点随删除平移，因此「最近 N 轮」始终指裁剪后的最近 N 轮。
+func (e *estimator) trimWithFloor(ctx context.Context, msgs []port.PromptMessage, target, floor int, tools ...tool.Spec) ([]port.PromptMessage, int) {
+	lead := 0
+	for lead < len(msgs) && msgs[lead].Role == port.PromptSystem {
+		lead++
+	}
+	if lead >= len(msgs) {
+		return msgs, 0
+	}
+	if floor <= lead {
+		return e.trimOldest(ctx, msgs, target, tools...)
+	}
+	kept := append([]port.PromptMessage(nil), msgs...)
+	omitted := 0
+	prot := floor // 保护区起点（随裁剪前的下标平移）
+	nonSystem := func(ks []port.PromptMessage) int {
+		n := 0
+		for _, m := range ks[lead:] {
+			if m.Role != port.PromptSystem {
+				n++
+			}
+		}
+		return n
+	}
+	isOrphanLead := func() bool { return lead < len(kept) && kept[lead].Role == port.PromptTool }
+	for {
+		est, _ := e.Estimate(ctx, port.GenerateRequest{Messages: kept, Tools: tools})
+		if est < target || lead >= prot {
+			break
+		}
+		if nonSystem(kept) <= 1 && !isOrphanLead() {
+			break
+		}
+		kept = append(kept[:lead:lead], kept[lead+1:]...)
+		omitted++
+		prot--
+	}
+	for isOrphanLead() && lead < prot {
+		kept = append(kept[:lead:lead], kept[lead+1:]...)
+		omitted++
+		prot--
 	}
 	return kept, omitted
 }
