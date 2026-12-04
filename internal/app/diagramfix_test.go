@@ -203,3 +203,25 @@ func TestMermaidFencesIgnoresInlineAndIndented(t *testing.T) {
 		t.Fatalf("识别到 %+v，want 空", got)
 	}
 }
+
+// TestMermaidFencesAliases 与界面侧 mdMermaidLang 同口径：`mmd` 简写与大小写不同的
+// Mermaid 都算一张图。两侧判定分裂时，图块按钮的序号会与 /redraw 错开。
+func TestMermaidFencesAliases(t *testing.T) {
+	text := strings.Join([]string{
+		"```mmd",
+		"flowchart TB",
+		"  A --> B",
+		"```",
+		"```Mermaid",
+		"sequenceDiagram",
+		"  A->>B: hi",
+		"```",
+	}, "\n")
+	got := mermaidFences(text)
+	if len(got) != 2 {
+		t.Fatalf("识别到 %d 段，want 2：%+v", len(got), got)
+	}
+	if got[0].index != 1 || got[1].index != 2 {
+		t.Fatalf("序号 = %d/%d，want 1/2", got[0].index, got[1].index)
+	}
+}

@@ -56,6 +56,26 @@ func (d *diagBtns) btn(k codeKey) *widget.Clickable {
 // reset 清屏时清空（同 codeCards.reset）。
 func (d *diagBtns) reset() { d.m = nil }
 
+// diagramOrdinals 给一条消息里每个 mermaid 围栏块编号（1 起，按文档顺序），非图块记 0。
+//
+// 口径必须与 app 侧 mermaidFences 一致：画成的图与不支持的图（落成带说明的源码卡）都
+// 算一张。后者没有按钮，但照样占号——否则一条消息里 mindmap 排在 flowchart 前面时，
+// 按钮传的 N 会让 /redraw 重画到前一块。
+//
+// 已知边界：引用块里的图两侧仍会错开（那份文本带 `> ` 前缀，app 侧扫不到）；自动回写
+// 对引用块里的图同样扫不到，属同一条既有边界，不在这里单独补。
+func diagramOrdinals(blocks []mdBlock) []int {
+	out := make([]int, len(blocks))
+	n := 0
+	for i, b := range blocks {
+		if b.kind == mdDiagram || (b.kind == mdCode && mdMermaidLang(b.lang)) {
+			n++
+			out[i] = n
+		}
+	}
+	return out
+}
+
 // diagFixButton 画按钮并处理点击。dc 为 nil（离屏、公式源码回落、无节点 ID 的
 // 草稿）时不画——点了也不知道该重画哪一条。
 //

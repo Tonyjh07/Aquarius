@@ -152,7 +152,7 @@ func mermaidFences(text string) []diagramFence {
 		if end < 0 {
 			break // 未闭合：整段后面都不再是围栏
 		}
-		if firstWord(info) == "mermaid" {
+		if isMermaidInfo(info) {
 			idx++
 			src := strings.Join(lines[i+1:end], "\n")
 			out = append(out, diagramFence{index: idx, open: i + 1, kind: firstWord(src), src: src})
@@ -187,4 +187,15 @@ func firstWord(s string) string {
 		}
 	}
 	return ""
+}
+
+// isMermaidInfo 围栏信息串是否标了 mermaid（首词，`mmd` 是常用简写）。与界面侧的
+// mdMermaidLang 同一口径：两边对「哪些围栏算一张图」的判定必须一致，否则图块按钮传的
+// 序号与 /redraw 的序号会错开（一条消息里混有不支持的图类型时尤其明显）。
+func isMermaidInfo(info string) bool {
+	switch strings.ToLower(firstWord(info)) {
+	case "mermaid", "mmd":
+		return true
+	}
+	return false
 }

@@ -274,8 +274,8 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 		imgs := it.imgs
 		return func(gtx layout.Context) layout.Dimensions {
 			vs := beginVStack(gtx)
-			k := 0  // 行选键游标：表格块占 行×列 枚键（D325），随 mdKeys 累计
-			di := 0 // 本段里 mermaid 块的序号（1 起）：重画钮定位用
+			k := 0                          // 行选键游标：表格块占 行×列 枚键（D325），随 mdKeys 累计
+			ords := diagramOrdinals(blocks) // 每块在本条消息里的图序号（1 起），重画钮定位用
 			for i, b := range blocks {
 				if i > 0 {
 					vs.gap(mdBlockGapDp)
@@ -286,13 +286,14 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 					cc = u.codeCards.card(codeKey{bi: it.bi, i: i})
 				}
 				// 图块角上的重画钮（MERMAID-2 手动入口）：只对有节点 ID 的定稿消息给，
-				// 流式草稿点了也不知道重画哪一条。序号 di 与 mermaidFences 的编号同序
-				// （都按文档顺序数 mermaid 块），所以这里只数 mdDiagram。
+				// 流式草稿点了也不知道重画哪一条。序号取自 diagramOrdinals，与 app 侧
+				// mermaidFences 同口径——不支持的图类型（落成源码卡）也占一个号，只是
+				// 没有按钮；若这里只数 mdDiagram，混排时点击会重画到别块。
 				var dc *diagCard
 				if b.kind == mdDiagram && it.id != "" {
-					di++
+					n := ords[i]
 					dc = &diagCard{btn: u.diagBtns.btn(codeKey{bi: it.bi, i: i}), onFix: func() {
-						postCommand(u, uiCmdRedraw, string(it.id), strconv.Itoa(di))
+						postCommand(u, uiCmdRedraw, string(it.id), strconv.Itoa(n))
 					}}
 				}
 				vs.add(u.mdBlockWidget(b, rs, k, off, cc, dc))

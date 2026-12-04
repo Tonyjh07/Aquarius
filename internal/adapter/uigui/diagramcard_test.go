@@ -50,6 +50,29 @@ func TestDiagFixButtonNilSafe(t *testing.T) {
 	}
 }
 
+// TestDiagramOrdinals 序号与 app 侧 mermaidFences 同口径：不支持的图（落成源码卡）也占号，
+// 普通代码块与正文不占。错号会让按钮重画到前一块。
+func TestDiagramOrdinals(t *testing.T) {
+	t.Parallel()
+	blocks := []mdBlock{
+		{kind: mdPara, text: "前言"},
+		{kind: mdDiagram, lang: "mermaid", text: diagramFlow},
+		{kind: mdCode, lang: "go", text: "fmt.Println()"},
+		{kind: mdCode, lang: "mermaid", text: "mindmap\n  root((x))", note: "unsupported"},
+		{kind: mdCode, lang: "mmd", text: ""},
+	}
+	want := []int{0, 1, 0, 2, 3}
+	got := diagramOrdinals(blocks)
+	if len(got) != len(want) {
+		t.Fatalf("长度 = %d，want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("第 %d 块序号 = %d，want %d（全部：%v）", i, got[i], want[i], got)
+		}
+	}
+}
+
 // TestDiagramBlockWidthWithFix 叠上按钮后块宽仍按可用宽报——按钮是叠加层，
 // 不参与宽度计算（参与的话气泡会被按钮撑宽，居中偏移随之漂移）。
 func TestDiagramBlockWidthWithFix(t *testing.T) {
