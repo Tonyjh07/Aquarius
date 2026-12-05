@@ -163,14 +163,41 @@ func (u *UI) currentPermLevel() string {
 //
 // 改档走热路径（D331）：先切运行态再写回 config，本次与后续调用都按新档判。投
 // `/permission` 会排在命令通道里等本轮结束，那时这条调用的确认早就答过（或已经卡死）。
+//
+// 切到 full-access 要先过确认卡（MODE-3）：这个列表就在一次工具确认里，用户正处在
+// 「要不要放行」的语境中；不拦的话，一次误点就把此后所有会话都改成全放行。
 func (u *UI) pickLevel(lv string) {
 	u.levelPickOpen = false
-	if u.opts.Perms != nil {
-		if _, err := u.opts.Perms.SetLevel(lv); err != nil {
-			u.m.addErr(err.Error())
-		}
-	} else {
-		u.m.submitCommand(commandLine(uiCmdPermission, lv)) // 未接热路径：照旧走命令通道
+	if lv == "full-access" && u.currentPermLevel() != "full-access" {
+		// 收卡后焦点回原因编辑器（确认态里它是键盘落点）。
+		u.risk.after = func() { u.reasonFocus = true }
+		u.risk.ask(func(ok bool) {
+			if !ok {
+				return // 取消 = 档位不变，本次确认仍挂着，可以重选
+			}
+			u.setLevelHot(lv)
+			u.m.replyConfirm(port.ConfirmAnswer{Level: lv})
+		})
+		return
 	}
+	u.setLevelHot(lv)
 	u.m.replyConfirm(port.ConfirmAnswer{Level: lv})
+}
+
+// setLevelHot 走热路径改档（GUI 入口共用）：接了就现切并回执，没接就退回命令通道。
+// 确认态里不回显命令——那里由 replyConfirm 把选中的档写进 chip 的应答。
+func (u *UI) setLevelHot(lv string) {
+	if u.opts.Perms == nil {
+		u.m.submitCommand(commandLine(uiCmdPermission, lv)) // 未接热路径：照旧走命令通道
+		return
+	}
+	if u.m.confirm == nil {
+		u.m.addCommand(commandLine(uiCmdPermission, lv))
+	}
+	txt, err := u.opts.Perms.SetLevel(lv)
+	if err != nil {
+		u.m.addErr(err.Error())
+		return
+	}
+	u.m.attachCommandOut(txt)
 }

@@ -936,7 +936,15 @@ func (p permSettings) Unattended() bool { return p.w.unattended != nil && p.w.un
 
 func (p permSettings) PersistUnattended(on bool) error { return p.w.persist.persistUnattended(on) }
 
-func (p permSettings) PersistLevel(level perm.Level) error { return p.w.persist.persistLevel(level) }
+// PersistLevel 所有改档路径的唯一写回点：`/permission`、确认态选档、菜单改档与设置窗
+// 保存都落到这里。审计记在这一层，就不会漏掉某一条入口——尤其是命令路径：它不带确认
+// 卡（手打完整命令是明确意图），事后能查到的就只剩这条日志。
+func (p permSettings) PersistLevel(level perm.Level) error {
+	err := p.w.persist.persistLevel(level)
+	p.w.note(logging.LevelInfo, logging.Perm, "log.perm.level_changed", "log.act.level_written",
+		"level", string(level))
+	return err
+}
 
 var _ uigui.LevelSwitcher = permSettings{}
 

@@ -92,6 +92,12 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 	// D79 底部矮带：**常驻转写区底缘** [transH−带高, transH)——底缘内容渐隐不硬切；
 	// 带止于 transH（状态行/输入栏在其下，不受淡化）。揭示动画（D54）期间照常驻留。
 	u.bandLowTop, u.bandLowEnd = transH-lowPx, transH
+	// 危险档确认卡在屏：撤掉两条淡出带（MODE-3）。整窗合成按带对像素做渐变，卡片画在
+	// 带上也会被一起淡化——模态卡不能跟着背景淡；背景另有 scrim 压暗，不需要再渐隐。
+	if u.risk.open {
+		u.bandTop, u.bandBottom = 0, 0
+		u.bandLowTop, u.bandLowEnd = size.Y, size.Y
+	}
 
 	dims := layout.Stack{Alignment: layout.N}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
@@ -125,6 +131,12 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 			off := op.Offset(image.Pt(0, transH+statusH+pendingH)).Push(gtx.Ops)
 			u.inputBar(gtx, size.X, transH+statusH+pendingH)
 			off.Pop()
+			return layout.Dimensions{Size: size}
+		}),
+		// 危险档确认卡画在最后一层（MODE-3）：整窗命中区排在命中链顶，背景的输入栏与
+		// 菜单在这一层之下收不到指针事件。
+		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+			u.risk.frame(gtx, u.th)
 			return layout.Dimensions{Size: size}
 		}),
 	)

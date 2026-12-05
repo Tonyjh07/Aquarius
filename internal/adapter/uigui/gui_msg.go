@@ -20,6 +20,9 @@ type (
 	sayMsg struct{ text string }
 	// inputMsg 注入一行提交（headless 测试与外部输入泵用；窗口侧走 model.submit）。
 	inputMsg struct{ text string }
+	// riskMsg 危险档确认请求（MODE-3）：菜单 / 托盘线程不能直接改界面状态，投到事件
+	// 循环再开卡。level 是要切到的档（今天只有 full-access 会走这条路）。
+	riskMsg struct{ level string }
 	// editMsg 进入编辑态（D92/D97/D107 气泡右键编辑三方式经 shell 菜单分发投递）：目标
 	// 节点 + 预填原文 + 修订方式（zero = Fresh）+ 正文分片序号（D107②，-1 = 缺省合段）；
 	// D188 另带目标节点的已有附件快照（数据面 = port.TreeView.NodeAttachments）。
@@ -131,6 +134,9 @@ func (u *UI) apply(msg uiMsg) bool {
 		u.m.say(m.text)
 	case inputMsg:
 		u.m.submit(m.text)
+	case riskMsg:
+		u.beginExpand() // 卡只在展开态画：从球上右键唤出菜单时先展开，否则卡开了看不见
+		u.askPermRisk(m.level)
 	case editMsg:
 		// D92/D97 编辑态入口：预填原文 + 修订方式 + 焦点入编辑框（同唤出规则——layout
 		// 次帧执行 FocusCmd）；提交/Esc 的收尾见 model.submit 与 cancelEdit。

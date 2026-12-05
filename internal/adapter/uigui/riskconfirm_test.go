@@ -1,0 +1,345 @@
+package uigui
+
+// riskconfirm_test.go 危险档确认卡（MODE-3）：门禁、勾选、重置与三条 GUI 入口。
+
+import (
+	"testing"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
+)
+
+// newRiskUI 带桥接通道的 UI：菜单分发要经 post 投消息，未走 New 的夹具没有这两条
+// 通道（会卡在 select 上）。
+func newRiskUI() *UI {
+	u := newFrameUI()
+	u.inbox = make(chan uiMsg, 8)
+	u.done = make(chan struct{})
+	return u
+}
+
+// riskFrame 单帧画卡（只画组件本身：这些用例验的是卡的规则，不是主窗排版）。
+func riskFrame(u *UI, q *input.Router) bool {
+	gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+	open := u.risk.frame(gtx, u.th)
+	q.Frame(ops)
+	return open
+}
+
+// drainRisk 把菜单投来的确认请求交给事件循环（等价于 apply 那一条分支）。
+func drainRisk(t *testing.T, u *UI) {
+	t.Helper()
+	select {
+	case m := <-u.inbox:
+		if _, ok := m.(riskMsg); !ok {
+			t.Fatalf("菜单应投 riskMsg，实得 %T", m)
+		}
+		u.apply(m)
+	default:
+		t.Fatal("菜单没投出确认请求")
+	}
+	if !u.risk.open {
+		t.Fatal("确认卡没打开")
+	}
+}
+
+// TestRiskMenuGateFullAccess 菜单点「完全访问」→ 先开卡，勾选前不动档位。
+func TestRiskMenuGateFullAccess(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	sw := &fakeLevelSwitcher{}
+	u.opts.Perms = sw
+	u.opts.Status = func() Status { return Status{Level: "strict"} }
+	q := new(input.Router)
+
+	menuDispatch(u, cmdPermBase+uintptr(permIndex("full-access")))
+	drainRisk(t, u)
+	if len(sw.levels) != 0 {
+		t.Fatalf("确认前不该改档：%v", sw.levels)
+	}
+
+	// 未勾选点确认：禁用态，卡不关、档不动。
+	u.risk.allow.Click()
+	if !riskFrame(u, q) {
+		t.Fatal("未勾选时点确认不该收卡")
+	}
+	if len(sw.levels) != 0 {
+		t.Fatalf("未勾选时确认钮应无效：%v", sw.levels)
+	}
+
+	u.risk.check.Value = true
+	u.risk.allow.Click()
+	if riskFrame(u, q) {
+		t.Fatal("勾选后点确认应收卡")
+	}
+	if len(sw.levels) != 1 || sw.levels[0] != "full-access" {
+		t.Fatalf("确认后改档 = %v, want [full-access]", sw.levels)
+	}
+}
+
+// TestRiskFadePass 淡出源那遍布局（零值 Source）里画卡不得 panic：整窗合成每帧都会
+// 用禁用的 Source 重跑同一份 layout。
+func TestRiskFadePass(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.risk.ask(func(bool) {})
+	gtx, _ := frameGtxSize(input.Source{}, winWidthDp, winHeightDp)
+	if !u.risk.frame(gtx, u.th) {
+		t.Fatal("零值 Source 的那遍也该照常画卡")
+	}
+}
+
+// TestRiskMenuOtherLevelNoCard 其它档照旧直接走命令通道，不弹卡。
+func TestRiskMenuOtherLevelNoCard(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	u.opts.Status = func() Status { return Status{Level: "strict"} }
+	menuDispatch(u, cmdPermBase+uintptr(permIndex("permissive")))
+	select {
+	case m := <-u.inbox:
+		in, ok := m.(inputMsg)
+		if !ok {
+			t.Fatalf("非全放行档应直接投命令，实得 %T", m)
+		}
+		if in.text != "/permission permissive" {
+			t.Fatalf("命令 = %q", in.text)
+		}
+	default:
+		t.Fatal("没投出命令")
+	}
+	if u.risk.open {
+		t.Fatal("非全放行档不该弹确认卡")
+	}
+}
+
+// TestRiskAlreadyFullAccessNoCard 已经是全放行档时再点它，不改任何东西，也不该弹卡。
+func TestRiskAlreadyFullAccessNoCard(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	u.opts.Status = func() Status { return Status{Level: "full-access"} }
+	menuDispatch(u, cmdPermBase+uintptr(permIndex("full-access")))
+	select {
+	case m := <-u.inbox:
+		if _, ok := m.(riskMsg); ok {
+			t.Fatal("同一档位不该再确认一次")
+		}
+	default:
+		t.Fatal("没投出命令")
+	}
+}
+
+// TestRiskCancelResetsCheck 取消后再开，勾选必须回到未勾选。
+func TestRiskCancelResetsCheck(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	q := new(input.Router)
+	sw := &fakeLevelSwitcher{}
+	u.opts.Perms = sw
+
+	u.risk.ask(func(bool) { t.Error("取消不该回调确认") })
+	if u.risk.check.Value {
+		t.Fatal("新开的卡必须从未勾选开始")
+	}
+	u.risk.check.Value = true
+	u.risk.deny.Click()
+	if riskFrame(u, q) {
+		t.Fatal("点取消应收卡")
+	}
+	if len(sw.levels) != 0 {
+		t.Fatalf("取消不该改档：%v", sw.levels)
+	}
+
+	// 第二次打开：上一轮的勾选不得顺延。
+	u.risk.ask(func(bool) {})
+	if u.risk.check.Value {
+		t.Fatal("重开时勾选没有重置")
+	}
+}
+
+// TestRiskEscAndOutsideClose Esc 与点击卡外都只收卡，不确认。
+func TestRiskEscAndOutsideClose(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	q := new(input.Router)
+
+	u.risk.ask(func(ok bool) {
+		if ok {
+			t.Fatal("Esc 不该确认")
+		}
+	})
+	riskFrame(u, q)
+	riskFrame(u, q)
+	q.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	if riskFrame(u, q) {
+		t.Fatal("Esc 应收卡")
+	}
+
+	// 卡外按下并抬起：卡片自己那一帧之后的抬手才判定（首帧 card 还是零值）。
+	u.risk.ask(func(ok bool) {
+		if ok {
+			t.Fatal("点卡外不该确认")
+		}
+	})
+	riskFrame(u, q)
+	riskFrame(u, q)
+	if u.risk.card.Empty() {
+		t.Fatal("卡片盒没记录（点卡外无法判定）")
+	}
+	pos := f32.Pt(4, 4)
+	q.Queue(pointer.Event{Kind: pointer.Press, Position: pos,
+		Buttons: pointer.ButtonPrimary, PointerID: 31, Source: pointer.Mouse})
+	riskFrame(u, q)
+	q.Queue(pointer.Event{Kind: pointer.Release, Position: pos, PointerID: 31, Source: pointer.Mouse})
+	if riskFrame(u, q) {
+		t.Fatal("点卡外应收卡")
+	}
+}
+
+// TestRiskConfirmStateGate 确认态里的档位列表：选全放行同样先过卡，确认后才答复跑批。
+func TestRiskConfirmStateGate(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	sw := &fakeLevelSwitcher{}
+	u.opts.Perms = sw
+	u.opts.Status = func() Status { return Status{Level: "strict"} }
+	reply := make(chan port.ConfirmAnswer, 1)
+	u.m.confirm = &pendingConfirm{
+		req:   port.ConfirmRequest{Origin: port.OriginTool},
+		reply: reply,
+	}
+	q := new(input.Router)
+
+	u.pickLevel("full-access")
+	if !u.risk.open {
+		t.Fatal("确认态的选档也要先过卡")
+	}
+	if len(sw.levels) != 0 {
+		t.Fatalf("确认前不该改档：%v", sw.levels)
+	}
+	select {
+	case a := <-reply:
+		t.Fatalf("确认前不该答复跑批：%+v", a)
+	default:
+	}
+
+	u.risk.check.Value = true
+	u.risk.allow.Click()
+	riskFrame(u, q)
+	if len(sw.levels) != 1 || sw.levels[0] != "full-access" {
+		t.Fatalf("确认后改档 = %v", sw.levels)
+	}
+	select {
+	case a := <-reply:
+		if a.Level != "full-access" {
+			t.Fatalf("答复 = %+v", a)
+		}
+	default:
+		t.Fatal("确认后应把档位报给跑批")
+	}
+	if u.m.confirm != nil {
+		t.Fatal("答复后确认态应收起")
+	}
+}
+
+// TestRiskSettingsPicker 设置窗：选择器点全放行先过卡，确认后才写进表单。
+func TestRiskSettingsPicker(t *testing.T) {
+	t.Parallel()
+	f := &settingsForm{}
+	f.perm.displays, f.perm.values = permLevels, permLevels
+	f.perm.setValue("strict")
+	if !f.riskNeeded(&f.perm, permIndex("full-access")) {
+		t.Fatal("从别的档切全放行应先确认")
+	}
+	if f.riskNeeded(&f.perm, permIndex("permissive")) {
+		t.Fatal("非全放行档不该确认")
+	}
+	other := selectField{values: permLevels, displays: permLevels}
+	if f.riskNeeded(&other, permIndex("full-access")) {
+		t.Fatal("只有权限字段需要确认")
+	}
+
+	f.askPermRisk(&f.perm, "full-access")
+	if f.perm.value() != "strict" {
+		t.Fatalf("确认前表单值不该变：%q", f.perm.value())
+	}
+	q := new(input.Router)
+	cardFrame := func() bool {
+		gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+		open := f.risk.frame(gtx, testTheme())
+		q.Frame(ops)
+		return open
+	}
+	cardFrame()
+	f.risk.check.Value = true
+	f.risk.allow.Click()
+	if cardFrame() {
+		t.Fatal("确认后应收卡")
+	}
+	if f.perm.value() != "full-access" {
+		t.Fatalf("确认后应写进表单：%q", f.perm.value())
+	}
+
+	// 已在全放行档：再点同一项不弹卡。
+	if f.riskNeeded(&f.perm, permIndex("full-access")) {
+		t.Fatal("同一档位不该再确认")
+	}
+}
+
+// TestRiskSettingsPickerClick 走一遍真实的选择器点击：点全放行不直接改值，先开卡。
+func TestRiskSettingsPickerClick(t *testing.T) {
+	t.Parallel()
+	f := &settingsForm{}
+	f.perm.displays, f.perm.values = permLevels, permLevels
+	f.perm.setValue("strict")
+	f.pick.open = true
+	f.pick.title = i18n.T("ui.page.general.perm_label")
+	f.pick.field = &f.perm
+	q := new(input.Router)
+	frame := func() {
+		gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+		f.pickerFrame(gtx, testTheme())
+		q.Frame(ops)
+	}
+	frame()
+	idx := permIndex("full-access")
+	if idx < 0 || idx >= len(f.pick.buttons) {
+		t.Fatalf("选择器没渲染出全放行项：idx=%d buttons=%d", idx, len(f.pick.buttons))
+	}
+	f.pick.buttons[idx].Click()
+	frame()
+	if !f.risk.open {
+		t.Fatal("点全放行应开确认卡")
+	}
+	if f.perm.value() != "strict" {
+		t.Fatalf("确认前不该改值：%q", f.perm.value())
+	}
+	if !f.pick.open {
+		t.Fatal("取消的退路在选择器上，它得留着")
+	}
+	f.risk.check.Value = true
+	f.risk.allow.Click()
+	gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+	f.risk.frame(gtx, testTheme())
+	q.Frame(ops)
+	if f.perm.value() != "full-access" {
+		t.Fatalf("确认后应写进表单：%q", f.perm.value())
+	}
+	if f.pick.open {
+		t.Fatal("确认后应收起选择器")
+	}
+}
+
+// permIndex 档名在 permLevels 里的下标（-1 = 不在表里）。
+func permIndex(lv string) int {
+	for i, x := range permLevels {
+		if x == lv {
+			return i
+		}
+	}
+	return -1
+}

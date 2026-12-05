@@ -342,9 +342,11 @@ type UI struct {
 	knobBtns       [7]widget.Clickable // 七档槽（前三 = 工作模式，后四 = 推理强度）
 	knobResetBtn   widget.Clickable    // 卡底「恢复默认」
 	modeTag        struct{}            // 卡以上那片的按下登记（点卡外收起）
-	attachBtn      widget.Clickable    // D104：附件槽（文件选择框入口，D49 灰槽实装）
-	attachClear    widget.Clickable    // D186：收起态汇总 chip（点击清空全部暂存）
-	attachClicks   []*widget.Clickable // D186：展开态逐项 chip（按暂存序号缓存，点删该项）
+	// risk 危险档确认卡（MODE-3）：任何 GUI 路径进 full-access 都过它。
+	risk         riskDialog
+	attachBtn    widget.Clickable    // D104：附件槽（文件选择框入口，D49 灰槽实装）
+	attachClear  widget.Clickable    // D186：收起态汇总 chip（点击清空全部暂存）
+	attachClicks []*widget.Clickable // D186：展开态逐项 chip（按暂存序号缓存，点删该项）
 	// editAttClicks D188：编辑态已有附件的 chip（按节点内附件序号缓存，点击 = 标记删除/恢复）。
 	editAttClicks map[int]*widget.Clickable
 	expandBtn     widget.Clickable // D106：展开槽（输入框放大切换，D49 灰槽实装）

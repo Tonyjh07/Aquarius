@@ -1,0 +1,319 @@
+package uigui
+
+// riskconfirm.go 危险档确认卡（MODE-3）：一切 GUI 路径进 full-access 都过这一道门。
+//
+// 为什么做成共享组件而不是逐个入口各写一遍：这个档位一旦切过去就不再逐次询问，误点
+// 的代价是「此后的文件、命令、网络、连接器都直接放行」。共享的卡让每一条 GUI 路径
+// （logo 菜单的权限子项、确认态里的档位列表、设置窗的权限选择器）都走同一条确认流程，
+// 也让「未勾选时确认钮禁用」「每次打开都从未勾选开始」这两条只有一处实现。
+//
+// 命令 `/permission full-access` 不拦：完整打出命令是明确意图，拦了自动化和脚本就没法
+// 用。那条路不带确认卡，但写回时记一条审计事件（boot 侧）。
+//
+// 形态照 WorkBuddy / zcode / DeepSeek Harness 收敛出的同一套：疑问句标题 + 警示图标、
+// 一句总述、分项能力清单、作用域与风险句、勾选框、取消 + 危险色确认（未勾选时禁用）。
+
+import (
+	"image"
+	"image/color"
+
+	"gioui.org/font"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
+)
+
+// 确认卡几何（dp）：宽度要容得下分项清单的一行「标签 + 说明」，高度按内容定并在
+// 视口内夹取——矮窗里清单区自己滚，卡片不出窗。
+const (
+	riskCardWdp   unit.Dp = 460
+	riskCardHdp   unit.Dp = 330
+	riskCardPadDp unit.Dp = 18
+	riskCapWdp    unit.Dp = 62 // 分项标签列宽（文件 / 命令 / 网络 / 连接器）
+)
+
+// riskCaps 分项清单：标签与说明成对，顺序即展示顺序。
+var riskCaps = [][2]string{
+	{"ui.risk.files", "ui.risk.files_desc"},
+	{"ui.risk.cmd", "ui.risk.cmd_desc"},
+	{"ui.risk.net", "ui.risk.net_desc"},
+	{"ui.risk.conn", "ui.risk.conn_desc"},
+}
+
+// riskDialog 一枚确认卡的状态。主窗与设置窗各持一个实例（同一套外观与规则，各自
+// 归自己那棵窗的事件循环所有）——跨窗共享状态反而会让「哪个窗的取消生效」说不清。
+type riskDialog struct {
+	open  bool
+	focus bool // 下一帧把键盘焦点夺进卡片（Esc 才落得到卡片上）
+	tag   struct{}
+	check widget.Bool
+	allow widget.Clickable
+	deny  widget.Clickable
+	list  widget.List // 正文区（矮窗里滚，卡片不出窗）
+	card  image.Rectangle
+	done  func(bool) // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
+	after func()     // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
+}
+
+// ask 打开确认卡。每次打开都**从未勾选开始**：取消、Esc、点遮罩关掉之后再来一次，
+// 必须重新确认——上一次的勾选不能顺延成这一次的同意。
+func (d *riskDialog) ask(done func(bool)) {
+	d.open = true
+	d.focus = true
+	d.list.Axis = layout.Vertical // 零值 List 的轴向是横向：不设会让正文排成一行
+	d.check.Value = false
+	d.card = image.Rectangle{}
+	d.list.Position = layout.Position{}
+	d.done = done
+}
+
+// close 收卡，不回调（取消、Esc、点遮罩都走这里）。
+func (d *riskDialog) close() {
+	d.open = false
+	d.done = nil
+	if f := d.after; f != nil {
+		d.after = nil
+		f()
+	}
+}
+
+// frame 画卡并处理交互；返回 true = 卡仍在屏上。
+//
+// **模态怎么成立**（与遮罩 / 历史窗确认弹窗同一机制）：整窗输入区排在命中链顶，背景
+// 控件收不到指针事件；宿主须把本卡画在最后一层。
+func (d *riskDialog) frame(gtx layout.Context, th *material.Theme) bool {
+	if !d.open || d.done == nil {
+		return false
+	}
+	area := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(gtx.Ops)
+	gtx.Event(key.FocusFilter{Target: &d.tag})
+	event.Op(gtx.Ops, &d.tag)
+	area.Pop()
+	if d.focus {
+		d.focus = false
+		gtx.Execute(key.FocusCmd{Tag: &d.tag}) // 不夺焦点的话，Esc 会落到背景的编辑器上
+	}
+
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &d.tag, Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
+			d.close()
+			return false
+		}
+	}
+	// 点卡片外收卡（抬起点不在卡内）。card 首帧为零值，此时不判——否则卡会被开出
+	// 它自己的那一帧抬手关掉。
+	if !d.card.Empty() {
+		for {
+			ev, ok := gtx.Event(pointer.Filter{Target: &d.tag, Kinds: pointer.Release})
+			if !ok {
+				break
+			}
+			e, isPtr := ev.(pointer.Event)
+			if !isPtr {
+				continue
+			}
+			if p := image.Pt(int(e.Position.X), int(e.Position.Y)); !p.In(d.card) {
+				d.close()
+				return false
+			}
+		}
+	}
+
+	// 动作先消费再画（本帧点了取消，就不该再按旧状态画一帧）。
+	if d.deny.Clicked(gtx) {
+		d.close()
+		return false
+	}
+	if d.allow.Clicked(gtx) && d.check.Value { // 没勾选时确认钮是禁用态，这里是兜底
+		done := d.done
+		d.close()
+		done(true)
+		return false
+	}
+	d.draw(gtx, th)
+	return true
+}
+
+// draw 铺遮罩、抬起卡片、画内容。
+func (d *riskDialog) draw(gtx layout.Context, th *material.Theme) {
+	pp := paperOf()
+	paint.FillShape(gtx.Ops, color.NRGBA{R: pp.scrim.R, G: pp.scrim.G, B: pp.scrim.B, A: overlayScrimAlpha},
+		clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Op())
+	card := riskCardBox(gtx)
+	d.card = card
+	rad := gtx.Dp(unit.Dp(pp.rCard))
+	paperShadow(gtx, card, rad, 14, 8, 0x38)
+	paperPanel(gtx, card, rad, gtx.Dp(1), pp.card, pp.hairline)
+	off := op.Offset(card.Min).Push(gtx.Ops)
+	defer off.Pop()
+	gtx.Constraints = layout.Exact(card.Size())
+	riskCard(gtx, th, d)
+}
+
+// askPermRisk 主窗的入口（Logo 菜单 / 托盘菜单的权限子项）：选中 full-access 时先开卡，
+// 确认之后才改档。命令 `/permission full-access` 不走这里——手打完整命令是明确意图。
+func (u *UI) askPermRisk(level string) {
+	// 卡收起后把焦点还给输入栏：焦点停在已经消失的卡片锚点上，键盘会一段时间没处落。
+	u.risk.after = func() { u.focusPending = true }
+	u.risk.ask(func(ok bool) {
+		if !ok {
+			return
+		}
+		u.setLevelHot(level)
+	})
+}
+
+// riskCardBox 卡片盒：定宽定高、居中，再在视口内夹取——矮窗里整卡缩小、清单区自滚。
+func riskCardBox(gtx layout.Context) image.Rectangle {
+	margin := gtx.Dp(overlayCardMargindp)
+	avail := gtx.Constraints.Max
+	w := gtx.Dp(riskCardWdp)
+	if lim := avail.X - 2*margin; w > lim {
+		w = lim
+	}
+	if w < 1 {
+		w = avail.X
+	}
+	h := gtx.Dp(riskCardHdp)
+	if lim := avail.Y - 2*margin; h > lim {
+		h = lim
+	}
+	if h < 1 {
+		h = avail.Y
+	}
+	card := image.Rect(0, 0, w, h)
+	return card.Add(image.Pt((avail.X-card.Dx())/2, (avail.Y-card.Dy())/2))
+}
+
+// riskCard 卡片内容：标题行 + 可滚正文（总述 / 分项 / 作用域 / 提示）+ 勾选 + 底行按钮。
+func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dimensions {
+	return layout.UniformInset(unit.Dp(riskCardPadDp)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return riskWarnIcon(gtx, th, unit.Dp(18))
+					}),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.X = 0
+						l := material.Label(th, paperSectionSp(th), i18n.T("ui.risk.title"))
+						l.Font.Weight = font.Bold
+						l.Color = paperOf().text
+						return l.Layout(gtx)
+					}),
+				)
+			}),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return d.list.Layout(gtx, len(riskCaps)+3, func(gtx layout.Context, i int) layout.Dimensions {
+					switch {
+					case i == 0:
+						return riskNote(gtx, th, i18n.T("ui.risk.lead"), paperOf().text2, paperNoteSp(th), 3)
+					case i <= len(riskCaps):
+						lbl, desc := riskCaps[i-1][0], riskCaps[i-1][1]
+						return riskCapRow(gtx, th, lbl, desc)
+					case i == len(riskCaps)+1:
+						return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return riskNote(gtx, th, i18n.T("ui.risk.scope"), paperOf().text, paperNoteSp(th), 3)
+						})
+					default:
+						return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return riskNote(gtx, th, i18n.T("ui.risk.hint"), paperOf().text3, paperNoteSp(th), 2)
+						})
+					}
+				})
+			}),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return paperCheckBox(th, &d.check, "")(gtx)
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						l := material.Label(th, paperNoteSp(th), i18n.T("ui.risk.check"))
+						l.Color = paperOf().text
+						l.MaxLines = 2
+						return l.Layout(gtx)
+					}),
+				)
+			}),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, layout.Spacer{}.Layout),
+					layout.Rigid(paperButton(th, &d.deny, i18n.T("ui.common.cancel"), paperBtnSecondary, true)),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						// 未勾选时用中性底：危险色压在禁用态上会调成一片发暗的砖色，
+						// 读起来像「能点但坏了」。勾上之后才是那个红色实底。
+						kind := paperBtnSecondary
+						if d.check.Value {
+							kind = paperBtnDanger
+						}
+						return paperButton(th, &d.allow, i18n.T("ui.risk.confirm"), kind, d.check.Value)(gtx)
+					}),
+				)
+			}),
+		)
+	})
+}
+
+// riskNote 一段说明文字（可折行，行数上限防矮窗里无限长）。
+func riskNote(gtx layout.Context, th *material.Theme, text string, col color.NRGBA, size unit.Sp, max int) layout.Dimensions {
+	l := material.Label(th, size, text)
+	l.MaxLines = max
+	l.Color = col
+	return l.Layout(gtx)
+}
+
+// riskCapRow 一行分项：标签列定宽加粗，说明折行。
+func riskCapRow(gtx layout.Context, th *material.Theme, labelKey, descKey string) layout.Dimensions {
+	pp := paperOf()
+	return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				w := gtx.Dp(riskCapWdp)
+				gtx.Constraints = layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, gtx.Constraints.Max.Y)}
+				l := material.Label(th, paperNoteSp(th), i18n.T(labelKey))
+				l.Font.Weight = font.Bold
+				l.Color = pp.text
+				return l.Layout(gtx)
+			}),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = 0
+				l := material.Label(th, paperNoteSp(th), i18n.T(descKey))
+				l.MaxLines = 2
+				l.Color = pp.text2
+				return l.Layout(gtx)
+			}),
+		)
+	})
+}
+
+// riskWarnIcon 警示圆标：危险色实底 + 感叹号。不用 emoji——各平台字形不一，且与
+// 主窗的图标体系不搭。
+func riskWarnIcon(gtx layout.Context, th *material.Theme, size unit.Dp) layout.Dimensions {
+	pp := paperOf()
+	d := gtx.Dp(size)
+	box := image.Rect(0, 0, d, d)
+	paint.FillShape(gtx.Ops, pp.danger, clip.Ellipse{Min: box.Min, Max: box.Max}.Op(gtx.Ops))
+	l := material.Label(th, unit.Sp(float32(size)*0.62), "!")
+	l.Font.Weight = font.Bold
+	l.Color = pp.accentFg
+	gtx.Constraints = layout.Exact(box.Size())
+	return layout.Center.Layout(gtx, l.Layout)
+}

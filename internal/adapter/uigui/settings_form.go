@@ -63,6 +63,8 @@ type settingsForm struct {
 	// 的工具名（"" = 无）——确认态不落快照，故不随 Revision 走。
 	polSegs    map[string]*segmented
 	polConfirm string
+	// risk 危险档确认卡（MODE-3）：权限选择器里选到 full-access 时先过它。
+	risk riskDialog
 
 	// 外部代理页（D270/A1）：清单 / 可用性 / 缺省 / 字段级编辑。改配置与探 PATH 同步做；
 	// 「测试连接」要起一个真进程，走异步通道（delegateRes），不卡窗口。

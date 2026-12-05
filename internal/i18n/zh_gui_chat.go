@@ -203,4 +203,20 @@ var zhGuiChatTexts = map[string]string{
 	"ui.history.messages_count":       "{n} 条",
 	"ui.img.attach_unwired":           `未接入附件库`,
 	"ui.history.tree_edit":            "树编辑",
+
+	// ── 危险档确认卡（riskconfirm.go，MODE-3）
+	"ui.risk.title":      "切换到完全访问？",
+	"ui.risk.lead":       "这一档下工具调用不再逐次询问，以下操作会直接进行：",
+	"ui.risk.files":      "文件",
+	"ui.risk.files_desc": "读取、修改、删除任意位置的文件",
+	"ui.risk.cmd":        "命令",
+	"ui.risk.cmd_desc":   "执行系统命令、安装或修改系统设置",
+	"ui.risk.net":        "网络",
+	"ui.risk.net_desc":   "访问网站、发送数据",
+	"ui.risk.conn":       "连接器",
+	"ui.risk.conn_desc":  "调用已启用的 MCP 服务",
+	"ui.risk.scope":      "此后所有会话都按此档运行，直到你改回。",
+	"ui.risk.hint":       "仅建议在你信任当前任务时使用。",
+	"ui.risk.check":      "我已了解风险，并对自己的数据安全负责",
+	"ui.risk.confirm":    "切换到完全访问",
 }

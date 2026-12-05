@@ -19,6 +19,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -42,6 +43,11 @@ func TestReviewShots(t *testing.T) {
 	shotModeChip(t, filepath.Join(dir, "mode-chip-pick.png"), 720, false, true)
 	shotModeChip(t, filepath.Join(dir, "mode-chip-dark.png"), 720, true, true)
 	shotModeChipExpanded(t, filepath.Join(dir, "mode-chip-expanded.png"))
+	// MODE-3：全放行确认卡（主窗与设置窗各一张，外加矮窗看正文滚动）。
+	shotRisk(t, filepath.Join(dir, "risk-light.png"), 720, 460, false)
+	shotRisk(t, filepath.Join(dir, "risk-dark.png"), 720, 460, true)
+	shotRisk(t, filepath.Join(dir, "risk-narrow.png"), 460, 300, false)
+	shotSettingsRisk(t, filepath.Join(dir, "risk-settings.png"))
 }
 
 // shotModeChip 输入栏档位 chip 的出图：open = 三档列表展开。
@@ -75,6 +81,37 @@ func shotModeChip(t *testing.T, path string, w int, dark, open bool) {
 	u.layout(gtx)
 	q.Frame(ops)
 	gtx, ops = frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	gtx, ops = frameGtxSize(q.Source(), w, h)
+	u.layout(gtx)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
+}
+
+// shotRisk 危险档确认卡的出图：主窗在卡背后照常摆着，看遮罩与卡片的关系。
+func shotRisk(t *testing.T, path string, w, h int, dark bool) {
+	t.Helper()
+	u := newFrameUI()
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
+	}
+	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "strict"} }
+	u.pillAlpha = 1
+	u.followTail = true
+	u.m.addMsg(blockUser, "帮我清一下构建缓存", "u1")
+	u.m.addMsg(blockAssistant, "这个要动到系统目录，先说一声。", "a1")
+	q := new(input.Router)
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	u.risk.ask(func(bool) {})
+	gtx, ops := frameGtxSize(q.Source(), w, h)
 	u.layout(gtx)
 	q.Frame(ops)
 	gtx, ops = frameGtxSize(q.Source(), w, h)
@@ -118,6 +155,33 @@ func shotRedraw(t *testing.T, path string, w int, dark bool) {
 	}
 	gtx, ops := frameGtxSize(q.Source(), w, h)
 	u.layout(gtx)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
+}
+
+// shotSettingsRisk 设置窗里的同一枚卡：叠在权限选择器之上（选到全放行时选择器不关）。
+func shotSettingsRisk(t *testing.T, path string) {
+	t.Helper()
+	u := newHeadless(t, Options{
+		Settings:      func() SettingsSnapshot { return fillSnapshot() },
+		ApplySettings: func(SettingsPatch) ([]port.Command, error) { return nil, nil },
+	})
+	restoreLight(t)
+	f := newSettingsForm(u)
+	f.page = 0 // 常规页：权限字段在这里
+	f.pick.open = true
+	f.pick.title = i18n.T("ui.page.general.perm_label")
+	f.pick.field = &f.perm
+	f.risk.ask(func(bool) {})
+	q := new(input.Router)
+	w, h := 860, 620
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		settingsFrame(frameWith(gtx, ops), testTheme(), u, f)
+		q.Frame(ops)
+	}
+	gtx, ops := frameGtxSize(q.Source(), w, h)
+	settingsFrame(frameWith(gtx, ops), testTheme(), u, f)
 	q.Frame(ops)
 	snapOps(t, path, w, h, ops)
 }

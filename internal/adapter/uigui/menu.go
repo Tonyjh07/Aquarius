@@ -419,8 +419,15 @@ func (u *UI) openOverlayAction(ctx *bubbleMenuCtx, mode conversation.KeepMode, p
 func menuDispatch(u *UI, r uintptr) {
 	// 权限子菜单（D73）：cmdPermBase+i → /permission permLevels[i]（与键入同路径——
 	// D22 config 写回 + Agent 热切换，菜单只做呈现与勾选）。
+	// 进 full-access 先过确认卡（MODE-3）：菜单是一次误点就能完成的操作，而这个档位
+	// 此后对所有会话免确认。这里只投消息——托盘线程不能直接改界面状态。
 	if r >= cmdPermBase && r < cmdPermBase+uintptr(len(permLevels)) {
-		_ = u.post(inputMsg{text: commandLine(uiCmdPermission, permLevels[r-cmdPermBase])})
+		lv := permLevels[r-cmdPermBase]
+		if lv == "full-access" && permLevelOf(u) != "full-access" {
+			_ = u.post(riskMsg{level: lv})
+			return
+		}
+		_ = u.post(inputMsg{text: commandLine(uiCmdPermission, lv)})
 		return
 	}
 	switch r {

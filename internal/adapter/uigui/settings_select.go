@@ -180,6 +180,12 @@ func (f *settingsForm) pickerFrame(gtx layout.Context, th *material.Theme) (layo
 	}
 	for i := 0; i < n; i++ {
 		if p.buttons[i].Clicked(gtx) {
+			// 权限选择器选到 full-access：先过确认卡（MODE-3）。弹层不关——取消之后
+			// 用户还在选择器里，可以直接挑别的档。
+			if f.riskNeeded(c, i) {
+				f.askPermRisk(c, c.values[i])
+				return layout.Dimensions{}, false
+			}
 			c.choose(i)
 			f.closePicker()
 			return layout.Dimensions{}, false

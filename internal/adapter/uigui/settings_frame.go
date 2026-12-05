@@ -106,13 +106,26 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 			dims, _ := f.moduleEditorFrame(gtx, th)
 			return dims
 		}),
-		// 枚举选择器弹层与编辑弹窗同层（也是模态，也是整窗遮罩）。两者互斥：编辑弹窗
-		// 开着时选择器按钮在背景里，点不到，故不会同时出现。
+		// 选择器弹层与危险档确认卡（都是模态，也都铺整窗遮罩）。
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-			dims, _ := f.pickerFrame(gtx, th)
-			return dims
+			f.overlayLayers(gtx, th)
+			return layout.Dimensions{}
 		}),
 	)
+}
+
+// overlayLayers 次窗的两层模态：枚举选择器与危险档确认卡（MODE-3）。
+//
+// 顺序即命中次序：确认卡必须后登记——它可能叠在选择器之上（选到 full-access 时选择器
+// 不关），先登记的话选择器的整窗输入区会挡在卡前面。
+//
+// 卡在屏时选择器整层不画：两张卡几乎同心，卡本身就会盖住它，再画一遍只是叠出第二层
+// 遮罩（背景被压暗两次，比主窗那张深一截）。
+func (f *settingsForm) overlayLayers(gtx layout.Context, th *material.Theme) {
+	if !f.risk.open {
+		f.pickerFrame(gtx, th)
+	}
+	f.risk.frame(gtx, th)
 }
 
 // syncPageSnapshots 各管理面的帧首同步（Revision 变了才重建行/按钮，同历史窗规则）。
