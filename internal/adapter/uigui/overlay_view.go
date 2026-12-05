@@ -269,7 +269,7 @@ func overlayBody(gtx layout.Context, th *material.Theme, ov *overlayState, st *h
 		gtx.Execute(key.FocusCmd{Tag: &ov.tag})
 	}
 	if ov.page == overlayPageParts {
-		return ov.partsBody(gtx, th)
+		return ov.partsBody(gtx, th, u)
 	}
 	blocks := ov.shown()
 	return ov.shownList.Layout(gtx, len(blocks), func(gtx layout.Context, i int) layout.Dimensions {

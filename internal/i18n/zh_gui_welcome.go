@@ -49,6 +49,7 @@ var zhGuiWelcomeTexts = map[string]string{
 	"ui.overlay.parts.tool_unrun":    "未执行",
 	"ui.overlay.parts.server":        "服务端工具 · {tool}",
 	"ui.overlay.parts.attach":        "{kind} · {name} · {size}",
+	"ui.overlay.parts.attach_meta":   "{kind} · {mime} · {size}",
 	"ui.overlay.parts.kind.image":    "图片",
 	"ui.overlay.parts.kind.doc":      "文档",
 	"ui.overlay.parts.kind.audio":    "音频",

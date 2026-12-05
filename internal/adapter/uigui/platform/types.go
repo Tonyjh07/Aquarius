@@ -75,6 +75,9 @@ const (
 	// PurposeExchangeBatchExport 批量导出（左栏选择态）：落点固定写一份 aqx 备份，只回传
 	// 路径（不参与格式档位——备份只能是无损归档，其余格式的容器装不下多会话）。
 	PurposeExchangeBatchExport
+	// PurposeImageSave 图片预览窗的「另存为」（D379）：落点由用户选，字节原样写出
+	// （不解码重编码——另存的是那张图，不是预览用的缩放结果）。
+	PurposeImageSave
 )
 
 // FileFilter 文件对话框的一项过滤器：显示名 + 分号分隔的通配符（如 `*.aqx;*.zip`）。

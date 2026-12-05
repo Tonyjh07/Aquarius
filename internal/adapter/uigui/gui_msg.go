@@ -84,6 +84,9 @@ type (
 	quitMsg struct{}
 	// showExpandMsg 呼出（托盘/快捷键从隐藏唤起）：展开输入栏 + 焦点入栏（§15.1）。
 	showExpandMsg struct{}
+	// openImageMsg 打开图片预览（D379）：历史窗分片页点缩略图。开窗动作归主窗事件
+	// 循环——历史窗 goroutine 只能投递，不能直接动 wins。
+	openImageMsg struct{ ref imgRef }
 	// toggleExpandMsg 快捷键在窗口可见时：展开 ↔ 收起互切（§15.1）。
 	toggleExpandMsg struct{}
 	// themeMsg 主题档切换（设置窗保存/启动校正；mode = system|light|dark）。
@@ -203,6 +206,8 @@ func (u *UI) apply(msg uiMsg) bool {
 		close(m.done)
 	case showExpandMsg:
 		u.beginExpand() // 呼出 = 召回 + 展开（D50 召回、D54 动画）
+	case openImageMsg:
+		u.openImage(m.ref) // D379：历史窗分片页 → 预览次窗（单实例，原地换图）
 	case toggleExpandMsg:
 		u.toggleExpand() // 互切；动画中反向续跑（D54）
 	case themeMsg:

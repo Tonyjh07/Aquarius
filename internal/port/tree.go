@@ -125,6 +125,17 @@ type ToolPartView struct {
 	Done   bool
 	OK     bool
 	Result string // 输出（OK）或错误全文（!OK）
+	// Images 本次调用产出的图片（D169：截屏 / 读图类工具），按产生序。
+	Images []ImageRefView
+}
+
+// ImageRefView 一张工具产出的图片的展示投影（D199/D169）：字节在附件库，按哈希取；
+// 不含路径（内容寻址，路径是存储实现的事）。
+type ImageRefView struct {
+	Hash string
+	MIME string
+	Name string
+	Size int64
 }
 
 // AttachmentPartView 附件分片的展示投影：序号沿用 `NodeAttachments` 的编号规则

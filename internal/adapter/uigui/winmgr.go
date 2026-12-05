@@ -461,11 +461,14 @@ func (u *UI) runSecondary(w *app.Window, key winKey, ctl *winHandle, title strin
 	var iview *imageViewState
 	if k == winImage {
 		// D207：图片预览帧状态（Esc = 真关窗）；解码 goroutine 完成后请求本窗重绘。
+		// D379：另存为的保存框落点经专用通道回本窗。
 		iview = newImageViewState(ctl.requestClose, w.Invalidate)
+		iview.picks = u.imagePicks
 	}
 	var hist *historyState
 	if k == winHistory {
 		hist = newHistoryState(u) // D112/S3：会话历史帧状态（仅本窗 goroutine 读写）
+		hist.inval = w.Invalidate // D379：分片页缩略图解码完成后请本窗重绘
 	}
 	var welc *welcomeForm
 	if k == winWelcome {

@@ -49,6 +49,7 @@ var enGuiWelcomeTexts = map[string]string{
 	"ui.overlay.parts.tool_unrun":    "Not run",
 	"ui.overlay.parts.server":        "Server tool · {tool}",
 	"ui.overlay.parts.attach":        "{kind} · {name} · {size}",
+	"ui.overlay.parts.attach_meta":   "{kind} · {mime} · {size}",
 	"ui.overlay.parts.kind.image":    "Image",
 	"ui.overlay.parts.kind.doc":      "Document",
 	"ui.overlay.parts.kind.audio":    "Audio",

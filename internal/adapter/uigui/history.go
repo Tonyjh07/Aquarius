@@ -55,6 +55,11 @@ type historyState struct {
 	// partFolds 分片页签的逐片开合状态，按节点缓存（D378）：关掉遮罩再开同一节点仍
 	// 保持上次展开的那几片——思考与工具详情默认收起，展开是用户的视图选择。
 	partFolds map[conversation.MessageID]map[int]bool
+	// thumbs 分片页的缩略图缓存（D379）：状态本窗独占、解码在后台，结果经互斥槽回投。
+	// 不能借主窗那份缓存——那是主窗事件循环独占的 map。
+	thumbs *ovThumbs
+	// inval 请本窗重绘（缩略图后台解码完成后调用；winmgr 注入，测试与无窗路径 nil）。
+	inval func()
 	// 状态栏控件（− / ＋ / 装下整树 / 回到初始态 / 三个聚焦域：D128、D140）。
 	btnMinus, btnPlus, btnHome widget.Clickable
 	btnSeed, btnLine, btnNode  widget.Clickable
@@ -109,6 +114,7 @@ func newHistoryState(u *UI) *historyState {
 		budget:    relDefaultBudget,
 		graph:     newRelGraph(),
 		partFolds: map[conversation.MessageID]map[int]bool{},
+		thumbs:    newOvThumbs(),
 	}
 	// 问句区竖向可滚（layout.List 的零值轴是**横向**，不显式设会变成横滚 + 横向滚动条）。
 	st.cfm.promptList.List.Axis = layout.Vertical

@@ -20,6 +20,8 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -30,8 +32,10 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui/platform"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
@@ -55,6 +59,13 @@ type imgDecodeResult struct {
 	img image.Image
 	pix image.Point // 原始像素尺寸
 	err string      // 非空 = 失败原因（用户可见中文）
+}
+
+// imgSaveResult 另存结果（写盘 goroutine → 本窗帧循环，D379）：msg 为一行用户可见文字，
+// bad 表示失败（状态行转错误色）。
+type imgSaveResult struct {
+	msg string
+	bad bool
 }
 
 // imageViewState winImage 次窗的自持帧状态（runSecondary 创建、仅该窗 goroutine 读写）。
@@ -82,15 +93,24 @@ type imageViewState struct {
 	close    func()          // 关闭动作（Esc）
 	inval    func()          // 重绘请求（解码 goroutine 完成后调用）
 	focused  bool            // 是否已把键盘焦点投到本窗输入区（Esc 需要键盘焦点）
+
+	// 另存为（D379）：picks = 保存框落点（平台线程 → 本窗），saveRes = 写盘结果
+	// （goroutine → 本窗），status/stErr = 最近一次结果的一行字与成败着色。
+	picks   chan string
+	saveRes chan imgSaveResult
+	btnSave widget.Clickable
+	status  string
+	stErr   bool
 }
 
 // newImageViewState 构造 winImage 帧状态（close/inval 由次窗装配处给）。
 func newImageViewState(closeFn, inval func()) *imageViewState {
 	return &imageViewState{
-		res:   make(chan imgDecodeResult, 1),
-		zoom:  1,
-		close: closeFn,
-		inval: inval,
+		res:     make(chan imgDecodeResult, 1),
+		saveRes: make(chan imgSaveResult, 1),
+		zoom:    1,
+		close:   closeFn,
+		inval:   inval,
 	}
 }
 
@@ -265,9 +285,10 @@ func (st *imageViewState) events(gtx layout.Context) {
 	}
 }
 
-// imgViewFrame winImage 单帧：标题行 + 图片视口 + 底部提示行。
+// imgViewFrame winImage 单帧：标题行（含「另存为」）+ 图片视口 + 底部状态/提示行。
 func imgViewFrame(gtx layout.Context, th *material.Theme, u *UI, st *imageViewState) layout.Dimensions {
 	st.sync(u)
+	st.saveFrame(gtx, u) // D379：按钮点击 / 保存框落点 / 写盘结果
 	pp := paperOf()
 	return layout.Stack{}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
@@ -279,14 +300,21 @@ func imgViewFrame(gtx layout.Context, th *material.Theme, u *UI, st *imageViewSt
 			return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						title := i18n.T("ui.chat.none_selected")
-						if c := st.applied; c != nil {
-							title = c.title
-						}
-						l := material.Label(th, paperBodySp(th), title)
-						l.Color = pp.text2
-						l.MaxLines, l.Truncator = 1, "…"
-						return l.Layout(gtx)
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								title := i18n.T("ui.chat.none_selected")
+								if c := st.applied; c != nil {
+									title = c.title
+								}
+								l := material.Label(th, paperBodySp(th), title)
+								l.Color = pp.text2
+								l.MaxLines, l.Truncator = 1, "…"
+								return l.Layout(gtx)
+							}),
+							layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
+							layout.Rigid(paperButton(th, &st.btnSave, i18n.T("ui.img.save"),
+								paperBtnSecondary, st.applied != nil)),
+						)
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -294,8 +322,10 @@ func imgViewFrame(gtx layout.Context, th *material.Theme, u *UI, st *imageViewSt
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(th, paperNoteSp(th), i18n.T("ui.img.view_hint"))
-						l.Color = pp.text3
+						// 另存的结果占这一行（成功/失败），否则它就是操作提示。
+						text, col := st.footerText(pp)
+						l := material.Label(th, paperNoteSp(th), text)
+						l.Color = col
 						l.MaxLines, l.Truncator = 1, "…"
 						return l.Layout(gtx)
 					}),
@@ -303,6 +333,129 @@ func imgViewFrame(gtx layout.Context, th *material.Theme, u *UI, st *imageViewSt
 			})
 		}),
 	)
+}
+
+// footerText 底部一行：有另存结果就报结果（失败转错误色），否则是操作提示。
+func (st *imageViewState) footerText(pp paperPalette) (string, color.NRGBA) {
+	if st.status != "" {
+		if st.stErr {
+			return st.status, pp.danger
+		}
+		return st.status, pp.text2
+	}
+	return i18n.T("ui.img.view_hint"), pp.text3
+}
+
+// saveFrame 另存为的每帧动作：写盘结果、保存框落点、按钮点击（必须先读按钮再布局）。
+func (st *imageViewState) saveFrame(gtx layout.Context, u *UI) {
+	select {
+	case r := <-st.saveRes:
+		st.status, st.stErr = r.msg, r.bad
+	default:
+	}
+	if st.picks != nil {
+		select {
+		case path := <-st.picks:
+			st.startSave(u, path)
+		default:
+		}
+	}
+	if st.btnSave.Clicked(gtx) && st.applied != nil {
+		st.requestSave(u)
+	}
+}
+
+// requestSave 打开保存框：预填原名（缺扩展名时按媒体类型补），过滤器只留这一档。
+// 落点经 platform.PurposeImageSave 回本窗（见 platHost.FilePicked）。
+func (st *imageViewState) requestSave(u *UI) {
+	c := st.applied
+	if c == nil {
+		return
+	}
+	name := strings.TrimSpace(c.ref.name)
+	if name == "" {
+		name = "image"
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	if ext == "" {
+		ext = imgExtOfMIME(c.ref)
+	}
+	if ext != "" && !strings.HasSuffix(strings.ToLower(name), ext) {
+		name += ext
+	}
+	pattern := "*" + ext
+	if ext == "" {
+		pattern = "*.*"
+	}
+	st.status, st.stErr = "", false
+	u.plat.RequestSaveFile(platform.SaveRequest{
+		Purpose: platform.PurposeImageSave,
+		Title:   i18n.T("ui.img.save_title"),
+		Name:    name,
+		DefExt:  strings.TrimPrefix(ext, "."),
+		Filters: []platform.FileFilter{{Label: i18n.T("ui.img.save_filter"), Pattern: pattern}},
+	})
+}
+
+// startSave 起一次后台写盘（原字节照抄，不重编码——另存的是那张图，不是预览缩放结果）。
+func (st *imageViewState) startSave(u *UI, path string) {
+	c := st.applied
+	if c == nil || path == "" {
+		return
+	}
+	ref := c.ref
+	go func() {
+		res := imgSaveResult{msg: i18n.Tf("ui.img.save_ok", "path", path)}
+		if err := writeImageFile(u, ref, path); err != nil {
+			res = imgSaveResult{msg: i18n.Tf("ui.img.save_fail", "err", err.Error()), bad: true}
+		}
+		select {
+		case st.saveRes <- res:
+		default: // 缓冲已满：更晚的结果会来，本份丢弃
+		}
+		if st.inval != nil {
+			st.inval()
+		}
+	}()
+}
+
+// writeImageFile 把图的原始字节写到 path（后台 goroutine；只读不可变输入）。
+func writeImageFile(u *UI, ref imgRef, path string) error {
+	rc, err := u.openImg(ref)
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, rc); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// imgExtOfMIME 媒体类型 → 扩展名（带点）；认不出返回空串。
+func imgExtOfMIME(ref imgRef) string {
+	mime := ""
+	if ref.blob != nil {
+		mime = strings.ToLower(ref.blob.MIME)
+	}
+	switch mime {
+	case "image/png":
+		return ".png"
+	case "image/jpeg", "image/jpg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "image/bmp":
+		return ".bmp"
+	}
+	return ""
 }
 
 // viewportFrame 图片视口：下沉面 + 图（或加载/错误提示）+ 视口内输入区。

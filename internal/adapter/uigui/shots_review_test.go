@@ -8,11 +8,16 @@ package uigui
 // 设置窗「记忆」页（D372 上线后一直没做过人眼验收）。
 
 import (
+	"bytes"
+	"context"
 	"image"
+	"image/color"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gioui.org/gpu/headless"
 	"gioui.org/io/input"
@@ -56,7 +61,107 @@ func TestReviewShots(t *testing.T) {
 	shotOverlayParts(t, filepath.Join(dir, "overlay-parts-light.png"), false, false)
 	shotOverlayParts(t, filepath.Join(dir, "overlay-parts-open.png"), false, true)
 	shotOverlayParts(t, filepath.Join(dir, "overlay-parts-dark.png"), true, true)
+	// HIST-2：分片页里的图（附件图 + 工具产出的两张图），以及预览窗的「另存为」。
+	shotOverlayPartsImages(t, filepath.Join(dir, "overlay-parts-images.png"), false)
+	shotImageViewSave(t, filepath.Join(dir, "image-save-light.png"), false)
+	shotImageViewSave(t, filepath.Join(dir, "image-save-dark.png"), true)
 }
+
+// shotImageViewSave 图片预览窗带「另存为」与结果行的出图（浅色/深色）。
+func shotImageViewSave(t *testing.T, path string, dark bool) {
+	t.Helper()
+	u := newFrameUI()
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
+	}
+	u.opts.Blobs = shotBlobs{"h1": pngBytes(t, 240, 160, color.NRGBA{R: 0x4c, G: 0x8d, B: 0xf6, A: 0xff})}
+	u.imageView.Store(&imageContent{
+		title: "screen.png",
+		ref: imgRef{blob: &conversation.BlobRef{Hash: "h1", MIME: "image/png", Name: "screen.png"},
+			name: "screen.png"},
+	})
+	st := newImageViewState(nil, nil)
+	st.status = i18n.Tf("ui.img.save_ok", "path", "D:/图片/screen.png")
+	q := new(input.Router)
+	for i := 0; i < 20; i++ {
+		gtx, ops := frameGtxSize(q.Source(), 700, 480)
+		imgViewFrame(gtx, u.th, u, st)
+		q.Frame(ops)
+		time.Sleep(10 * time.Millisecond) // 等预览解码回投（inval 在测试里为 nil）
+		if i == 19 {
+			snapOps(t, path, 700, 480, ops)
+		}
+	}
+}
+
+// shotOverlayPartsImages 分片页图片的出图：附件图与工具图都要出缩略图（解码先经后台
+// goroutine，循环渲几帧等它落地）。
+func shotOverlayPartsImages(t *testing.T, path string, dark bool) {
+	t.Helper()
+	g := relFixtureGraph()
+	parts := map[conversation.MessageID][]port.PartView{
+		"a1": {
+			{Kind: conversation.PartText, Text: "先看这张图："},
+			{Kind: conversation.PartImage, Att: &port.AttachmentPartView{
+				Kind: conversation.PartImage, Hash: "h1", MIME: "image/png",
+				Name: "screen.png", Size: 4096,
+			}},
+			{Kind: conversation.PartTool, Tool: &port.ToolPartView{
+				Name: "screenshot", Args: `{"window":"main"}`, Done: true, OK: true, Result: "已截图",
+				Images: []port.ImageRefView{
+					{Hash: "h2", MIME: "image/png", Name: "shot-1.png", Size: 4096},
+					{Hash: "h3", MIME: "image/png", Name: "shot-2.png", Size: 4096},
+				},
+			}},
+		},
+	}
+	tree := fakeRelTree{g: g, texts: map[conversation.MessageID]string{"a1": "先看这张图："}, parts: parts}
+	u := newHistUI(tree, fakeLister(nil))
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
+	}
+	u.opts.Blobs = shotBlobs{
+		"h1": pngBytes(t, 240, 160, color.NRGBA{R: 0x4c, G: 0x8d, B: 0xf6, A: 0xff}),
+		"h2": pngBytes(t, 200, 200, color.NRGBA{R: 0xe8, G: 0x8a, B: 0x3c, A: 0xff}),
+		"h3": pngBytes(t, 160, 240, color.NRGBA{R: 0x5a, G: 0xb8, B: 0x7a, A: 0xff}),
+	}
+	st := newHistoryState(u)
+	q := new(input.Router)
+	histFrameFor(q, u, st)
+	st.openOverlay(u, "a1", conversation.Fresh, overlayPageParts)
+	st.ov.folds[2] = true // 展开工具，露出结果里的两张图
+	for i := 0; i < 30; i++ {
+		gtx, ops := frameGtxSize(q.Source(), 720, 560)
+		historyFrame(gtx, u.th, u, st)
+		q.Frame(ops)
+		time.Sleep(10 * time.Millisecond) // 等后台解码回投（本窗 inval 在测试里为 nil）
+		if i == 29 {
+			snapOps(t, path, 720, 560, ops)
+		}
+	}
+}
+
+// shotBlobs 出图用的附件库：按哈希给一张现成的 PNG。
+type shotBlobs map[string][]byte
+
+func (b shotBlobs) Put(context.Context, io.Reader, string, string) (conversation.BlobRef, error) {
+	return conversation.BlobRef{}, nil
+}
+func (b shotBlobs) Get(_ context.Context, ref conversation.BlobRef) (io.ReadCloser, error) {
+	data, ok := b[ref.Hash]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return io.NopCloser(bytes.NewReader(data)), nil
+}
+func (b shotBlobs) Stat(context.Context, conversation.BlobRef) (bool, error) { return true, nil }
+func (b shotBlobs) GC(context.Context, map[string]bool) error                { return nil }
 
 // shotOverlayParts 历史窗遮罩分片页的出图：expanded = 展开思考片与成功工具片。
 func shotOverlayParts(t *testing.T, path string, dark, expanded bool) {

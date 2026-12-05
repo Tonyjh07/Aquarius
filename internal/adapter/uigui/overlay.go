@@ -110,6 +110,11 @@ type overlayState struct {
 	// 分片页签的滚动与逐片开合控件（按 part 序缓存，开卡时定长）。
 	partList widget.List
 	partRows []*widget.Clickable
+	// 分片页的图片（D379）：缩略图缓存借 historyState 那一份（本窗独占、跨遮罩存活），
+	// 格子点击件按片序/图序缓存；inval = 本窗重绘（解码完成后由后台 goroutine 调用）。
+	thumbs    *ovThumbs
+	imgClicks map[partImgKey]*widget.Clickable
+	inval     func()
 
 	// 模板页签（D154）：人格编辑区现状 + 页脚两钮 + 反馈行。编辑区只在打开遮罩且
 	// 是 persona 时构造（首次切页签或开卡即建），关遮罩随遮罩一起丢弃。
@@ -165,6 +170,8 @@ func (st *historyState) openOverlay(u *UI, id conversation.MessageID, mode conve
 		trigger:     trigger,
 		cache:       map[string][]mdBlock{},
 		parts:       u.opts.Tree.NodeParts(id),
+		thumbs:      st.thumbs,
+		inval:       st.inval,
 	}
 	ov.prepareParts(st)
 	if persona && ov.page == overlayPageTemplate {
@@ -357,7 +364,7 @@ func (ov *overlayState) actions(gtx layout.Context, st *historyState, u *UI) {
 		wakeFrame(gtx)
 	}
 	if ov.page == overlayPageParts {
-		ov.partClicks(gtx) // 逐片开合（分片页只读：这里不消费提交与方式）
+		ov.partClicks(gtx, u) // 逐片开合与图片点击（分片页只读：这里不消费提交与方式）
 	}
 	if ov.persona && ov.tabTemplate.Clicked(gtx) {
 		ov.page = overlayPageTemplate

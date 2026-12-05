@@ -403,7 +403,9 @@ func TestNodeParts(t *testing.T) {
 			}},
 			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
 				CallID: "c2", Name: "shell", Args: []byte(`{"cmd":"ls"}`),
-				Result: &tool.Result{CallID: "c2", OK: false, Err: "denied"},
+				Result: &tool.Result{CallID: "c2", OK: false, Err: "denied", Images: []tool.ImageRef{
+					{Hash: "h2", MIME: "image/png", Name: "shot.png", Size: 1024},
+				}},
 			}},
 			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
 				CallID: "c3", Name: "later", Args: []byte(`{}`), // 未执行：Result 为 nil
@@ -449,6 +451,8 @@ func TestNodeParts(t *testing.T) {
 	}
 	if tp := got[3].Tool; tp == nil || tp.OK || tp.Result != "denied" {
 		t.Fatalf("失败工具片 = %+v", got[3].Tool)
+	} else if len(tp.Images) != 1 || tp.Images[0].Hash != "h2" || tp.Images[0].Name != "shot.png" {
+		t.Fatalf("工具产出的图 = %+v（D379 分片页按它出缩略图）", tp.Images)
 	}
 	if tp := got[4].Tool; tp == nil || tp.Done {
 		t.Fatalf("未执行工具片 = %+v（Done 必须为假，展示侧据此写「未执行」）", got[4].Tool)

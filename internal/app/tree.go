@@ -212,6 +212,14 @@ func nodeParts(m conversation.Message) []port.PartView {
 				if !tp.OK {
 					tp.Result = p.Tool.Result.Err
 				}
+				for _, im := range p.Tool.Result.Images {
+					if im.Hash == "" {
+						continue
+					}
+					tp.Images = append(tp.Images, port.ImageRefView{
+						Hash: im.Hash, MIME: im.MIME, Name: im.Name, Size: im.Size,
+					})
+				}
 			}
 			v.Tool = tp
 		case conversation.PartServer:

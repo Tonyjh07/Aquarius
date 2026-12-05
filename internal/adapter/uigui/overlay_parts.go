@@ -70,8 +70,8 @@ func (ov *overlayState) hasPartsTab() bool {
 	return len(ov.parts) == 1 && ov.parts[0].Kind != conversation.PartText
 }
 
-// partClicks 分片页的逐片开合（只处理可折叠的片；正文与附件行不参与）。
-func (ov *overlayState) partClicks(gtx layout.Context) {
+// partClicks 分片页的逐片开合与图片点击（只处理可折叠的片；正文与附件行不参与开合）。
+func (ov *overlayState) partClicks(gtx layout.Context, u *UI) {
 	changed := false
 	for i, c := range ov.partRows {
 		if i >= len(ov.parts) || !partFoldable(ov.parts[i]) {
@@ -82,6 +82,7 @@ func (ov *overlayState) partClicks(gtx layout.Context) {
 			changed = true
 		}
 	}
+	ov.partImageClick(gtx, u) // 图片格：点开预览次窗（投主窗，见 overlay_partimg.go）
 	if changed {
 		wakeFrame(gtx)
 	}
@@ -101,7 +102,7 @@ func partFoldable(p port.PartView) bool {
 }
 
 // partsBody 分片页的内容区（竖向可滚；每片之间留 8dp）。
-func (ov *overlayState) partsBody(gtx layout.Context, th *material.Theme) layout.Dimensions {
+func (ov *overlayState) partsBody(gtx layout.Context, th *material.Theme, u *UI) layout.Dimensions {
 	if len(ov.parts) == 0 {
 		l := material.Caption(th, i18n.T("ui.overlay.parts.empty"))
 		l.Color = paperOf().text2
@@ -109,13 +110,13 @@ func (ov *overlayState) partsBody(gtx layout.Context, th *material.Theme) layout
 	}
 	return ov.partList.Layout(gtx, len(ov.parts), func(gtx layout.Context, i int) layout.Dimensions {
 		return layout.Inset{Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return ov.partItem(gtx, th, i)
+			return ov.partItem(gtx, th, u, i)
 		})
 	})
 }
 
 // partItem 单个分片：按种类选铺法。顺序就是节点里的原序，不加任何分组。
-func (ov *overlayState) partItem(gtx layout.Context, th *material.Theme, i int) layout.Dimensions {
+func (ov *overlayState) partItem(gtx layout.Context, th *material.Theme, u *UI, i int) layout.Dimensions {
 	p := ov.parts[i]
 	switch p.Kind {
 	case conversation.PartThinking:
@@ -128,7 +129,7 @@ func (ov *overlayState) partItem(gtx layout.Context, th *material.Theme, i int) 
 		if p.Tool == nil {
 			return layout.Dimensions{}
 		}
-		return ov.toolPart(gtx, th, i, p.Tool)
+		return ov.toolPart(gtx, th, u, i, p.Tool)
 	case conversation.PartServer:
 		if p.Server == nil {
 			return layout.Dimensions{}
@@ -136,7 +137,7 @@ func (ov *overlayState) partItem(gtx layout.Context, th *material.Theme, i int) 
 		return ov.serverPart(gtx, th, i, p.Server)
 	}
 	if p.Att != nil {
-		return ov.attPart(gtx, th, i, p)
+		return ov.attPart(gtx, th, u, i, p)
 	}
 	return ov.textPart(gtx, th, i)
 }
@@ -201,7 +202,7 @@ func (ov *overlayState) thinkTitle(i int, p port.PartView) string {
 // toolPart 工具片：头部与主窗 chip 同一套文案（▸ 🔧 名称 · 参数首行 · 状态），展开体
 // = 参数全文 + 结果。与主窗的区别只有一处：这里不挂「运行中」的动画与确认问答——
 // 历史节点是定稿后的样子，不承载进行中的交互。
-func (ov *overlayState) toolPart(gtx layout.Context, th *material.Theme, i int, tp *port.ToolPartView) layout.Dimensions {
+func (ov *overlayState) toolPart(gtx layout.Context, th *material.Theme, u *UI, i int, tp *port.ToolPartView) layout.Dimensions {
 	open := ov.folds[i]
 	c := &toolChip{name: tp.Name, args: tp.Args, done: tp.Done, ok: tp.OK, result: tp.Result}
 	title := chipHeaderText(c, open)
@@ -233,6 +234,14 @@ func (ov *overlayState) toolPart(gtx layout.Context, th *material.Theme, i int, 
 					l := material.Body2(th, tp.Result)
 					l.Color = paperOf().text2
 					return l.Layout(gtx)
+				}))
+		}
+		// 工具产出的图（D169）：排在结果之后，点开看原图（D379）。
+		if ov.imageCount(i) > 0 {
+			children = append(children,
+				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return ov.imageFlow(gtx, th, u, i, imgChipCellDp)
 				}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
@@ -268,9 +277,10 @@ func (ov *overlayState) serverPart(gtx layout.Context, th *material.Theme, i int
 	})
 }
 
-// attPart 附件片：一行「种类 · 名字 · 大小」；文档提取文本与音频转写照同「思考」的
-// 规则可展开（默认收起——提取文本动辄上万字）。
-func (ov *overlayState) attPart(gtx layout.Context, th *material.Theme, i int, p port.PartView) layout.Dimensions {
+// attPart 附件片：图片 = 缩略图 + 名字/大小两行（点缩略图看原图，D379）；其余 = 一行
+// 「种类 · 名字 · 大小」，文档提取文本与音频转写按同「思考」的规则可展开（默认收起——
+// 提取文本动辄上万字）。
+func (ov *overlayState) attPart(gtx layout.Context, th *material.Theme, u *UI, i int, p port.PartView) layout.Dimensions {
 	a := p.Att
 	row := func(gtx layout.Context) layout.Dimensions {
 		l := material.Caption(th, i18n.Tf("ui.overlay.parts.attach",
@@ -278,6 +288,26 @@ func (ov *overlayState) attPart(gtx layout.Context, th *material.Theme, i int, p
 			"size", partSizeLabel(a.Size)))
 		l.Color = paperOf().text2
 		return l.Layout(gtx)
+	}
+	if ov.imageCount(i) > 0 && p.Text == "" {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return ov.imageCell(gtx, th, u, partImgKey{part: i}, gtx.Dp(imgChipCellDp), gtx.Dp(imgCornerDp))
+			}),
+			layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				name := material.Caption(th, a.Name)
+				name.Color = paperOf().text2
+				name.MaxLines, name.Truncator = 1, "…"
+				meta := material.Caption(th, i18n.Tf("ui.overlay.parts.attach_meta",
+					"kind", i18n.T("ui.overlay.parts.kind."+string(a.Kind)), "mime", a.MIME,
+					"size", partSizeLabel(a.Size)))
+				meta.Color = paperOf().text3
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(name.Layout),
+					layout.Rigid(layout.Spacer{Height: unit.Dp(2)}.Layout),
+					layout.Rigid(meta.Layout))
+			}))
 	}
 	if p.Text == "" {
 		return row(gtx)

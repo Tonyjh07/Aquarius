@@ -55,8 +55,13 @@ func (h *platHost) SkillPathPicked(kind platform.PickKind, path string) {
 
 // FilePicked 通用文件框结果（空 = 取消，平台侧已滤掉）：投会话进出专用通道，由历史窗
 // 帧首取走并投内核命令。filterIndex 原样带过去（-1 = 平台报不出档位）。
+// 图片预览窗的「另存为」走自己的通道（D379）：那两个窗各自取自己那一路，不会互相吃掉。
 func (h *platHost) FilePicked(purpose platform.FilePurpose, path string, filterIndex int) {
 	if path == "" {
+		return
+	}
+	if purpose == platform.PurposeImageSave {
+		h.u.pushImagePick(path)
 		return
 	}
 	h.u.pushFilePick(filePick{purpose: purpose, path: path, filterIndex: filterIndex})

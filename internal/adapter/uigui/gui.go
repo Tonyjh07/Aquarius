@@ -628,6 +628,9 @@ type UI struct {
 	// filePicks 会话进出的文件框结果通道（平台线程 → 历史窗 goroutine）：满即丢；
 	// 读出后由帧首投一条内核命令（壳内不做搬运）。
 	filePicks chan filePick
+	// imagePicks 图片「另存为」落点（D379：平台线程 → 图片预览窗 goroutine）：满即丢；
+	// 读出后由帧首起一次写盘。与 filePicks 分开，两个窗各取各的，不会互相吃掉结果。
+	imagePicks chan string
 
 	// pal 主题原子快照（spawn 次窗时读取——applyTheme 在 goroutine 启动前写初始值，
 	// 运行时仅事件循环 goroutine 写；§15.7 跨窗只经原子快照）。
@@ -677,6 +680,7 @@ func newUI(opts Options, window bool) *UI {
 	u.skillPicks = make(chan skillPathPick, 4)
 	u.charPicks = make(chan charPathPick, 4)
 	u.filePicks = make(chan filePick, 4)
+	u.imagePicks = make(chan string, 2)
 	u.applyTheme(opts.Theme)                            // 主题初始应用（goroutine 启动前，无并发；§15.4/D61）
 	u.hotkeyCfg.Store(opts.Hotkey)                      // 快捷键槽预存（托盘线程 hotkeySetting 读）
 	u.placeholder.Store(opts.Placeholder)               // D279：占位文字槽预存（空 = 内置文案）

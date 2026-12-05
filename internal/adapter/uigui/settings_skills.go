@@ -167,6 +167,18 @@ func (u *UI) pushFilePick(p filePick) {
 	}
 }
 
+// pushImagePick 图片「另存为」的落点（D379）：平台线程 → 预览窗 goroutine；满即丢，
+// 随后请该窗重绘去取（与 pushFilePick 同一条纪律，只是换一个窗）。
+func (u *UI) pushImagePick(path string) {
+	select {
+	case u.imagePicks <- path:
+	default:
+	}
+	if u.wins != nil {
+		u.wins.invalidateKind(winImage)
+	}
+}
+
 // drainSkillPicks 帧首取走选择框结果：**只填来源框**，由用户再点「安装」才写入磁盘
 // （D203 规则四：选择动作 ≠ 安装动作，避免误点即复制一整棵树）。
 func (f *settingsForm) drainSkillPicks(u *UI) {
