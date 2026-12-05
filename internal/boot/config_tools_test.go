@@ -62,3 +62,48 @@ func TestPtcLimits(t *testing.T) {
 		}
 	}
 }
+
+// TestPtcCatalogTokens 目录预算：缺省 1000、显式 0 合法（只列命名空间行）、越界报错。
+func TestPtcCatalogTokens(t *testing.T) {
+	i := func(v int) *int { return &v }
+	lim, err := ptcConfig{}.ptcLimits()
+	if err != nil || lim.CatalogTokens == nil || *lim.CatalogTokens != 1000 {
+		t.Fatalf("缺省 = %v err = %v, want 1000", lim.CatalogTokens, err)
+	}
+	// 0 是合法取值：语义是「只列命名空间行与 pinned」，不是「没配」。
+	lim, err = ptcConfig{CatalogTokens: i(0)}.ptcLimits()
+	if err != nil || lim.CatalogTokens == nil || *lim.CatalogTokens != 0 {
+		t.Fatalf("显式 0 = %v err = %v", lim.CatalogTokens, err)
+	}
+	lim, err = ptcConfig{CatalogTokens: i(8000)}.ptcLimits()
+	if err != nil || *lim.CatalogTokens != 8000 {
+		t.Fatalf("上界 8000 = %v err = %v", lim.CatalogTokens, err)
+	}
+	for _, tc := range []ptcConfig{{CatalogTokens: i(-1)}, {CatalogTokens: i(8001)}} {
+		if _, err := tc.ptcLimits(); err == nil {
+			t.Fatalf("%+v: want 越界报错", tc)
+		}
+	}
+}
+
+// TestPtcPinned pinned 名单：键缺失走内置缺省、显式空数组一个都不 pin、空名字报错。
+func TestPtcPinned(t *testing.T) {
+	s := func(v ...string) *[]string { return &v }
+	lim, err := ptcConfig{}.ptcLimits()
+	if err != nil || lim.Pinned != nil {
+		// nil 让 starlarkrun 的 withDefaults 填 DefaultPinned（配置层不复制那份名单，
+		// 免得两处各存一份、改一处忘另一处）。
+		t.Fatalf("缺省 = %v err = %v, want nil（交给执行面取缺省）", lim.Pinned, err)
+	}
+	lim, err = ptcConfig{Pinned: s()}.ptcLimits()
+	if err != nil || lim.Pinned == nil || len(lim.Pinned) != 0 {
+		t.Fatalf("空数组 = %v err = %v, want 非 nil 空切片", lim.Pinned, err)
+	}
+	lim, err = ptcConfig{Pinned: s("term_exec", " file_read ")}.ptcLimits()
+	if err != nil || len(lim.Pinned) != 2 || lim.Pinned[1] != "file_read" {
+		t.Fatalf("名单 = %v err = %v, want 去空白后两项", lim.Pinned, err)
+	}
+	if _, err := (ptcConfig{Pinned: s("term_exec", "  ")}).ptcLimits(); err == nil {
+		t.Fatal("空名字该报错")
+	}
+}

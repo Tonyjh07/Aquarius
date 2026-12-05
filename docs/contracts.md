@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-05 @ 8216834 -->
+<!-- docs-sync: 2026-12-05 @ 6bc6eb1 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -315,6 +315,12 @@
   （`ok=true` + 空 `items`），不是错误；空 `query` 列目录、按 `path` 升序。`limit` 缺省 10，
   `remaining`/`next` 让模型知道目录比一页大。`describe` 与 `search` 共用同一份索引，且都
   不计调用配额；`run_code` 不进索引（脚本内不能再跑脚本）。
+- **预算化目录（TSC-3）**：`run_code` 描述里的目录是三段式——命名空间行恒出（`- mcp:github
+  (2 tools)`，裸名标 `- (built-in)`）、pinned 工具恒出且不受预算约束、其余工具行按命名空间
+  轮流放（每轮每个域放一行，放不下跳过）。`tools.ptc.catalog_tokens` 是正文的 tokens 预算
+  （缺省 1000，`0` = 只列命名空间行与 pinned），换算口径 `len/4` 与 `app/est.go` 同源。
+  `complete()`（列出的条数等于总数）决定描述里写「目录完整，按名字用」还是「列了 X/共 Y，
+  先 search 再下结论」——不另发消息。
 
 ### 4.4 记忆文档
 

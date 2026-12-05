@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-05 @ 8ab7fd8 -->
+<!-- docs-sync: 2026-12-05 @ 6bc6eb1 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -388,11 +388,21 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 | `tools.ptc.max_calls` | 256 | `[1, 4096]` | 单脚本工具调用配额（含失败按尝试计） |
 | `tools.ptc.max_parallel` | 10 | `[1, 64]` | `tools.parallel` 并发上限 |
 | `tools.ptc.confirm_limit` | 8 | `[1, 64]` | 单脚本 distinct 确认上限；触限后需要确认的调用回失败，脚本继续 |
+| `tools.ptc.catalog_tokens` | 1000 | `[0, 8000]` | 工具目录正文的 tokens 预算；`0` = 只列命名空间行与 pinned |
+| `tools.ptc.pinned` | 见下 | — | 恒列进目录的工具名；写 `[]` = 一个都不 pin |
 
 同一组数字出现在 `run_code` 的工具描述里（模型看得见才会主动分批），改配置即改描述。
 
+`catalog_tokens` 的缺省 1000 是实测定的：内置工具 33 个全列约 918 tokens，给 800 会在
+纯内置场景就截断。挂了很多 MCP 时可以调小；写 `0` 是「只给命名空间行 + pinned，其余全靠
+`tools.search`」的激进档。`pinned` 缺省是每轮都要用的那组：
+`file_read` / `file_write` / `file_edit` / `term_exec` / `job_wait` / `file_grep`。
+
+目录没列全时，`run_code` 的描述会写明「列了几个、共几个」并提示先 `tools.search`；
+列全时说「目录完整，按名字用」。两种文案都不另发消息，就在描述里。
+
 ```json
-"tools": { "mode": "ptc", "ptc": { "max_calls": 1024 } }
+"tools": { "mode": "ptc", "ptc": { "max_calls": 1024, "catalog_tokens": 400 } }
 ```
 
 ### clock（Agent 时间感知）

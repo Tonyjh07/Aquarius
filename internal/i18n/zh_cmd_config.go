@@ -149,6 +149,7 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.config.err.context_threshold_dup": `context.manage.compact.threshold 与 limits.compact_threshold 只能写一个`,
 	"cmd.config.err.context_prompt_file":   `context.manage.compact.prompt_file 读不到: {path}（{err}）`,
 	"cmd.config.err.ptc_limits":            `tools.ptc.{key} 取值 {value} 越界（允许 [{lo}, {hi}]）`,
+	"cmd.config.err.ptc_pinned_empty":      `tools.ptc.pinned 里有空名字（空字符串不能当工具名）`,
 	"cmd.config.err.input_language":        `input.language="{lang}" 仅支持 auto | zh | en`,
 	"cmd.config.err.audio_kind":            `{name}.kind="{kind}" 不认识（支持 {kinds}）`,
 	"cmd.config.err.vad_threshold":         `audio.vad.threshold 需在 {min}–{max} 之间（当前 {v}）`,

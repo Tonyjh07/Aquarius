@@ -48,6 +48,13 @@ type Limits struct {
 	MaxCalls     int
 	MaxParallel  int
 	ConfirmLimit int
+	// CatalogTokens 目录预算（TSC-3）：工具目录正文折算的 tokens 上限。nil = 缺省
+	// （DefaultCatalogTokens）；显式 0 = 只列命名空间行与 pinned。用指针是因为
+	// 「没配」与「配成 0」语义不同，而 0 是合法且有用的取值。
+	CatalogTokens *int
+	// Pinned 恒列工具名（TSC-3）。nil = DefaultPinned；空切片 = 一个都不 pin
+	// （配成空清单是合法的，语义是「全靠预算」）。
+	Pinned []string
 }
 
 func (l Limits) withDefaults() Limits {
@@ -63,7 +70,22 @@ func (l Limits) withDefaults() Limits {
 	if l.ConfirmLimit <= 0 {
 		l.ConfirmLimit = defaultConfirmLimit
 	}
+	if l.CatalogTokens == nil {
+		v := DefaultCatalogTokens
+		l.CatalogTokens = &v
+	}
+	if l.Pinned == nil {
+		l.Pinned = DefaultPinned
+	}
 	return l
+}
+
+// catalogBudget 目录预算（withDefaults 之后恒有值）。
+func (l Limits) catalogBudget() int {
+	if l.CatalogTokens == nil {
+		return DefaultCatalogTokens
+	}
+	return *l.CatalogTokens
 }
 
 // Deps 装配选项。
@@ -130,18 +152,32 @@ func specSignature(spec tool.Spec) string {
 	return "(" + strings.Join(parts, ", ") + ")"
 }
 
-// stubs 按全量声明生成每工具一行的绑定说明（模型可见，英文——D275 口径）。
-func (t *ptcTool) stubs() string {
+// catalogEntries 全量声明 → 目录条目（按 path 升序，buildCatalog 要求）。
+func (t *ptcTool) catalogEntries() []catalogEntry {
 	specs := t.d.AllSpecs()
-	lines := make([]string, 0, len(specs))
+	pinned := make(map[string]bool, len(t.lim.Pinned))
+	for _, name := range t.lim.Pinned {
+		pinned[name] = true
+	}
+	out := make([]catalogEntry, 0, len(specs))
 	for _, s := range specs {
 		if s.Name == port.RunCodeTool {
 			continue // 脚本内不能再跑脚本（递归既绕权限又无意义）
 		}
-		lines = append(lines, fmt.Sprintf("  tools.%s%s -> dict  # %s", s.Name, specSignature(s), firstSentence(s.Description)))
+		out = append(out, catalogEntry{
+			path:      s.Name,
+			signature: "tools." + s.Name + specSignature(s),
+			summary:   firstSentence(s.Description),
+			pinned:    pinned[s.Name],
+		})
 	}
-	sort.Strings(lines)
-	return strings.Join(lines, "\n")
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out
+}
+
+// catalog 当前目录（预算化）。
+func (t *ptcTool) catalog() catalog {
+	return buildCatalog(t.catalogEntries(), t.lim.catalogBudget())
 }
 
 // description 工具描述：固定头（方言限制 + 预算）+ 动态 stub 清单。英文代码字面量
@@ -166,10 +202,19 @@ Budgets (hard): at most `)
 	b.WriteString(` concurrent calls in parallel. Return a JSON-able value (dict/list/string/number/bool); print() lines are appended after it.
 
 For full details of one tool (description and parameters) call tools.describe(name) — it does not count against the call budget. To find a tool by keyword instead of reading the list below, call tools.search(query, namespace=?, limit=?, offset=?): it returns {"items": [{path, description, signature}], "remaining": N, "next": {offset} or None}, and also does not count against the budget. An empty query lists the catalog.
-
-Available tools:
 `)
-	b.WriteString(t.stubs())
+	cat := t.catalog()
+	if cat.complete() {
+		b.WriteString("The catalog below is complete — every tool you can call is listed, so use the names as written.\n\n")
+	} else {
+		b.WriteString("The catalog below is not complete: it shows ")
+		b.WriteString(strconv.Itoa(cat.shown))
+		b.WriteString(" of ")
+		b.WriteString(strconv.Itoa(cat.total))
+		b.WriteString(" tools. Any tool you cannot see here still exists — call tools.search before concluding something is unavailable, and never guess a name.\n\n")
+	}
+	b.WriteString("Available tools:\n")
+	b.WriteString(cat.text)
 	return b.String()
 }
 

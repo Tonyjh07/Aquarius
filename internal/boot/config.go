@@ -439,6 +439,12 @@ type ptcConfig struct {
 	MaxCalls     *int `json:"max_calls,omitempty"`
 	MaxParallel  *int `json:"max_parallel,omitempty"`
 	ConfirmLimit *int `json:"confirm_limit,omitempty"`
+	// CatalogTokens 工具目录预算（TSC-3）。缺省 1000（内置工具全列约 918 tokens，
+	// 见 starlarkrun.DefaultCatalogTokens）；0 = 只列命名空间行与 pinned。
+	// 区间 [0, 8000]：上限取 8000 是因为再往上目录本身就比「全列」还贵了。
+	CatalogTokens *int `json:"catalog_tokens,omitempty"`
+	// Pinned 恒列工具名（TSC-3）。键缺失 = 内置缺省名单；显式空数组 = 一个都不 pin。
+	Pinned *[]string `json:"pinned,omitempty"`
 }
 
 // ptcLimits 解析并校验限额：指针区分「没写」与「写了」，区间外启动报错
@@ -456,6 +462,7 @@ func (c ptcConfig) ptcLimits() (starlarkrun.Limits, error) {
 		{"max_calls", c.MaxCalls, 256, 1, 4096},
 		{"max_parallel", c.MaxParallel, 10, 1, 64},
 		{"confirm_limit", c.ConfirmLimit, 8, 1, 64},
+		{"catalog_tokens", c.CatalogTokens, starlarkrun.DefaultCatalogTokens, 0, 8000},
 	}
 	for _, r := range rules {
 		v := r.def
@@ -475,7 +482,22 @@ func (c ptcConfig) ptcLimits() (starlarkrun.Limits, error) {
 			lim.MaxParallel = v
 		case "confirm_limit":
 			lim.ConfirmLimit = v
+		case "catalog_tokens":
+			lim.CatalogTokens = &v
 		}
+	}
+	// pinned 是名单不是数值：键缺失走内置缺省，显式给（含空数组）就照用。
+	// 空数组是合法取值——语义是「全靠预算」，不是「没配」。
+	if c.Pinned != nil {
+		pinned := make([]string, 0, len(*c.Pinned))
+		for _, name := range *c.Pinned {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				return lim, errors.New(i18n.Tf("cmd.config.err.ptc_pinned_empty"))
+			}
+			pinned = append(pinned, name)
+		}
+		lim.Pinned = pinned
 	}
 	return lim, nil
 }

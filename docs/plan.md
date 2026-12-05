@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-05 @ 7843246 -->
+<!-- docs-sync: 2026-12-05 @ 6bc6eb1 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -414,8 +414,10 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
   名单进配置 `tools.ptc.pinned`，缺省用上面这组。**搜索类工具本身不 pin 也不折叠**
   （`file_search`/`file_grep` 在 opencode 里干脆 `codemode: false` 留在直调面）——让模型
   先搜「搜索工具」再搜东西是两层浪费。
-- **预算默认值**：`tools.ptc.catalog_tokens`，缺省 **800**（opencode 默认 0，只列命名空间；
-  本仓内置工具少，全列也就 3.4k 字节 ≈ 850 tokens，给 800 等于「基本都列出来、超了才靠搜」）。
+- **预算默认值**：`tools.ptc.catalog_tokens`，缺省 **1000**（opencode 默认 0，只列命名空间）。
+  这个数是实测定的，不是估的：内置工具 33 个全列约 3.7k 字节 ≈ 918 tokens（含命名空间行与
+  每个工具首句描述）。给 800 会在纯内置场景就截断到 28/33——省不下什么，却让模型每次都要
+  先 search；取 1000 是「内置全列、MCP 一多才开始折叠」的分界。
   写 0 = 只列命名空间行 + pinned，学 opencode 的激进档。
 - **native 模式的折叠是另一条路，排在其后**：`tools.defer` 配 `map[string]bool` 加通配符
   （`"mcp:*": true` 一行折叠全部 MCP），默认折叠 `mcp:*`；`tool_search` 工具复用同一套打分；
@@ -438,7 +440,7 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
   与 `describe` 共用索引；返回 dict 形状与 Go 侧同源。测试用假 `AllSpecs` 断言分页、精确
   命中、`namespace` 过滤、空结果回 `remaining=0` 而不是报错。
 - **TSC-3 · 预算化目录与 pinned**（M ≈ 1 小时）：`stubs()` 换成三段式目录生成；
-  `tools.ptc.catalog_tokens`（缺省 800，区间 `[0, 8000]`）与 `tools.ptc.pinned`（缺省名单）；
+  `tools.ptc.catalog_tokens`（缺省 1000，区间 `[0, 8000]`）与 `tools.ptc.pinned`（缺省名单）；
   `complete()` 判定与两句描述文案。测试断言预算 0 时只剩命名空间行、超预算按命名空间轮流
   跳过、pinned 恒在、目录文本里不出现未 pin 且超预算的工具签名。
 - **TSC-4 · native 模式折叠**（M ≈ 1 小时）：`tools.defer`（`map[string]bool` + 通配符，
@@ -455,7 +457,7 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
 **验收**：`tools.search("github issue")` 能命中 `mcp:github:list_issues` 且排在
 `mcp:github:create_issue` 之前（名称权重）；`search("term")` 命中 `term_exec`（前缀扩展）；
 `search("tools.mcp.slack.list_channels")` 精确返回单条；`limit=3&offset=3` 的
-`remaining`/`next` 自洽；目录在 800 tokens 预算下 pinned 全列、其余按命名空间轮流；预算 0
+`remaining`/`next` 自洽；目录在预算内 pinned 全列、其余按命名空间轮流；预算 0
 时只剩命名空间行且描述提示「先 search」；native 模式下无 `tools.defer` 时请求体与现状逐字节
 相同；有 `mcp:*` 折叠时未激活直调回「先 search」而非 `unknown tool`；激活集合不跨会话；
 全量门禁与 `-race` 绿。

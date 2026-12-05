@@ -154,6 +154,7 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.config.err.context_threshold_dup": `Write either context.manage.compact.threshold or limits.compact_threshold, not both`,
 	"cmd.config.err.context_prompt_file":   `Cannot read context.manage.compact.prompt_file: {path} ({err})`,
 	"cmd.config.err.ptc_limits":            `tools.ptc.{key} value {value} out of range (allowed [{lo}, {hi}])`,
+	"cmd.config.err.ptc_pinned_empty":      `tools.ptc.pinned contains an empty name (an empty string is not a tool name)`,
 	"cmd.config.err.input_language":        `input.language="{lang}" supports only auto | zh | en`,
 	"cmd.config.err.audio_kind":            `{name}.kind="{kind}" is not recognized (supported: {kinds})`,
 	"cmd.config.err.vad_threshold":         `audio.vad.threshold must be between {min} and {max} (currently {v})`,
