@@ -40,6 +40,8 @@ const (
 	riskCardPadDp unit.Dp = 18
 	riskCapWdp    unit.Dp = 62 // 分项标签列宽（文件 / 命令 / 网络 / 连接器）
 
+	// 柔阴影只给设置窗（常规窗）。主窗没有阴影可用：整窗一张 ULW 位图，分层靠面阶与
+	// 1dp 描边（D282），且为阴影外扩登记的那一圈保住的其实是画布底色。
 	riskShadowDp   unit.Dp = 14 // 投影向外扩的尺寸（每圈 1dp）
 	riskShadowDyDp unit.Dp = 8  // 投影下移量
 )
@@ -175,14 +177,18 @@ func (d *riskDialog) draw(gtx layout.Context, th *material.Theme, rec shapeRecor
 		// 这一步不能省：整窗合成只保留登记过的形状，没登记的像素会被剔掉——实机表现
 		// 就是「卡片只显示在已有形状上面」：押在气泡／转写面板上的那几块在，卡片伸到
 		// 转写区以外的部分整块消失。
-		// 连同投影一起登记：投影本来就在卡片盒外一圈，只登记卡片盒会把阴影裁掉。
-		// 裁剪区收在 d.fit（转写区）内：投影越出内容面就落进「内容面与输入栏之间的
-		// 透明缝隙」，压暗那一小段桌面背景，看上去像卡片下沿多了一道深色描边。
-		pad := gtx.Dp(riskShadowDp)
-		plate := card.Inset(-pad).Add(image.Pt(0, gtx.Dp(riskShadowDyDp))).Union(card)
-		rec(plate, rad+pad, pp.card, d.fit)
+		//
+		// 登记的**就是卡片盒本身**，不许为阴影外扩一圈：那一圈保住的不是阴影，是画布
+		// 底色（合成按形状取像素，阴影之外的像素仍是底色），实机上读作「卡后面还有
+		// 一张卡」——桌面透出的角上尤其明显。主窗本来也没有阴影可用（D282）。
+		// 裁剪区收在 d.fit（转写区）内：卡不落进「内容面与输入栏之间的透明缝隙」。
+		rec(card, rad, pp.card, d.fit)
 	}
-	paperShadow(gtx, card, rad, int(riskShadowDp), int(riskShadowDyDp), 0x38)
+	if rec == nil {
+		// 柔阴影只给设置窗：它是常规窗，阴影画在窗口内无妨。主窗是一张 ULW 位图，
+		// 浮层阴影没处画（D282：主窗的分层靠面阶与 1dp 描边，不用阴影）。
+		paperShadow(gtx, card, rad, int(riskShadowDp), int(riskShadowDyDp), 0x38)
+	}
 	paperPanel(gtx, card, rad, gtx.Dp(1), pp.card, pp.hairline)
 	off := op.Offset(card.Min).Push(gtx.Ops)
 	defer off.Pop()

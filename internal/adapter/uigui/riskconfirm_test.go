@@ -83,9 +83,9 @@ func TestRiskMenuGateFullAccess(t *testing.T) {
 	}
 }
 
-// TestRiskRegistersShapes 卡片必须连同投影登记成形状：整窗合成只保留登记过的像素
-// （D62），漏登记就是实机上的「卡片只显示在已有形状上面」——押在气泡上的部分在，
-// 伸到转写区以外的那整块被剔掉。
+// TestRiskRegistersShapes 卡片必须登记成形状，而且登记的**就是卡片盒本身**：整窗合成
+// 只保留登记过的像素（D62），漏登记 = 实机上的「卡片只显示在已有形状上面」；多登记一圈
+// 外扩 = 那一圈保住的不是阴影而是画布底色，实机上读成「卡后面还有一张卡」。
 func TestRiskRegistersShapes(t *testing.T) {
 	t.Parallel()
 	u := newRiskUI()
@@ -99,25 +99,23 @@ func TestRiskRegistersShapes(t *testing.T) {
 	if card.Empty() {
 		t.Fatal("卡没画出来")
 	}
-	pad := gtx.Dp(riskShadowDp)
 	var plate image.Rectangle
 	for _, s := range u.shapes {
 		// 卡片整块都得落在同一个登记框里，缺一角那角就会在合成时消失。
-		if s.outline.Intersect(card).Size() == card.Size() {
+		if card.In(s.outline) {
 			plate = s.outline
 		}
 	}
 	if plate.Empty() {
 		t.Fatalf("卡片没登记形状（card = %v），合成时会整块剔掉", card)
 	}
-	// 外扩的那一圈是投影：不连它一起登记的话，卡片会变成硬边。
-	if plate.Min.X > card.Min.X-pad || plate.Max.X < card.Max.X+pad || plate.Max.Y < card.Max.Y+pad {
-		t.Fatalf("登记框没带投影（plate = %v, card = %v）", plate, card)
+	if plate != card {
+		t.Fatalf("登记框 %v 比卡片盒 %v 大：外扩那圈会把画布底色留成第二张卡", plate, card)
 	}
 }
 
 // TestRiskStaysInContentArea 卡在屏时：淡出带照旧（内容面顶部继续柔化）、卡的落位收在
-// 转写区内（投影不压内容面与输入栏之间那条透明缝隙）、卡按 flat 登记（不随带淡化）。
+// 转写区内（不压内容面与输入栏之间那条透明缝隙）、卡按 flat 登记（不随带淡化）。
 func TestRiskStaysInContentArea(t *testing.T) {
 	t.Parallel()
 	u := newRiskUI()
@@ -135,14 +133,11 @@ func TestRiskStaysInContentArea(t *testing.T) {
 		t.Fatalf("卡或可落范围为空（card = %v, fit = %v）", card, fit)
 	}
 	if !card.In(fit) {
-		t.Fatalf("卡 %v 超出可落范围 %v：投影会落到缝隙上", card, fit)
-	}
-	if drop := card.Max.Y + gtx.Dp(riskShadowDp) + gtx.Dp(riskShadowDyDp); drop > fit.Max.Y {
-		t.Fatalf("投影下沿 %d 越过可落范围底 %d", drop, fit.Max.Y)
+		t.Fatalf("卡 %v 超出可落范围 %v：会落到缝隙上", card, fit)
 	}
 	var flat bool
 	for _, s := range u.shapes {
-		if s.flat && s.outline.Intersect(card).Size() == card.Size() {
+		if s.flat && card.In(s.outline) {
 			flat = true
 		}
 	}
