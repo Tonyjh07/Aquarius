@@ -398,22 +398,33 @@ const (
 // 圆角 4dp 也与 Paper 的阶梯（控件 10dp）不符。这里只覆盖样式、点击语义仍走
 // material.Button（焦点环、涟漪、禁用态都由 material.Button 提供）。
 func paperButton(th *material.Theme, c *widget.Clickable, label string, kind paperBtnKind, enabled bool) layout.Widget {
+	pp := paperOf()
+	var bg, fg color.NRGBA
+	switch kind {
+	case paperBtnPrimary:
+		bg, fg = pp.accent, pp.accentFg
+	case paperBtnDanger:
+		// 前景借 accentFg：两套主题里它都是「强底上的对比字」（浅色 = 白、深色 = 近黑），
+		// 危险色实底在两套下都过得了 AA。
+		bg, fg = pp.danger, pp.accentFg
+	default:
+		bg, fg = pp.sunken, pp.text
+	}
+	return paperButtonTint(th, c, label, bg, fg, enabled)
+}
+
+// paperButtonTint 指定两色的按钮。给「动作暂时不满足条件」的态用淡底 + 彩字：
+// gtx.Disabled() 会把填的实底向亮度灰混 80%、再压到 75% 不透明，一整块危险红被洗成
+// 灰红，读起来像按钮坏了（实机验收反馈）。颜色自己给就绕得开这层变换——注意这时
+// 按钮的「不可点」靠调用方拦点击，不靠 gtx.Disabled()。
+func paperButtonTint(th *material.Theme, c *widget.Clickable, label string, bg, fg color.NRGBA, enabled bool) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		pp := paperOf()
 		b := material.Button(th, c, label)
 		b.TextSize = paperNoteSp(th)
 		b.CornerRadius = unit.Dp(pp.rCtl)
 		b.Inset = layout.Inset{Top: unit.Dp(7), Bottom: unit.Dp(7), Left: unit.Dp(14), Right: unit.Dp(14)}
-		switch kind {
-		case paperBtnPrimary:
-			b.Background, b.Color = pp.accent, pp.accentFg
-		case paperBtnDanger:
-			// 前景借 accentFg：两套主题里它都是「强底上的对比字」（浅色 = 白、深色 = 近黑），
-			// 危险色实底在两套下都过得了 AA。
-			b.Background, b.Color = pp.danger, pp.accentFg
-		default:
-			b.Background, b.Color = pp.sunken, pp.text
-		}
+		b.Background, b.Color = bg, fg
 		if !enabled {
 			gtx = gtx.Disabled()
 		}

@@ -70,19 +70,28 @@ type riskDialog struct {
 	list  widget.List // 正文区（矮窗里滚，卡片不出窗）
 	card  image.Rectangle
 	fit   image.Rectangle // 卡片可落的范围（主窗 = 转写区；空 = 整窗）：卡的阴影只落在内容面上
-	done  func(bool)      // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
-	after func()          // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
+	bodyH int             // 正文视口高度（0 = 视口没空间，滚也滚不动，此时不卡勾选）
+
+	// reachEnd 正文已读到底（D377）：勾选框在这之前是禁用的，逼着人把风险清单看完。
+	// 每帧由正文那次 layout 按 list.Position 重算。
+	reachEnd bool
+
+	done  func(bool) // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
+	after func()     // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
 }
 
-// ask 打开确认卡。每次打开都**从未勾选开始**：取消、Esc、点遮罩关掉之后再来一次，
-// 必须重新确认——上一次的勾选不能顺延成这一次的同意。
+// ask 打开确认卡。每次打开都**从未勾选、也没读到底开始**：取消、Esc、点遮罩关掉之后
+// 再来一次，必须重新确认——上一次的勾选不能顺延成这一次的同意。
 func (d *riskDialog) ask(done func(bool)) {
 	d.open = true
 	d.focus = true
 	d.list.Axis = layout.Vertical // 零值 List 的轴向是横向：不设会让正文排成一行
+	d.list.ScrollToEnd = false    // 上一轮若被推到末尾，重开要回到顶部重新读
 	d.check.Value = false
 	d.card = image.Rectangle{}
 	d.list.Position = layout.Position{}
+	d.reachEnd = false
+	d.bodyH = 0
 	d.done = done
 }
 
@@ -236,6 +245,10 @@ func riskCardBox(gtx layout.Context, fit image.Rectangle) image.Rectangle {
 // riskCard 卡片内容：标题行 + 可滚正文（总述 / 分项 / 作用域 / 提示）+ 勾选 + 底行按钮。
 func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dimensions {
 	return layout.UniformInset(unit.Dp(riskCardPadDp)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		pp := paperOf()
+		// 这一帧的准入：正文读到底之后才允许勾（D377）。Rigid 兄弟在 Flexed 正文之
+		// 前排，所以这里读到的是上一帧算出的 reachEnd——差一帧，肉眼不可见。
+		allowCheck := d.consentReady()
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -254,37 +267,54 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return d.list.Layout(gtx, len(riskCaps)+3, func(gtx layout.Context, i int) layout.Dimensions {
+				n := len(riskCaps) + 3
+				dims := d.list.Layout(gtx, n, func(gtx layout.Context, i int) layout.Dimensions {
 					switch {
 					case i == 0:
-						return riskNote(gtx, th, i18n.T("ui.risk.lead"), paperOf().text2, paperNoteSp(th), 3)
+						return riskNote(gtx, th, i18n.T("ui.risk.lead"), pp.text2, paperNoteSp(th), 3)
 					case i <= len(riskCaps):
 						lbl, desc := riskCaps[i-1][0], riskCaps[i-1][1]
 						return riskCapRow(gtx, th, lbl, desc)
 					case i == len(riskCaps)+1:
 						return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return riskNote(gtx, th, i18n.T("ui.risk.scope"), paperOf().text, paperNoteSp(th), 3)
+							return riskNote(gtx, th, i18n.T("ui.risk.scope"), pp.text, paperNoteSp(th), 3)
 						})
 					default:
 						return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return riskNote(gtx, th, i18n.T("ui.risk.hint"), paperOf().text3, paperNoteSp(th), 2)
+							return riskNote(gtx, th, i18n.T("ui.risk.hint"), pp.text3, paperNoteSp(th), 2)
 						})
 					}
 				})
+				d.noteBody(dims.Size.Y, n)
+				return dims
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !allowCheck {
+							gtx = gtx.Disabled() // 没读到底：勾选框不可点（禁用态是这里唯一的正当用法）
+						}
 						return paperCheckBox(th, &d.check, "")(gtx)
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						l := material.Label(th, paperNoteSp(th), i18n.T("ui.risk.check"))
-						l.Color = paperOf().text
+						l.Color = pp.text
+						if !allowCheck {
+							l.Color = pp.text3 // 与禁用态的勾选框同档，别再读成「可以点」
+						}
 						l.MaxLines = 2
 						return l.Layout(gtx)
 					}),
 				)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if allowCheck {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Top: unit.Dp(2), Left: unit.Dp(28)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return riskNote(gtx, th, i18n.T("ui.risk.scroll_hint"), pp.text3, paperMicroSp(th), 2)
+				})
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -293,18 +323,36 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 					layout.Rigid(paperButton(th, &d.deny, i18n.T("ui.common.cancel"), paperBtnSecondary, true)),
 					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						// 未勾选时用中性底：危险色压在禁用态上会调成一片发暗的砖色，
-						// 读起来像「能点但坏了」。勾上之后才是那个红色实底。
-						kind := paperBtnSecondary
-						if d.check.Value {
-							kind = paperBtnDanger
+						// 恒红（D377）：勾上 = 危险色实底 + 白字，没勾上 = 淡红底 + 危险色字。
+						// 不走 gtx.Disabled()——那会把实底向亮度灰混 80%、压到 75% 不透明，
+						// 红被洗成灰红（实机上读作「按钮坏了」）；不可点由 frame 里的勾选闸拦。
+						bg, fg := pp.danger, pp.accentFg
+						if !d.check.Value {
+							bg, fg = mixColor(pp.danger, pp.card, 0.86), pp.danger
 						}
-						return paperButton(th, &d.allow, i18n.T("ui.risk.confirm"), kind, d.check.Value)(gtx)
+						return paperButtonTint(th, &d.allow, i18n.T("ui.risk.confirm"), bg, fg, true)(gtx)
 					}),
 				)
 			}),
 		)
 	})
+}
+
+// noteBody 记下正文视口高度，并按本帧的滚动位置判定「读到底」。
+//
+// 判据用的是 gio 的 Position：Count 是这一帧实际排进去的行数，OffsetLast 是「离视口
+// 底边还剩多少」——负值表示下面还有内容压着没露出来。所以「读到底」= 所有行都排过
+// （First+Count 覆盖到最后一行）且最后一行没被切（OffsetLast ≥ 0）。
+func (d *riskDialog) noteBody(h, n int) {
+	p := d.list.Position
+	d.bodyH = h
+	d.reachEnd = p.Count > 0 && p.First+p.Count >= n && p.OffsetLast >= 0
+}
+
+// consentReady 勾选框能不能点：读到底才许点；已经勾上之后要放行（收回同意永远该允许）。
+// 视口高度为 0（极矮窗里正文一行都排不下）也不卡——那地方滚都滚不动，卡住就是死局。
+func (d *riskDialog) consentReady() bool {
+	return d.check.Value || d.bodyH <= 0 || d.reachEnd
 }
 
 // riskNote 一段说明文字（可折行，行数上限防矮窗里无限长）。

@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/layout"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -155,6 +156,81 @@ func TestRiskFadePass(t *testing.T) {
 	gtx, _ := frameGtxSize(input.Source{}, winWidthDp, winHeightDp)
 	if !u.risk.frame(gtx, u.th, u.record) {
 		t.Fatal("零值 Source 的那遍也该照常画卡")
+	}
+}
+
+// TestRiskNeedsScrollToEnd 勾选闸（D377）：正文没读到底时勾选框按禁用态画（Source 被
+// disabled，指针事件根本送不进去），读到底那帧才放开；已经勾上之后收回同意永远允许。
+func TestRiskNeedsScrollToEnd(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	q := new(input.Router)
+	// 走主窗那遍布局：卡的落位收在转写区里（fit），这才是实机上看到的高度。
+	frame := func() {
+		gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	u.risk.ask(func(bool) {})
+	for i := 0; i < 3; i++ {
+		frame()
+	}
+	if u.risk.reachEnd {
+		t.Fatal("刚开卡就说读到底了：这张卡的正文在默认窗里放不下")
+	}
+	if u.risk.bodyH <= 0 {
+		t.Fatalf("正文视口高度 = %d，这个用例要在能滚的窗口里跑", u.risk.bodyH)
+	}
+	if u.risk.consentReady() {
+		t.Fatal("没读到底不该允许勾选")
+	}
+	// 未勾选点确认：无效（勾选闸与这里的条件互为兜底）。
+	u.risk.allow.Click()
+	frame()
+	if !u.risk.open {
+		t.Fatal("未勾选时点确认不该收卡")
+	}
+
+	// 滚到底：下一帧起放开。
+	u.risk.list.ScrollToEnd = true
+	u.risk.list.Position.BeforeEnd = false
+	frame()
+	frame()
+	if !u.risk.reachEnd {
+		t.Fatalf("滚到底仍报没读到底（bodyH=%d pos=%+v）", u.risk.bodyH, u.risk.list.Position)
+	}
+	if !u.risk.consentReady() {
+		t.Fatal("读到底后应允许勾选")
+	}
+
+	// 勾上之后滚回顶部：不再锁——收回同意不该被拦住。
+	u.risk.check.Value = true
+	u.risk.list.ScrollToEnd = false
+	u.risk.list.Position = layout.Position{}
+	frame()
+	frame()
+	if !u.risk.consentReady() {
+		t.Fatal("已勾选时滚回顶部仍被锁：收回同意被拦住了")
+	}
+}
+
+// TestRiskNoScrollNoGate 极矮窗里正文一行都排不下（视口高度 0）：不设闸——滚都滚不动的
+// 地方再卡勾选就是死局，这档卡就永远确认不了。
+func TestRiskNoScrollNoGate(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	q := new(input.Router)
+	u.risk.ask(func(bool) {})
+	for i := 0; i < 3; i++ {
+		gtx, ops := frameGtxSize(q.Source(), 420, 240)
+		u.risk.frame(gtx, u.th, u.record)
+		q.Frame(ops)
+	}
+	if u.risk.bodyH != 0 {
+		t.Skipf("这个尺寸下正文还排得下（bodyH=%d），用例前提不成立", u.risk.bodyH)
+	}
+	if !u.risk.consentReady() {
+		t.Fatal("正文一行都排不下时不该卡勾选（确认不了就成死局）")
 	}
 }
 
