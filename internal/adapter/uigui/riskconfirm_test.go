@@ -116,6 +116,41 @@ func TestRiskRegistersShapes(t *testing.T) {
 	}
 }
 
+// TestRiskStaysInContentArea 卡在屏时：淡出带照旧（内容面顶部继续柔化）、卡的落位收在
+// 转写区内（投影不压内容面与输入栏之间那条透明缝隙）、卡按 flat 登记（不随带淡化）。
+func TestRiskStaysInContentArea(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	u.risk.ask(func(bool) {})
+	q := new(input.Router)
+	gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+	u.layout(gtx)
+	q.Frame(ops)
+
+	if u.bandBottom == 0 {
+		t.Fatal("卡在屏时顶带被撤了：内容面顶部的柔边会变成硬边")
+	}
+	card, fit := u.risk.card, u.risk.fit
+	if card.Empty() || fit.Empty() {
+		t.Fatalf("卡或可落范围为空（card = %v, fit = %v）", card, fit)
+	}
+	if !card.In(fit) {
+		t.Fatalf("卡 %v 超出可落范围 %v：投影会落到缝隙上", card, fit)
+	}
+	if drop := card.Max.Y + gtx.Dp(riskShadowDp) + gtx.Dp(riskShadowDyDp); drop > fit.Max.Y {
+		t.Fatalf("投影下沿 %d 越过可落范围底 %d", drop, fit.Max.Y)
+	}
+	var flat bool
+	for _, s := range u.shapes {
+		if s.flat && s.outline.Intersect(card).Size() == card.Size() {
+			flat = true
+		}
+	}
+	if !flat {
+		t.Fatal("卡没按 flat 登记：顶带的渐变会把它淡化")
+	}
+}
+
 // TestRiskFadePass 淡出源那遍布局（零值 Source）里画卡不得 panic：整窗合成每帧都会
 // 用禁用的 Source 重跑同一份 layout。
 func TestRiskFadePass(t *testing.T) {

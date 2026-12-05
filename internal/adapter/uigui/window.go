@@ -154,6 +154,7 @@ type drawShape struct {
 	clip    image.Rectangle
 	radius  int // 圆角半径（px）
 	fill    color.NRGBA
+	flat    bool // 不随淡出带渐变：模态卡片这类「不跟背景一起淡」的元素
 }
 
 // 【S4b 注】原先的包级全局态（mainHWND / win32Run 窗口线程投递槽）已随平台面迁入

@@ -420,6 +420,16 @@ func drawPaperclip(gtx layout.Context, box image.Rectangle) {
 // vis 覆盖度（fadeFrame）由此推导。零半径、裁剪后为空的元素不登记；带内元素**必须登记**
 // （D62：带渐变只作用于登记形状的像素——取代旧「带整行单绘」机制）。
 func (u *UI) record(abs image.Rectangle, radius int, fill color.NRGBA, clipRect image.Rectangle) {
+	u.recordShape(abs, radius, fill, clipRect, false)
+}
+
+// recordFlat 登记一块**不随淡出带渐变**的形状。确认卡这类模态元素必须用它：卡画在带上
+// 会跟着背景一起被淡化（D62 的带渐变只作用于登记形状），而模态卡不能半透明。
+func (u *UI) recordFlat(abs image.Rectangle, radius int, fill color.NRGBA, clipRect image.Rectangle) {
+	u.recordShape(abs, radius, fill, clipRect, true)
+}
+
+func (u *UI) recordShape(abs image.Rectangle, radius int, fill color.NRGBA, clipRect image.Rectangle, flat bool) {
 	if radius <= 0 || abs.Empty() {
 		return
 	}
@@ -427,7 +437,7 @@ func (u *UI) record(abs image.Rectangle, radius int, fill color.NRGBA, clipRect 
 	if vis.Empty() {
 		return
 	}
-	u.shapes = append(u.shapes, drawShape{outline: abs, clip: clipRect, radius: radius, fill: fill})
+	u.shapes = append(u.shapes, drawShape{outline: abs, clip: clipRect, radius: radius, fill: fill, flat: flat})
 }
 
 // featherWidth 元素边缘渐隐带的宽（px，D47/D48 响应式 + D70 全元素统一）：带宽恒取

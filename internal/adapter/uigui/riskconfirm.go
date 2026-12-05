@@ -67,8 +67,9 @@ type riskDialog struct {
 	deny  widget.Clickable
 	list  widget.List // 正文区（矮窗里滚，卡片不出窗）
 	card  image.Rectangle
-	done  func(bool) // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
-	after func()     // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
+	fit   image.Rectangle // 卡片可落的范围（主窗 = 转写区；空 = 整窗）：卡的阴影只落在内容面上
+	done  func(bool)      // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
+	after func()          // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
 }
 
 // ask 打开确认卡。每次打开都**从未勾选开始**：取消、Esc、点遮罩关掉之后再来一次，
@@ -103,6 +104,9 @@ func (d *riskDialog) close() {
 func (d *riskDialog) frame(gtx layout.Context, th *material.Theme, rec shapeRecorder) bool {
 	if !d.open || d.done == nil {
 		return false
+	}
+	if d.fit.Empty() {
+		d.fit = image.Rectangle{Max: gtx.Constraints.Max} // 设置窗不设范围：整窗可用
 	}
 	area := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(gtx.Ops)
 	gtx.Event(key.FocusFilter{Target: &d.tag})
@@ -164,17 +168,19 @@ func (d *riskDialog) draw(gtx layout.Context, th *material.Theme, rec shapeRecor
 	scrim := image.Rectangle{Max: size}
 	scrimCol := color.NRGBA{R: pp.scrim.R, G: pp.scrim.G, B: pp.scrim.B, A: overlayScrimAlpha}
 	paint.FillShape(gtx.Ops, scrimCol, clip.Rect(scrim).Op())
-	card := riskCardBox(gtx)
+	card := riskCardBox(gtx, d.fit)
 	d.card = card
 	rad := gtx.Dp(unit.Dp(pp.rCard))
 	if rec != nil {
 		// 这一步不能省：整窗合成只保留登记过的形状，没登记的像素会被剔掉——实机表现
 		// 就是「卡片只显示在已有形状上面」：押在气泡／转写面板上的那几块在，卡片伸到
-		// 转写区以外（卡片比转写区高）的部分整块消失。
+		// 转写区以外的部分整块消失。
 		// 连同投影一起登记：投影本来就在卡片盒外一圈，只登记卡片盒会把阴影裁掉。
+		// 裁剪区收在 d.fit（转写区）内：投影越出内容面就落进「内容面与输入栏之间的
+		// 透明缝隙」，压暗那一小段桌面背景，看上去像卡片下沿多了一道深色描边。
 		pad := gtx.Dp(riskShadowDp)
 		plate := card.Inset(-pad).Add(image.Pt(0, gtx.Dp(riskShadowDyDp))).Union(card)
-		rec(plate, rad+pad, pp.card, scrim)
+		rec(plate, rad+pad, pp.card, d.fit)
 	}
 	paperShadow(gtx, card, rad, int(riskShadowDp), int(riskShadowDyDp), 0x38)
 	paperPanel(gtx, card, rad, gtx.Dp(1), pp.card, pp.hairline)
@@ -197,10 +203,12 @@ func (u *UI) askPermRisk(level string) {
 	})
 }
 
-// riskCardBox 卡片盒：定宽定高、居中，再在视口内夹取——矮窗里整卡缩小、清单区自滚。
-func riskCardBox(gtx layout.Context) image.Rectangle {
+// riskCardBox 卡片盒：在 fit（可落范围）内定宽定高、居中，再夹取——矮窗里整卡缩小、
+// 清单区自滚。主窗的 fit 是转写区：卡与投影都落在内容面上，不会压到内容面与输入栏之间
+// 那条透明缝隙（压到了就是一片深色描边）。
+func riskCardBox(gtx layout.Context, fit image.Rectangle) image.Rectangle {
 	margin := gtx.Dp(overlayCardMargindp)
-	avail := gtx.Constraints.Max
+	avail := fit.Size()
 	w := gtx.Dp(riskCardWdp)
 	if lim := avail.X - 2*margin; w > lim {
 		w = lim
@@ -215,8 +223,8 @@ func riskCardBox(gtx layout.Context) image.Rectangle {
 	if h < 1 {
 		h = avail.Y
 	}
-	card := image.Rect(0, 0, w, h)
-	return card.Add(image.Pt((avail.X-card.Dx())/2, (avail.Y-card.Dy())/2))
+	card := image.Rectangle{Max: image.Pt(w, h)}
+	return card.Add(fit.Min.Add(image.Pt((avail.X-w)/2, (avail.Y-h)/2)))
 }
 
 // riskCard 卡片内容：标题行 + 可滚正文（总述 / 分项 / 作用域 / 提示）+ 勾选 + 底行按钮。

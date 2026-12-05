@@ -324,25 +324,28 @@ func fadeFrame(src *image.RGBA, shapes []drawShape, b fadeBands,
 		y1 := min(r.Max.Y, min(clip.Max.Y, h))
 		// D79 底带作用域：只乘**转写视口登记**的形状（clip 底 ≤ 带底 = 转写区底）——
 		// chrome 形状（悬浮 tips/状态行/输入栏，均整窗 clip）几何上可跨进带内，一律 g=1。
-		lowHere := clip.Max.Y <= b.lowEnd
+		// flat 形状（模态卡片）不参与任何带渐变：它不跟背景一起淡，全程可见。
+		lowHere := !s.flat && clip.Max.Y <= b.lowEnd
 		for y := y0; y < y1; y++ {
 			g := 1.0
-			if y < b.top {
-				continue // D54：带顶以上不可见（揭示带全隐段）
-			} else if y < b.bottom {
-				t := (float64(y-b.top) + 0.5) / float64(b.bottom-b.top)
-				g = t * t * (3 - 2*t)
-			}
-			if lowHere && b.lowTop <= y && y < b.lowEnd {
-				// D79 底带：1 → 0（首像素≈1、末像素≈0，与带外两侧连续）。
-				// 进入此分支必有 span = lowEnd−lowTop ≥ 1，无除零。
-				t := (float64(b.lowEnd-y) - 0.5) / float64(b.lowEnd-b.lowTop)
-				if t < 0 {
-					t = 0
-				} else if t > 1 {
-					t = 1
+			if !s.flat {
+				if y < b.top {
+					continue // D54：带顶以上不可见（揭示带全隐段）
+				} else if y < b.bottom {
+					t := (float64(y-b.top) + 0.5) / float64(b.bottom-b.top)
+					g = t * t * (3 - 2*t)
 				}
-				g *= t * t * (3 - 2*t)
+				if lowHere && b.lowTop <= y && y < b.lowEnd {
+					// D79 底带：1 → 0（首像素≈1、末像素≈0，与带外两侧连续）。
+					// 进入此分支必有 span = lowEnd−lowTop ≥ 1，无除零。
+					t := (float64(b.lowEnd-y) - 0.5) / float64(b.lowEnd-b.lowTop)
+					if t < 0 {
+						t = 0
+					} else if t > 1 {
+						t = 1
+					}
+					g *= t * t * (3 - 2*t)
+				}
 			}
 			for x := x0; x < x1; x++ {
 				d := rrectSD(float32(x)+0.5, float32(y)+0.5, cx, cy, hw, hh, rad)

@@ -92,12 +92,10 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 	// D79 底部矮带：**常驻转写区底缘** [transH−带高, transH)——底缘内容渐隐不硬切；
 	// 带止于 transH（状态行/输入栏在其下，不受淡化）。揭示动画（D54）期间照常驻留。
 	u.bandLowTop, u.bandLowEnd = transH-lowPx, transH
-	// 危险档确认卡在屏：撤掉两条淡出带（MODE-3）。整窗合成按带对像素做渐变，卡片画在
-	// 带上也会被一起淡化——模态卡不能跟着背景淡；背景另有 scrim 压暗，不需要再渐隐。
-	if u.risk.open {
-		u.bandTop, u.bandBottom = 0, 0
-		u.bandLowTop, u.bandLowEnd = size.Y, size.Y
-	}
+	// 危险档确认卡的可落范围 = 转写区（MODE-3）：卡与投影都落在内容面上，不压内容面与
+	// 输入栏之间那条透明缝隙（压到了就是一道深色描边）。卡自己按 flat 登记（recordFlat），
+	// 不随淡出带渐变——所以带照旧保留，卡的边缘不会跟着背景一起淡。
+	u.risk.fit = image.Rect(0, u.bandBottom, size.X, transH)
 
 	dims := layout.Stack{Alignment: layout.N}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
@@ -134,9 +132,9 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: size}
 		}),
 		// 危险档确认卡画在最后一层（MODE-3）：整窗命中区排在命中链顶，背景的输入栏与
-		// 菜单在这一层之下收不到指针事件。
+		// 菜单在这一层之下收不到指针事件。登记走 recordFlat：卡不随淡出带渐变。
 		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-			u.risk.frame(gtx, u.th, u.record)
+			u.risk.frame(gtx, u.th, u.recordFlat)
 			return layout.Dimensions{Size: size}
 		}),
 	)
