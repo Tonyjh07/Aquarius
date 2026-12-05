@@ -35,6 +35,13 @@ type fadeState struct {
 	ops      op.Ops
 	img      *image.RGBA
 	ready    bool
+
+	// router 这一遍自己的事件路由，只为让 layout 的 Source 是「活的」：零值 Source
+	// 的 Enabled 为 false（`r == nil`），material 的按钮／勾选框会按禁用态绘制——
+	// 向亮度灰混 80%、再压到 75% 不透明。这一遍的像素就是上屏的那张位图（D62），
+	// 于是实机上出现「红按钮被洗成灰红、勾选框变灰块」。给它一个自己的 Router：
+	// Enabled 为真，但从不 Frame，所以一个事件也不会被消费（输入仍由主窗那遍独占）。
+	router input.Router
 }
 
 // ensure 分配/重建离屏上下文（窗口尺寸或 DPI 变化时重建）。
@@ -59,7 +66,8 @@ func (f *fadeState) ensure(wPx, hPx int, metric unit.Metric) error {
 }
 
 // render 把布局离屏渲染并截图（layoutFn 必须与主窗同一布局代码——同源同帧）。
-// 零值 Source = disabled：纯渲染无事件消费（spike 实证安全）。
+// Source 用本状态自己的 Router：要 Enabled 为真（否则控件按禁用态上色），又不要
+// 从主窗的输入路由里取事件（这遍只是取像素，事件该由主窗那遍独占消费）。
 func (f *fadeState) render(layoutFn func(layout.Context) layout.Dimensions) error {
 	f.ops.Reset()
 	gtx := layout.Context{
@@ -67,7 +75,7 @@ func (f *fadeState) render(layoutFn func(layout.Context) layout.Dimensions) erro
 		Now:         time.Now(),
 		Metric:      f.metric,
 		Constraints: layout.Exact(image.Pt(f.wPx, f.hPx)),
-		Source:      input.Source{},
+		Source:      f.router.Source(),
 	}
 	layoutFn(gtx)
 	if err := f.hw.Frame(&f.ops); err != nil {

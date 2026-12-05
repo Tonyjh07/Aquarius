@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"gioui.org/layout"
 	"gioui.org/unit"
 )
 
@@ -410,5 +411,34 @@ func TestFadeFrameOverlapBlendsOver(t *testing.T) {
 	// 卡片外（x ≥ 120）保留正常的边缘羽化：胶囊轮廓外的像素仍是透明的。
 	if a := alphaAt(159, 30); a != 0 {
 		t.Errorf("胶囊轮廓外 (%d,%d) alpha = %d, want 0", 159, 30, a)
+	}
+}
+
+// TestFadeRenderEnabled 离屏那遍的 Source 必须是「活的」：零值 Source 的 Enabled 为
+// false，material 的按钮与勾选框会按禁用态上色（向亮度灰混 80%、压到 75% 不透明），
+// 而这一遍的像素就是上屏的那张位图（D62）——实机上出现过「危险档确认卡的红按钮被洗成
+// 灰红、勾选框变灰块」，截图测试却都是对的（它们直接渲 ops，没走这层）。
+func TestFadeRenderEnabled(t *testing.T) {
+	t.Parallel()
+	var f fadeState
+	metric := unit.Metric{PxPerDp: 1, PxPerSp: 1}
+	if err := f.ensure(8, 8, metric); err != nil {
+		t.Skipf("没有离屏 GPU 后端：%v", err)
+	}
+	defer f.hw.Release()
+	var enabled, called bool
+	err := f.render(func(gtx layout.Context) layout.Dimensions {
+		called = true
+		enabled = gtx.Enabled()
+		return layout.Dimensions{Size: gtx.Constraints.Max}
+	})
+	if err != nil {
+		t.Skipf("离屏帧失败：%v", err)
+	}
+	if !called {
+		t.Fatal("render 没跑布局")
+	}
+	if !enabled {
+		t.Fatal("离屏那遍的 Source 是禁用的：控件会被按禁用态上色，而这张位图就是上屏内容")
 	}
 }
