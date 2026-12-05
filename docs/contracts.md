@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-04 @ b561663 -->
+<!-- docs-sync: 2026-12-05 @ 7d5e5fe -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2110,6 +2110,15 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
   `Index` = 节点内附件分片（image/doc/audio）的 0 基出现序，即 `/edit --drop N` 的 N；不含
   路径与哈希（UI 只需要"这是哪个附件"，增删一律经 `/edit`，删按序号而不是按名——重名时按名
   无法消歧）。与 `NodeText` 同族：仍只读、无变更入口，app 侧随整树快照取节点只读副本。
+- **节点分片清单（D378）**：增 `NodeParts(id) []PartView` —— 历史窗遮罩的只读「分片」页签按
+  节点 `Content` 的**原序**铺开全部内容分片（`NodeText` 只有正文拼段，思考与工具在那里不
+  存在）。`PartView{Kind, Text, Tool *ToolPartView, Att *AttachmentPartView, Server
+  *ServerPartView}`：`Tool` = `{Name, Args(JSON 原文), Done, OK, Result}`（`Done=false` 区分
+  「未执行」与「跑完无输出」）；`Att` = `{Index, Kind, Hash, MIME, Name, Size}`，`Index` 与
+  `NodeAttachments` **同一套编号**（`/edit --drop N` 的 N，两处必须一起改），另带 `Hash` 供
+  分片视图按内容寻址取缩略图（`AttachmentView` 有意不带）；`Server` = D310 服务端块的
+  `{Tool, Kind, URL, Title, Raw}`。不带签名（D175）与 `FileID`（D315）——回看不需要据此重建
+  请求。仍只读、无变更入口：分片页不提供编辑，改正文仍走 `/edit`。
 - **树编辑状态（D258）**：增 `TreeEditState() (active bool, edits int)` —— 关系图状态栏
   的开关与「已改 N 处」读这一对：`active` = 在树编辑会话里、`edits` = 未保存的改挂处数（0 = 不脏）。
   仍只读：**进出只有 `/tree-edit` 一条路径**，UI 不自己记状态（两份状态一分叉，就会出现
