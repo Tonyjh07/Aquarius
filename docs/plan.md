@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-05 @ c7f08a6 -->
+<!-- docs-sync: 2026-12-05 @ 7843246 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -351,6 +351,118 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
 - 唤醒词若最终选外置服务，`README` 的用户面措辞要写「需要额外跑一个服务」，不写内部编号。
 
 ---
+
+## 工具目录与按需检索（下一版候选）
+
+> 来源：用户 2026-12-05 提的「工具慢慢变多了，用 Tool Search 把不常用工具折叠起来」。看过三家
+> 做法后重写了方向：Anthropic 的 `defer_loading` + `tool_reference` 是**服务端**能力，本仓对接
+> 任意 OpenAI 兼容端点用不上；Claude Code 走宿主侧两轮激活（名字清单进 system、schema 不进）；
+> opencode 现行的做法绕开了这个问题——**工具全在 Code Mode 沙箱里，provider 只看到 `execute`
+> 一个声明**，目录是沙箱内文本，靠 `search()` 查（`packages/codemode/src/codemode/tool-runtime.ts`）。
+>
+> 本仓已经有 `tools.mode=ptc` 与 `run_code`，`tools.describe(name)` 就是 opencode 那个 `search`
+> 的雏形——差在只能精确匹配、且 `stubs()` 把全部工具逐行列出（等于 opencode 的「预算无限」档）。
+> 所以第一优先是把 PTC 的目录做成可扩展的，native 模式的 deferred 折叠排在其后。
+>
+> 量级实测（2026-12-05，`Deps{}` 下 29 个内置工具）：全部声明 **17,831 字节 ≈ 4.4k tokens**；
+> 现有 `stubs()` 全量清单 **≈ 3.4k 字节**。只折叠内置工具省一半，收益薄；真正会爆的是 MCP
+> （Anthropic 官方口径：5 个 server 58 个工具 ≈ 55k tokens）。这条决定默认策略以 MCP 为主。
+
+**定稿设计**
+
+- **目录形态照抄 opencode 的三段式**：命名空间行 + 预算内的工具行 + 「是否完整」判定。
+
+  ```
+  - opencode (12 tools) // session and workspace control
+  - mcp.github (35 tools, none shown)
+  - mcp.slack (11 tools, 3 shown)
+    - tools.mcp.slack.list_channels(): Promise<...> // List channels
+  ```
+
+  命名空间行恒出（一行几十字节，换「模型知道有这个域」）；工具行受预算约束，按命名空间
+  轮流放、超预算跳过换下一个（`catalog.ts:103` 的循环）。`complete()` 为真时描述里说「目录
+  完整，别猜名字」，为假时说「目录没列全，调之前先 search」——这两句写进 `run_code`
+  的描述，不另发消息。
+- **`tools.search` 取代 `tools.describe`**（保留 `describe` 作精确查询，二者共用索引）：
+
+  ```
+  tools.search(query?, namespace?, limit=10, offset=0)
+  → {"items": [{"path", "description", "signature"}], "remaining": n, "next": {"offset": m} | None}
+  ```
+
+  `path` 是可直接粘进脚本的调用表达式（`tools.mcp.slack.list_channels`）。分页游标
+  `remaining`/`next` 比「截断到 10 条」好：模型知道还有多少，也知道下一步怎么要。
+- **打分用字段加权 BM25，常数照抄并注明出处**（`tool-runtime.ts:213`，参数是为小模型写的，
+  对 DeepSeek 这类端点同样成立）：
+
+  | 项 | 值 |
+  |---|---|
+  | k1 / b | 1.2 / 0.75 |
+  | name / namespace / description | 3 / 2 / 1 |
+  | namespaceDescription / parameters | 0.4 / 0.3 |
+  | brevityBoost | `score × (1 + 0.5 / 名字词数)` |
+  | prefixWeight | 4 字母以上查询词也匹配更长词前缀，权重 0.3 |
+
+  分词三步：驼峰切开 → 非字母数字切开 → **只处理复数词尾**（`settings`→`setting`，
+  `statuses`→`status`）。驼峰词整体再进一次（`CronJob` → cron, job, cronjob）。查询词在每个
+  工具上**只按最高分计一次**，避免长描述重复命中刷分。不做 embedding：目录规模在百级，
+  语义检索的收益抵不上一个向量依赖。
+- **精确匹配优先于打分**：查询串整串命中某个 path 或调用表达式时直接返回单条
+  （`exactLookup`，`tool-runtime.ts:436`）。模型写全名时不该被 BM25 排到别的工具后面。
+- **pinned 工具不受预算约束**：`read` / `write` / `edit` / `term_exec` / `job_wait` /
+  `file_grep` 这类每轮都可能用的，恒列在目录里（opencode 的 `isPinned`，`tool.ts:1047`）。
+  名单进配置 `tools.ptc.pinned`，缺省用上面这组。**搜索类工具本身不 pin 也不折叠**
+  （`file_search`/`file_grep` 在 opencode 里干脆 `codemode: false` 留在直调面）——让模型
+  先搜「搜索工具」再搜东西是两层浪费。
+- **预算默认值**：`tools.ptc.catalog_tokens`，缺省 **800**（opencode 默认 0，只列命名空间；
+  本仓内置工具少，全列也就 3.4k 字节 ≈ 850 tokens，给 800 等于「基本都列出来、超了才靠搜」）。
+  写 0 = 只列命名空间行 + pinned，学 opencode 的激进档。
+- **native 模式的折叠是另一条路，排在其后**：`tools.defer` 配 `map[string]bool` 加通配符
+  （`"mcp:*": true` 一行折叠全部 MCP），默认折叠 `mcp:*`；`tool_search` 工具复用同一套打分；
+  目录走尾部 system 段 `labelDeferred`（不进缓存前缀，且要像 `clock`/`mode` 一样排除在 D318
+  前缀稳定性口径外）；激活集合按会话存在 Runner 内存（**不能**照抄 opencode 的 wrapper——
+  本仓 `Runner` 是全局单例，多会话共用一张 `byName`，挂实例上会串会话）；激活后工具**追加到
+  列表末尾**（插回注册序会让后面所有工具索引位移、缓存前缀全废）；无折叠工具时零变化：
+  不注册 `tool_search`、不注入尾部段，请求体与现状逐字节相同，要有测试钉住。
+- **不做的事**：不做 stub 化（描述换 `[deferred]`、参数剥空）。本仓 `Execute` 按名查表、
+  `Args` 原样下传，硬调会真的跑起来；而 `Specs` 本来就是装配期一个函数，改过滤和改 stub
+  成本相当，收益却少一半。
+
+**排期（L ≈ 4.5 小时，5 笔；TSC-1..3 是 PTC 线，TSC-4..5 是 native 线）**
+
+- **TSC-1 · 检索纯函数**（M ≈ 1 小时）：新包 `internal/domain/toolsearch`——分词、词干、
+  字段加权 BM25、前缀扩展、brevity、精确匹配、分页。纯函数、零依赖（domain 层不 import
+  适配器），目录输入是 `[]tool.Spec`。测试覆盖驼峰/复数/前缀、idf 极端值（某词命中全部工具
+  时 idf 趋 0 不除零）、空查询按 path 排序、`limit`/`offset` 边界、同名多词去重计分。
+- **TSC-2 · `tools.search` 接入**（M ≈ 1 小时）：`starlarkrun` 的 `tools` 结构加 `search`，
+  与 `describe` 共用索引；返回 dict 形状与 Go 侧同源。测试用假 `AllSpecs` 断言分页、精确
+  命中、`namespace` 过滤、空结果回 `remaining=0` 而不是报错。
+- **TSC-3 · 预算化目录与 pinned**（M ≈ 1 小时）：`stubs()` 换成三段式目录生成；
+  `tools.ptc.catalog_tokens`（缺省 800，区间 `[0, 8000]`）与 `tools.ptc.pinned`（缺省名单）；
+  `complete()` 判定与两句描述文案。测试断言预算 0 时只剩命名空间行、超预算按命名空间轮流
+  跳过、pinned 恒在、目录文本里不出现未 pin 且超预算的工具签名。
+- **TSC-4 · native 模式折叠**（M ≈ 1 小时）：`tools.defer`（`map[string]bool` + 通配符，
+  缺省 `mcp:*`）、`tool_search` 工具（复用 TSC-1）、`labelDeferred` 尾部段、按会话的激活集合、
+  激活后追加末尾、未激活直调的专门报错：回「`job_start` 在折叠目录里，先调 tool_search
+  用 `select:job_start` 加载」，不复用 `unknown tool`。测试覆盖
+  无折叠时零变化（`Specs` 与现状逐字节同）、跨会话不串、激活后顺序在末尾、disabled 优先于
+  defer、`context.manage=none` 时 `context_compact` 也从目录摘掉。
+- **TSC-5 · 可见面与文档**（S ≈ 30 分钟）：`/context` 增一行「工具目录 ≈N tokens（pinned X、
+  列出 Y/Z）」；`/code` 视图带上目录快照；补 [configuration.md](configuration.md) 的
+  `tools.ptc.catalog_tokens` / `pinned` / `tools.defer`、[contracts.md](contracts.md) §4.3
+  的 `tools.search` 契约、[usage.md](usage.md) 的一句指路。
+
+**验收**：`tools.search("github issue")` 能命中 `mcp:github:list_issues` 且排在
+`mcp:github:create_issue` 之前（名称权重）；`search("term")` 命中 `term_exec`（前缀扩展）；
+`search("tools.mcp.slack.list_channels")` 精确返回单条；`limit=3&offset=3` 的
+`remaining`/`next` 自洽；目录在 800 tokens 预算下 pinned 全列、其余按命名空间轮流；预算 0
+时只剩命名空间行且描述提示「先 search」；native 模式下无 `tools.defer` 时请求体与现状逐字节
+相同；有 `mcp:*` 折叠时未激活直调回「先 search」而非 `unknown tool`；激活集合不跨会话；
+全量门禁与 `-race` 绿。
+
+**顺序**：TSC-1..3 先做（约 3 小时，自成一体，先解锁 MCP 规模）；TSC-4..5 与密钥库线无依赖，
+可穿插。相对密钥库排在前面，理由是改动面小且不动磁盘格式与权限语义——密钥库要改
+`secretbin` 格式、加权限合取，风险与门禁成本都高，不宜与工具面改动同批。
 
 ## 程序化工具调用（PTC-3，backlog，未排期）
 
