@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-05 @ dcc5612 -->
+<!-- docs-sync: 2026-12-05 @ 04cddcf -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -246,6 +246,12 @@ testy 会往会话 `cwd` 写 `testy-write.txt`，用临时目录跑。
   浮层卡还有两件必须一起定：**登记用 `recordFlat`**（带渐变只作用于登记形状，卡画在带上会跟
   背景一起被淡化，模态卡不能半透明）；**卡的落位收在内容面内**（不跨进内容面与输入栏之间的
   透明缝隙）。
+- **离屏那遍的 `layout.Context` 要用「活的」Source，不能用零值**。合成路径（`fadeState.render`）
+  拼 Context 时若 `Source` 留零值，`Enabled()` 为假，`material` 的按钮、勾选框、开关会按
+  `f32color.Disabled` 上色（向亮度灰混 80%、压到 75% 不透明）——而这一遍的像素就是上屏内容，
+  实机上于是「危险红的按钮成了灰红、勾选框成了灰块」。测试看不出来：截图测试直接渲 ops，走的是
+  启用态的上下文。给离屏状态配一个自己的 `input.Router`（`Enabled` 为真、但从不 `Frame`，所以
+  不消费任何事件），并用 `TestFadeRenderEnabled` 守住。
 
 ### 边界（同类改动沿用）
 
