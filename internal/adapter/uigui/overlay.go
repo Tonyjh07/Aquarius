@@ -46,6 +46,7 @@ type overlayPage uint8
 const (
 	overlayPageRendered overlayPage = iota // 呈现：markdown 渲染只读预览
 	overlayPageSource                      // 源码：原始 markdown 多行编辑
+	overlayPageParts                       // 分片：按 Content 原序的只读分片视图（D378）
 	overlayPageTemplate                    // 默认模板：人格编辑区（仅 persona 节点）
 )
 
@@ -94,12 +95,21 @@ type overlayState struct {
 	blocksKey string    // blocks 对应的源码（缓存键；变化即重解析）
 	cache     map[string][]mdBlock
 
+	// 分片页签（D378）：parts 与 partBlocks 在开卡时定一次——节点内容入树后不再变，
+	// 重开只会读到同一份；folds 指向 historyState 的按节点开合缓存（关掉再开仍保留）。
+	parts      []port.PartView
+	partBlocks [][]mdBlock // 与 parts 等长：正文/文档分片各自的 markdown 解析结果
+	folds      map[int]bool
+
 	// 页签 / 方式 / 动作控件。
-	tabRendered, tabSource, tabTemplate widget.Clickable
-	modeFresh, modeCarry, modeClone     widget.Clickable
-	btnSave, btnClose                   widget.Clickable
-	srcList, shownList                  widget.List
-	ed                                  widget.Editor
+	tabRendered, tabSource, tabTemplate, tabParts widget.Clickable
+	modeFresh, modeCarry, modeClone               widget.Clickable
+	btnSave, btnClose                             widget.Clickable
+	srcList, shownList                            widget.List
+	ed                                            widget.Editor
+	// 分片页签的滚动与逐片开合控件（按 part 序缓存，开卡时定长）。
+	partList widget.List
+	partRows []*widget.Clickable
 
 	// 模板页签（D154）：人格编辑区现状 + 页脚两钮 + 反馈行。编辑区只在打开遮罩且
 	// 是 persona 时构造（首次切页签或开卡即建），关遮罩随遮罩一起丢弃。
@@ -154,27 +164,30 @@ func (st *historyState) openOverlay(u *UI, id conversation.MessageID, mode conve
 		source:      source,
 		trigger:     trigger,
 		cache:       map[string][]mdBlock{},
+		parts:       u.opts.Tree.NodeParts(id),
 	}
+	ov.prepareParts(st)
 	if persona && ov.page == overlayPageTemplate {
 		ov.ensureTemplate(u)
 	}
 	ov.srcList.List.Axis = layout.Vertical
 	ov.shownList.List.Axis = layout.Vertical
 	ov.tplList.List.Axis = layout.Vertical
+	ov.partList.List.Axis = layout.Vertical
 	// 源码编辑器：多行保真（SetText 不压平），Enter 提交 / Shift+Enter 换行
 	//（Submit=true 时 Enter 出 SubmitEvent 且不落换行，同主窗展开胶囊 D106）。
 	ov.ed.SingleLine = false
 	ov.ed.Submit = true
 	ov.ed.ReadOnly = !ov.editable
 	ov.ed.SetText(src)
-	switch page {
+	switch ov.page {
 	case overlayPageSource:
 		ov.focusNeeded = true
 	case overlayPageTemplate:
 		// 模板页没有会话编辑器可获焦：Esc 落在遮罩自身。
 		ov.focusSink = true
 	default:
-		// 呈现页没有编辑器可获焦，Esc 必须有落点（Gio 只投键事件给获焦 handler）。
+		// 呈现 / 分片页没有编辑器可获焦，Esc 必须有落点（Gio 只投键事件给获焦 handler）。
 		ov.focusSink = true
 	}
 	st.ov = ov
@@ -338,13 +351,21 @@ func (ov *overlayState) actions(gtx layout.Context, st *historyState, u *UI) {
 		ov.focusNeeded, ov.focusSink = true, false
 		wakeFrame(gtx)
 	}
+	if ov.hasPartsTab() && ov.tabParts.Clicked(gtx) {
+		ov.page = overlayPageParts
+		ov.focusNeeded, ov.focusSink = false, true
+		wakeFrame(gtx)
+	}
+	if ov.page == overlayPageParts {
+		ov.partClicks(gtx) // 逐片开合（分片页只读：这里不消费提交与方式）
+	}
 	if ov.persona && ov.tabTemplate.Clicked(gtx) {
 		ov.page = overlayPageTemplate
 		ov.focusNeeded, ov.focusSink = false, true
 		ov.ensureTemplate(u)
 		wakeFrame(gtx)
 	}
-	if ov.editable && ov.page != overlayPageTemplate {
+	if ov.editable && ov.page != overlayPageTemplate && ov.page != overlayPageParts {
 		switch {
 		case ov.modeFresh.Clicked(gtx) && !ov.persona:
 			ov.mode = conversation.Fresh
@@ -393,10 +414,10 @@ func (ov *overlayState) ensureTemplate(u *UI) {
 	}
 }
 
-// canSave 保存可用性（D139 ⑤）：只读节点、空/纯空白草稿 = 不可用（按钮呈禁用态，点击
-// 亦为 no-op——内核也会拒）。逐帧读编辑器文本，代价可忽略。
+// canSave 保存可用性（D139 ⑤）：只读节点、分片页、空/纯空白草稿 = 不可用（按钮呈禁用
+// 态，点击亦为 no-op——内核也会拒）。逐帧读编辑器文本，代价可忽略。
 func (ov *overlayState) canSave() bool {
-	return ov.editable && strings.TrimSpace(ov.ed.Text()) != ""
+	return ov.editable && ov.page != overlayPageParts && strings.TrimSpace(ov.ed.Text()) != ""
 }
 
 // submit 提交修订（D139）：结构化 `/edit`（flag 紧跟 id，D97① 位置规则；--part 缺省

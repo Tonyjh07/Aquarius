@@ -19,6 +19,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -51,6 +52,38 @@ func TestReviewShots(t *testing.T) {
 	shotRisk(t, filepath.Join(dir, "risk-dark.png"), 720, 460, true)
 	shotRisk(t, filepath.Join(dir, "risk-narrow.png"), 460, 300, false)
 	shotSettingsRisk(t, filepath.Join(dir, "risk-settings.png"))
+	// HIST-1：历史窗遮罩的「分片」页签（收起态 / 展开思考与工具 / 深色）。
+	shotOverlayParts(t, filepath.Join(dir, "overlay-parts-light.png"), false, false)
+	shotOverlayParts(t, filepath.Join(dir, "overlay-parts-open.png"), false, true)
+	shotOverlayParts(t, filepath.Join(dir, "overlay-parts-dark.png"), true, true)
+}
+
+// shotOverlayParts 历史窗遮罩分片页的出图：expanded = 展开思考片与成功工具片。
+func shotOverlayParts(t *testing.T, path string, dark, expanded bool) {
+	t.Helper()
+	u := newHistUI(ovPartsTree(), fakeLister(nil))
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		u.applyTheme("light")
+	}
+	st := newHistoryState(u)
+	q := new(input.Router)
+	histFrameFor(q, u, st)
+	st.openOverlay(u, "a1", conversation.Fresh, overlayPageParts)
+	if expanded {
+		st.ov.folds[0] = true
+		st.ov.folds[2] = true
+	}
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), 720, 560)
+		historyFrame(gtx, u.th, u, st)
+		q.Frame(ops)
+		if i == 1 {
+			snapOps(t, path, 720, 560, ops)
+		}
+	}
 }
 
 // shotModeChip 输入栏档位 chip 的出图：open = 三档列表展开。

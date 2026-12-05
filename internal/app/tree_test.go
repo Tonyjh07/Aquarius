@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -378,6 +379,96 @@ func TestNodeText(t *testing.T) {
 	// 未发布快照 → ok=false
 	if _, ok := (&Session{}).NodeText("u1"); ok {
 		t.Fatal("未发布快照应 ok=false")
+	}
+}
+
+// TestNodeParts 分片投影（D378）：按 Content 原序逐片给出展示事实；思考、工具（含未
+// 执行）、附件（序号与 NodeAttachments 同一套）、服务端块都在；空工具载荷不占位。
+func TestNodeParts(t *testing.T) {
+	c := conversation.New(conversation.ID("convNP"), "分片")
+	root := conversation.MessageID(c.ID)
+	commit := func(m conversation.Message) {
+		t.Helper()
+		if err := c.AppendCommitted(m); err != nil {
+			t.Fatalf("commit %s: %v", m.ID, err)
+		}
+	}
+	commit(conversation.Message{ID: "a1", Parent: root, Role: conversation.RoleAssistant,
+		CreatedAt: testTime.Add(time.Second), Content: []conversation.Part{
+			{Kind: conversation.PartThinking, Text: "thinking-text"},
+			{Kind: conversation.PartText, Text: "第一段"},
+			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
+				CallID: "c1", Name: "read_file", Args: []byte(`{"path":"a.txt"}`),
+				Result: &tool.Result{CallID: "c1", OK: true, Output: "out-ok"},
+			}},
+			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
+				CallID: "c2", Name: "shell", Args: []byte(`{"cmd":"ls"}`),
+				Result: &tool.Result{CallID: "c2", OK: false, Err: "denied"},
+			}},
+			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
+				CallID: "c3", Name: "later", Args: []byte(`{}`), // 未执行：Result 为 nil
+			}},
+			{Kind: conversation.PartImage, Ref: &conversation.BlobRef{
+				Hash: "h1", MIME: "image/png", Name: "shot.png", Size: 2048,
+			}},
+			{Kind: conversation.PartText, Text: "第二段"},
+			{Kind: conversation.PartServer, Server: &conversation.ServerPart{
+				Tool: "deepseek_read_url", URL: "https://example.com", Title: "示例",
+				Raw: []byte(`{"enc":"x"}`),
+			}},
+		}})
+	if err := c.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	s := &Session{}
+	s.tree.Store(makeTreeSnapshot(c))
+
+	got := s.NodeParts("a1")
+	kinds := make([]conversation.PartKind, len(got))
+	for i, p := range got {
+		kinds[i] = p.Kind
+	}
+	want := []conversation.PartKind{
+		conversation.PartThinking, conversation.PartText, conversation.PartTool,
+		conversation.PartTool, conversation.PartTool, conversation.PartImage,
+		conversation.PartText, conversation.PartServer,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("分片数 = %d (%v), want %d", len(got), kinds, len(want))
+	}
+	for i := range want {
+		if kinds[i] != want[i] {
+			t.Fatalf("第 %d 片 = %q, want %q（顺序必须与 Content 一致）", i, kinds[i], want[i])
+		}
+	}
+	if got[0].Text != "thinking-text" {
+		t.Fatalf("思考正文 = %q", got[0].Text)
+	}
+	if tp := got[2].Tool; tp == nil || tp.Name != "read_file" || !tp.Done || !tp.OK || tp.Result != "out-ok" {
+		t.Fatalf("工具片 = %+v", got[2].Tool)
+	}
+	if tp := got[3].Tool; tp == nil || tp.OK || tp.Result != "denied" {
+		t.Fatalf("失败工具片 = %+v", got[3].Tool)
+	}
+	if tp := got[4].Tool; tp == nil || tp.Done {
+		t.Fatalf("未执行工具片 = %+v（Done 必须为假，展示侧据此写「未执行」）", got[4].Tool)
+	}
+	if a := got[5].Att; a == nil || a.Kind != conversation.PartImage || a.Hash != "h1" ||
+		a.Name != "shot.png" || a.Size != 2048 || a.MIME != "image/png" {
+		t.Fatalf("图片片 = %+v", a)
+	}
+	// 附件序号与 NodeAttachments 同源：只有一片附件 → 序号 0。
+	if n := s.NodeAttachments("a1"); len(n) != 1 || n[0].Index != got[5].Att.Index {
+		t.Fatalf("附件序号与 NodeAttachments 不一致: %+v vs %+v", n, got[5].Att)
+	}
+	if sp := got[7].Server; sp == nil || sp.Tool != "deepseek_read_url" || sp.Raw != `{"enc":"x"}` {
+		t.Fatalf("服务端块 = %+v", got[7].Server)
+	}
+	if parts := s.NodeParts("不存在"); parts != nil {
+		t.Fatalf("树外 id 应返回 nil, got %+v", parts)
+	}
+	if parts := (&Session{}).NodeParts("a1"); parts != nil {
+		t.Fatalf("未发布快照应返回 nil, got %+v", parts)
 	}
 }
 

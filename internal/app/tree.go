@@ -178,6 +178,72 @@ func (s *Session) NodeAttachments(id conversation.MessageID) []port.AttachmentVi
 	return nodeAttachments(m)
 }
 
+// NodeParts 实现 port.TreeView（D378）：快照内该节点的全部内容分片，按 Content 原序。
+// 只读、无锁——规则同 NodeText；id 不在树中 → nil（UI 侧据此不亮分片页签）。
+func (s *Session) NodeParts(id conversation.MessageID) []port.PartView {
+	snap := s.tree.Load()
+	if snap == nil {
+		return nil
+	}
+	m, ok := snap.msgs[id]
+	if !ok {
+		return nil
+	}
+	return nodeParts(m)
+}
+
+// nodeParts 节点内容分片的展示投影（D378）：思考/正文/工具/附件/服务端块逐片一条。
+// 附件序号与 nodeAttachments 共用同一个计数器（按 image/doc/audio 的出现序），两处
+// 必须一起改——那个序号就是 `/edit --drop N` 的 N。
+func nodeParts(m conversation.Message) []port.PartView {
+	var out []port.PartView
+	att := 0
+	for _, p := range m.Content {
+		v := port.PartView{Kind: p.Kind}
+		switch p.Kind {
+		case conversation.PartTool:
+			if p.Tool == nil {
+				continue // 空载荷不占一位：分片视图是「看见发生了什么」，不是结构转储
+			}
+			tp := &port.ToolPartView{Name: p.Tool.Name, Args: string(p.Tool.Args)}
+			if p.Tool.Result != nil {
+				tp.Done, tp.OK = true, p.Tool.Result.OK
+				tp.Result = p.Tool.Result.Output
+				if !tp.OK {
+					tp.Result = p.Tool.Result.Err
+				}
+			}
+			v.Tool = tp
+		case conversation.PartServer:
+			if p.Server == nil {
+				continue
+			}
+			v.Server = &port.ServerPartView{
+				Tool: p.Server.Tool, Kind: p.Server.Kind,
+				URL: p.Server.URL, Title: p.Server.Title, Raw: string(p.Server.Raw),
+			}
+		default:
+			v.Text = p.Text
+			if p.Kind == conversation.PartAudio && p.Transcript != "" {
+				v.Text = p.Transcript // 音频：展示模型看到的那份转写
+			}
+			if isAttachmentPart(p.Kind) {
+				av := &port.AttachmentPartView{Index: att, Kind: p.Kind, MIME: string(p.Kind)}
+				if p.Ref != nil {
+					av.Hash, av.MIME, av.Name, av.Size = p.Ref.Hash, p.Ref.MIME, p.Ref.Name, p.Ref.Size
+				}
+				if av.Name == "" {
+					av.Name = i18n.T("tree.attachment.unnamed")
+				}
+				v.Att = av
+				att++
+			}
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 // nodeAttachments 节点附件分片清单（D188）：序号即 `/edit --drop N` 的 N——与 editParts
 // 的删除规则同源（都按 image/doc/audio 分片的出现序数），两处必须一起改。
 func nodeAttachments(m conversation.Message) []port.AttachmentView {

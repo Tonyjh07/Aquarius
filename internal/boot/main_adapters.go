@@ -71,6 +71,15 @@ func (t sessionTree) NodeAttachments(id conversation.MessageID) []port.Attachmen
 	return s.NodeAttachments(id)
 }
 
+// NodeParts 转发 app.Session.NodeParts（D378：历史窗分片页签的数据源）。
+func (t sessionTree) NodeParts(id conversation.MessageID) []port.PartView {
+	s := t.p.Load()
+	if s == nil {
+		return nil
+	}
+	return s.NodeParts(id)
+}
+
 // TreeEditState 转发 app.Session.TreeEditState（D258：状态栏开关的数据源）。
 func (t sessionTree) TreeEditState() (bool, int) {
 	s := t.p.Load()

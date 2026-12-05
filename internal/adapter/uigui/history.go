@@ -52,6 +52,9 @@ type historyState struct {
 	graph *relGraph
 	// ov 消息查看/编辑遮罩（D139，nil = 未开启；开启期间背景照常渲染但不消费事件）。
 	ov *overlayState
+	// partFolds 分片页签的逐片开合状态，按节点缓存（D378）：关掉遮罩再开同一节点仍
+	// 保持上次展开的那几片——思考与工具详情默认收起，展开是用户的视图选择。
+	partFolds map[conversation.MessageID]map[int]bool
 	// 状态栏控件（− / ＋ / 装下整树 / 回到初始态 / 三个聚焦域：D128、D140）。
 	btnMinus, btnPlus, btnHome widget.Clickable
 	btnSeed, btnLine, btnNode  widget.Clickable
@@ -102,9 +105,10 @@ type historyState struct {
 // newHistoryState 构造 winHistory 帧状态并做首帧数据同步。
 func newHistoryState(u *UI) *historyState {
 	st := &historyState{
-		list:   widget.List{List: layout.List{Axis: layout.Vertical}},
-		budget: relDefaultBudget,
-		graph:  newRelGraph(),
+		list:      widget.List{List: layout.List{Axis: layout.Vertical}},
+		budget:    relDefaultBudget,
+		graph:     newRelGraph(),
+		partFolds: map[conversation.MessageID]map[int]bool{},
 	}
 	// 问句区竖向可滚（layout.List 的零值轴是**横向**，不显式设会变成横滚 + 横向滚动条）。
 	st.cfm.promptList.List.Axis = layout.Vertical

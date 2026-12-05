@@ -99,6 +99,8 @@ var i18nDynamicKeyPrefixes = []string{
 	"mode.tier.", // MODE-1：三档名按档位代号拼（`"mode.tier." + strings.ToLower(tier)`）
 	// D376：权限四档的刻度短名按档名拼（`"ui.perm.short." + lv`）。
 	"ui.perm.short.",
+	// D378：分片页签的附件种类名按分片 kind 拼（`"ui.overlay.parts.kind." + kind`）。
+	"ui.overlay.parts.kind.",
 }
 
 // TestNoCJKLiterals 守住「界面文案只来自文案表」：非测试源码里出现中文字面量即失败。

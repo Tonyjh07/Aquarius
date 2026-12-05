@@ -170,13 +170,20 @@ func (ov *overlayState) titleText() string {
 	}
 }
 
-// overlayTabs 页签行：呈现 / 源码（人格节点多一档「默认模板」，D154）。
+// overlayTabs 页签行：呈现 / 分片 / 源码（人格节点多一档「默认模板」，D154；分片页
+// 只在有内容可看时出现，D378）。
 func overlayTabs(gtx layout.Context, th *material.Theme, ov *overlayState) layout.Dimensions {
 	children := []layout.FlexChild{
 		layout.Rigid(overlayPillBtn(&ov.tabRendered, th, i18n.T("ui.overlay.tab.rendered"), ov.page == overlayPageRendered)),
-		layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-		layout.Rigid(overlayPillBtn(&ov.tabSource, th, i18n.T("ui.overlay.tab.source"), ov.page == overlayPageSource)),
 	}
+	if ov.hasPartsTab() {
+		children = append(children,
+			layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+			layout.Rigid(overlayPillBtn(&ov.tabParts, th, i18n.T("ui.overlay.tab.parts"), ov.page == overlayPageParts)))
+	}
+	children = append(children,
+		layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+		layout.Rigid(overlayPillBtn(&ov.tabSource, th, i18n.T("ui.overlay.tab.source"), ov.page == overlayPageSource)))
 	if ov.persona {
 		children = append(children,
 			layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
@@ -231,8 +238,9 @@ func overlayPillBtn(c *widget.Clickable, th *material.Theme, text string, on boo
 	}
 }
 
-// overlayBody 内容区：呈现页签 = 主窗同款 markdown 渲染只读预览；源码页签 = 多行编辑器；
-// 模板页签 = 人格编辑区（与设置窗「系统提示词」页同一份实现，D154）。
+// overlayBody 内容区：呈现页签 = 主窗同款 markdown 渲染只读预览；分片页签 = 按分片
+// 原序的只读结构视图（D378）；源码页签 = 多行编辑器；模板页签 = 人格编辑区（与设置窗
+// 「系统提示词」页同一份实现，D154）。
 func overlayBody(gtx layout.Context, th *material.Theme, ov *overlayState, st *historyState, u *UI) layout.Dimensions {
 	if ov.page == overlayPageTemplate {
 		return overlayTemplateBody(gtx, th, ov)
@@ -259,6 +267,9 @@ func overlayBody(gtx layout.Context, th *material.Theme, ov *overlayState, st *h
 	if ov.focusSink {
 		ov.focusSink = false
 		gtx.Execute(key.FocusCmd{Tag: &ov.tag})
+	}
+	if ov.page == overlayPageParts {
+		return ov.partsBody(gtx, th)
 	}
 	blocks := ov.shown()
 	return ov.shownList.Layout(gtx, len(blocks), func(gtx layout.Context, i int) layout.Dimensions {
@@ -296,6 +307,9 @@ func overlayFooter(gtx layout.Context, th *material.Theme, ov *overlayState) lay
 // 模板页签谈的是人格模板而非这一段消息，都返回空串。
 func (ov *overlayState) modeHint() string {
 	switch {
+	case ov.page == overlayPageParts:
+		// 分片页只读：这里没有可提交的草稿，也就不谈应用方式。
+		return ""
 	case ov.persona && ov.page == overlayPageTemplate:
 		return ""
 	case ov.persona:
@@ -356,7 +370,7 @@ func overlayFooterRow(gtx layout.Context, th *material.Theme, ov *overlayState) 
 			}),
 			layout.Rigid(overlayBtn(&ov.btnSave, th, i18n.T("ui.common.save"), true, ov.canSave())),
 		)
-	case ov.editable:
+	case ov.editable && ov.page != overlayPageParts:
 		modes := []struct {
 			c    *widget.Clickable
 			text string

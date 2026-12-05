@@ -89,10 +89,65 @@ type TreeView interface {
 	// 附件分片（image/doc/audio）的出现序编号——序号即 `/edit --drop N` 的 N。仍只读、
 	// 无变更入口：增删一律经 `/edit --attach/--drop`。
 	NodeAttachments(id conversation.MessageID) []AttachmentView
+	// NodeParts 返回 id 的全部内容分片，按 `Content` 原序（D378：历史窗分片页签的
+	// 数据源）。比 NodeText 多出思考、工具调用/结果、附件与服务端块——只读，无编辑
+	// 入口：编辑仍走整段正文（`/edit`），分片视图不提供保存路径。
+	NodeParts(id conversation.MessageID) []PartView
 	// TreeEditState 返回树编辑模式的状态（D258）：是否在模式内、已改几处（未保存）。
 	// 只读——**进出的唯一入口是 `/tree-edit` 命令**（UI 不自己记状态，否则开关与内核
 	// 「谁在模式里」会有两份说法）。每次打开会话窗都是关闭态：模式不写入磁盘。
 	TreeEditState() (active bool, edits int)
+}
+
+// PartView 消息内单个内容分片的只读投影（D378，HIST-1 分片页签的数据面）：按节点
+// `Content` 的**原序**逐片一条，展示侧据此还原「思考 → 正文 → 工具 → …」的真实结构。
+// `NodeText` 只有 PartText 拼成的一段，思考与工具调用/结果在那里看不见。
+//
+// 只带展示事实：不携签名（D175）、FileID（D315）等装配内部字段——分片视图是回看，
+// 不是编辑，也不需要据此重建请求。
+type PartView struct {
+	Kind conversation.PartKind
+	// Text 正文 / 思考全文；audio 为转写文本（模型看到的那份）；doc 为提取文本。
+	Text string
+	// Tool 非 nil 当且仅当 Kind == conversation.PartTool。
+	Tool *ToolPartView
+	// Att 非 nil 当且仅当 Kind 是附件分片（image/doc/audio）。
+	Att *AttachmentPartView
+	// Server 非 nil 当且仅当 Kind == conversation.PartServer（D310）。
+	Server *ServerPartView
+}
+
+// ToolPartView 工具分片的展示投影（D95：调用与结果同片）。Result 为空且 Done=false
+// 表示未执行/被取消；Done 区分「跑完且无输出」与「没跑」。
+type ToolPartView struct {
+	Name   string
+	Args   string // 原始 JSON 参数；展示侧折成一行预览
+	Done   bool
+	OK     bool
+	Result string // 输出（OK）或错误全文（!OK）
+}
+
+// AttachmentPartView 附件分片的展示投影：序号沿用 `NodeAttachments` 的编号规则
+// （节点内 image/doc/audio 的出现序），另给内容寻址的哈希——分片视图要按它取
+// 缩略图。与 `AttachmentView` 分开是有意的：编辑态 chip 那一份不带哈希。
+type AttachmentPartView struct {
+	Index int
+	// Kind 分片种类（image/doc/audio）：展示侧据此选一行说明与缩略图规则。
+	Kind conversation.PartKind
+	Hash string
+	MIME string // 实际媒体类型（Ref.MIME；缺省回落到种类）
+	Name string
+	Size int64
+}
+
+// ServerPartView 服务端工具块（D310）的展示投影：只给看得懂的部分，Raw 原文留给
+// 展开查看（原样回传靠它，展示侧不得改写）。
+type ServerPartView struct {
+	Tool  string
+	Kind  string
+	URL   string
+	Title string
+	Raw   string
 }
 
 // AttachmentView 一个附件分片的只读投影（D188）：序号 + 展示名 + 媒体类型 + 字节数。

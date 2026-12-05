@@ -18,6 +18,7 @@ import (
 type fakeRelTree struct {
 	g         port.TreeGraph
 	texts     map[conversation.MessageID]string
+	parts     map[conversation.MessageID][]port.PartView
 	editOn    bool
 	editEdits int
 }
@@ -37,6 +38,11 @@ func (f fakeRelTree) NodeText(id conversation.MessageID) (string, bool) {
 // NodeAttachments D188：测试替身默认无附件（附件 chip 另有专项用例）。
 func (f fakeRelTree) NodeAttachments(conversation.MessageID) []port.AttachmentView {
 	return nil
+}
+
+// NodeParts D378：替身按 parts 字段回放分片清单（未列出的 id = 无分片）。
+func (f fakeRelTree) NodeParts(id conversation.MessageID) []port.PartView {
+	return f.parts[id]
 }
 
 // TreeEditState D258：替身按字段回放树编辑状态（默认不在模式里）。
