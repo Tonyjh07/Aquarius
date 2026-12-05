@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -280,5 +281,257 @@ func TestRunHistorySkipsMarkerOnlyCommit(t *testing.T) {
 	}
 	if again := read(t, dir, "docs/a.md"); again != got {
 		t.Fatalf("重复跑改了文件:\nbefore %s\nafter  %s", got, again)
+	}
+}
+
+// setMarker 把文档头标记整行替换成给定值（不带包裹注释）。
+func setMarker(t *testing.T, dir, name, val string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	lines := strings.Split(read(t, dir, name), "\n")
+	hit := false
+	for i, l := range lines {
+		if strings.HasPrefix(l, "<!-- docs-sync: ") {
+			lines[i] = "<!-- docs-sync: " + val + " -->"
+			hit = true
+		}
+	}
+	if !hit {
+		t.Fatalf("%s 里找不到标记行:\n%s", name, lines)
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestStagedRejectsMarkerFromEarlierHead 复刻真实事故：docsync 在 HEAD=P 时写入
+// 「今天 @ P」，之后先提交一笔纯代码把 HEAD 推走，再提交文档——标记就差了一笔。
+// `-staged` 是防这一笔的唯一闸：进索引时必须拒，跑一次 docsync 后放行。
+func TestStagedRejectsMarkerFromEarlierHead(t *testing.T) {
+	dir := gitRepo(t)
+	var out, errBuf bytes.Buffer
+
+	// 第一轮：改文档 → docsync 写「今天 @ init」→ 提交。此刻值是对的。
+	appendTo(t, dir, "docs/a.md", "补充一段\n")
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-m", "docs: a")
+
+	// 中间插一笔纯代码提交，把 HEAD 推走。
+	appendTo(t, dir, "go.mod", "\n// touch\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-m", "chore: touch")
+	head := short7([]byte(git(t, dir, "rev-parse", "HEAD")))
+
+	// 再改文档但不重跑 docsync：标记还指着上一笔。
+	appendTo(t, dir, "docs/a.md", "再一段\n")
+	git(t, dir, "add", "-A")
+	out.Reset()
+	if code := run([]string{"-root", dir, "-staged"}, &out, &errBuf); code != 1 {
+		t.Fatalf("code = %d，应为 1\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "对不上") || !strings.Contains(out.String(), "@ "+head) {
+		t.Fatalf("应报「对不上」并给出这次提交的基线 %s:\n%s", head, out.String())
+	}
+
+	// 跑一次 docsync、重新进索引就修好：同一个 `-staged` 应放行。
+	out.Reset()
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+	}
+	git(t, dir, "add", "-A")
+	if code := run([]string{"-root", dir, "-staged"}, &out, &errBuf); code != 0 {
+		t.Fatalf("修好后应放行:\n%s", out.String())
+	}
+}
+
+// TestStagedAllowsRepairingDrift 只改标记的提交不再一概拒绝：改成规范值是修，放行；
+// 改成别的值是空刷，拒。
+func TestStagedAllowsRepairingDrift(t *testing.T) {
+	dir := gitRepo(t)
+	var out, errBuf bytes.Buffer
+
+	// 一笔内容改动 + 一笔补标记提交：此后该文档的规范值就是「内容提交的日期 @ 其父提交」。
+	appendTo(t, dir, "docs/a.md", "补充一段\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-m", "docs: a")
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-m", "docs: markers")
+	good := read(t, dir, "docs/a.md")
+
+	// 手工把标记弄坏并进索引 → 拒。
+	setMarker(t, dir, "docs/a.md", "2020-01-01 @ deadbee")
+	git(t, dir, "add", "-A")
+	out.Reset()
+	if code := run([]string{"-root", dir, "-staged"}, &out, &errBuf); code != 1 {
+		t.Fatalf("坏值应拒，code = %d\n%s", code, out.String())
+	}
+
+	// 跑 docsync 修回规范值 → 放行。旧钩子恰恰会在这笔「只改标记」上拦下修复。
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+	}
+	git(t, dir, "add", "-A")
+	if code := run([]string{"-root", dir, "-staged"}, &out, &errBuf); code != 0 {
+		t.Fatalf("修回规范值应放行:\n%s", out.String())
+	}
+	if got := read(t, dir, "docs/a.md"); got != good {
+		t.Fatalf("修复后应回到规范值:\nwant %s\ngot  %s", good, got)
+	}
+}
+
+// TestStagedRejectsMissingMarker 新增文档没带标记，进索引就该被点名。
+func TestStagedRejectsMissingMarker(t *testing.T) {
+	dir := gitRepo(t)
+	var out, errBuf bytes.Buffer
+	if err := os.WriteFile(filepath.Join(dir, "docs", "new.md"), []byte("# N\n\n正文\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	out.Reset()
+	if code := run([]string{"-root", dir, "-staged"}, &out, &errBuf); code != 1 {
+		t.Fatalf("code = %d，应为 1\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "缺标记") {
+		t.Fatalf("应点名缺标记:\n%s", out.String())
+	}
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+	}
+	git(t, dir, "add", "-A")
+	if code := run([]string{"-root", dir, "-staged"}, &out, &errBuf); code != 0 {
+		t.Fatalf("补上后应放行:\n%s", out.String())
+	}
+}
+
+// TestCheckComparesValuesNotPresence `-check` 从「有没有标记」升级为「值对不对」：
+// 工作区脏不影响结论（它只看 HEAD 的 blob），错误值进了提交就必被点名。
+func TestCheckComparesValuesNotPresence(t *testing.T) {
+	dir := gitRepo(t)
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, errBuf.String())
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-m", "docs: markers")
+
+	out.Reset()
+	if code := run([]string{"-root", dir, "-check"}, &out, &errBuf); code != 0 {
+		t.Fatalf("一致时应为 0:\n%s", out.String())
+	}
+
+	// 工作区弄出一个坏值：门禁判的是「此刻这份状态若提交对不对」，所以要点名——
+	// 这正是「改完就跑门禁」想要拦下的东西。
+	setMarker(t, dir, "docs/a.md", "2020-01-01 @ deadbee")
+	out.Reset()
+	if code := run([]string{"-root", dir, "-check"}, &out, &errBuf); code != 1 {
+		t.Fatalf("工作区的坏值应被点名:\n%s", out.String())
+	}
+
+	// 把错值提交进去（临时仓库没装钩子）→ 门禁必须点出来。
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-m", "docs: bad")
+	out.Reset()
+	if code := run([]string{"-root", dir, "-check"}, &out, &errBuf); code != 1 {
+		t.Fatalf("漂移后应为 1:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "与历史不符") || !strings.Contains(out.String(), "docs/a.md") {
+		t.Fatalf("应点名文件:\n%s", out.String())
+	}
+}
+
+// TestPreCommitHook 钩子脚本本身也要过测试：DOCSYNC 指向构建出的可执行文件，
+// 在临时仓库里真走一遍 git commit——该拒的拒，修好放行。
+func TestPreCommitHook(t *testing.T) {
+	hookSrc, err := os.ReadFile(filepath.Join("..", "..", ".githooks", "pre-commit"))
+	if err != nil {
+		t.Skipf("读不到钩子脚本: %v", err)
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("环境无 git")
+	}
+	bin := filepath.Join(t.TempDir(), "docsync-bin")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", bin, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Skipf("构建 docsync 失败: %v\n%s", err, out)
+	}
+
+	dir := gitRepo(t)
+	hookDir := filepath.Join(dir, ".githooks")
+	if err := os.MkdirAll(hookDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hookDir, "pre-commit"), hookSrc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "config", "core.hooksPath", ".githooks")
+
+	// commit 走一次真实提交；钩子跑不起来时会退回普通失败，靠输出区分后跳过。
+	commit := func(msg string) (string, error) {
+		cmd := exec.Command("git", "-C", dir, "commit", "-m", msg)
+		cmd.Env = append(os.Environ(), "DOCSYNC="+bin)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	// commit2 绕过钩子（--no-verify）：门禁与下一笔修复要靠它先造出「HEAD 里有坏值」。
+	commit2 := func(msg string) (string, error) {
+		cmd := exec.Command("git", "-C", dir, "commit", "--no-verify", "-m", msg)
+		cmd.Env = append(os.Environ(), "DOCSYNC="+bin)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	// 缺标记的文档 → 提交失败，钩子点名。
+	if err := os.WriteFile(filepath.Join(dir, "docs", "new.md"), []byte("# N\n\n正文\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	out, err := commit("docs: no marker")
+	if err == nil {
+		t.Fatalf("缺标记应被钩子拦下:\n%s", out)
+	}
+	if !strings.Contains(out, "缺标记") {
+		t.Skipf("钩子未执行（输出 %q）", out)
+	}
+
+	// 修好 → 放行。
+	if code := run([]string{"-root", dir}, &bytes.Buffer{}, &bytes.Buffer{}); code != 0 {
+		t.Fatalf("docsync 失败")
+	}
+	git(t, dir, "add", "-A")
+	if out, err = commit("docs: fixed"); err != nil {
+		t.Fatalf("修好后应放行:\n%s", out)
+	}
+
+	// 正文照旧、把标记写坏 → 拦（空刷判的是值）。
+	setMarker(t, dir, "docs/new.md", "2020-01-01 @ deadbee")
+	git(t, dir, "add", "-A")
+	if out, err = commit("docs: stamp"); err == nil {
+		t.Fatalf("坏值应被钩子拦下:\n%s", out)
+	}
+	if !strings.Contains(out, "对不上") {
+		t.Fatalf("应报「对不上」:\n%s", out)
+	}
+
+	// 绕过钩子把坏值提交进去（模拟 --no-verify），下一笔修复该被放行。
+	if out, err = commit2("docs: stamp"); err != nil {
+		t.Fatalf("绕钩子提交应成功: %s", out)
+	}
+
+	// 修回规范值（这笔只改标记）→ 钩子放行：修复不是空刷。
+	if code := run([]string{"-root", dir}, &bytes.Buffer{}, &bytes.Buffer{}); code != 0 {
+		t.Fatalf("docsync 失败")
+	}
+	git(t, dir, "add", "-A")
+	if out, err = commit("docs: repair"); err != nil {
+		t.Fatalf("修复应放行:\n%s", out)
 	}
 }

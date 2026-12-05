@@ -1,9 +1,16 @@
 #!/bin/sh
-# 提交前拦三类常见问题：Go 未格式化、文档只改了标记、新增文档缺标记。
+# 提交前两道闸：Go 未格式化、文档头标记与这次提交对不上。
 # 启用：git config core.hooksPath .githooks
 # 这是本机拦截，不替代门禁（go run ./cmd/ci）；绕开用 --no-verify，但别习惯这么干。
+#
+# 第二道闸判的是**值**，不是 diff 的形状：标记记的是「该文档内容对应的代码基线」，
+# 判据是它等不等于这次提交的规范值——内容改过就是 date(HEAD) @ HEAD，没改过就是历史
+# 推出的那个值。于是：
+#   - 把日期刷成今天而正文一字未动 → 拦（基线没变，值不该动，那是空刷）；
+#   - 把漂移的旧值改成规范值 → 放行（那是修，值本该是历史说了算的那一个）。
+# 钩子不改文件也不改索引：要提交什么就是你看过的那一份，不该由它重写再悄悄 add。
 
-staged=$(git diff --cached --name-only --diff-filter=ACM)
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
 # 1. staged 的 Go 文件必须已 gofmt
 go_files=$(printf '%s\n' "$staged" | grep -E '\.go$' || true)
@@ -16,25 +23,12 @@ if [ -n "$go_files" ]; then
 	fi
 fi
 
-# 2. 只动文档头标记、正文没变 —— 标记记录的是内容的最近一次改动，空刷会让它失去意义
+# 2. staged 的文档：标记必须等于这次提交的规范值（缺标记、格式不对也在这里拦）
 md_files=$(printf '%s\n' "$staged" | grep -E '\.md$' || true)
-for f in $md_files; do
-	changed=$(git diff --cached -U0 -- "$f" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' || true)
-	[ -z "$changed" ] && continue
-	other=$(printf '%s\n' "$changed" | grep -vE '^[+-][[:space:]]*<!-- docs-sync: ' || true)
-	if [ -z "$other" ]; then
-		echo "只改了文档头标记，正文没变：$f"
-		echo "标记是「内容最近一次改动」的注记，不是每次提交的邮戳；要改就改正文，否则撤回这一行。"
-		exit 1
-	fi
-done
-
-# 3. 动过文档就检查标记是否齐全
 if [ -n "$md_files" ]; then
-	if ! go run ./cmd/docsync -check >/dev/null 2>&1; then
-		go run ./cmd/docsync -check
-		exit 1
-	fi
+	: "${DOCSYNC:=go run ./cmd/docsync}" # 测试指向已构建的可执行文件
+	# shellcheck disable=SC2086 # 不引号是有意的：默认值要能带参数（go run ./cmd/docsync）
+	$DOCSYNC -staged || exit 1
 fi
 
 exit 0

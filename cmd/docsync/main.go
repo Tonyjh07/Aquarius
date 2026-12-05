@@ -12,27 +12,29 @@
 //
 // 用法：
 //
-//	go run ./cmd/docsync                  # 逐篇校正（提交前或事后补跑都行）
-//	go run ./cmd/docsync -commit <提交>    # 只刷新该提交改过的文档（提交后补）
-//	go run ./cmd/docsync -all             # 全部文档统一刷成 -date/-rev
-//	go run ./cmd/docsync -check           # 只检查每个文档都有标记（门禁）
+//	go run ./cmd/docsync                  # 写：把工作区的文档校正成规范值
+//	go run ./cmd/docsync -staged          # 验：索引里的文档（提交钩子用）
+//	go run ./cmd/docsync -check           # 验：HEAD 里的文档（门禁）
+//	go run ./cmd/docsync -commit <提交>    # 只刷新该提交改过的文档（事后补）
 //
-// 语义：标记里的提交是**该文档内容对应的代码基线**。
+// 语义：标记里的提交是**该文档内容对应的代码基线**，值只有一个式子：
 //
-//   - 默认模式（逐篇）：工作区里内容改过的篇目写「今天 + HEAD」——文档本身不改代码，
-//     指向提交前的基线才有意义，提交之后 HEAD 正好成为那笔提交的父提交；工作区干净的
-//     篇目去 git 历史里找**最近一次内容改动**，日期取那次提交、哈希取该提交的父提交。
-//     两种情形算出来的值一致，所以提交前跑、提交后补跑都落在同一个标记上，重复跑不改
-//     任何文件。
-//   - `-commit` 模式：读该提交的变更清单，只挑其中改过的文档，日期取该提交的日期、
-//     哈希取该提交的父提交（同样是代码基线）。因为标记会改文件内容，跑完要
-//     `git commit --amend --no-edit` 把标记并回那笔提交。
+//		date(X) @ X      X = 该文档内容最近一次对齐的那笔提交
+//
+//	  - 内容相对 HEAD 改过（要提交的那一版）：X = HEAD——文档不改代码，它对齐的是这笔
+//	    内容改动之前的基线，而这次提交的父提交正是 HEAD；
+//	  - 内容与 HEAD 相同：X = 历史里最近一次内容改动提交的父提交。
+//
+// 两种情形是同一个式子的两个 X，所以「写」与「验」算的是同一件事。关键在**什么时候验**：
+// 值是对「下一笔提交」的断言，只有提交那一刻能判定——`-staged` 就落在那里（钩子），
+// 提交之后再靠 `-check` 从历史重算一遍，防止绕钩子溜进去。默认模式只写不判；判错了
+// 由 `-staged` / `-check` 报出来，修法一律是「跑一次 docsync」再加一笔小提交。
 //
 // 历史扫描按「去掉标记行之后的内容」比对，只改标记的提交不算改动——否则一次批量补
 // 标记的提交会把全仓日期都算成同一天。缺标记的文档也走同一条规则补齐。
 //
-// `-date`/`-rev` 只作用于这次要刷新哪几篇：默认模式下是工作区里改过的，`-all` 下是全部；
-// 工作区干净的篇目一律以历史为准，免得手填的值覆盖掉可核对的记录。
+// `-date`/`-rev` 只改默认模式写出的值（手工指定基线），`-staged` / `-check` 不接受
+// 这两个开关：校验的答案必须来自仓库自身，不能由调用方指定。
 //
 // 覆盖范围：`docs/` 下全部 `*.md`（含子目录，如 `docs/releases/`）与仓库根的
 // `README.md`。`AGENTS.md` 不参与——AGENTS.md 与代码同批修改，标记会立刻过时。
@@ -122,12 +124,12 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run 主流程（测试可调）。返回进程退出码：0 = 成功/已同步，1 = -check 发现缺标记或出错。
+// run 主流程（测试可调）。返回进程退出码：0 = 一致/已同步，1 = 值对不上或出错。
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("docsync", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	check := fs.Bool("check", false, "只检查：有文档缺标记则退出 1（不写文件）")
-	all := fs.Bool("all", false, "全部文档统一刷成 -date/-rev（默认逐篇判定）")
+	check := fs.Bool("check", false, "验 HEAD 里的标记是否等于历史推出的规范值（门禁）")
+	staged := fs.Bool("staged", false, "验索引里的标记是否等于这次提交的规范值（提交钩子）")
 	commit := fs.String("commit", "", "只刷新该提交改过的文档（哈希取它的父提交）")
 	date := fs.String("date", "", "更新日期 YYYY-MM-DD（默认今天 / -commit 取该提交日期）")
 	rev := fs.String("rev", "", "对应提交（默认 HEAD；-commit 取它的父提交）")
@@ -149,31 +151,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if *check {
-		missing := 0
-		for _, path := range files {
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				return fail(stderr, err)
-			}
-			if !hasMarker(string(raw)) {
-				fmt.Fprintf(stdout, "缺标记 %s\n", relOf(base, path))
-				missing++
-			}
-		}
-		if missing > 0 {
-			fmt.Fprintf(stdout, "共 %d 个文档缺标记；运行 go run ./cmd/docsync 补上\n", missing)
-			return 1
-		}
-		fmt.Fprintf(stdout, "全部 %d 个文档都带标记\n", len(files))
-		return 0
+		return checkDocs(base, stdout, stderr)
+	}
+	if *staged {
+		return checkStaged(base, stdout, stderr)
 	}
 
 	day := *date
 	sha := *rev
 	today := time.Now().Format("2006-01-02")
 	picked := make(map[string]want, len(files))
-	switch {
-	case *commit != "":
+	if *commit != "" {
 		// 读该提交的变更清单，只挑文档；日期/基线取该提交和该提交的父提交。
 		if day == "" {
 			if day, err = commitDate(base, *commit); err != nil {
@@ -196,69 +184,41 @@ func run(args []string, stdout, stderr io.Writer) int {
 		for _, rel := range changed {
 			picked[rel] = want{day, sha}
 		}
-	case *all:
-		if day == "" {
-			day = today
-		}
-		if sha == "" {
-			if sha, err = gitRev(base); err != nil {
-				return fail(stderr, err)
-			}
-		}
-		for _, p := range files {
-			picked[relOf(base, p)] = want{day, sha}
-		}
-	default:
-		// 逐篇：工作区里内容改过的用今天 + HEAD（提交后即为父提交），其余去 git 历史里
-		// 找最近一次内容改动。两种情况的值一致，所以提交前跑与事后补跑等价。
+	} else {
+		// 逐篇写：内容改过的用「今天 + HEAD」（这笔提交就是那笔内容改动），其余按历史。
 		head := sha
 		if head == "" {
 			if head, err = gitRev(base); err != nil {
 				return fail(stderr, err)
 			}
 		}
-		hist, err := loadHistory(base)
+		td := day
+		if td == "" {
+			td = today
+		}
+		h, err := openHistory(base)
 		if err != nil {
 			return fail(stderr, err)
 		}
-		cf, err := openCatFile(base)
-		if err != nil {
-			return fail(stderr, err)
-		}
-		defer cf.Close()
+		defer h.Close()
 		for _, p := range files {
 			rel := relOf(base, p)
 			raw, err := os.ReadFile(p)
 			if err != nil {
 				return fail(stderr, err)
 			}
-			old, tracked, err := cf.get(head + ":" + rel)
+			w, ok, err := wantFor(h, rel, string(raw), head, td)
 			if err != nil {
 				return fail(stderr, err)
 			}
-			if !tracked || stripMarker(string(raw)) != stripMarker(old) {
-				d, r := day, sha
-				if d == "" {
-					d = today
-				}
-				if r == "" {
-					r = head
-				}
-				picked[rel] = want{d, r}
+			if ok {
+				picked[rel] = w
 				continue
 			}
-			// 工作区干净：历史里最近一次内容改动（只改标记行的提交会被跳过）。
-			e, ok, err := lastContent(cf, rel, hist[rel])
-			if err != nil {
-				return fail(stderr, err)
+			if !hasMarker(string(raw)) {
+				return fail(stderr, fmt.Errorf("没有提交历史: %s", rel)) // 补不上
 			}
-			if !ok {
-				if !hasMarker(string(raw)) {
-					return fail(stderr, fmt.Errorf("没有提交历史: %s", rel)) // 补不上
-				}
-				continue // 读不到历史时保持旧标记，不凭空猜
-			}
-			picked[rel] = want{e.day, e.rev()}
+			// 读不到历史时保持旧标记，不凭空猜。
 		}
 	}
 
@@ -291,6 +251,209 @@ func run(args []string, stdout, stderr io.Writer) int {
 type want struct {
 	date string
 	rev  string
+}
+
+// history 一次校验/写入要用到的仓库视图：路径 → 提交记录，外加一条 cat-file 会话。
+// 三个模式共用同一份，免得各开一次 git log。
+type history struct {
+	idx map[string][]histEntry
+	cf  *catFile
+}
+
+func openHistory(root string) (*history, error) {
+	idx, err := loadHistory(root)
+	if err != nil {
+		return nil, err
+	}
+	cf, err := openCatFile(root)
+	if err != nil {
+		return nil, err
+	}
+	return &history{idx: idx, cf: cf}, nil
+}
+
+func (h *history) Close() { _ = h.cf.Close() }
+
+// wantFor 一篇文档应写的标记：内容相对 base 改过 → 今天 @ base（这笔提交就是那笔内容
+// 改动，它的父提交正是 base）；没改过 → 去历史里找最近一次内容改动。ok = false 表示
+// 历史读不全或还没有 base，此时不判、不改。
+func wantFor(h *history, rel, content, base, today string) (want, bool, error) {
+	if base == "" {
+		return want{}, false, nil
+	}
+	old, tracked, err := h.cf.get(base + ":" + rel)
+	if err != nil {
+		return want{}, false, err
+	}
+	if !tracked || stripMarker(content) != stripMarker(old) {
+		return want{today, shortHash([]byte(base))}, true, nil
+	}
+	e, ok, err := lastContent(h.cf, rel, h.idx[rel])
+	if err != nil || !ok {
+		return want{}, false, err
+	}
+	return want{e.day, e.rev()}, true, nil
+}
+
+// markerValueRe 标记里的值与形式（syncText 写出来的那一种，收得比 markerLineRe 紧）。
+var markerValueRe = regexp.MustCompile(`^<!-- docs-sync: (\d{4}-\d{2}-\d{2}) @ ([0-9a-f]{7,40}) -->$`)
+
+// parseMarker 读头部标记的「日期 @ 基线」；没有标记或格式不对时 ok = false。
+func parseMarker(src string) (want, bool) {
+	at := headerMarker(strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n"))
+	if at < 0 {
+		return want{}, false
+	}
+	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
+	m := markerValueRe.FindStringSubmatch(strings.TrimSpace(lines[at]))
+	if m == nil {
+		return want{}, false
+	}
+	return want{m[1], m[2]}, true
+}
+
+// checkDocs 门禁：每篇文档的标记必须等于规范值——即「此刻这份状态如果提交，值对不对」。
+// 读工作区的文件（干净检出上与 HEAD 相同，所以门禁在 CI 与本机含义一致）；工作区里
+// docsync 已写好但还没提交的标记也算数，否则「改完跑门禁再提交」的顺序会被自己卡住。
+func checkDocs(base string, stdout, stderr io.Writer) int {
+	files, err := targets(base)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	head, _ := gitRev(base) // 首笔提交还没有 HEAD：只验标记有无与格式
+	h, err := openHistory(base)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer h.Close()
+	today := time.Now().Format("2006-01-02")
+	bad := 0
+	for _, path := range files {
+		rel := relOf(base, path)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !hasMarker(string(raw)) {
+			fmt.Fprintf(stdout, "缺标记 %s\n", rel)
+			bad++
+			continue
+		}
+		if head == "" {
+			continue
+		}
+		w, ok, err := wantFor(h, rel, string(raw), head, today)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !ok {
+			continue // 历史读不全（浅克隆之类）：不凭空判
+		}
+		got, parsed := parseMarker(string(raw))
+		switch {
+		case !parsed:
+			fmt.Fprintf(stdout, "%s 的标记格式不对（应为 <!-- docs-sync: YYYY-MM-DD @ 7位哈希 -->）\n", rel)
+			bad++
+		case got != w:
+			fmt.Fprintf(stdout, "%s 的标记与历史不符\n  期望  %s @ %s\n  实际  %s @ %s\n",
+				rel, w.date, w.rev, got.date, got.rev)
+			bad++
+		}
+	}
+	if bad > 0 {
+		fmt.Fprintf(stdout, "共 %d 处不符；运行 go run ./cmd/docsync 校正后提交\n", bad)
+		return 1
+	}
+	fmt.Fprintf(stdout, "全部 %d 个文档的标记都与历史相符\n", len(files))
+	return 0
+}
+
+// checkStaged 提交钩子：只看已进索引的文档，标记必须等于「这次提交」的规范值。
+// 读索引里的那版（git show :path），不读工作区——工作区里可能还有没打算提交的改动。
+func checkStaged(base string, stdout, stderr io.Writer) int {
+	staged, err := stagedDocs(base)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if len(staged) == 0 {
+		return 0 // 没有文档进索引，什么都不必验
+	}
+	head, _ := gitRev(base) // 首笔提交还没有 HEAD：只验标记有无与格式
+	h, err := openHistory(base)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer h.Close()
+	today := time.Now().Format("2006-01-02")
+	bad := 0
+	for _, rel := range staged {
+		content, ok, err := stagedContent(base, rel)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !ok {
+			continue
+		}
+		if !hasMarker(content) {
+			fmt.Fprintf(stdout, "缺标记 %s（运行 go run ./cmd/docsync 补上）\n", rel)
+			bad++
+			continue
+		}
+		if head == "" {
+			continue
+		}
+		w, ok, err := wantFor(h, rel, content, head, today)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !ok {
+			continue
+		}
+		got, parsed := parseMarker(content)
+		switch {
+		case !parsed:
+			fmt.Fprintf(stdout, "%s 的标记格式不对（应为 <!-- docs-sync: YYYY-MM-DD @ 7位哈希 -->）\n", rel)
+			bad++
+		case got != w:
+			fmt.Fprintf(stdout, "%s 的标记与这次提交对不上\n  期望  %s @ %s\n  实际  %s @ %s\n修法：go run ./cmd/docsync && git add %s\n",
+				rel, w.date, w.rev, got.date, got.rev, rel)
+			bad++
+		}
+	}
+	if bad > 0 {
+		fmt.Fprintf(stdout, "提交被拦下：%d 处标记与这次提交对不上\n", bad)
+		return 1
+	}
+	fmt.Fprintf(stdout, "%d 个文档的标记与这次提交相符\n", len(staged))
+	return 0
+}
+
+// stagedDocs 已进索引的文档（相对仓库根、斜杠分隔）。
+func stagedDocs(base string) ([]string, error) {
+	out, err := exec.Command("git", "-C", base, "diff", "--cached", "--name-only",
+		"--diff-filter=ACMR").Output()
+	if err != nil {
+		return nil, fmt.Errorf("读索引变更失败: %w", err)
+	}
+	var docs []string
+	for _, line := range strings.Split(string(out), "\n") {
+		rel := filepath.ToSlash(strings.TrimSpace(line))
+		if rel == "" || !isDocPath(rel) || !fileExists(filepath.Join(base, filepath.FromSlash(rel))) {
+			continue
+		}
+		docs = append(docs, rel)
+	}
+	sort.Strings(docs)
+	return docs, nil
+}
+
+// stagedContent 取索引里的那版内容（不读工作区）。
+func stagedContent(base, rel string) (string, bool, error) {
+	out, err := exec.Command("git", "-C", base, "show", ":"+rel).Output()
+	if err != nil {
+		return "", false, nil // 不在索引里（已删除等）
+	}
+	return string(out), true, nil
 }
 
 // stripMarker 去掉头部标记行，并抹平 H1 之后的前导空行——两侧都做才能对齐，
