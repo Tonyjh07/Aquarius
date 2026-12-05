@@ -77,6 +77,17 @@ type ToolRunner interface {
 	Execute(ctx context.Context, call tool.Call) (tool.Result, error)
 }
 
+// ToolCatalog 隐藏工具目录（TSC-4，native 折叠模式的可选能力）。
+//
+// 返回的文本进请求末尾的一条 system 段——让模型知道还有哪些工具没被声明、怎么把它们
+// 调出来。excluded 是本轮被装配层**另行摘掉**的工具名（如 `context.manage=none` 下的
+// `context_compact`）：它们没进声明不是因为折叠，列进目录等于承诺一个搜也加载不到的名字。
+// 空串 = 当前没有隐藏工具，本次请求不追加这一段。实现方按会话算（激活集合是会话级），
+// ctx 必须带会话 ID；不带时按「没有任何已激活的工具」处理。
+type ToolCatalog interface {
+	Catalog(ctx context.Context, excluded []string) (string, error)
+}
+
 // ConfirmAnswer 确认应答（D86）：拒绝可带原因回传给模型（用户自填文本，原样
 // 附上不翻译）；Allow=true 时 Reason 无意义，实现方应留空。
 type ConfirmAnswer struct {

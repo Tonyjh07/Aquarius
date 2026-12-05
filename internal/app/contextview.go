@@ -145,15 +145,16 @@ func (a *Agent) prefixStability(cur, prev *contextSnapshot) (chars, total int, o
 	return i, len([]rune(aText)), true
 }
 
-// flattenSections 快照 → 段序拼接的文本（clock / mode 段除外，D318）。marks 无效或为空 = 不可比。
+// flattenSections 快照 → 段序拼接的文本（clock / mode / deferred 段除外，D318）。marks
+// 无效或为空 = 不可比。
 func flattenSections(snap *contextSnapshot) (string, bool) {
 	if snap == nil || len(snap.marks) == 0 {
 		return "", false
 	}
 	var b strings.Builder
 	for _, mk := range snap.marks {
-		if mk.Kind == labelClock || mk.Kind == labelMode {
-			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1），排除口径已在决策里排好
+		if mk.Kind == labelClock || mk.Kind == labelMode || mk.Kind == labelDeferred {
+			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1）、折叠目录随激活变化（TSC-4）
 		}
 		if mk.Msg < 0 || mk.Msg >= len(snap.req.Messages) {
 			continue

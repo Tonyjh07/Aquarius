@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-05 @ 6bc6eb1 -->
+<!-- docs-sync: 2026-12-05 @ cb6bf00 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -321,6 +321,16 @@
   （缺省 1000，`0` = 只列命名空间行与 pinned），换算口径 `len/4` 与 `app/est.go` 同源。
   `complete()`（列出的条数等于总数）决定描述里写「目录完整，按名字用」还是「列了 X/共 Y，
   先 search 再下结论」——不另发消息。
+- **native 折叠与 tool_search（TSC-4）**：`tools.defer`（名字或 `前缀*` 通配，精确名优先、
+  最长前缀次之；键缺失 = `mcp:*`）把命中的工具从声明里摘掉，只对 native 档生效。有实际
+  折叠时注册顶层 `tool_search`（`Risk=Safe`，只在末尾出现）：按关键词检索折叠且未激活的
+  工具，**命中即激活**，激活集合按会话存（Runner 是装配期单例，挂实例会串会话），激活后
+  按**全名**追加到声明末尾（插回注册序会让后续工具索引位移、缓存前缀失效；全名与检索返回的
+  path 一致）。未激活直调折叠工具回「先 search」的提示，不是 `unknown tool`；`tools.disabled`
+  优先于折叠（禁用即不可见、也不回提示）。请求末尾追加一条 system 段（标签 `deferred`，
+  不进 D318 前缀稳定性口径）列出隐藏工具，目录与 PTC 那份同一套三段式与预算
+  （`tools.ptc.catalog_tokens` / `pinned` 共用）。没有一条规则匹配上时不注册 `tool_search`、
+  不注入尾部段，请求体与不开折叠逐字节相同。
 
 ### 4.4 记忆文档
 

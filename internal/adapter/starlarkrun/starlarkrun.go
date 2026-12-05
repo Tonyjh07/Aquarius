@@ -71,11 +71,11 @@ func (l Limits) withDefaults() Limits {
 		l.ConfirmLimit = defaultConfirmLimit
 	}
 	if l.CatalogTokens == nil {
-		v := DefaultCatalogTokens
+		v := toolsearch.DefaultCatalogTokens
 		l.CatalogTokens = &v
 	}
 	if l.Pinned == nil {
-		l.Pinned = DefaultPinned
+		l.Pinned = toolsearch.DefaultPinned
 	}
 	return l
 }
@@ -83,7 +83,7 @@ func (l Limits) withDefaults() Limits {
 // catalogBudget 目录预算（withDefaults 之后恒有值）。
 func (l Limits) catalogBudget() int {
 	if l.CatalogTokens == nil {
-		return DefaultCatalogTokens
+		return toolsearch.DefaultCatalogTokens
 	}
 	return *l.CatalogTokens
 }
@@ -152,34 +152,6 @@ func specSignature(spec tool.Spec) string {
 	return "(" + strings.Join(parts, ", ") + ")"
 }
 
-// catalogEntries 全量声明 → 目录条目（按 path 升序，buildCatalog 要求）。
-func (t *ptcTool) catalogEntries() []catalogEntry {
-	specs := t.d.AllSpecs()
-	pinned := make(map[string]bool, len(t.lim.Pinned))
-	for _, name := range t.lim.Pinned {
-		pinned[name] = true
-	}
-	out := make([]catalogEntry, 0, len(specs))
-	for _, s := range specs {
-		if s.Name == port.RunCodeTool {
-			continue // 脚本内不能再跑脚本（递归既绕权限又无意义）
-		}
-		out = append(out, catalogEntry{
-			path:      s.Name,
-			signature: "tools." + s.Name + specSignature(s),
-			summary:   firstSentence(s.Description),
-			pinned:    pinned[s.Name],
-		})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
-	return out
-}
-
-// catalog 当前目录（预算化）。
-func (t *ptcTool) catalog() catalog {
-	return buildCatalog(t.catalogEntries(), t.lim.catalogBudget())
-}
-
 // description 工具描述：固定头（方言限制 + 预算）+ 动态 stub 清单。英文代码字面量
 // 进模型上下文（D275）；预算数字与限额常量同源（写死在这里，改一处两处一致）。
 func (t *ptcTool) description() string {
@@ -204,17 +176,17 @@ Budgets (hard): at most `)
 For full details of one tool (description and parameters) call tools.describe(name) — it does not count against the call budget. To find a tool by keyword instead of reading the list below, call tools.search(query, namespace=?, limit=?, offset=?): it returns {"items": [{path, description, signature}], "remaining": N, "next": {offset} or None}, and also does not count against the budget. An empty query lists the catalog.
 `)
 	cat := t.catalog()
-	if cat.complete() {
+	if cat.Complete() {
 		b.WriteString("The catalog below is complete — every tool you can call is listed, so use the names as written.\n\n")
 	} else {
 		b.WriteString("The catalog below is not complete: it shows ")
-		b.WriteString(strconv.Itoa(cat.shown))
+		b.WriteString(strconv.Itoa(cat.Shown))
 		b.WriteString(" of ")
-		b.WriteString(strconv.Itoa(cat.total))
+		b.WriteString(strconv.Itoa(cat.Total))
 		b.WriteString(" tools. Any tool you cannot see here still exists — call tools.search before concluding something is unavailable, and never guess a name.\n\n")
 	}
 	b.WriteString("Available tools:\n")
-	b.WriteString(cat.text)
+	b.WriteString(cat.Text)
 	return b.String()
 }
 

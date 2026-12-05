@@ -21,8 +21,10 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/pathres"
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -57,6 +59,18 @@ type Options struct {
 	// 其余工具声明不发但执行面照常可达（脚本绑定回到 Execute）。run_code 豁免
 	// disabled 清单——关掉 ptc 的正确方式是不开 mode。
 	PTC bool
+	// Defer 折叠规则（TSC-4，native 模式）：名字 → 是否折叠，支持 `mcp:*` 这类以 `*`
+	// 结尾的前缀通配。折叠的工具不出现在 Specs 里，但经 tool_search 激活后追加到列表
+	// 末尾。nil 或全 false = 不折叠，请求体与不开这个功能逐字节相同。
+	//
+	// 只对 native 生效：ptc 档模型面本来就只有 run_code 一个声明，折叠无从谈起。
+	Defer map[string]bool
+	// CatalogTokens 折叠目录的 tokens 预算（TSC-4）：尾部 system 段里那份目录的大小。
+	// nil = toolsearch.DefaultCatalogTokens。
+	CatalogTokens *int
+	// Pinned 目录里恒列的工具名（TSC-4）。nil = toolsearch.DefaultPinned；空切片 =
+	// 一个都不 pin（此时全靠预算轮流放）。
+	Pinned []string
 }
 
 // Runner port.ToolRunner 实现（注册表 + 判定 + 执行门面）。
@@ -86,6 +100,18 @@ type Runner struct {
 	timeout   time.Duration
 	maxOut    int
 	ptc       bool
+	// deferRules 折叠规则（TSC-4）：nil = 不折叠。
+	deferRules map[string]bool
+	// catalogTokens 折叠目录预算（TSC-4）。
+	catalogTokens int
+	// pinned 目录里恒列的工具名（TSC-4）；已含缺省名单的复制，空切片 = 不 pin。
+	pinned []string
+	// activated 按会话记的「已激活的折叠工具」（TSC-4）。键是会话 ID，值是名字集合。
+	//
+	// 为什么按会话而不是挂在工具实例上：Runner 是装配期单例，多会话共用一张 byName，
+	// 挂在实例上会串会话（A 会话激活的 mcp 工具出现在 B 会话的声明里）。也没有会话
+	// 结束的钩子可用，所以按会话 ID 无限期留着——每次激活只多一个字符串，量级可忽略。
+	activated map[conversation.ID]map[string]bool
 }
 
 var (
@@ -95,23 +121,39 @@ var (
 // New 创建 Runner 并注册初始工具。
 func New(opts Options) *Runner {
 	r := &Runner{
-		byName:    map[string]port.Tool{},
-		disabled:  map[string]bool{},
-		conf:      opts.Confirmer,
-		level:     opts.Level,
-		overrides: opts.Overrides,
-		permit:    opts.Permit,
-		sensitive: append([]string(nil), opts.Sensitive...),
-		sandbox:   opts.SandboxPath,
-		timeout:   opts.Timeout,
-		maxOut:    opts.MaxOutput,
-		ptc:       opts.PTC,
+		byName:     map[string]port.Tool{},
+		disabled:   map[string]bool{},
+		conf:       opts.Confirmer,
+		level:      opts.Level,
+		overrides:  opts.Overrides,
+		permit:     opts.Permit,
+		sensitive:  append([]string(nil), opts.Sensitive...),
+		sandbox:    opts.SandboxPath,
+		timeout:    opts.Timeout,
+		maxOut:     opts.MaxOutput,
+		ptc:        opts.PTC,
+		deferRules: opts.Defer,
+		activated:  map[conversation.ID]map[string]bool{},
+	}
+	if opts.CatalogTokens != nil {
+		r.catalogTokens = *opts.CatalogTokens
+	} else {
+		r.catalogTokens = toolsearch.DefaultCatalogTokens
+	}
+	r.pinned = append([]string(nil), opts.Pinned...)
+	if opts.Pinned == nil {
+		r.pinned = append([]string(nil), toolsearch.DefaultPinned...)
 	}
 	if r.level == nil {
 		r.level = func() perm.Level { return perm.DefaultLevel }
 	}
 	for _, t := range opts.Tools {
 		r.Add(t)
+	}
+	// 折叠入口随规则注册（TSC-4）：没有折叠规则（或走 ptc 呈现）时不注册，模型面与
+	// 不开这个功能逐字节相同。
+	if r.deferring() && !r.ptc {
+		r.Add(newToolSearch(r))
 	}
 	for name, on := range opts.Disabled {
 		if on {
@@ -233,13 +275,22 @@ func (r *Runner) Specs(ctx context.Context) ([]tool.Spec, error) {
 		// 而且它们会让 stub 生成多算一遍全量清单。
 		return []tool.Spec{t.Spec()}, nil
 	}
+	base, err := r.mergedSpecs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.applyDefer(ctx, base), nil
+}
+
+// mergedSpecs 全量声明与工具源的合并结果（未折叠、未分配短名）：native 的 Specs、
+// tool_search 的索引与尾部目录都从这一份出，三处对「有什么工具」只认一套名字。
+func (r *Runner) mergedSpecs(ctx context.Context) ([]tool.Spec, error) {
 	base, err := r.AllSpecs(ctx)
 	if err != nil {
 		return nil, err
 	}
 	sets := r.SetSources()
 	if len(sets) == 0 {
-		r.rememberAliases(base)
 		return base, nil
 	}
 	seen := make(map[string]bool, len(base))
@@ -261,10 +312,63 @@ func (r *Runner) Specs(ctx context.Context) ([]tool.Spec, error) {
 			base = append(base, s)
 		}
 	}
-	// 短名分配（D358）：命名空间名的末段全集合唯一时，模型侧用短名（省 token，模型
-	// 好用）；撞名保持全名——撞名不再静默丢弃条目，以全名继续可达。
-	r.rememberAliases(base)
 	return base, nil
+}
+
+// applyDefer 折叠过滤 + 短名分配（TSC-4）。
+//
+// 顺序是有讲究的：先按**全名**判折叠，再分配短名。反过来会判错——短名只在可见集合内
+// 唯一，一个折叠工具的末段可能刚好与某个可见工具重名，拿短名去匹配规则等于看错了名字。
+func (r *Runner) applyDefer(ctx context.Context, specs []tool.Spec) []tool.Spec {
+	if !r.deferring() {
+		r.rememberAliases(specs)
+		return specs
+	}
+	// 规则配了但一条都没匹配上：与「没开这个功能」一样，tool_search 也不出现——配置写
+	// 错（比如 `mcp*` 少了冒号）不该凭空多出一个工具。
+	folded := false
+	for _, s := range specs {
+		if s.Name != ToolSearchTool && r.deferred(s.Name) {
+			folded = true
+			break
+		}
+	}
+	if !folded {
+		r.rememberAliases(specs)
+		return specs
+	}
+	id, _ := port.SessionIDFrom(ctx)
+	r.mu.Lock()
+	active := r.sessionActivated(id)
+	searchTool, hasSearch := r.byName[ToolSearchTool]
+	r.mu.Unlock()
+
+	visible := make([]tool.Spec, 0, len(specs))
+	var activatedLater []tool.Spec
+	for _, s := range specs {
+		if s.Name == ToolSearchTool {
+			continue // 由本函数末尾按需补上
+		}
+		if !r.deferred(s.Name) {
+			visible = append(visible, s)
+			continue
+		}
+		// 折叠工具：激活过的追加到末尾，没激活的不发声明（Execute 仍可达，回专门提示）。
+		if active[s.Name] {
+			activatedLater = append(activatedLater, s)
+		}
+	}
+	// 已激活的追加到末尾：插回注册序会让后面所有工具的索引位移，缓存前缀全废。
+	base := len(visible)
+	visible = append(visible, activatedLater...)
+	// 短名只对未折叠的可见集合分配：激活的工具保留全名，与 tool_search 返回的 path
+	// 一致（否则「按返回的名字调用」会撞上被改写的短名）。
+	r.rememberAliases(visible[:base])
+	if hasSearch {
+		// tool_search 是激活入口，恒在（且不参与折叠）。
+		visible = append(visible, searchTool.Spec())
+	}
+	return visible
 }
 
 // lastSegment 冒号分隔名字的末段；无冒号（host 裸名）原样返回。
@@ -300,9 +404,10 @@ func (r *Runner) rememberAliases(specs []tool.Spec) {
 	r.mu.Unlock()
 }
 
-// AllSpecs 返回全量工具声明（禁用集之外，**不含 run_code**）——呈现模式的 stub 生成
-// 与设置窗管理面用。run_code 豁免 disabled、不可被脚本调用，也不该进任何管理面清单；
-// 排除它还是递归防线：它的 Spec 要按这份清单生成 stub，锁内互调会绕回自身（D319）。
+// AllSpecs 返回全量工具声明（禁用集之外，**不含 run_code 与 tool_search**）——呈现模式的
+// stub 生成、折叠目录与设置窗管理面用。run_code 豁免 disabled、不可被脚本调用，也不该进
+// 任何管理面清单；排除它还是递归防线：它的 Spec 要按这份清单生成 stub，锁内互调会绕回
+// 自身（D319）。tool_search 同属装配期条件注册的元工具（TSC-4），由 Specs 末尾按需补上。
 func (r *Runner) AllSpecs(context.Context) ([]tool.Spec, error) {
 	r.mu.Lock()
 	tools := append([]port.Tool(nil), r.tools...)
@@ -314,7 +419,11 @@ func (r *Runner) AllSpecs(context.Context) ([]tool.Spec, error) {
 		if t == runCode {
 			continue
 		}
-		if disabled[t.Spec().Name] {
+		name := t.Spec().Name
+		if name == ToolSearchTool {
+			continue
+		}
+		if disabled[name] {
 			continue // 禁用工具不出现在模型可见的工具面（与未注册不可区分）
 		}
 		out = append(out, t.Spec())
@@ -358,6 +467,12 @@ func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 		// 禁用工具按 unknown 拒绝（S6/D143：与未注册不可区分——模型拿到的工具面一致）；
 		// run_code 豁免（D319）：脚本调用面不受 disabled 约束，呈现模式的开关是 tools.mode。
 		return tool.Result{CallID: call.ID, OK: false, Err: fmt.Sprintf("unknown tool %q", call.Name)}, nil
+	}
+	// 折叠但未激活（TSC-4）：名字在目录里、不在声明里。回「先 search 再调」而不是
+	// unknown——后者会让模型以为工具不存在，然后放弃或编一个名字。detach 折叠只管
+	// native：ptc 档的工具面由脚本绑定走，没有目录可查。
+	if !r.ptc && r.deferring() && r.deferred(call.Name) && !r.activatedFor(ctx, call.Name) {
+		return tool.Result{CallID: call.ID, OK: false, Err: activateHint(call.Name)}, nil
 	}
 
 	// 单次调用超时覆盖（D38）：保留参数 timeout_sec（1–port.MaxCallTimeoutSec，允许高于

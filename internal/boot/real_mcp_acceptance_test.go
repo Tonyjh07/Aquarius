@@ -102,10 +102,12 @@ func TestRealMCPEverythingAcceptance(t *testing.T) {
 // writeRealMCPConfig 可运行 config：指定 mcpServers 条目的 JSON 片段。
 func writeRealMCPConfig(t *testing.T, dir, llmURL, model, mcpEntryJSON string) {
 	t.Helper()
+	// tools.defer 显式置空：验的是现成 server 的双传输全路径，不叠折叠目录。
 	cfg := fmt.Sprintf(`{
   "model": {"providers":[{"name":"openai-compatible","base_url":%q,"keys":[{"api_key":"secret:AQ_E2E_KEY"}],"models":[{"name":%q}]}],"name":%q},
   "ui": {"kind":"repl"},
   "mcpServers": {"everything": %s},
+  "tools": {"defer": {}},
   "limits": {"max_turns": 8, "max_context_tokens": 64000, "tool_output_chars": 20000, "tool_timeout_sec": 60}
 }`, llmURL, model, model, mcpEntryJSON)
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(cfg), 0o644); err != nil {

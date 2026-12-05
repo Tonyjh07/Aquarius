@@ -311,6 +311,15 @@ type auditTool struct {
 
 func (t *auditTool) Specs(ctx context.Context) ([]tool.Spec, error) { return t.inner.Specs(ctx) }
 
+// Catalog 透传可选能力（TSC-4）：装饰器只包 Execute，不能让下层的隐藏工具目录在包装
+// 之后消失——否则装配根套上审计，模型就再也看不到被折叠的工具。
+func (t *auditTool) Catalog(ctx context.Context, excluded []string) (string, error) {
+	if c, ok := t.inner.(port.ToolCatalog); ok {
+		return c.Catalog(ctx, excluded)
+	}
+	return "", nil
+}
+
 func (t *auditTool) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
 	start := time.Now()
 	res, err := t.inner.Execute(ctx, call)

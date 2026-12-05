@@ -57,10 +57,13 @@ func writeMCPConfig2(t *testing.T, dir, llmURL, model, mcpURL, url2 string) {
 	if url2 != "" {
 		servers += fmt.Sprintf(`, "fake2": {"transport":"streamable-http","url":%q}`, url2)
 	}
+	// tools.defer 显式置空：这条验的是 MCP 协议链（发现 → 声明 → 调用 → 回填），走
+	// 「工具直接声明」的旧形状；折叠路径由 defer 的单测与 tool_search 的用例覆盖。
 	cfg := fmt.Sprintf(`{
   "model": {"providers":[{"name":"openai-compatible","base_url":%q,"keys":[{"api_key":"secret:AQ_E2E_KEY"}],"models":[{"name":%q}]}],"name":%q},
   "ui": {"kind":"repl"},
   "mcpServers": {%s},
+  "tools": {"defer": {}},
   "limits": {"max_turns": 8, "max_context_tokens": 64000, "tool_output_chars": 20000, "tool_timeout_sec": 60}
 }`, llmURL, model, model, servers)
 	writeProfileLayout(t, dir, cfg)

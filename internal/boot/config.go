@@ -18,6 +18,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/starlarkrun"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -431,6 +432,10 @@ type toolsConfig struct {
 	// PTC 脚本执行限额（D320，tools.ptc）：四键可配，缺省即 D319 实测值；区间外
 	// 启动报错（ptcLimits）。
 	PTC ptcConfig `json:"ptc,omitempty"`
+	// Defer 折叠规则（TSC-4，native 档）：名字 → 是否折叠，`前缀*` 是通配。键缺失 =
+	// 缺省折叠 `mcp:*`（MCP 工具会随 server 数量爆掉上下文）；显式 `{}` = 不折叠。
+	// 只对 native 生效——ptc 档模型面本来只有 run_code 一个声明（deferRules）。
+	Defer *map[string]bool `json:"defer,omitempty"`
 }
 
 // ptcConfig 脚本执行限额（D320）：写进 run_code 工具描述的数字与执行面同源。
@@ -440,7 +445,7 @@ type ptcConfig struct {
 	MaxParallel  *int `json:"max_parallel,omitempty"`
 	ConfirmLimit *int `json:"confirm_limit,omitempty"`
 	// CatalogTokens 工具目录预算（TSC-3）。缺省 1000（内置工具全列约 918 tokens，
-	// 见 starlarkrun.DefaultCatalogTokens）；0 = 只列命名空间行与 pinned。
+	// 见 toolsearch.DefaultCatalogTokens）；0 = 只列命名空间行与 pinned。
 	// 区间 [0, 8000]：上限取 8000 是因为再往上目录本身就比「全列」还贵了。
 	CatalogTokens *int `json:"catalog_tokens,omitempty"`
 	// Pinned 恒列工具名（TSC-3）。键缺失 = 内置缺省名单；显式空数组 = 一个都不 pin。
@@ -462,7 +467,7 @@ func (c ptcConfig) ptcLimits() (starlarkrun.Limits, error) {
 		{"max_calls", c.MaxCalls, 256, 1, 4096},
 		{"max_parallel", c.MaxParallel, 10, 1, 64},
 		{"confirm_limit", c.ConfirmLimit, 8, 1, 64},
-		{"catalog_tokens", c.CatalogTokens, starlarkrun.DefaultCatalogTokens, 0, 8000},
+		{"catalog_tokens", c.CatalogTokens, toolsearch.DefaultCatalogTokens, 0, 8000},
 	}
 	for _, r := range rules {
 		v := r.def
@@ -514,6 +519,23 @@ func (c toolsConfig) toolsMode() (string, error) {
 		return mode, nil
 	}
 	return "", errors.New(i18n.Tf("cmd.config.err.tools_mode", "value", mode))
+}
+
+// deferRules 解析折叠规则（TSC-4）：键缺失 = 缺省 `mcp:*`；显式给就照用（含空表）。
+// 空名字报错——`tools.defer` 里一个空白键不是「全部折叠」，是写坏了。
+func (c toolsConfig) deferRules() (map[string]bool, error) {
+	if c.Defer == nil {
+		return map[string]bool{"mcp:*": true}, nil
+	}
+	out := make(map[string]bool, len(*c.Defer))
+	for name, on := range *c.Defer {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return nil, errors.New(i18n.T("cmd.config.err.tools_defer_empty"))
+		}
+		out[name] = on
+	}
+	return out, nil
 }
 
 // skillsConfig 技能配置（D201）：dirs = 追加技能根。

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -569,6 +570,12 @@ func (a *Agent) buildRequest(ctx context.Context, c *conversation.Conversation, 
 // buildRequestTracked 与 buildRequest 同一套装配，多回一张「哪一段是什么」的清单
 // （/context 用，§7.1）。清单在追加处顺手记下，不从成品反推——反推只能靠位置猜。
 func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Conversation, buf *turnBuffer) (port.GenerateRequest, []sectionMark, error) {
+	// 会话 ID 进 ctx（D340/TSC-4）：工具源按会话给声明，折叠的激活集合也按会话算。
+	// Run 路径本来就带（Agent.Run 设一次）；命令面（/context）从外部拿到的 ctx 没有，
+	// 这里补齐——否则同一份装配在命令视图里会少掉已激活的折叠工具。
+	if _, ok := port.SessionIDFrom(ctx); !ok {
+		ctx = port.WithSessionID(ctx, c.ID)
+	}
 	treePath := c.Path()
 	if buf != nil && !buf.empty() {
 		treePath = append(treePath, buf.inFlight())
@@ -651,15 +658,43 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 	// 看到工具而尝试调用，而那条路本来就走不通。
 	//
 	// 服务端工具在位的这一轮同样不发：协议里两类工具不能同时声明（D310）。
-	if len(req.ServerTools) == 0 && a.tools != nil && a.cfg.Caps.Tools {
-		specs, err := a.tools.Specs(ctx)
+	if msgs, marks, err = a.attachToolsAndCatalog(ctx, &req, msgs, marks); err != nil {
+		return port.GenerateRequest{}, nil, err
+	}
+	return req, marks, nil
+}
+
+// attachToolsAndCatalog 工具清单与隐藏工具目录（D173 / TSC-4）：两件事用同一个判据
+// （本轮发不发工具面），所以放在一处算，免得「声明发了、目录没发」这类半截状态。
+//
+// 目录放在工具清单求取之后，位置仍是所有缓存前缀之后（尾部 system）。
+func (a *Agent) attachToolsAndCatalog(ctx context.Context, req *port.GenerateRequest, msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark, error) {
+	toolsOn := len(req.ServerTools) == 0 && a.tools != nil && a.cfg.Caps.Tools
+	var specs []tool.Spec
+	if toolsOn {
+		var err error
+		specs, err = a.tools.Specs(ctx)
 		if err != nil {
-			return port.GenerateRequest{}, nil, fmt.Errorf("%s: %w", i18n.T("agent.err_tools"), err)
+			return msgs, marks, fmt.Errorf("%s: %w", i18n.T("agent.err_tools"), err)
 		}
 		// none 档摘掉模型侧的自助压缩工具；/compact 是用户动作，不在这里。
 		req.Tools = dropCompactTool(specs, a.manageMode())
 	}
-	return req, marks, nil
+	// 本轮回传给目录的「另行摘掉」名单：折叠之外的摘除（manage none 的 context_compact）
+	// 不该出现在隐藏目录里（见 port.ToolCatalog）。
+	excluded := make([]string, 0, len(specs))
+	declared := make(map[string]bool, len(req.Tools))
+	for _, s := range req.Tools {
+		declared[s.Name] = true
+	}
+	for _, s := range specs {
+		if !declared[s.Name] {
+			excluded = append(excluded, s.Name)
+		}
+	}
+	msgs, marks = a.appendDeferredTail(ctx, toolsOn, excluded, msgs, marks)
+	req.Messages = msgs
+	return msgs, marks, nil
 }
 
 // memoryBlock 构造记忆注入块（§7.1 承载 / D337）：每轮问一次 MemorySource 要注入什么，

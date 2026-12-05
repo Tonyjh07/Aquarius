@@ -238,15 +238,19 @@ func (ulidIDs) CallID() tool.CallID               { return tool.CallID(conversat
 // 工具执行替身
 // ---------------------------------------------------------------------------
 
-// fakeRunner 按 CallID 返回预设结果/错误。
+// fakeRunner 按 CallID 返回预设结果/错误。catalog 非空 = 实现隐藏工具目录（TSC-4）。
 type fakeRunner struct {
 	specs   []tool.Spec
 	results map[tool.CallID]tool.Result
 	errs    map[tool.CallID]error
 	ran     []tool.Call
+	catalog string
 }
 
 func (r *fakeRunner) Specs(context.Context) ([]tool.Spec, error) { return r.specs, nil }
+
+// Catalog 可选能力（TSC-4）：装配层据此注入尾部目录。
+func (r *fakeRunner) Catalog(context.Context, []string) (string, error) { return r.catalog, nil }
 
 func (r *fakeRunner) Execute(_ context.Context, call tool.Call) (tool.Result, error) {
 	r.ran = append(r.ran, call)

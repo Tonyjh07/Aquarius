@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-05 @ 6bc6eb1 -->
+<!-- docs-sync: 2026-12-05 @ cb6bf00 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -430,29 +430,12 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
   `Args` 原样下传，硬调会真的跑起来；而 `Specs` 本来就是装配期一个函数，改过滤和改 stub
   成本相当，收益却少一半。
 
-**排期（L ≈ 4.5 小时，5 笔；TSC-1..3 是 PTC 线，TSC-4..5 是 native 线）**
+**排期（剩 TSC-5；TSC-1..4 已完成）**
 
-- **TSC-1 · 检索纯函数**（M ≈ 1 小时）：新包 `internal/domain/toolsearch`——分词、词干、
-  字段加权 BM25、前缀扩展、brevity、精确匹配、分页。纯函数、零依赖（domain 层不 import
-  适配器），目录输入是 `[]tool.Spec`。测试覆盖驼峰/复数/前缀、idf 极端值（某词命中全部工具
-  时 idf 趋 0 不除零）、空查询按 path 排序、`limit`/`offset` 边界、同名多词去重计分。
-- **TSC-2 · `tools.search` 接入**（M ≈ 1 小时）：`starlarkrun` 的 `tools` 结构加 `search`，
-  与 `describe` 共用索引；返回 dict 形状与 Go 侧同源。测试用假 `AllSpecs` 断言分页、精确
-  命中、`namespace` 过滤、空结果回 `remaining=0` 而不是报错。
-- **TSC-3 · 预算化目录与 pinned**（M ≈ 1 小时）：`stubs()` 换成三段式目录生成；
-  `tools.ptc.catalog_tokens`（缺省 1000，区间 `[0, 8000]`）与 `tools.ptc.pinned`（缺省名单）；
-  `complete()` 判定与两句描述文案。测试断言预算 0 时只剩命名空间行、超预算按命名空间轮流
-  跳过、pinned 恒在、目录文本里不出现未 pin 且超预算的工具签名。
-- **TSC-4 · native 模式折叠**（M ≈ 1 小时）：`tools.defer`（`map[string]bool` + 通配符，
-  缺省 `mcp:*`）、`tool_search` 工具（复用 TSC-1）、`labelDeferred` 尾部段、按会话的激活集合、
-  激活后追加末尾、未激活直调的专门报错：回「`job_start` 在折叠目录里，先调 tool_search
-  用 `select:job_start` 加载」，不复用 `unknown tool`。测试覆盖
-  无折叠时零变化（`Specs` 与现状逐字节同）、跨会话不串、激活后顺序在末尾、disabled 优先于
-  defer、`context.manage=none` 时 `context_compact` 也从目录摘掉。
 - **TSC-5 · 可见面与文档**（S ≈ 30 分钟）：`/context` 增一行「工具目录 ≈N tokens（pinned X、
   列出 Y/Z）」；`/code` 视图带上目录快照；补 [configuration.md](configuration.md) 的
-  `tools.ptc.catalog_tokens` / `pinned` / `tools.defer`、[contracts.md](contracts.md) §4.3
-  的 `tools.search` 契约、[usage.md](usage.md) 的一句指路。
+  `tools.ptc.catalog_tokens` / `pinned` / `tools.defer`、[usage.md](usage.md) 的一句指路。
+  （configuration 与 contracts §4.3 的 `tools.defer` 已随 TSC-4 落笔，剩可见面与用户手册。）
 
 **验收**：`tools.search("github issue")` 能命中 `mcp:github:list_issues` 且排在
 `mcp:github:create_issue` 之前（名称权重）；`search("term")` 命中 `term_exec`（前缀扩展）；
@@ -460,11 +443,12 @@ Apache-2.0），80 维 fbank 输入、192 维 embedding，ONNX 体积 fp32 27MB 
 `remaining`/`next` 自洽；目录在预算内 pinned 全列、其余按命名空间轮流；预算 0
 时只剩命名空间行且描述提示「先 search」；native 模式下无 `tools.defer` 时请求体与现状逐字节
 相同；有 `mcp:*` 折叠时未激活直调回「先 search」而非 `unknown tool`；激活集合不跨会话；
-全量门禁与 `-race` 绿。
+`context.manage=none` 时 `context_compact` 不出现在隐藏目录；全量门禁与 `-race` 绿。
 
-**顺序**：TSC-1..3 先做（约 3 小时，自成一体，先解锁 MCP 规模）；TSC-4..5 与密钥库线无依赖，
-可穿插。相对密钥库排在前面，理由是改动面小且不动磁盘格式与权限语义——密钥库要改
-`secretbin` 格式、加权限合取，风险与门禁成本都高，不宜与工具面改动同批。
+**顺序**：TSC-1..4 已完成（检索纯函数、`tools.search`、预算化目录、native 折叠与
+`tool_search`）。TSC-5 与密钥库线无依赖，可穿插；相对密钥库排在前面，理由是改动面小且不动
+磁盘格式与权限语义——密钥库要改 `secretbin` 格式、加权限合取，风险与门禁成本都高，不宜与
+工具面改动同批。
 
 ## 程序化工具调用（PTC-3，backlog，未排期）
 

@@ -128,6 +128,7 @@ var zhSessionTexts = map[string]string{
 	"session.ctx.kind.tail":                  "尾部指令",
 	"session.ctx.kind.clock":                 "时间感知",
 	"session.ctx.kind.mode":                  "工作档位",
+	"session.ctx.kind.deferred":              "隐藏工具目录",
 	"session.ctx.kind.user":                  "用户消息",
 	"session.ctx.kind.assistant":             "助手消息",
 	"session.ctx.kind.tool":                  "工具结果",

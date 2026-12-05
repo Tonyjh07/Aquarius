@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-05 @ 6bc6eb1 -->
+<!-- docs-sync: 2026-12-05 @ cb6bf00 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -403,6 +403,26 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 
 ```json
 "tools": { "mode": "ptc", "ptc": { "max_calls": 1024, "catalog_tokens": 400 } }
+```
+
+`tools.defer` 把不常用的工具从模型面收起来（只对 `native` 档生效；`ptc` 档本来只有一个
+`run_code` 声明）。键是工具名或 `前缀*` 通配，值是「是否折叠」：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `tools.defer` | `{"mcp:*": true}` | 键缺失 = 折叠全部 MCP 工具（server 多了之后它们最占上下文）；显式 `{}` = 不折叠；显式规则照用，`false` 可以不折叠某一项 |
+
+匹配规则：精确名优先，其次是最长匹配的 `前缀*`——写了 `"mcp:*": true` 又想留一个域，
+再加 `"mcp:github:*": false` 即可。被折叠的工具不出现在声明里，模型用 `tool_search`
+（按关键词检索、命中即激活）把它调出来，激活在本次会话余下都有效；请求末尾会多一段
+system，列出「还有哪些工具没声明」。没有一条规则匹配上时工具面与不开这个功能逐字节相同
+（`tool_search` 也不出现）。
+
+`tools.ptc.catalog_tokens` 与 `tools.ptc.pinned` 同时管两份目录：PTC 里 `run_code`
+描述的那份，与 `native` 折叠时请求末尾的那份（三段式、预算、pinned 名单同一套算法）。
+
+```json
+"tools": { "defer": { "mcp:*": true, "mcp:github:*": false } }
 ```
 
 ### clock（Agent 时间感知）

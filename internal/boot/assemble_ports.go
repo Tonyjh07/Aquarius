@@ -794,18 +794,26 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	if err != nil {
 		return err
 	}
+	// 折叠规则（TSC-4，tools.defer）：缺省折叠 MCP；空表 = 不折叠。
+	deferRules, err := w.cfg.Tools.deferRules()
+	if err != nil {
+		return err
+	}
 	w.runner = toolrun.New(toolrun.Options{
-		Tools:       builtinTools,
-		Disabled:    w.disabledTools.snapshot(),
-		Confirmer:   confirmer,
-		Level:       w.lvl.Get,
-		Overrides:   w.policy.Get,
-		Permit:      w.permitOverride,
-		Sensitive:   w.sensitiveRoots(),
-		SandboxPath: w.sandboxDir,
-		Timeout:     toolTimeout,
-		MaxOutput:   maxOutput,
-		PTC:         toolsMode == "ptc",
+		Tools:         builtinTools,
+		Disabled:      w.disabledTools.snapshot(),
+		Confirmer:     confirmer,
+		Level:         w.lvl.Get,
+		Overrides:     w.policy.Get,
+		Permit:        w.permitOverride,
+		Sensitive:     w.sensitiveRoots(),
+		SandboxPath:   w.sandboxDir,
+		Timeout:       toolTimeout,
+		MaxOutput:     maxOutput,
+		PTC:           toolsMode == "ptc",
+		Defer:         deferRules,
+		CatalogTokens: ptcLimits.CatalogTokens,
+		Pinned:        ptcLimits.Pinned,
 	})
 	if toolsMode == "ptc" {
 		// run_code 与 context_compact 同权经 Add 接入；脚本内调用回到 runner 自身

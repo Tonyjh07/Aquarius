@@ -107,3 +107,23 @@ func TestPtcPinned(t *testing.T) {
 		t.Fatal("空名字该报错")
 	}
 }
+
+// TestToolsDeferRules 折叠规则（TSC-4）：键缺失 = 折叠 MCP、显式空表 = 不折叠、空名字报错。
+func TestToolsDeferRules(t *testing.T) {
+	m := func(kv map[string]bool) *map[string]bool { return &kv }
+	got, err := toolsConfig{}.deferRules()
+	if err != nil || !got["mcp:*"] || len(got) != 1 {
+		t.Fatalf("缺省 = %v err = %v, want 只有 mcp:*", got, err)
+	}
+	got, err = toolsConfig{Defer: m(map[string]bool{})}.deferRules()
+	if err != nil || len(got) != 0 {
+		t.Fatalf("显式空表 = %v err = %v, want 不折叠", got, err)
+	}
+	got, err = toolsConfig{Defer: m(map[string]bool{"mcp:*": false, "plugin:foo:*": true})}.deferRules()
+	if err != nil || got["mcp:*"] || !got["plugin:foo:*"] {
+		t.Fatalf("规则 = %v err = %v, want 原样保留（含 false）", got, err)
+	}
+	if _, err := (toolsConfig{Defer: m(map[string]bool{"  ": true})}).deferRules(); err == nil {
+		t.Fatal("空名字该报错")
+	}
+}
