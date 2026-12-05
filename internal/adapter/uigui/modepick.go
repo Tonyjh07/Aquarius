@@ -4,10 +4,11 @@ package uigui
 //
 // 为什么改成刻度：字母 chip 要记（A/B/C 本身没有含义，用户不看文档不知道哪档做什么），
 // 而档位是离散的「用力程度」——刻度的位置、两端的档名、当前点的颜色都是自解释的。
-// 面板里放两条：工作模式（本会话）与推理强度（全局）。
+// 面板里放三段：工作模式（本会话）、推理强度（全局）、权限（全局）。
 //
-// 权限不进这块面板：它是安全边界，跟「用多大劲」不是一类东西，做成可随手点数的一排点
-// 会被当成第三个性能旋钮。权限档留在 logo 菜单与设置窗，进 full-access 另有确认。
+// 权限那段与另两段有意不同（D376）：不画节点之间的连线，只留四个点——连线把「连续可调」
+// 的滑轨语义画了出来，而权限是四档离散切换、误触一次就是全局写盘。点档仍走同一条安全门：
+// 进 full-access 照旧弹确认卡（D375），不因为换了入口就免掉。
 
 import (
 	"image"
@@ -40,7 +41,7 @@ const (
 	knobTrackDp   unit.Dp = 24
 	knobLabelDp   unit.Dp = 18
 	knobSectGapDp unit.Dp = 18
-	knobFootDp    unit.Dp = 48 // 卡底两行：只读权限行 + 说明/恢复默认
+	knobFootDp    unit.Dp = 26 // 卡底一行：作用域说明 + 右侧「恢复默认」
 	knobDotDp     unit.Dp = 10
 )
 
@@ -137,6 +138,7 @@ type knobLayout struct {
 	card   image.Rectangle
 	mode   knobSection
 	effort knobSection
+	perm   knobSection
 	foot   image.Rectangle // 卡底：左说明、右「恢复默认」
 }
 
@@ -156,7 +158,7 @@ func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight 
 	if floor := gtx.Dp(knobCardDp) * 3 / 5; cardW < floor {
 		cardW = floor
 	}
-	cardH := 2*pad + 2*sectH + gtx.Dp(knobSectGapDp) + gtx.Dp(knobFootDp)
+	cardH := 2*pad + 3*sectH + 2*gtx.Dp(knobSectGapDp) + gtx.Dp(knobFootDp)
 	bottom := chip.Min.Y - gtx.Dp(complAnchorGapDp)
 	card := image.Rect(chip.Min.X, bottom-cardH, chip.Min.X+cardW, bottom)
 	if card.Min.Y < minTop { // 卡顶越过窗顶：整体下移（宁可压住胶囊也不出窗）
@@ -172,10 +174,12 @@ func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight 
 			label: image.Rect(trackX0, top+titleH+trackH, trackX1, top+titleH+trackH+labelH),
 		}
 	}
+	gap := gtx.Dp(knobSectGapDp)
 	return knobLayout{
 		card:   card,
 		mode:   sect(card.Min.Y + pad),
-		effort: sect(card.Min.Y + pad + sectH + gtx.Dp(knobSectGapDp)),
+		effort: sect(card.Min.Y + pad + sectH + gap),
+		perm:   sect(card.Min.Y + pad + 2*(sectH+gap)),
 		foot:   image.Rect(trackX0, card.Max.Y-pad-gtx.Dp(knobFootDp), trackX1, card.Max.Y-pad),
 	}
 }
@@ -265,6 +269,7 @@ func (u *UI) drawChipBars(gtx layout.Context, box image.Rectangle, p palette) {
 func (u *UI) drawKnobPanel(gtx layout.Context, absY int, chip image.Rectangle) {
 	u.knobCardWin = image.Rectangle{}
 	u.modeTrackWin, u.effortTrackWin = image.Rectangle{}, image.Rectangle{}
+	u.permTrackWin = image.Rectangle{}
 	if !u.modePickOpen || chip.Empty() {
 		return
 	}
@@ -276,7 +281,7 @@ func (u *UI) drawKnobPanel(gtx layout.Context, absY int, chip image.Rectangle) {
 	u.modeTrackWin = lay.mode.track.Add(image.Pt(0, absY))
 	u.drawKnobSection(gtx, lay.mode, i18n.T("ui.knob.title_mode"),
 		i18n.T("mode.tier."+lowerTier(modeTiers[u.modeIndex()])), modeTierLabels(), u.modeIndex(),
-		0, p.modeMeter[:])
+		0, p.modeMeter[:], true)
 
 	eff := i18n.T("ui.common.unset")
 	if cur := u.currentEffort(); cur != "" {
@@ -284,7 +289,16 @@ func (u *UI) drawKnobPanel(gtx layout.Context, absY int, chip image.Rectangle) {
 	}
 	u.effortTrackWin = lay.effort.track.Add(image.Pt(0, absY))
 	u.drawKnobSection(gtx, lay.effort, i18n.T("ui.knob.title_effort"), eff,
-		effortTiers, u.effortIndex(), len(modeTiers), p.meter[:])
+		effortTiers, u.effortIndex(), len(modeTiers), p.meter[:], true)
+
+	// 权限段不画节点连线（D376）：只留四个点。点档仍要过确认卡，见 pickLevelFromKnob。
+	perm := u.currentPermLevel()
+	if perm == "" {
+		perm = i18n.T("ui.common.unset")
+	}
+	u.permTrackWin = lay.perm.track.Add(image.Pt(0, absY))
+	u.drawKnobSection(gtx, lay.perm, i18n.T("ui.knob.title_perm"), perm,
+		permTierLabels(), u.permIndex(), len(modeTiers)+len(effortTiers), p.permMeter[:], false)
 
 	u.drawKnobFoot(gtx, lay.foot)
 
@@ -305,11 +319,22 @@ func modeTierLabels() []string {
 	return out
 }
 
+// permTierLabels 权限四档的短名（刻度下方的档名）。完整档名（read-only…full-access）
+// 在卡宽里四个并排会挤到截断，两三字的短名够认。
+func permTierLabels() []string {
+	out := make([]string, len(permLevels))
+	for i, lv := range permLevels {
+		out[i] = i18n.T("ui.perm.short." + lv)
+	}
+	return out
+}
+
 // drawKnobSection 画一段：标题行 + 轨道 + 档名行。位置由 rects 给定，本段不参与排版。
-// btnBase = 这一段各档在 knobBtns 里的起始下标。
-func (u *UI) drawKnobSection(gtx layout.Context, s knobSection, title, value string, labels []string, cur, btnBase int, tint []color.NRGBA) {
+// btnBase = 这一段各档在 knobBtns 里的起始下标；line = 是否画节点之间的连线
+// （权限段为 false：它是离散切换，不画滑轨语义）。
+func (u *UI) drawKnobSection(gtx layout.Context, s knobSection, title, value string, labels []string, cur, btnBase int, tint []color.NRGBA, line bool) {
 	u.knobTitleRow(gtx, s.title, title, value)
-	u.drawKnobTrack(gtx, s.track, len(labels), cur, btnBase, tint)
+	u.drawKnobTrack(gtx, s.track, len(labels), cur, btnBase, tint, line)
 	u.drawKnobLabels(gtx, s.label, s.track, labels)
 }
 
@@ -339,18 +364,21 @@ func (u *UI) knobTitleRow(gtx layout.Context, r image.Rectangle, title, value st
 
 // drawKnobTrack 轨道与刻度点：轨道底 + 已走段（按当前档着色）+ 各档圆点，并给每档铺
 // 一个点击槽（Clickable 必须在 layout 里登记，命中才成立）。
-func (u *UI) drawKnobTrack(gtx layout.Context, track image.Rectangle, n, cur, btnBase int, tint []color.NRGBA) {
+// line = false 时只画点，不铺轨道底与已走段（权限段：离散切换，不画滑轨）。
+func (u *UI) drawKnobTrack(gtx layout.Context, track image.Rectangle, n, cur, btnBase int, tint []color.NRGBA, line bool) {
 	if n < 2 || track.Dx() <= 0 {
 		return
 	}
 	p := tok()
 	cy := track.Min.Y + track.Dy()/2
 	xs := knobDots(track, n)
-	paint.FillShape(gtx.Ops, p.popEdge,
-		clip.Rect{Min: image.Pt(track.Min.X, cy), Max: image.Pt(track.Max.X, cy+1)}.Op())
-	if cur >= 0 {
-		paint.FillShape(gtx.Ops, tint[min(cur, len(tint)-1)],
-			clip.Rect{Min: image.Pt(track.Min.X, cy), Max: image.Pt(xs[cur], cy+1)}.Op())
+	if line {
+		paint.FillShape(gtx.Ops, p.popEdge,
+			clip.Rect{Min: image.Pt(track.Min.X, cy), Max: image.Pt(track.Max.X, cy+1)}.Op())
+		if cur >= 0 {
+			paint.FillShape(gtx.Ops, tint[min(cur, len(tint)-1)],
+				clip.Rect{Min: image.Pt(track.Min.X, cy), Max: image.Pt(xs[cur], cy+1)}.Op())
+		}
 	}
 	d := gtx.Dp(knobDotDp)
 	for i, x := range xs {
@@ -364,7 +392,7 @@ func (u *UI) drawKnobTrack(gtx layout.Context, track image.Rectangle, n, cur, bt
 		paint.FillShape(gtx.Ops, fill, clip.Ellipse{Min: box.Min, Max: box.Max}.Op(gtx.Ops))
 	}
 	for i := 0; i < n; i++ {
-		if btnBase+i >= len(u.knobBtns) { // 槽表按当前档数固定（3+4）
+		if btnBase+i >= len(u.knobBtns) { // 槽表按当前档数固定（3+4+4）
 			break
 		}
 		x0, x1 := knobSlot(track, n, i)
@@ -436,49 +464,12 @@ func measureLabel(gtx layout.Context, l material.LabelStyle) int {
 	return l.Layout(probe).Size.X
 }
 
-// drawKnobFoot 卡底两行：只读的权限行（现在是什么、去哪改）与说明/恢复默认。
+// drawKnobFoot 卡底一行：作用域说明 + 右侧「恢复默认」（仅强度已设时）。
 func (u *UI) drawKnobFoot(gtx layout.Context, r image.Rectangle) {
-	half := r.Dy() / 2
-	u.knobPermRow(gtx, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+half))
-	u.knobNoteRow(gtx, image.Rect(r.Min.X, r.Min.Y+half, r.Max.X, r.Max.Y))
+	u.knobNoteRow(gtx, r)
 }
 
-// knobPermRow 只读的权限行：这枚 chip 表三项，但权限不在这块面板里改——安全边界不是
-// 刻度（D374）。这一行只说「现在是什么」与「去哪改」，不可点、无点击槽。
-// full-access 整行转错误色：那是唯一需要常驻警示的档。
-func (u *UI) knobPermRow(gtx layout.Context, r image.Rectangle) {
-	cur := u.currentPermLevel()
-	txt := i18n.T("ui.knob.perm_where")
-	fg := tok().popDim
-	if cur != "" {
-		txt = i18n.Tf("ui.knob.perm", "level", cur)
-		if cur == "full-access" {
-			fg = tok().textError
-		}
-	}
-	gtx2 := gtx
-	gtx2.Constraints = layout.Exact(r.Size())
-	off := op.Offset(r.Min).Push(gtx.Ops)
-	layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx2,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.Y = 0
-			l := material.Caption(u.th, i18n.T("ui.knob.title_perm"))
-			l.Color = tok().popDim
-			return l.Layout(gtx)
-		}),
-		layout.Flexed(1, layout.Spacer{}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.Y = 0
-			l := material.Caption(u.th, txt)
-			l.Color = fg
-			l.MaxLines = 1
-			return l.Layout(gtx)
-		}),
-	)
-	off.Pop()
-}
-
-// knobNoteRow 卡底第二行：左说明（作用域），右侧「恢复默认」（仅当强度已设时可见可点）。
+// knobNoteRow 卡底：左说明（作用域），右侧「恢复默认」（仅当强度已设时可见可点）。
 func (u *UI) knobNoteRow(gtx layout.Context, r image.Rectangle) {
 	gtx2 := gtx
 	gtx2.Constraints = layout.Exact(r.Size())
@@ -521,6 +512,13 @@ func (u *UI) knobClicks(gtx layout.Context) {
 	for i := range effortTiers {
 		if u.knobBtns[len(modeTiers)+i].Clicked(gtx) {
 			u.pickEffort(effortTiers[i])
+			return
+		}
+	}
+	permBase := len(modeTiers) + len(effortTiers)
+	for i := range permLevels {
+		if u.knobBtns[permBase+i].Clicked(gtx) {
+			u.pickLevelFromKnob(permLevels[i])
 			return
 		}
 	}
@@ -570,6 +568,24 @@ func (u *UI) pickEffort(level string) {
 		level = "off"
 	}
 	u.m.submitCommand(commandLine(uiCmdEffort, level))
+}
+
+// pickLevelFromKnob 面板里点了权限档（D376）：先收面板，再走与菜单/设置窗同一条门。
+// 进 full-access 照旧弹确认卡（D375）——换了入口不免确认；取消则档位不变，面板已收起。
+func (u *UI) pickLevelFromKnob(lv string) {
+	u.modePickOpen = false
+	if lv == "full-access" && u.currentPermLevel() != "full-access" {
+		// 卡收后焦点回输入栏（面板入口，不像确认态那样回原因编辑器）。
+		u.risk.after = func() { u.focusPending = true }
+		u.risk.ask(func(ok bool) {
+			if !ok {
+				return
+			}
+			u.setLevelHot(lv)
+		})
+		return
+	}
+	u.setLevelHot(lv)
 }
 
 // toggleModePick chip 点击：开/收面板（确认态不弹——那时胶囊换成原因编辑器）。

@@ -84,13 +84,15 @@ var zhGuiChatTexts = map[string]string{
 	"ui.input.voice_failed":       "语音输入失败：{err}",
 
 	// ── 运行旋钮面板（modepick.go）
-	"ui.knob.title_mode":     "工作模式",
-	"ui.knob.title_effort":   "推理强度",
-	"ui.knob.effort_default": "恢复默认",
-	"ui.knob.note":           "本会话有效 · 强度写全局",
-	"ui.knob.title_perm":     "权限",
-	"ui.knob.perm":           "{level} · 在 logo 菜单改",
-	"ui.knob.perm_where":     "在 logo 菜单改",
+	"ui.knob.title_mode":        "工作模式",
+	"ui.knob.title_effort":      "推理强度",
+	"ui.knob.effort_default":    "恢复默认",
+	"ui.knob.note":              "模式本会话 · 强度与权限写全局",
+	"ui.knob.title_perm":        "权限",
+	"ui.perm.short.read-only":   "只读",
+	"ui.perm.short.strict":      "严格",
+	"ui.perm.short.permissive":  "宽松",
+	"ui.perm.short.full-access": "全放行",
 
 	// ── 提问面板（ask_ui.go；与终端那套 ask.* 无关）
 	"ui.ask.counter":          "{i}/{total} 个问题",

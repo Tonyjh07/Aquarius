@@ -82,13 +82,15 @@ var enGuiChatTexts = map[string]string{
 	"ui.input.voice_failed":       "Voice input failed: {err}",
 
 	// ── runtime knobs (modepick.go)
-	"ui.knob.title_mode":     "Work mode",
-	"ui.knob.title_effort":   "Reasoning effort",
-	"ui.knob.effort_default": "Reset to default",
-	"ui.knob.note":           "Session-only mode · effort is global",
-	"ui.knob.title_perm":     "Permissions",
-	"ui.knob.perm":           "{level} · change in the logo menu",
-	"ui.knob.perm_where":     "change in the logo menu",
+	"ui.knob.title_mode":        "Work mode",
+	"ui.knob.title_effort":      "Reasoning effort",
+	"ui.knob.effort_default":    "Reset to default",
+	"ui.knob.note":              "Mode is session-only · effort and permissions are global",
+	"ui.knob.title_perm":        "Permissions",
+	"ui.perm.short.read-only":   "Read",
+	"ui.perm.short.strict":      "Strict",
+	"ui.perm.short.permissive":  "Loose",
+	"ui.perm.short.full-access": "Full",
 
 	// ── 提问面板
 	"ui.ask.counter":          "Question {i}/{total}",

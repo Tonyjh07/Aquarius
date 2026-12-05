@@ -333,15 +333,16 @@ type UI struct {
 	// 字段仅事件循环 goroutine 读写；每档一个 Clickable 槽（点槽 = 选该档）。
 	modeBtn        widget.Clickable
 	modePickOpen   bool
-	modeChipLocal  image.Rectangle     // chip 在胶囊内容坐标系里的位置（pillContent 记）
-	modeChipBox    image.Rectangle     // chip 在输入栏局部坐标里的位置（面板锚定用）
-	modeChipWin    image.Rectangle     // chip 的窗口系矩形（悬停判定与「点在 chip 上」）
-	knobCardWin    image.Rectangle     // 面板卡的窗口系矩形（点卡外判定）
-	modeTrackWin   image.Rectangle     // 工作模式刻度带的窗口系矩形（测试与提示锚定）
-	effortTrackWin image.Rectangle     // 推理强度刻度带的窗口系矩形
-	knobBtns       [7]widget.Clickable // 七档槽（前三 = 工作模式，后四 = 推理强度）
-	knobResetBtn   widget.Clickable    // 卡底「恢复默认」
-	modeTag        struct{}            // 卡以上那片的按下登记（点卡外收起）
+	modeChipLocal  image.Rectangle      // chip 在胶囊内容坐标系里的位置（pillContent 记）
+	modeChipBox    image.Rectangle      // chip 在输入栏局部坐标里的位置（面板锚定用）
+	modeChipWin    image.Rectangle      // chip 的窗口系矩形（悬停判定与「点在 chip 上」）
+	knobCardWin    image.Rectangle      // 面板卡的窗口系矩形（点卡外判定）
+	modeTrackWin   image.Rectangle      // 工作模式刻度带的窗口系矩形（测试与提示锚定）
+	effortTrackWin image.Rectangle      // 推理强度刻度带的窗口系矩形
+	permTrackWin   image.Rectangle      // 权限刻度带的窗口系矩形
+	knobBtns       [11]widget.Clickable // 十一档槽（前三 = 工作模式，中四 = 推理强度，后四 = 权限）
+	knobResetBtn   widget.Clickable     // 卡底「恢复默认」
+	modeTag        struct{}             // 卡以上那片的按下登记（点卡外收起）
 	// risk 危险档确认卡（MODE-3）：任何 GUI 路径进 full-access 都过它。
 	risk         riskDialog
 	attachBtn    widget.Clickable    // D104：附件槽（文件选择框入口，D49 灰槽实装）

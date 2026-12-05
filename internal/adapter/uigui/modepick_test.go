@@ -44,7 +44,7 @@ func TestKnobPanelLayout(t *testing.T) {
 	if lay.card.Min.Y < -400 || lay.card.Max.Y > winHeightDp {
 		t.Fatalf("卡出窗：%v（窗高 %d）", lay.card, winHeightDp)
 	}
-	for _, s := range []knobSection{lay.mode, lay.effort} {
+	for _, s := range []knobSection{lay.mode, lay.effort, lay.perm} {
 		if !s.title.In(lay.card) || !s.track.In(lay.card) || !s.label.In(lay.card) {
 			t.Fatalf("段出卡：title=%v track=%v label=%v card=%v", s.title, s.track, s.label, lay.card)
 		}
@@ -55,10 +55,10 @@ func TestKnobPanelLayout(t *testing.T) {
 			t.Fatalf("刻度带为空：%v", s.track)
 		}
 	}
-	if lay.mode.label.Max.Y > lay.effort.title.Min.Y {
-		t.Fatalf("两段重叠：mode.label=%v effort.title=%v", lay.mode.label, lay.effort.title)
+	if lay.mode.label.Max.Y > lay.effort.title.Min.Y || lay.effort.label.Max.Y > lay.perm.title.Min.Y {
+		t.Fatalf("段交叠：mode/effort/perm 须自上而下不重叠")
 	}
-	if lay.foot.Min.Y < lay.effort.label.Max.Y || lay.foot.Max.Y > lay.card.Max.Y {
+	if lay.foot.Min.Y < lay.perm.label.Max.Y || lay.foot.Max.Y > lay.card.Max.Y {
 		t.Fatalf("卡底越界：foot=%v card=%v", lay.foot, lay.card)
 	}
 	if !lay.foot.In(lay.card) {
@@ -316,41 +316,60 @@ func TestKnobChipIsWide(t *testing.T) {
 	}
 }
 
-// TestKnobPermRowReadOnly 卡底的权限行只读：点它既不切模式也不切强度，面板还开着
-// （权限在 logo 菜单与确认卡里改，见 D374）。
-func TestKnobPermRowReadOnly(t *testing.T) {
+// TestKnobPickPermByTrack 面板里点权限档（D376）：普通档直接走热路径报给装配根；
+// 最高档不直接改——弹确认卡（D375），换了入口不免确认，取消则档位不动。
+func TestKnobPickPermByTrack(t *testing.T) {
 	t.Parallel()
 	u := newFrameUI()
-	modes, efforts := &fakeModes{}, &fakeEfforts{}
-	u.opts.Modes, u.opts.Efforts = modes, efforts
-	u.opts.Status = func() Status {
-		return Status{Mode: "B", Effort: "medium", Level: "full-access"}
-	}
+	perms := &fakeLevelSwitcher{}
+	u.opts.Perms = perms
+	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "read-only"} }
 	q := new(input.Router)
 	frame := func() {
 		gtx, ops := frameGtx(q.Source())
 		u.layout(gtx)
 		q.Frame(ops)
 	}
+	press := func(pt image.Point) {
+		pos := f32.Pt(float32(pt.X), float32(pt.Y))
+		q.Queue(pointer.Event{Kind: pointer.Press, Position: pos,
+			Buttons: pointer.ButtonPrimary, PointerID: 12, Source: pointer.Mouse})
+		frame()
+		q.Queue(pointer.Event{Kind: pointer.Release, Position: pos,
+			PointerID: 12, Source: pointer.Mouse})
+		frame()
+	}
+	midY := func(track image.Rectangle) int { return track.Min.Y + track.Dy()/2 }
+
 	u.modePickOpen = true
 	frame()
 	frame()
-	if u.knobCardWin.Empty() {
-		t.Fatal("面板卡没摆出来")
+	if u.permTrackWin.Empty() {
+		t.Fatal("权限刻度带没摆出来（面板要有第三段）")
 	}
-	// 权限行 = 卡底两行里的上面那行（卡底 48dp，上面一行靠中部）。
-	pt := image.Pt(u.knobCardWin.Min.X+u.knobCardWin.Dx()/2, u.knobCardWin.Max.Y-50)
-	pos := f32.Pt(float32(pt.X), float32(pt.Y))
-	q.Queue(pointer.Event{Kind: pointer.Press, Position: pos,
-		Buttons: pointer.ButtonPrimary, PointerID: 11, Source: pointer.Mouse})
-	frame()
-	q.Queue(pointer.Event{Kind: pointer.Release, Position: pos,
-		PointerID: 11, Source: pointer.Mouse})
-	frame()
-	if len(modes.got) != 0 || len(efforts.got) != 0 {
-		t.Fatalf("权限行不该改任何旋钮：modes=%v efforts=%v", modes.got, efforts.got)
+
+	// 第三档 permissive：直接改，面板收起。
+	press(image.Pt(u.permTrackWin.Min.X+u.permTrackWin.Dx()*2/3, midY(u.permTrackWin)))
+	if len(perms.levels) != 1 || perms.levels[0] != "permissive" {
+		t.Fatalf("点权限第三档 = %v, want [permissive]", perms.levels)
 	}
-	if !u.modePickOpen {
-		t.Fatal("点卡内不该收起面板")
+	if u.modePickOpen {
+		t.Fatal("选完应收起面板")
+	}
+
+	// 最右档 full-access：弹确认卡，确认前不改档。
+	u.modePickOpen = true
+	frame()
+	frame()
+	press(image.Pt(u.permTrackWin.Max.X-1, midY(u.permTrackWin)))
+	if !u.risk.open {
+		t.Fatal("进 full-access 要弹确认卡（换入口不免确认）")
+	}
+	if len(perms.levels) != 1 {
+		t.Fatalf("确认前不该改档：%v", perms.levels)
+	}
+	u.risk.close() // 取消
+	if len(perms.levels) != 1 {
+		t.Fatalf("取消后档位不该变：%v", perms.levels)
 	}
 }
