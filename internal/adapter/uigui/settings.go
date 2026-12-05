@@ -216,13 +216,18 @@ type SettingsSnapshot struct {
 	ToolTimeoutSec   int
 	// BackupKeep 会话树保留的备份代数（D254；0 = 缺省 3，与 config 键缺失同规则）。
 	BackupKeep    int
-	SystemPrompt  string              // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
-	PromptModules []PromptModuleView  // 人格模块树（config prompts.modules，按名排序）
-	PromptPersona []string            // 人格有序引用（config prompts.persona）
-	Builtins      []BuiltinModuleView // 内置只读模块（展示 + 引用，S7/D144）
-	MCPServers    []string            // 只读：声明名清单（sorted）
-	Plugins       []string            // 只读：声明名清单（sorted）
-	RawJSON       string              // config.json 原文（高级页编辑起点）
+	SystemPrompt  string             // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
+	PromptModules []PromptModuleView // 人格模块树（config prompts.modules，按名排序）
+	PromptPersona []string           // 人格有序引用（config prompts.persona）
+	// PromptMode / PromptModeForm 默认工作档与判据落位（MODE-2）：a|b|c 与
+	// resident|inline。键缺失时给出**生效值**（b / resident），表单因此不必再猜默认；
+	// 两项都只影响新建会话。
+	PromptMode     string
+	PromptModeForm string
+	Builtins       []BuiltinModuleView // 内置只读模块（展示 + 引用，S7/D144）
+	MCPServers     []string            // 只读：声明名清单（sorted）
+	Plugins        []string            // 只读：声明名清单（sorted）
+	RawJSON        string              // config.json 原文（高级页编辑起点）
 
 	// 语音（D179）：ASR/TTS 各自引用 model.providers 里的一个 name；空 = 该能力未配置。
 	// 只借 base_url 与密钥池，不继承 kind/能力位、不进降级链。

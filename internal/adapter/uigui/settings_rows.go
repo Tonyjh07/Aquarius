@@ -166,12 +166,14 @@ const (
 	rowCharPick   // 「选择文件…」（原生选择框只填来源框）
 	rowCharStatus // 动作反馈状态行
 	// S7/D144：人格模块树（「系统提示词」页，S7b/D145 独立成页）。
-	rowPromptNote    // 说明（text = 文案）
-	rowPromptGrid    // 模块库三列网格（D148；整块占一行，模块数不影响行数）
-	rowPromptRef     // 人格引用行（field = promptRefs 下标）
-	rowPromptRefAdd  // 「＋ 添加引用」
-	rowPromptBuiltin // 内置只读模块行（field = builtins 下标）
-	rowPromptPreview // 组合预览（只读全文）
+	rowPromptNote     // 说明（text = 文案）
+	rowPromptMode     // 默认工作档（MODE-2：三档分段）
+	rowPromptModeForm // 判据落位（MODE-2：常驻人格 / 每轮注入 + 说明）
+	rowPromptGrid     // 模块库三列网格（D148；整块占一行，模块数不影响行数）
+	rowPromptRef      // 人格引用行（field = promptRefs 下标）
+	rowPromptRefAdd   // 「＋ 添加引用」
+	rowPromptBuiltin  // 内置只读模块行（field = builtins 下标）
+	rowPromptPreview  // 组合预览（只读全文）
 	// S9-6b/D161：密钥库页（名字 + 尾 4 位掩码；值永不回显）。
 	rowSecretEntry  // 已存条目行（name = 键名；行内删除/二次确认）
 	rowSecretEmpty  // 空态/未接线占位（text = 文案）

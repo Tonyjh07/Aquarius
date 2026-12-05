@@ -279,6 +279,80 @@ func TestPromptPageHasModuleGridRow(t *testing.T) {
 	}
 }
 
+// TestPromptModeRowsAndSave 默认档与判据落位（MODE-2）：「系统提示词」页页首挂两行、
+// 两行都由本页认领，保存时随 patch 交出去，改动了就打「只对新会话生效」那句。
+// 归一映射一并钉住：空/词表外归生效默认（b / resident），不让表单出现空选中。
+func TestPromptModeRowsAndSave(t *testing.T) {
+	t.Parallel()
+	var gotPatch SettingsPatch
+	u := newHeadless(t, Options{
+		Settings: func() SettingsSnapshot {
+			s := promptSnapshot()
+			s.PromptMode = "c"
+			s.PromptModeForm = "inline"
+			return s
+		},
+		ApplySettings: func(p SettingsPatch) ([]port.Command, error) { gotPatch = p; return nil, nil },
+	})
+	f := newSettingsForm(u)
+	if f.promptMode != "c" || f.promptModeForm != "inline" {
+		t.Fatalf("快照填表 = %q / %q, want c / inline", f.promptMode, f.promptModeForm)
+	}
+	// 行计划：页标题之后先是「工作档位」分区，再是两行。
+	rows := f.pageRows(pagePrompt)
+	if len(rows) < 4 || rows[1].kind != rowSection || rows[2].kind != rowPromptMode || rows[3].kind != rowPromptModeForm {
+		t.Fatalf("页首行计划 = %+v, want 分区 + rowPromptMode + rowPromptModeForm", rows[:4])
+	}
+	th := testTheme()
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Max: image.Pt(600, 4000)}}
+	for _, i := range []int{2, 3} {
+		if _, ok := (promptPage{}).Body(gtx, th, f, rows, i); !ok {
+			t.Errorf("rowBody 未认领 %+v（会静默画成空白）", rows[i])
+		}
+	}
+	// 点分段 = 直接改表单值，保存时一次写盘。
+	f.promptMode, f.promptModeForm = "a", "resident"
+	u.saveSettings(f)
+	if f.err {
+		t.Fatalf("保存报错: %s", f.status)
+	}
+	if gotPatch.PromptMode != "a" || gotPatch.PromptModeForm != "resident" {
+		t.Errorf("patch = %q / %q, want a / resident", gotPatch.PromptMode, gotPatch.PromptModeForm)
+	}
+	if !strings.Contains(f.status, i18n.T("ui.settings.act.saved_prompt")) {
+		t.Errorf("反馈未标注只对新会话生效: %q", f.status)
+	}
+	// 快照基准跟着走：再存一次不该仍然「以为改了」。
+	if f.snap.PromptMode != "a" || f.snap.PromptModeForm != "resident" {
+		t.Errorf("保存后快照基准 = %q / %q", f.snap.PromptMode, f.snap.PromptModeForm)
+	}
+}
+
+// TestPromptModeNorm 归一映射：空与词表外都落到生效默认，下标按 modeTiers 顺序。
+func TestPromptModeNorm(t *testing.T) {
+	t.Parallel()
+	if got := promptModeNorm(""); got != "b" {
+		t.Errorf("空档位 = %q, want b", got)
+	}
+	if got := promptModeNorm(" D "); got != "b" {
+		t.Errorf("词表外档位 = %q, want b", got)
+	}
+	if got := promptModeIndex(""); got != 1 {
+		t.Errorf("空档位下标 = %d, want 1（b）", got)
+	}
+	if got := promptModeIndex("C"); got != 2 {
+		t.Errorf("C 下标 = %d, want 2", got)
+	}
+	if got := promptModeFormNorm("nope"); got != "resident" {
+		t.Errorf("词表外形态 = %q, want resident", got)
+	}
+	if got := promptModeFormIndex("inline"); got != 1 {
+		t.Errorf("inline 下标 = %d, want 1", got)
+	}
+}
+
 // TestModuleGridMove 拖动落位 = 数组重排（D148）：从 i 挪到 j 后，原 i 的模块应
 // 落在 j 位，其余保持相对顺序。
 func TestModuleGridMove(t *testing.T) {

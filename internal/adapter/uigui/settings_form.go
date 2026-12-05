@@ -158,7 +158,13 @@ type settingsForm struct {
 	unattend    widget.Bool // D185：无人值守开关（常规页权限区）
 	perm        selectField
 	effort      selectField
-	theme       selectField
+	// 默认工作档与其判据落位（MODE-2，「系统提示词」页）：分段控件直接落值，保存时随
+	// 整个表单一次写盘。存的是表单当前选择（不从快照每帧现算），点一下即是用户的新答案。
+	promptMode     string
+	promptModeForm string
+	promptModeSeg  segmented
+	promptModeFSeg segmented
+	theme          selectField
 	// uiLang 界面语言（D275/§7.8）：保存只写 config，本进程的文案不换（提示重启）。
 	// 与 asrLang（录音语种）是两个字段，两者不互相推断。
 	uiLang selectField
@@ -455,6 +461,10 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.unattend.Value = s.Unattended
 	f.perm.setValue(s.Permission)
 	f.effort.setValue(s.Effort)
+	// MODE-2：默认档与判据落位。空/词表外归生效默认（b / resident），表单因此永远有
+	// 一个选中项；写回侧按启动期同一套词表再校验一遍。
+	f.promptMode = promptModeNorm(s.PromptMode)
+	f.promptModeForm = promptModeFormNorm(s.PromptModeForm)
 	f.theme.setValue(s.Theme) // "" 未命中 → 首项 = 跟随系统
 	f.uiLang.setValue(s.Lang) // "" 未命中 → 首项 = 跟随系统（与 config 键缺失同义）
 	f.placeholder.SetText(s.Placeholder)

@@ -38,6 +38,9 @@ func TestReviewShots(t *testing.T) {
 	// 插件名很长时分段控件怎么摆，是本页唯一容易放不下的地方。
 	shotMemoryPage(t, filepath.Join(dir, "settings-memory-long.png"),
 		[]string{"memory-notes-with-a-very-long-plugin-name"})
+	// MODE-2：设置窗「系统提示词」页页首的默认档与判据落位两行（浅色/深色）。
+	shotPromptModePage(t, filepath.Join(dir, "settings-prompt-mode-light.png"), false)
+	shotPromptModePage(t, filepath.Join(dir, "settings-prompt-mode-dark.png"), true)
 	// MODE-2：胶囊首格的档位 chip 与点开后的三档列表。
 	shotModeChip(t, filepath.Join(dir, "mode-chip-light.png"), 720, false, false)
 	shotModeChip(t, filepath.Join(dir, "mode-chip-pick.png"), 720, false, true)
@@ -211,6 +214,42 @@ func shotMemoryPage(t *testing.T, path string, plugins []string) {
 	f := newSettingsForm(u)
 	for i, p := range settingsPages {
 		if p.Key() == "memory" {
+			f.page = i
+		}
+	}
+	q := new(input.Router)
+	w, h := 760, 620
+	for i := 0; i < 2; i++ {
+		gtx, ops := frameGtxSize(q.Source(), w, h)
+		settingsFrame(frameWith(gtx, ops), testTheme(), u, f)
+		q.Frame(ops)
+	}
+	gtx, ops := frameGtxSize(q.Source(), w, h)
+	settingsFrame(frameWith(gtx, ops), testTheme(), u, f)
+	q.Frame(ops)
+	snapOps(t, path, w, h, ops)
+}
+
+// shotPromptModePage 「系统提示词」页的出图（MODE-2）：快照取非缺省档（c / inline），
+// 才看得出分段控件确实按快照选中；深色那张顺带看说明文字在深底上的对比。
+func shotPromptModePage(t *testing.T, path string, dark bool) {
+	t.Helper()
+	u := newHeadless(t, Options{
+		Settings: func() SettingsSnapshot {
+			s := fillSnapshot()
+			s.PromptMode, s.PromptModeForm = "c", "inline"
+			return s
+		},
+		ApplySettings: func(SettingsPatch) ([]port.Command, error) { return nil, nil },
+	})
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		restoreLight(t)
+	}
+	f := newSettingsForm(u)
+	for i, p := range settingsPages {
+		if p.Key() == "prompt" {
 			f.page = i
 		}
 	}

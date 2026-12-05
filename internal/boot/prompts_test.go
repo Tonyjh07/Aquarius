@@ -149,6 +149,54 @@ func TestPersistPromptsValidation(t *testing.T) {
 	}
 }
 
+// TestPromptModeRoundTrip 默认档与其判据落位（MODE-2）：键缺失读回生效值（b / resident）；
+// 写入的是小写代号；**窄写回（空）不碰这两项**——只交人格的路径不得把档位拨回默认；
+// 词表外拒写（存得进去的值必定过得了下次启动的校验）。
+func TestPromptModeRoundTrip(t *testing.T) {
+	t.Parallel()
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
+		t.Fatalf("写模板: %v", err)
+	}
+	s := readTextSettings(cfgPath)
+	if s.PromptMode != "b" || s.PromptModeForm != "resident" {
+		t.Fatalf("键缺失读回 = %q / %q, want b / resident", s.PromptMode, s.PromptModeForm)
+	}
+	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{PromptMode: " C ", PromptModeForm: "Inline"}); err != nil {
+		t.Fatalf("persistSettingsTextKeys: %v", err)
+	}
+	// 写进 prompts 段的必须是小写代号（启动期解析同一词表）。
+	var raw struct {
+		Prompts map[string]any `json:"prompts"`
+	}
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("读回配置: %v", err)
+	}
+	if raw.Prompts["mode"] != "c" || raw.Prompts["mode_form"] != "inline" {
+		t.Fatalf("prompts 段 = %v, want mode=c / mode_form=inline", raw.Prompts)
+	}
+	s = readTextSettings(cfgPath)
+	if s.PromptMode != "c" || s.PromptModeForm != "inline" {
+		t.Errorf("读回 = %q / %q, want c / inline", s.PromptMode, s.PromptModeForm)
+	}
+	// 窄写回（空 = 不管）：只交人格时档位保持原样。
+	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{PromptPersona: []string{"@default"}}); err != nil {
+		t.Fatalf("窄写回: %v", err)
+	}
+	if s = readTextSettings(cfgPath); s.PromptMode != "c" || s.PromptModeForm != "inline" {
+		t.Errorf("窄写回后档位 = %q / %q, want c / inline（空 = 不该改这两项）", s.PromptMode, s.PromptModeForm)
+	}
+	for _, p := range []uigui.SettingsPatch{{PromptMode: "d"}, {PromptModeForm: "sometimes"}} {
+		if err := persistSettingsTextKeys(cfgPath, p); err == nil {
+			t.Errorf("词表外取值 %+v 应拒写", p)
+		}
+	}
+}
+
 // TestBuiltinModuleViews 内置模块展示清单与引擎契约同源（名集 = app.BuiltinModuleNames，
 // 顺序一致），每个都有中文说明（缺 label 会退化成「内置模块」占位）。
 func TestBuiltinModuleViews(t *testing.T) {

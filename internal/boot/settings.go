@@ -61,6 +61,30 @@ type textSettings struct {
 	} `json:"ui"`
 }
 
+// promptModeText 设置页显示的默认工作档（MODE-2）：键缺失/词表外归 b——与启动期
+// promptMode() 的缺省同一套词表。词表外只在「配置被手改过而进程还在跑」时出现，
+// 这里给生效值而不是空值：表单因此永远有一个选中项。
+func promptModeText(v *string) string {
+	if v != nil {
+		switch m := strings.ToLower(strings.TrimSpace(*v)); m {
+		case "a", "b", "c":
+			return m
+		}
+	}
+	return "b"
+}
+
+// promptModeFormText 设置页显示的判据落位（MODE-2）：键缺失/词表外归 resident。
+func promptModeFormText(v *string) string {
+	if v != nil {
+		switch m := strings.ToLower(strings.TrimSpace(*v)); m {
+		case "resident", "inline":
+			return m
+		}
+	}
+	return "resident"
+}
+
 // effectiveThreshold 设置页显示的自动压缩阈值：新键是真源，旧键是兼容别名。
 // 与 contextManage 的解析同一套优先级——设置页不能另算一个数，否则打开一次再保存
 // 就会把用户没动过的阈值改掉。
@@ -87,6 +111,8 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		SystemPrompt:     raw.SystemPrompt,
 		PromptModules:    promptViewsOf(raw.Prompts),
 		PromptPersona:    append([]string(nil), raw.Prompts.Persona...),
+		PromptMode:       promptModeText(raw.Prompts.Mode),
+		PromptModeForm:   promptModeFormText(raw.Prompts.ModeForm),
 		Builtins:         builtinModuleViews(),
 		Notify:           raw.Output.Notify,
 		TTS:              raw.Output.TTS,
@@ -240,6 +266,22 @@ func persistSettingsTextKeys(cfgPath string, p uigui.SettingsPatch) error {
 	if err := validatePromptModules(p.PromptModules); err != nil {
 		return err
 	}
+	// MODE-2：默认档与判据落位按启动期同一套词表归一，词表外拒写——存得进去的值
+	// 必定过得了下次启动的校验（与 theme / lang 同一条规矩）。空 = 本路径不管这两项。
+	switch strings.ToLower(strings.TrimSpace(p.PromptMode)) {
+	case "":
+	case "a", "b", "c":
+		p.PromptMode = strings.ToLower(strings.TrimSpace(p.PromptMode))
+	default:
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode", "value", p.PromptMode))
+	}
+	switch strings.ToLower(strings.TrimSpace(p.PromptModeForm)) {
+	case "":
+	case "resident", "inline":
+		p.PromptModeForm = strings.ToLower(strings.TrimSpace(p.PromptModeForm))
+	default:
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", p.PromptModeForm))
+	}
 	// 降级链（S11-7①/D176）：仅当 patch 带链（nil = 本条路径不管链）时才校验与写回；
 	// 高级页整文件替换时跳过校验（那时 facts 来自用户手写的文件本身）。
 	if p.Fallback != nil && p.RawJSON == "" {
@@ -381,6 +423,14 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 	}
 	pSec["modules"] = mods
 	pSec["persona"] = cleanRefs(p.PromptPersona)
+	// MODE-2：默认档与判据落位。空 = 这条写路径不管（窄写回只交人格时不能把档位拨回默认）。
+	// 两项都只被建会话读取，写盘后下次新建会话生效。
+	if p.PromptMode != "" {
+		pSec["mode"] = p.PromptMode
+	}
+	if p.PromptModeForm != "" {
+		pSec["mode_form"] = p.PromptModeForm
+	}
 	// 降级链（S11-7①/D176 规则三）：恒全量写（空 = 清空）；链条目 {provider, model?}。
 	if p.Fallback != nil {
 		fbs := make([]any, 0, len(p.Fallback))

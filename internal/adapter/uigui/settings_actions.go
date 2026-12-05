@@ -86,7 +86,8 @@ func savedStatus(p SettingsPatch, snap SettingsSnapshot, snapChain []FallbackLin
 	if p.RawJSON != "" {
 		status = i18n.T("ui.settings.act.saved_raw")
 	}
-	if !promptModulesEqual(snap.PromptModules, p.PromptModules) || !slices.Equal(snap.PromptPersona, p.PromptPersona) {
+	if !promptModulesEqual(snap.PromptModules, p.PromptModules) || !slices.Equal(snap.PromptPersona, p.PromptPersona) ||
+		promptModeChanged(p, snap) {
 		status = i18n.T("ui.settings.act.saved_prompt")
 	}
 	if !slices.Equal(p.Fallback, snapChain) {
@@ -105,6 +106,17 @@ func savedStatus(p SettingsPatch, snap SettingsSnapshot, snapChain []FallbackLin
 		status = i18n.T("ui.settings.act.saved_lang")
 	}
 	return status
+}
+
+// promptModeChanged 默认档或判据落位是否真变了（空 = 这条写路径不管这两项，不算改动）。
+// 「空 = 不管」与写回侧同一条规则——否则窄写回（只交人格的路径）会被误报成改了档位。
+// 两侧都先归一再比：快照里键缺失（""）与显式 b / resident 是同一档，不归一的话第一次
+// 保存会被当成「改了档位」，白提示一句「只对新会话生效」（与 langOf 同一个坑）。
+func promptModeChanged(p SettingsPatch, snap SettingsSnapshot) bool {
+	if p.PromptMode != "" && promptModeNorm(p.PromptMode) != promptModeNorm(snap.PromptMode) {
+		return true
+	}
+	return p.PromptModeForm != "" && promptModeFormNorm(p.PromptModeForm) != promptModeFormNorm(snap.PromptModeForm)
 }
 
 // langOf 界面语言的归一值：config 键缺失（快照 ""）与显式 auto 是同一档。不归一的话，
@@ -135,6 +147,14 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		decWarm, decDeny = *p.DecideWarmup, *p.DecideDenyEnabled
 		decRisk, decHuman, decDenyAbove = p.DecideRiskBelow, p.DecideHumanBelow, p.DecideHumanAbove
 	}
+	// MODE-2：空 = 这条路径没管这两项（窄写回），快照基准保持原值。
+	promptMode, promptModeForm := snap.PromptMode, snap.PromptModeForm
+	if p.PromptMode != "" {
+		promptMode = p.PromptMode
+	}
+	if p.PromptModeForm != "" {
+		promptModeForm = p.PromptModeForm
+	}
 	return SettingsSnapshot{
 		Permission: p.Permission, Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Hotkey: p.Hotkey, Theme: p.Theme, Lang: p.Lang,
@@ -146,6 +166,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		ToolTimeoutSec: p.ToolTimeoutSec, SystemPrompt: p.SystemPrompt,
 		BackupKeep:    p.BackupKeep,
 		PromptModules: p.PromptModules, PromptPersona: p.PromptPersona,
+		PromptMode: promptMode, PromptModeForm: promptModeForm,
 		Builtins: snap.Builtins, RawJSON: p.RawJSON,
 		Fallback: p.Fallback, FallbackNote: snap.FallbackNote,
 		ASRProvider: p.ASRProvider, ASRModel: p.ASRModel, ASRLang: p.ASRLang,
@@ -300,6 +321,9 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	// S7/D144：人格模块树 + 有序引用（恒全量写；空名行在 views 里跳过、cmd 侧校验模块名）。
 	p.PromptModules = f.promptViews()
 	p.PromptPersona = f.promptRefList()
+	// MODE-2：默认档与判据落位（非空 = 本路径管这两项；表单加载时已归一到生效值）。
+	p.PromptMode = f.promptMode
+	p.PromptModeForm = f.promptModeForm
 	// S11-7①/D176：降级链恒全量写（空 = 清空）；provider 名为空的行为空行被跳过，
 	// cmd 侧再校验 provider 名存在于 providers 列表。
 	p.Fallback = f.fallbackList()

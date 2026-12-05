@@ -54,7 +54,13 @@ type SettingsPatch struct {
 	// 空名模块行被跳过；模块名校验（非空/不以 @ 开头/不重复）在写回侧拦截。
 	PromptModules []PromptModuleView
 	PromptPersona []string
-	RawJSON       string // "" = 不改
+	// PromptMode / PromptModeForm 默认工作档与判据落位（MODE-2，config `prompts.mode` /
+	// `prompts.mode_form`）：a|b|c 与 resident|inline。空 = 这条写路径不管这两项——
+	// 窄写回（人格模板遮罩等只改人格的路径）给的就是零值，恒写会把它静默拨回默认档。
+	// 两项都只影响新建会话（档位与判据在建会话时组合），写回侧按启动期同一套词表校验。
+	PromptMode     string
+	PromptModeForm string
+	RawJSON        string // "" = 不改
 	// Fallback 降级链（D176 规则三；恒全量写：空 = 清空）。链条目 {provider, model}，
 	// 模型可为空（取该 provider 的缺省模型）；写回侧校验 provider 名存在。
 	Fallback []FallbackLink
