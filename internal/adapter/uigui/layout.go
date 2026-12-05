@@ -136,7 +136,7 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 		// 危险档确认卡画在最后一层（MODE-3）：整窗命中区排在命中链顶，背景的输入栏与
 		// 菜单在这一层之下收不到指针事件。
 		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-			u.risk.frame(gtx, u.th)
+			u.risk.frame(gtx, u.th, u.record)
 			return layout.Dimensions{Size: size}
 		}),
 	)

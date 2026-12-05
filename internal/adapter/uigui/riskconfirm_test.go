@@ -3,6 +3,7 @@ package uigui
 // riskconfirm_test.go 危险档确认卡（MODE-3）：门禁、勾选、重置与三条 GUI 入口。
 
 import (
+	"image"
 	"testing"
 
 	"gioui.org/f32"
@@ -26,7 +27,7 @@ func newRiskUI() *UI {
 // riskFrame 单帧画卡（只画组件本身：这些用例验的是卡的规则，不是主窗排版）。
 func riskFrame(u *UI, q *input.Router) bool {
 	gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
-	open := u.risk.frame(gtx, u.th)
+	open := u.risk.frame(gtx, u.th, u.record)
 	q.Frame(ops)
 	return open
 }
@@ -82,6 +83,39 @@ func TestRiskMenuGateFullAccess(t *testing.T) {
 	}
 }
 
+// TestRiskRegistersShapes 卡片必须连同投影登记成形状：整窗合成只保留登记过的像素
+// （D62），漏登记就是实机上的「卡片只显示在已有形状上面」——押在气泡上的部分在，
+// 伸到转写区以外的那整块被剔掉。
+func TestRiskRegistersShapes(t *testing.T) {
+	t.Parallel()
+	u := newRiskUI()
+	u.risk.ask(func(bool) {})
+	q := new(input.Router)
+	gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
+	u.layout(gtx)
+	q.Frame(ops)
+
+	card := u.risk.card
+	if card.Empty() {
+		t.Fatal("卡没画出来")
+	}
+	pad := gtx.Dp(riskShadowDp)
+	var plate image.Rectangle
+	for _, s := range u.shapes {
+		// 卡片整块都得落在同一个登记框里，缺一角那角就会在合成时消失。
+		if s.outline.Intersect(card).Size() == card.Size() {
+			plate = s.outline
+		}
+	}
+	if plate.Empty() {
+		t.Fatalf("卡片没登记形状（card = %v），合成时会整块剔掉", card)
+	}
+	// 外扩的那一圈是投影：不连它一起登记的话，卡片会变成硬边。
+	if plate.Min.X > card.Min.X-pad || plate.Max.X < card.Max.X+pad || plate.Max.Y < card.Max.Y+pad {
+		t.Fatalf("登记框没带投影（plate = %v, card = %v）", plate, card)
+	}
+}
+
 // TestRiskFadePass 淡出源那遍布局（零值 Source）里画卡不得 panic：整窗合成每帧都会
 // 用禁用的 Source 重跑同一份 layout。
 func TestRiskFadePass(t *testing.T) {
@@ -89,7 +123,7 @@ func TestRiskFadePass(t *testing.T) {
 	u := newFrameUI()
 	u.risk.ask(func(bool) {})
 	gtx, _ := frameGtxSize(input.Source{}, winWidthDp, winHeightDp)
-	if !u.risk.frame(gtx, u.th) {
+	if !u.risk.frame(gtx, u.th, u.record) {
 		t.Fatal("零值 Source 的那遍也该照常画卡")
 	}
 }
@@ -270,7 +304,7 @@ func TestRiskSettingsPicker(t *testing.T) {
 	q := new(input.Router)
 	cardFrame := func() bool {
 		gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
-		open := f.risk.frame(gtx, testTheme())
+		open := f.risk.frame(gtx, testTheme(), nil)
 		q.Frame(ops)
 		return open
 	}
@@ -324,7 +358,7 @@ func TestRiskSettingsPickerClick(t *testing.T) {
 	f.risk.check.Value = true
 	f.risk.allow.Click()
 	gtx, ops := frameGtxSize(q.Source(), winWidthDp, winHeightDp)
-	f.risk.frame(gtx, testTheme())
+	f.risk.frame(gtx, testTheme(), nil)
 	q.Frame(ops)
 	if f.perm.value() != "full-access" {
 		t.Fatalf("确认后应写进表单：%q", f.perm.value())

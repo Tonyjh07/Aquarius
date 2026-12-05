@@ -39,7 +39,14 @@ const (
 	riskCardHdp   unit.Dp = 330
 	riskCardPadDp unit.Dp = 18
 	riskCapWdp    unit.Dp = 62 // 分项标签列宽（文件 / 命令 / 网络 / 连接器）
+
+	riskShadowDp   unit.Dp = 14 // 投影向外扩的尺寸（每圈 1dp）
+	riskShadowDyDp unit.Dp = 8  // 投影下移量
 )
+
+// shapeRecorder 登记一块可见形状：整窗合成按登记框推每个像素的 vis（D62），**没登记的
+// 像素一律当作没有内容剔掉**。主窗传 `u.record`；设置窗不走这层合成，传 nil。
+type shapeRecorder func(abs image.Rectangle, radius int, fill color.NRGBA, clip image.Rectangle)
 
 // riskCaps 分项清单：标签与说明成对，顺序即展示顺序。
 var riskCaps = [][2]string{
@@ -90,7 +97,10 @@ func (d *riskDialog) close() {
 //
 // **模态怎么成立**（与遮罩 / 历史窗确认弹窗同一机制）：整窗输入区排在命中链顶，背景
 // 控件收不到指针事件；宿主须把本卡画在最后一层。
-func (d *riskDialog) frame(gtx layout.Context, th *material.Theme) bool {
+//
+// `rec` 是宿主那层整窗合成的形状登记入口（主窗传 `u.record`，设置窗传 nil）；卡自己不
+// 登记就会被合成当成「这里没有内容」剔掉，只剩压在背景形状上的碎片。
+func (d *riskDialog) frame(gtx layout.Context, th *material.Theme, rec shapeRecorder) bool {
 	if !d.open || d.done == nil {
 		return false
 	}
@@ -143,19 +153,30 @@ func (d *riskDialog) frame(gtx layout.Context, th *material.Theme) bool {
 		done(true)
 		return false
 	}
-	d.draw(gtx, th)
+	d.draw(gtx, th, rec)
 	return true
 }
 
 // draw 铺遮罩、抬起卡片、画内容。
-func (d *riskDialog) draw(gtx layout.Context, th *material.Theme) {
+func (d *riskDialog) draw(gtx layout.Context, th *material.Theme, rec shapeRecorder) {
 	pp := paperOf()
-	paint.FillShape(gtx.Ops, color.NRGBA{R: pp.scrim.R, G: pp.scrim.G, B: pp.scrim.B, A: overlayScrimAlpha},
-		clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Op())
+	size := gtx.Constraints.Max
+	scrim := image.Rectangle{Max: size}
+	scrimCol := color.NRGBA{R: pp.scrim.R, G: pp.scrim.G, B: pp.scrim.B, A: overlayScrimAlpha}
+	paint.FillShape(gtx.Ops, scrimCol, clip.Rect(scrim).Op())
 	card := riskCardBox(gtx)
 	d.card = card
 	rad := gtx.Dp(unit.Dp(pp.rCard))
-	paperShadow(gtx, card, rad, 14, 8, 0x38)
+	if rec != nil {
+		// 这一步不能省：整窗合成只保留登记过的形状，没登记的像素会被剔掉——实机表现
+		// 就是「卡片只显示在已有形状上面」：押在气泡／转写面板上的那几块在，卡片伸到
+		// 转写区以外（卡片比转写区高）的部分整块消失。
+		// 连同投影一起登记：投影本来就在卡片盒外一圈，只登记卡片盒会把阴影裁掉。
+		pad := gtx.Dp(riskShadowDp)
+		plate := card.Inset(-pad).Add(image.Pt(0, gtx.Dp(riskShadowDyDp))).Union(card)
+		rec(plate, rad+pad, pp.card, scrim)
+	}
+	paperShadow(gtx, card, rad, int(riskShadowDp), int(riskShadowDyDp), 0x38)
 	paperPanel(gtx, card, rad, gtx.Dp(1), pp.card, pp.hairline)
 	off := op.Offset(card.Min).Push(gtx.Ops)
 	defer off.Pop()

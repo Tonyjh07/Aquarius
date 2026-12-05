@@ -125,7 +125,7 @@ func (f *settingsForm) overlayLayers(gtx layout.Context, th *material.Theme) {
 	if !f.risk.open {
 		f.pickerFrame(gtx, th)
 	}
-	f.risk.frame(gtx, th)
+	f.risk.frame(gtx, th, nil) // 次窗不走整窗合成，没有要登记的形状
 }
 
 // syncPageSnapshots 各管理面的帧首同步（Revision 变了才重建行/按钮，同历史窗规则）。
