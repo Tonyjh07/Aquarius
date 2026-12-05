@@ -76,7 +76,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.input.startup_hint":       "Aquarius — 输入 /help 查看命令，/quit 退出；停止生成点右侧方块",
 	"ui.input.placeholder":        "随便问，或输入命令…",
 	"ui.input.tip_attach":         "附件",
-	"ui.input.tip_mode":           "工作模式 {tier} {label}（点击调整，本会话有效）",
+	"ui.input.tip_mode":           "工作模式 {mode} · 强度 {effort} · 权限 {perm}（点击调整）",
 	"ui.input.tip_send":           "发送",
 	"ui.input.tip_voice":          "语音输入",
 	"ui.input.tip_stop_recording": "停止录音",
@@ -88,6 +88,9 @@ var zhGuiChatTexts = map[string]string{
 	"ui.knob.title_effort":   "推理强度",
 	"ui.knob.effort_default": "恢复默认",
 	"ui.knob.note":           "本会话有效 · 强度写全局",
+	"ui.knob.title_perm":     "权限",
+	"ui.knob.perm":           "{level} · 在 logo 菜单改",
+	"ui.knob.perm_where":     "在 logo 菜单改",
 
 	// ── 提问面板（ask_ui.go；与终端那套 ask.* 无关）
 	"ui.ask.counter":          "{i}/{total} 个问题",

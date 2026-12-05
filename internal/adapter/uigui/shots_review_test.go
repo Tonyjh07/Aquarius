@@ -54,7 +54,11 @@ func shotModeChip(t *testing.T, path string, w int, dark, open bool) {
 	} else {
 		u.applyTheme("light")
 	}
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium"} }
+	lv := "permissive"
+	if dark {
+		lv = "full-access" // 深色那张顺带验收最高权限档的警示色
+	}
+	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: lv} }
 	u.pillAlpha = 1 // 无帧循环推进淡入时间线，这里直接给终值
 	u.followTail = true
 	u.m.addMsg(blockUser, "把这批改动收个尾", "u1")
@@ -197,7 +201,7 @@ func shotModeChipExpanded(t *testing.T, path string) {
 	u := newFrameUI()
 	u.wins = newWinHost(nil)
 	u.applyTheme("light")
-	u.opts.Status = func() Status { return Status{Mode: "C", Effort: "high"} }
+	u.opts.Status = func() Status { return Status{Mode: "C", Effort: "high", Level: "full-access"} }
 	u.pillAlpha = 1
 	u.followTail = true
 	u.m.addMsg(blockUser, "把这批改动收个尾", "u1")

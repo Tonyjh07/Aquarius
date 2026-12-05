@@ -73,6 +73,16 @@ func TestKnobPanelLayout(t *testing.T) {
 	if !lay2.mode.title.In(lay2.card) {
 		t.Fatalf("夹取后首段在卡外：%v", lay2.mode.title)
 	}
+
+	// 极窄窗（设置允许的最小档 420）：卡不越右界，卡底两行仍在卡内。
+	gtxN, _ := frameGtxSize(input.Source{}, winMinWidth, winMinHeight)
+	layN := knobPanelLayout(gtxN, image.Rect(120, 200, 146, 222), -200, winMinWidth)
+	if layN.card.Max.X > winMinWidth-gtxN.Dp(4) {
+		t.Fatalf("窄窗下卡越右界：card=%v 窗宽=%d", layN.card, winMinWidth)
+	}
+	if !layN.foot.In(layN.card) || layN.foot.Dy() < gtxN.Dp(knobFootDp) {
+		t.Fatalf("窄窗下卡底越界或高度不足：foot=%v card=%v", layN.foot, layN.card)
+	}
 }
 
 // TestKnobChipInPill 整帧布局后 chip 有窗口系矩形，且落在窗口内。
@@ -215,5 +225,132 @@ func TestKnobHiddenInConfirm(t *testing.T) {
 	u.toggleModePick()
 	if u.modePickOpen {
 		t.Fatal("确认态不该弹旋钮面板")
+	}
+}
+
+// TestKnobNarrowChipStillCloses 极窄窗（420×240）上面板高过可用空间，会压住 chip 自己。
+// 这时点 chip 位置仍要能收起——否则面板没有出口（卡外区域被挤成零高）。
+func TestKnobNarrowChipStillCloses(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.opts.Status = func() Status { return Status{Mode: "C", Effort: "high", Level: "strict"} }
+	q := new(input.Router)
+	frame := func() {
+		gtx, ops := frameGtxSize(q.Source(), winMinWidth, winMinHeight)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	frame()
+	frame()
+	chip := u.modeChipWin
+	if chip.Empty() {
+		t.Fatal("折叠态没摆出 chip")
+	}
+	u.modePickOpen = true
+	frame()
+	frame()
+	if u.knobCardWin.Empty() {
+		t.Fatal("面板卡没摆出来")
+	}
+	if u.knobCardWin.Max.Y < chip.Min.Y {
+		t.Skip("这一档窗高面板没有压住 chip，不在本条约束的范围内")
+	}
+	pos := f32.Pt(float32(chip.Min.X+chip.Dx()/2), float32(chip.Min.Y+chip.Dy()/2))
+	q.Queue(pointer.Event{Kind: pointer.Press, Position: pos,
+		Buttons: pointer.ButtonPrimary, PointerID: 21, Source: pointer.Mouse})
+	frame()
+	q.Queue(pointer.Event{Kind: pointer.Release, Position: pos,
+		PointerID: 21, Source: pointer.Mouse})
+	frame()
+	if u.modePickOpen {
+		t.Fatal("点被面板盖住的 chip 没能收起面板：面板失去了出口")
+	}
+}
+
+// TestKnobBarLen 条长 = 档位在满档里的比例；末档正好满，未设（-1）为 0——只剩底轨，
+// 与最低档那一小截区分开。这是 chip 的读数规则，改动会让三条读错档。
+func TestKnobBarLen(t *testing.T) {
+	t.Parallel()
+	const max = 16
+	for _, tc := range []struct {
+		name       string
+		idx, count int
+		want       int
+	}{
+		{"模式最低档 1/3", 0, 3, 5},
+		{"模式中档 2/3", 1, 3, 11},
+		{"模式满档 3/3", 2, 3, 16},
+		{"强度最低档 1/4", 0, 4, 4},
+		{"强度第二档 2/4", 1, 4, 8},
+		{"强度满档 4/4", 3, 4, 16},
+		{"强度未设", -1, 4, 0},
+		{"权限最低档 1/4", 0, 4, 4},
+	} {
+		if got := knobBarLen(tc.idx, tc.count, max); got != tc.want {
+			t.Errorf("%s: len(%d/%d) = %d, want %d", tc.name, tc.idx+1, tc.count, got, tc.want)
+		}
+	}
+	// 越界不 panic：档位读数异常时宁可画 0 长度，也不越出 chip 面。
+	if got := knobBarLen(9, 4, max); got != max {
+		t.Errorf("超范围下标应夹到满档，得 %d", got)
+	}
+	if got := knobBarLen(0, 0, max); got != 0 {
+		t.Errorf("档数为 0 应得 0，得 %d", got)
+	}
+}
+
+// TestKnobChipIsWide chip 比标准方 chip 宽 4dp（26×22）：三行横条要横向长度可比，
+// 22×22 里最长的条只剩 12dp，三档的差别读不出来。
+func TestKnobChipIsWide(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "strict"} }
+	gtx, _ := frameGtx(input.Source{})
+	u.layout(gtx)
+	u.layout(gtx)
+	if u.modeChipWin.Empty() {
+		t.Fatal("折叠态没摆出 chip")
+	}
+	if u.modeChipWin.Dx()*22 != u.modeChipWin.Dy()*26 {
+		t.Fatalf("chip 应为 26×22，实得 %v", u.modeChipWin)
+	}
+}
+
+// TestKnobPermRowReadOnly 卡底的权限行只读：点它既不切模式也不切强度，面板还开着
+// （权限在 logo 菜单与确认卡里改，见 D374）。
+func TestKnobPermRowReadOnly(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	modes, efforts := &fakeModes{}, &fakeEfforts{}
+	u.opts.Modes, u.opts.Efforts = modes, efforts
+	u.opts.Status = func() Status {
+		return Status{Mode: "B", Effort: "medium", Level: "full-access"}
+	}
+	q := new(input.Router)
+	frame := func() {
+		gtx, ops := frameGtx(q.Source())
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	u.modePickOpen = true
+	frame()
+	frame()
+	if u.knobCardWin.Empty() {
+		t.Fatal("面板卡没摆出来")
+	}
+	// 权限行 = 卡底两行里的上面那行（卡底 48dp，上面一行靠中部）。
+	pt := image.Pt(u.knobCardWin.Min.X+u.knobCardWin.Dx()/2, u.knobCardWin.Max.Y-50)
+	pos := f32.Pt(float32(pt.X), float32(pt.Y))
+	q.Queue(pointer.Event{Kind: pointer.Press, Position: pos,
+		Buttons: pointer.ButtonPrimary, PointerID: 11, Source: pointer.Mouse})
+	frame()
+	q.Queue(pointer.Event{Kind: pointer.Release, Position: pos,
+		PointerID: 11, Source: pointer.Mouse})
+	frame()
+	if len(modes.got) != 0 || len(efforts.got) != 0 {
+		t.Fatalf("权限行不该改任何旋钮：modes=%v efforts=%v", modes.got, efforts.got)
+	}
+	if !u.modePickOpen {
+		t.Fatal("点卡内不该收起面板")
 	}
 }

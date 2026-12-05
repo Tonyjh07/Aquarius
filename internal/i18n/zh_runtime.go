@@ -35,9 +35,6 @@ var zhRuntimeTexts = map[string]string{
 	"mode.tier.b":              "做完",
 	"mode.tier.c":              "全做",
 	// chip 只放一个字：档名是两字的动词，取首字就能读出范围（只 < 完 < 全）。
-	"mode.chip.a":         "只",
-	"mode.chip.b":         "完",
-	"mode.chip.c":         "全",
 	"mode.err.no_session": "还没有会话，先发一条消息或 /new",
 
 	// 多模态输入：认不出输入类型时说明当前支持面

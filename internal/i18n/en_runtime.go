@@ -31,9 +31,6 @@ var enRuntimeTexts = map[string]string{
 	"mode.tier.b":              "the task",
 	"mode.tier.c":              "the whole job",
 	// 英文没有单字可放：chip 仍给代号（刻度在面板里，这枚只要认得出是哪一档）。
-	"mode.chip.a":         "A",
-	"mode.chip.b":         "B",
-	"mode.chip.c":         "C",
 	"mode.err.no_session": "no session yet; send a message or run /new first",
 
 	// 多模态输入：认不出 kinds 时说明当前支持面

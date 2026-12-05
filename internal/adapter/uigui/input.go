@@ -145,11 +145,19 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 			u.hoverTip(gtx, absY, i18n.T("ui.input.tip_attach"), false)
 			shown = true
 		}
-		// MODE-2：档位 chip 的说明（D85 直采；chip 只有一个字母，不解释读不出是什么）。
+		// MODE-2：旋钮 chip 的说明（D85 直采）。三条横条是缩略刻度，不解释读不出哪条是哪项。
 		if !shown && !u.modeChipWin.Empty() && u.cursorHitsRect(u.modeChipWin, cur) {
+			unset := i18n.T("ui.common.unset")
 			tier := u.currentMode()
+			eff, perm := u.currentEffort(), u.currentPermLevel()
+			if eff == "" {
+				eff = unset
+			}
+			if perm == "" {
+				perm = unset
+			}
 			u.hoverTip(gtx, absY, i18n.Tf("ui.input.tip_mode",
-				"tier", tier, "label", i18n.T("mode.tier."+lowerTier(tier))), false)
+				"mode", i18n.T("mode.tier."+lowerTier(tier)), "effort", eff, "perm", perm), false)
 			shown = true
 		}
 		if u.m.confirm != nil {

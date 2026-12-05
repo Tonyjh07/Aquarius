@@ -87,9 +87,18 @@ type palette struct {
 	// popAccent 浮层里的强调文字（补全的命令名/参数名）：品牌色在白面上只有 2.53:1，
 	// 够不着 AA，承载文字的场合取同色相的深一档（与次窗 accent/brand 的分工同规则）。
 	popAccent color.NRGBA
-	// meter 刻度条的档位色阶（MODE-2）：低档到高档逐级加重——浅色版加深、深色版提亮，
-	// 两版都在品牌色相内，不引入新色族。当前档取对应档色，已走段用同色淡一档。
-	meter [4]color.NRGBA
+	// 三组档位色阶（MODE-2/D375）：chip 上三条并排，靠色相分行，靠深浅分档。
+	// meter 是推理强度：青绿相，与工作模式的品牌蓝分得开（220°/172°）；四档。
+	// modeMeter 是工作模式：品牌蓝相，与面板里那一段同族；三档。
+	// permMeter 是权限：中性灰相——权限不是「用力」，不该在 chip 上比另外两项抢眼；
+	// 最高档 full-access 取错误色，那是唯一需要常驻警示的档（D374）。
+	// 两版都按「低档到高档逐级加重」：浅色版加深、深色版提亮。
+	meter     [4]color.NRGBA
+	modeMeter [3]color.NRGBA
+	permMeter [4]color.NRGBA
+	// trackDim chip 三条的底轨：表示「这项最长能到哪」，比该行最低档还淡。从 chip 底色
+	// 压一档派生，不能用 iconDim——深色主题下它比青阶最低档还亮，底轨会抢过数据。
+	trackDim color.NRGBA
 	// depthMap 深度色带（D120§3.2，S3 关系图）：`Level mod 4` → 节点填充色——颜色是
 	// 层号的纯投影（A2）；浅色版以品牌色为首色族（相邻色相 ≥ 40°），深色版压低明度保证
 	// 深底可分辨。加色不改代码：纯数据预设（§15.4/D61）。
@@ -145,13 +154,27 @@ func lightPalette() palette {
 		popText:   color.NRGBA{R: 0x0F, G: 0x17, B: 0x2A, A: 0xFF},
 		popDim:    color.NRGBA{R: 0x66, G: 0x70, B: 0x7E, A: 0xFF},
 		popAccent: color.NRGBA{R: 0x0A, G: 0x76, B: 0xAE, A: 0xFF},
-		// 刻度色阶（浅色版）：同色相逐档加深，最低档也要在白浮层上看得见（≥ 2.5:1）。
+		// 强度色阶（浅色版）：青绿相，逐档加深。最低档在浅 chip 底上仍看得出是「一条」。
 		meter: [4]color.NRGBA{
-			{R: 0x9D, G: 0xD1, B: 0xE9, A: 0xFF},
+			{R: 0x6F, G: 0xC9, B: 0xBE, A: 0xFF},
+			{R: 0x2F, G: 0xA7, B: 0x9A, A: 0xFF},
+			{R: 0x0C, G: 0x82, B: 0x77, A: 0xFF},
+			{R: 0x00, G: 0x63, B: 0x5A, A: 0xFF},
+		},
+		// 工作模式色阶（浅色版）：品牌蓝相三档。chip 的蓝与强度的青在 3dp 条上仍分得开。
+		modeMeter: [3]color.NRGBA{
 			{R: 0x62, G: 0xB4, B: 0xDA, A: 0xFF},
 			{R: 0x2C, G: 0x93, B: 0xC9, A: 0xFF},
 			{R: 0x0A, G: 0x76, B: 0xAE, A: 0xFF},
 		},
+		// 权限色阶（浅色版）：中性灰三档 + 最高档错误色。最低档要明显深过底轨（#CFD9E4）。
+		permMeter: [4]color.NRGBA{
+			{R: 0xB7, G: 0xC1, B: 0xCE, A: 0xFF},
+			{R: 0x8F, G: 0x99, B: 0xA7, A: 0xFF},
+			{R: 0x64, G: 0x6D, B: 0x7A, A: 0xFF},
+			{R: 0xD9, G: 0x3A, B: 0x3A, A: 0xFF},
+		},
+		trackDim: color.NRGBA{R: 0xCF, G: 0xD9, B: 0xE4, A: 0xFF},
 		// 深度色带浅色版（D120§3.2）：品牌色为首色族，相邻色相 ≥ 40°（198/32/275/144）。
 		depthMap: [4]color.NRGBA{
 			{R: 0x00, G: 0xAE, B: 0xEF, A: 0xFF},
@@ -208,13 +231,27 @@ func darkPalette() palette {
 		popText:   color.NRGBA{R: 0xE8, G: 0xEB, B: 0xEF, A: 0xFF},
 		popDim:    color.NRGBA{R: 0x9A, G: 0xA1, B: 0xAB, A: 0xFF},
 		popAccent: color.NRGBA{R: 0x4A, G: 0xA8, B: 0xE0, A: 0xFF},
-		// 刻度色阶（深色版）：同色相逐档提亮——深底上「越右越亮」才读得出强度。
+		// 强度色阶（深色版）：青绿相，逐档提亮——深底上「越右越亮」才读得出强度。
 		meter: [4]color.NRGBA{
-			{R: 0x24, G: 0x5A, B: 0x74, A: 0xFF},
+			{R: 0x1F, G: 0x5B, B: 0x54, A: 0xFF},
+			{R: 0x2A, G: 0x80, B: 0x75, A: 0xFF},
+			{R: 0x45, G: 0xAF, B: 0xA1, A: 0xFF},
+			{R: 0x86, G: 0xDC, B: 0xCF, A: 0xFF},
+		},
+		// 工作模式色阶（深色版）：品牌蓝相三档。
+		modeMeter: [3]color.NRGBA{
 			{R: 0x2E, G: 0x7B, B: 0x9F, A: 0xFF},
 			{R: 0x3E, G: 0xA3, B: 0xCB, A: 0xFF},
 			{R: 0x74, G: 0xCB, B: 0xF0, A: 0xFF},
 		},
+		// 权限色阶（深色版）：灰三档 + 最高档错误色（深色版的红比浅色版亮一档，才在深底上读得出）。
+		permMeter: [4]color.NRGBA{
+			{R: 0x4B, G: 0x53, B: 0x5F, A: 0xFF},
+			{R: 0x70, G: 0x7A, B: 0x87, A: 0xFF},
+			{R: 0x9B, G: 0xA5, B: 0xB3, A: 0xFF},
+			{R: 0xF0, G: 0x6A, B: 0x6A, A: 0xFF},
+		},
+		trackDim: color.NRGBA{R: 0x26, G: 0x2C, B: 0x34, A: 0xFF},
 		// 深度色带深色版（D120§3.2）：压低明度、相邻色相 ≥ 40°（198/32/275/144）深底可辨。
 		depthMap: [4]color.NRGBA{
 			{R: 0x0B, G: 0x6F, B: 0xA8, A: 0xFF},
