@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-05 @ 7d5e5fe -->
+<!-- docs-sync: 2026-12-05 @ 32314f0 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2113,8 +2113,9 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
 - **节点分片清单（D378）**：增 `NodeParts(id) []PartView` —— 历史窗遮罩的只读「分片」页签按
   节点 `Content` 的**原序**铺开全部内容分片（`NodeText` 只有正文拼段，思考与工具在那里不
   存在）。`PartView{Kind, Text, Tool *ToolPartView, Att *AttachmentPartView, Server
-  *ServerPartView}`：`Tool` = `{Name, Args(JSON 原文), Done, OK, Result}`（`Done=false` 区分
-  「未执行」与「跑完无输出」）；`Att` = `{Index, Kind, Hash, MIME, Name, Size}`，`Index` 与
+  *ServerPartView}`：`Tool` = `{Name, Args(JSON 原文), Done, OK, Result, Images}`（`Done=false` 区分
+  「未执行」与「跑完无输出」，`Images` = D169 工具产出的图、每张
+  `{Hash, MIME, Name, Size}`）；`Att` = `{Index, Kind, Hash, MIME, Name, Size}`，`Index` 与
   `NodeAttachments` **同一套编号**（`/edit --drop N` 的 N，两处必须一起改），另带 `Hash` 供
   分片视图按内容寻址取缩略图（`AttachmentView` 有意不带）；`Server` = D310 服务端块的
   `{Tool, Kind, URL, Title, Raw}`。不带签名（D175）与 `FileID`（D315）——回看不需要据此重建
