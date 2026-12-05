@@ -23,6 +23,7 @@ import (
 	"go.starlark.net/starlarkstruct"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -116,6 +117,19 @@ func firstSentence(desc string) string {
 	return strings.TrimSpace(desc)
 }
 
+// specSignature 调用的参数骨架：`(command=..., timeout=...)`；无参数回 `()`。
+func specSignature(spec tool.Spec) string {
+	params := specParams(spec)
+	if len(params) == 0 {
+		return "()"
+	}
+	parts := make([]string, 0, len(params))
+	for _, p := range params {
+		parts = append(parts, p+"=...")
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
 // stubs 按全量声明生成每工具一行的绑定说明（模型可见，英文——D275 口径）。
 func (t *ptcTool) stubs() string {
 	specs := t.d.AllSpecs()
@@ -124,17 +138,7 @@ func (t *ptcTool) stubs() string {
 		if s.Name == port.RunCodeTool {
 			continue // 脚本内不能再跑脚本（递归既绕权限又无意义）
 		}
-		parts := make([]string, 0, len(specParams(s)))
-		for _, p := range specParams(s) {
-			parts = append(parts, p+"=...")
-		}
-		sig := strings.Join(parts, ", ")
-		if sig == "" {
-			sig = "()"
-		} else {
-			sig = "(" + sig + ")"
-		}
-		lines = append(lines, fmt.Sprintf("  tools.%s%s -> dict  # %s", s.Name, sig, firstSentence(s.Description)))
+		lines = append(lines, fmt.Sprintf("  tools.%s%s -> dict  # %s", s.Name, specSignature(s), firstSentence(s.Description)))
 	}
 	sort.Strings(lines)
 	return strings.Join(lines, "\n")
@@ -161,7 +165,7 @@ Budgets (hard): at most `)
 	b.WriteString(strconv.Itoa(t.lim.MaxParallel))
 	b.WriteString(` concurrent calls in parallel. Return a JSON-able value (dict/list/string/number/bool); print() lines are appended after it.
 
-For full details of one tool (description and parameters) call tools.describe(name) — it does not count against the call budget.
+For full details of one tool (description and parameters) call tools.describe(name) — it does not count against the call budget. To find a tool by keyword instead of reading the list below, call tools.search(query, namespace=?, limit=?, offset=?): it returns {"items": [{path, description, signature}], "remaining": N, "next": {offset} or None}, and also does not count against the budget. An empty query lists the catalog.
 
 Available tools:
 `)
@@ -217,6 +221,10 @@ type runtime struct {
 	mu    sync.Mutex
 	print []string
 	imgs  []tool.ImageRef
+	// index 本次脚本执行看到的工具目录检索索引（describe 与 search 共用一份）。
+	// 一次执行内声明不会变，重复建索引纯属浪费；跨执行不缓存——插件刷新后
+	// 下一次执行必须看到新工具。
+	index *toolsearch.Index
 }
 
 // confirmScope 一次脚本执行的确认去重账本（D320）：同指纹只问一遍，distinct 询问
@@ -453,48 +461,129 @@ func entryValue(d *starlark.Dict, key string) starlark.Value {
 	return v
 }
 
+// catalogIndex 本次执行的工具目录索引（惰性建，describe 与 search 共用）。
+func (t *ptcTool) catalogIndex(rt *runtime) *toolsearch.Index {
+	if rt.index == nil {
+		specs := t.d.AllSpecs()
+		entries := make([]toolsearch.Entry, 0, len(specs))
+		for _, s := range specs {
+			if s.Name == port.RunCodeTool {
+				continue // 与 stubs / toolsStruct 同一条排除：脚本内不能再跑脚本
+			}
+			entries = append(entries, toolsearch.Entry{
+				Path:        s.Name,
+				Description: s.Description,
+				Signature:   "tools." + s.Name + specSignature(s),
+				Params:      strings.Join(specParams(s), " "),
+			})
+		}
+		rt.index = toolsearch.NewIndex(entries)
+	}
+	return rt.index
+}
+
+// specByName 按名字取声明（describe 回填完整描述用）。
+func specByName(specs []tool.Spec, name string) (tool.Spec, bool) {
+	for _, s := range specs {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return tool.Spec{}, false
+}
+
+// paramsDict 声明的参数表折成 Starlark dict（参数名 → {type, description}）。
+func paramsDict(schema json.RawMessage) *starlark.Dict {
+	out := &starlark.Dict{}
+	var sch struct {
+		Properties map[string]struct {
+			Type        string `json:"type"`
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(schema, &sch); err != nil {
+		return out
+	}
+	names := make([]string, 0, len(sch.Properties))
+	for n := range sch.Properties {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		p := sch.Properties[n]
+		row := &starlark.Dict{}
+		row.SetKey(starlark.String("type"), starlark.String(p.Type))
+		row.SetKey(starlark.String("description"), starlark.String(p.Description))
+		out.SetKey(starlark.String(n), row)
+	}
+	return out
+}
+
 // describeFn 二段式目录（D320）：stub 每工具一行，细节按需展开——单个工具的完整
 // 描述与参数表。纯读、无副作用，不计调用配额；未知名字回 ok=false 让模型换名再试。
-func describeFn(specs []tool.Spec) starlark.Value {
+func describeFn(specs []tool.Spec, index *toolsearch.Index) starlark.Value {
 	return starlark.NewBuiltin("describe", func(t *starlark.Thread, b *starlark.Builtin,
 		args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var name string
 		if err := starlark.UnpackPositionalArgs("describe", args, kwargs, 1, &name); err != nil {
 			return nil, err
 		}
-		for _, s := range specs {
-			if s.Name != name {
-				continue
-			}
-			params := &starlark.Dict{}
-			var sch struct {
-				Properties map[string]struct {
-					Type        string `json:"type"`
-					Description string `json:"description"`
-				} `json:"properties"`
-			}
-			if err := json.Unmarshal(s.Schema, &sch); err == nil {
-				names := make([]string, 0, len(sch.Properties))
-				for n := range sch.Properties {
-					names = append(names, n)
-				}
-				sort.Strings(names)
-				for _, n := range names {
-					p := sch.Properties[n]
-					row := &starlark.Dict{}
-					row.SetKey(starlark.String("type"), starlark.String(p.Type))
-					row.SetKey(starlark.String("description"), starlark.String(p.Description))
-					params.SetKey(starlark.String(n), row)
-				}
-			}
-			out := &starlark.Dict{}
-			out.SetKey(starlark.String("ok"), starlark.Bool(true))
-			out.SetKey(starlark.String("name"), starlark.String(s.Name))
-			out.SetKey(starlark.String("description"), starlark.String(s.Description))
-			out.SetKey(starlark.String("params"), params)
-			return out, nil
+		// 名字先过检索的精确匹配：模型可能贴整串调用表达式（tools.term_exec），
+		// 也可能只写末段（term_exec）。索引里两种写法都登记过。
+		entry, ok := index.Lookup(name)
+		if !ok {
+			return failDict("unknown tool: " + name), nil
 		}
-		return failDict("unknown tool: " + name), nil
+		s, ok := specByName(specs, entry.Path)
+		if !ok {
+			return failDict("unknown tool: " + name), nil
+		}
+		out := &starlark.Dict{}
+		out.SetKey(starlark.String("ok"), starlark.Bool(true))
+		out.SetKey(starlark.String("name"), starlark.String(s.Name))
+		out.SetKey(starlark.String("description"), starlark.String(s.Description))
+		out.SetKey(starlark.String("params"), paramsDict(s.Schema))
+		return out, nil
+	})
+}
+
+// searchFn 目录检索（TSC-2）：脚本内按关键词找工具，回 items / remaining / next。
+//
+// 形状与 Go 侧同源（toolsearch.Result），空结果也是 ok=true + 空 items：查不到是
+// 正常结果，不是错误——报错会让模型以为调用方式错了。
+func searchFn(index *toolsearch.Index) starlark.Value {
+	return starlark.NewBuiltin("search", func(t *starlark.Thread, b *starlark.Builtin,
+		args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		q := toolsearch.Query{}
+		if err := starlark.UnpackArgs("search", args, kwargs,
+			"query?", &q.Text,
+			"namespace?", &q.Namespace,
+			"limit?", &q.Limit,
+			"offset?", &q.Offset,
+		); err != nil {
+			return nil, err
+		}
+		res := index.Search(q)
+		items := make([]starlark.Value, 0, len(res.Items))
+		for _, h := range res.Items {
+			row := &starlark.Dict{}
+			row.SetKey(starlark.String("path"), starlark.String(h.Path))
+			row.SetKey(starlark.String("description"), starlark.String(firstSentence(h.Description)))
+			row.SetKey(starlark.String("signature"), starlark.String(h.Signature))
+			items = append(items, row)
+		}
+		out := &starlark.Dict{}
+		out.SetKey(starlark.String("ok"), starlark.Bool(true))
+		out.SetKey(starlark.String("items"), starlark.NewList(items))
+		out.SetKey(starlark.String("remaining"), starlark.MakeInt(res.Remaining))
+		if res.Next == nil {
+			out.SetKey(starlark.String("next"), starlark.None)
+		} else {
+			next := &starlark.Dict{}
+			next.SetKey(starlark.String("offset"), starlark.MakeInt(*res.Next))
+			out.SetKey(starlark.String("next"), next)
+		}
+		return out, nil
 	})
 }
 
@@ -557,7 +646,7 @@ func (t *ptcTool) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	rt := &runtime{inner: t.d.Inner, lim: t.lim, scope: newConfirmScope(t.lim.ConfirmLimit)}
 	ctx = port.WithConfirmScope(ctx, rt.scope)
 	pre := starlark.StringDict{
-		"tools": toolsStruct(ctx, rt, t.d.AllSpecs()),
+		"tools": t.toolsStruct(ctx, rt, t.d.AllSpecs()),
 	}
 	thread := &starlark.Thread{
 		Name: "run_code",
@@ -662,7 +751,7 @@ func shiftLines(msg string) string {
 }
 
 // toolsStruct 把全量工具名折成 Starlark struct 字段（脚本内 tools.<name>(...)）。
-func toolsStruct(ctx context.Context, rt *runtime, specs []tool.Spec) starlark.Value {
+func (t *ptcTool) toolsStruct(ctx context.Context, rt *runtime, specs []tool.Spec) starlark.Value {
 	fields := starlark.StringDict{}
 	for _, s := range specs {
 		if s.Name == port.RunCodeTool {
@@ -670,9 +759,10 @@ func toolsStruct(ctx context.Context, rt *runtime, specs []tool.Spec) starlark.V
 		}
 		fields[s.Name] = callFn(ctx, rt, s.Name)
 	}
+	index := t.catalogIndex(rt)
 	fields["parallel"] = parallelFn(ctx, rt)
-	fields["describe"] = describeFn(specs)
-	fields["describe"] = describeFn(specs)
+	fields["describe"] = describeFn(specs, index)
+	fields["search"] = searchFn(index)
 	return starlarkstruct.FromStringDict(starlarkstruct.Default, fields)
 }
 

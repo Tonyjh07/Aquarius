@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-05 @ 32314f0 -->
+<!-- docs-sync: 2026-12-05 @ 8216834 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -309,6 +309,12 @@
   脚本摘要（调用数 / 去重 / 上限触达）落运行日志——确认上限触达（脚本内调用被拒）升 warn，
   正常路径落 debug，不逐脚本刷 info；`/code` 只读查看上次脚本；
   `tools.describe(name)` 绑定给出单个工具的完整描述与参数（不计调用配额）。
+- **脚本内目录检索（TSC-2）**：`tools.search(query?, namespace?, limit?, offset?)` 回
+  `{"ok": true, "items": [{path, description, signature}], "remaining": N, "next": {offset} | None}`，
+  与 Go 侧 `toolsearch` 同源（字段加权 BM25、前缀扩展、短名偏好）。查不到是正常结果
+  （`ok=true` + 空 `items`），不是错误；空 `query` 列目录、按 `path` 升序。`limit` 缺省 10，
+  `remaining`/`next` 让模型知道目录比一页大。`describe` 与 `search` 共用同一份索引，且都
+  不计调用配额；`run_code` 不进索引（脚本内不能再跑脚本）。
 
 ### 4.4 记忆文档
 

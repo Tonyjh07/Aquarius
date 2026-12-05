@@ -246,7 +246,7 @@ func TestSpecDescription(t *testing.T) {
 		t.Fatalf("spec = %+v", spec)
 	}
 	for _, want := range []string{"No while", "try/except", "tools.echo(", "tools.probe(", "parallel",
-		"only tool you can call directly"} {
+		"only tool you can call directly", "tools.search(", "does not count against the budget"} {
 		if !strings.Contains(spec.Description, want) {
 			t.Fatalf("描述缺 %q:\n%s", want, spec.Description)
 		}
