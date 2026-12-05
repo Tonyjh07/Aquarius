@@ -103,6 +103,7 @@ var enSessionTexts = map[string]string{
 	"session.ctx.manage_none":                "Context management: do nothing (stop at the limit)",
 	"session.ctx.manage_truncate":            "Context management: truncate (strategy {strategy}, target ratio {ratio})",
 	"session.ctx.manage_compact":             "Context management: auto-compact (threshold {at} tokens)",
+	"session.ctx.catalog":                    "Hidden catalog: ~{tok} tokens (pinned {pinned}, showing {shown}/{total})",
 	"session.ctx.manage_budget":              "Budget: {est} / {max} tokens, warn at {warn}, stop at the limit",
 	"session.ctx.mode_now":                   "Context management: {mode}",
 	"session.ctx.mode_set":                   "Switched to {mode}; this is session-only. Edit context.manage.mode to make it permanent.",

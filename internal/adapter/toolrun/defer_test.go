@@ -252,6 +252,28 @@ func TestCatalogSkipsExcluded(t *testing.T) {
 	}
 }
 
+// TestCatalogStats 目录规模报告（TSC-5）：tokens 与 pinned/列出行数；全部激活后不适用。
+func TestCatalogStats(t *testing.T) {
+	budget := 0
+	r := New(Options{
+		Tools: []port.Tool{
+			deferTool("mcp:github:list_issues", "List issues."),
+			deferTool("mcp:github:create_issue", "Create an issue."),
+		},
+		Defer:         map[string]bool{"mcp:*": true},
+		CatalogTokens: &budget,
+		Pinned:        []string{"mcp:github:create_issue"},
+	})
+	stats, ok := r.CatalogStats(sessCtx("c1"))
+	if !ok || stats.Total != 2 || stats.Shown != 1 || stats.Pinned != 1 || stats.Tokens <= 0 {
+		t.Fatalf("stats = %+v ok=%v, want total=2 shown=1 pinned=1 tokens>0", stats, ok)
+	}
+	r.Activate(sessCtx("c1"), "mcp:github:list_issues", "mcp:github:create_issue")
+	if _, ok := r.CatalogStats(sessCtx("c1")); ok {
+		t.Fatal("全部激活后目录规模不适用")
+	}
+}
+
 // TestDeferPTCModeDoesNotFold ptc 档不注册 tool_search、不折叠、不注入目录。
 func TestDeferPTCModeDoesNotFold(t *testing.T) {
 	rc := &stubTool{spec: tool.Spec{Name: port.RunCodeTool}}

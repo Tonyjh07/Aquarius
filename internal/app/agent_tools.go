@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
@@ -26,7 +27,7 @@ func (a *Agent) execTool(ctx context.Context, call tool.Call) (tool.Result, erro
 			Code string `json:"code"`
 		}
 		if json.Unmarshal(call.Args, &m) == nil && m.Code != "" {
-			a.recordRunCode(m.Code, a.clock.Now())
+			a.recordRunCode(m.Code, a.runCodeCatalog(ctx), a.clock.Now())
 		}
 	}
 	res, err := a.tools.Execute(ctx, call)
@@ -37,6 +38,30 @@ func (a *Agent) execTool(ctx context.Context, call tool.Call) (tool.Result, erro
 		res.CallID = call.ID
 	}
 	return res, nil
+}
+
+// scriptCatalogMarker run_code 描述里目录段的起始标记：描述前半是用法说明，`/code`
+// 只留目录本身（TSC-5）。与 starlarkrun 的拼装顺序绑定，那边改格式这里要同步。
+const scriptCatalogMarker = "\nAvailable tools:\n"
+
+// runCodeCatalog 取 run_code 描述里的目录段（ptc 档；native 没这个工具，返回空）。
+func (a *Agent) runCodeCatalog(ctx context.Context) string {
+	if a.tools == nil {
+		return ""
+	}
+	specs, err := a.tools.Specs(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, s := range specs {
+		if s.Name != port.RunCodeTool {
+			continue
+		}
+		if i := strings.Index(s.Description, scriptCatalogMarker); i >= 0 {
+			return strings.TrimSpace(s.Description[i+len(scriptCatalogMarker):])
+		}
+	}
+	return ""
 }
 
 // runTools 执行本轮全部调用（D95 先执行后提交）：ToolCallEvent → 执行 → ToolResultEvent，

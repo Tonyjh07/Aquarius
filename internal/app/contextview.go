@@ -62,6 +62,8 @@ type ContextReport struct {
 	// At 这份请求交出去的时刻（只有 Last 有值）。`/diag` 拿该时刻与原始返回的起点对齐，
 	// 三部分才落在同一次请求上；`/context` 不展示该时刻。
 	At time.Time
+	// Catalog 折叠目录规模（TSC-5；nil = 没有折叠或 ptc 档，不出这一行）。
+	Catalog *port.ToolCatalogStats
 	// StabilityOK/Chars/Total 前缀稳定性（D318）：与上一份快照比、跳过 clock 段的最长
 	// 公共前缀。OK=false（首次请求 / 跨会话）时概览不出这一行。
 	StabilityOK    bool
@@ -91,6 +93,10 @@ func (a *Agent) ContextReport(ctx context.Context, c *conversation.Conversation)
 		return ContextReport{}, fmt.Errorf("%s: %w", i18n.T("agent.err_assemble"), err)
 	}
 	rep := a.reportFrom(ctx, req, marks, false, time.Time{})
+	// 目录规模按会话算（激活集合是会话级）；ctx 这里可能没带会话 ID，补上（TSC-5）。
+	if stats, ok := a.toolCatalogStats(ctx, c.ID); ok {
+		rep.Catalog = &stats
+	}
 	// live 的参照是 last（上一轮实发）：缓存命不命中看的是「下一轮请求的前缀」与
 	// 「上一轮请求的前缀」是否一致（D318）。
 	if cur := (&contextSnapshot{conv: c.ID, req: req, marks: marks}); a.lastSnap.Load() != nil {
@@ -107,6 +113,9 @@ func (a *Agent) LastContextReport(ctx context.Context) (ContextReport, bool) {
 		return ContextReport{}, false
 	}
 	rep := a.reportFrom(ctx, snap.req, snap.marks, true, snap.at)
+	if stats, ok := a.toolCatalogStats(ctx, snap.conv); ok {
+		rep.Catalog = &stats
+	}
 	rep.StabilityChars, rep.StabilityTotal, rep.StabilityOK = a.prefixStability(snap, a.prevSnap.Load())
 	return rep, true
 }

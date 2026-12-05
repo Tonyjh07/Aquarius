@@ -23,6 +23,7 @@ var enRuntimeTexts = map[string]string{
 	"session.ingest.no_input":  "the text input is empty",
 	"clock.show":               "time perception mode: {mode} (switch with /clock off|live|tree; not persisted)",
 	"code.header":              "latest run_code script ({at}):",
+	"code.catalog":             "tool catalog at that run:",
 	"code.empty":               "no run_code script has run in this session yet.",
 	"clock.switched":           "time perception switched to {mode} (this session only; startup restores the configured mode)",
 	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; this session only) | A only asked: the one change named | B the task: it and its direct consequences | C the whole job: find what is missing, then do the reversible parts",

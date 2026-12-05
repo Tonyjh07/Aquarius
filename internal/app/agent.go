@@ -298,15 +298,17 @@ func (a *Agent) LoreFacts() (depth, budget, maxCtx int) {
 // setThink 切换原生思考三态（/think，D34）：nil = 键缺失态。
 func (a *Agent) setThink(v *bool) { a.think.Store(v) }
 
-// lastScript 最近一次 run_code 的程序原文（/code，D320）。
+// lastScript 最近一次 run_code 的程序原文（/code，D320）与当时工具目录的快照（TSC-5）。
 type lastScript struct {
-	Code string
-	At   time.Time
+	Code    string
+	Catalog string
+	At      time.Time
 }
 
-// recordRunCode 留档最近一次脚本（execTool 在 run_code 调用到达时调用）。
-func (a *Agent) recordRunCode(code string, at time.Time) {
-	a.lastRunCode.Store(&lastScript{Code: code, At: at})
+// recordRunCode 留档最近一次脚本（execTool 在 run_code 调用到达时调用）。catalog 是
+// run_code 描述里那段目录（/code 展示用），不是脚本内容的一部分。
+func (a *Agent) recordRunCode(code, catalog string, at time.Time) {
+	a.lastRunCode.Store(&lastScript{Code: code, Catalog: catalog, At: at})
 }
 
 // runCodeState 最近一次脚本留档；nil = 本会话还没跑过脚本。

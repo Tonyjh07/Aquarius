@@ -101,7 +101,7 @@ func TestPTC2CodeCommand(t *testing.T) {
 	if out != i18n.T("code.empty") {
 		t.Fatalf("out = %q, want 空态文案", out)
 	}
-	s.agent.recordRunCode("return 1 + 1", testTime)
+	s.agent.recordRunCode("return 1 + 1", "- file_read — Read a file.", testTime)
 	out, err = handleCmd(s, "code")
 	if err != nil {
 		t.Fatalf("code: %v", err)
@@ -109,6 +109,9 @@ func TestPTC2CodeCommand(t *testing.T) {
 	header := i18n.Tf("code.header", "at", testTime.Local().Format("2006-01-02 15:04:05"))
 	if !strings.Contains(out, "return 1 + 1") || !strings.Contains(out, header) {
 		t.Fatalf("out = %q, want 脚本全文与头行 %q", out, header)
+	}
+	if !strings.Contains(out, i18n.T("code.catalog")) || !strings.Contains(out, "file_read") {
+		t.Fatalf("out = %q, want 目录快照", out)
 	}
 }
 

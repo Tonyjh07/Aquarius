@@ -21,5 +21,12 @@ func (s *Session) execCode(_ context.Context, _ []string) (string, error) {
 	b.WriteString(i18n.Tf("code.header", "at", last.At.Local().Format("2006-01-02 15:04:05")))
 	b.WriteString("\n")
 	b.WriteString(last.Code)
+	if last.Catalog != "" {
+		// 目录快照（TSC-5）：脚本运行时 run_code 描述里那份，模型当时能调用什么一目了然。
+		b.WriteString("\n\n")
+		b.WriteString(i18n.T("code.catalog"))
+		b.WriteString("\n")
+		b.WriteString(last.Catalog)
+	}
 	return b.String(), nil
 }

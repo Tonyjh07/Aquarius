@@ -12,8 +12,25 @@ package app
 import (
 	"context"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
+
+// toolCatalogStats 折叠目录规模（TSC-5，`/context` 一行）：工具面按会话报，所以先把
+// 会话 ID 补进 ctx；能力关掉或没有折叠时报 false（这条线不适用）。
+func (a *Agent) toolCatalogStats(ctx context.Context, conv conversation.ID) (port.ToolCatalogStats, bool) {
+	if a.tools == nil || !a.cfg.Caps.Tools {
+		return port.ToolCatalogStats{}, false
+	}
+	rep, ok := a.tools.(port.ToolCatalogReporter)
+	if !ok {
+		return port.ToolCatalogStats{}, false
+	}
+	if _, ok := port.SessionIDFrom(ctx); !ok {
+		ctx = port.WithSessionID(ctx, conv)
+	}
+	return rep.CatalogStats(ctx)
+}
 
 // appendDeferredTail 在请求最末追加隐藏工具目录并记下标签；toolsOn 为 false（本轮不发
 // 工具清单，如能力声明关闭或服务端读链接占用了这一轮）时不追加——没有声明就没有「没被

@@ -88,6 +88,21 @@ type ToolCatalog interface {
 	Catalog(ctx context.Context, excluded []string) (string, error)
 }
 
+// ToolCatalogStats 目录规模（TSC-5）：`/context` 那一行用。Tokens 是目录正文的估算值
+// （与目录预算同一套成本口径），Shown/Total 是实际列出的条数与总数。
+type ToolCatalogStats struct {
+	Tokens int
+	Pinned int
+	Shown  int
+	Total  int
+}
+
+// ToolCatalogReporter 可选能力：报告当前目录规模。第二个返回值 false = 这条统计不适用
+// （没有折叠、或 ptc 档的目录在 run_code 描述里，不由这份统计覆盖）。
+type ToolCatalogReporter interface {
+	CatalogStats(ctx context.Context) (ToolCatalogStats, bool)
+}
+
 // ConfirmAnswer 确认应答（D86）：拒绝可带原因回传给模型（用户自填文本，原样
 // 附上不翻译）；Allow=true 时 Reason 无意义，实现方应留空。
 type ConfirmAnswer struct {

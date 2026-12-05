@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -63,6 +64,37 @@ func TestDeferredCatalogSkipped(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestContextShowsCatalogStats `/context` 概览带折叠目录规模一行；没有报告时不出。
+func TestContextShowsCatalogStats(t *testing.T) {
+	t.Run("with stats", func(t *testing.T) {
+		r := &fakeRunner{catStats: &port.ToolCatalogStats{Tokens: 120, Pinned: 2, Shown: 7, Total: 30}}
+		a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{Tools: r}, Config{})
+		rep, err := a.ContextReport(context.Background(), newConv(t))
+		if err != nil {
+			t.Fatalf("ContextReport: %v", err)
+		}
+		if rep.Catalog == nil || *rep.Catalog != *r.catStats {
+			t.Fatalf("Catalog = %+v, want %+v", rep.Catalog, r.catStats)
+		}
+		out := a.renderContextSummary(rep)
+		want := i18n.Tf("session.ctx.catalog", "tok", 120, "pinned", 2, "shown", 7, "total", 30)
+		if !strings.Contains(out, want) {
+			t.Fatalf("/context 缺目录规模行：\n%s", out)
+		}
+	})
+	t.Run("without stats", func(t *testing.T) {
+		a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{Tools: &fakeRunner{}}, Config{})
+		rep, err := a.ContextReport(context.Background(), newConv(t))
+		if err != nil {
+			t.Fatalf("ContextReport: %v", err)
+		}
+		if rep.Catalog != nil || strings.Contains(a.renderContextSummary(rep),
+			i18n.Tf("session.ctx.catalog", "tok", 0, "pinned", 0, "shown", 0, "total", 0)) {
+			t.Fatalf("不该出目录规模行：%+v", rep.Catalog)
+		}
+	})
 }
 
 // TestPrefixStabilityExcludesDeferred 目录随激活集合变化，但不进前缀稳定性口径。

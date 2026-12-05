@@ -64,6 +64,17 @@ func (a *Agent) writeManage(b *strings.Builder, budget, est int) {
 	}
 }
 
+// writeCatalogLine 折叠目录规模（TSC-5）：一行给「多大、多少在列、多少被 pin」。
+// 没有折叠（native 未配规则 / ptc 档目录在 run_code 描述里）就不出这一行。
+func (a *Agent) writeCatalogLine(b *strings.Builder, cat *port.ToolCatalogStats) {
+	if cat == nil {
+		return
+	}
+	b.WriteByte('\n')
+	b.WriteString(i18n.Tf("session.ctx.catalog", "tok", cat.Tokens,
+		"pinned", cat.Pinned, "shown", cat.Shown, "total", cat.Total))
+}
+
 // renderContextSummary 概览。
 func (a *Agent) renderContextSummary(rep ContextReport) string {
 	var b strings.Builder
@@ -84,6 +95,7 @@ func (a *Agent) renderContextSummary(rep ContextReport) string {
 	}
 	a.writeContextOff(&b)
 	a.writeManage(&b, rep.Budget, rep.Total)
+	a.writeCatalogLine(&b, rep.Catalog)
 	if rep.StabilityOK {
 		pct := 0.0
 		if rep.StabilityTotal > 0 {
@@ -244,6 +256,7 @@ func (a *Agent) renderContextDump(rep ContextReport) string {
 	}
 	a.writeContextOff(&b)
 	a.writeManage(&b, rep.Budget, rep.Total)
+	a.writeCatalogLine(&b, rep.Catalog)
 	if rep.StabilityOK {
 		pct := 0.0
 		if rep.StabilityTotal > 0 {

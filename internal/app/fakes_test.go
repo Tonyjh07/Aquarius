@@ -245,12 +245,22 @@ type fakeRunner struct {
 	errs    map[tool.CallID]error
 	ran     []tool.Call
 	catalog string
+	// catStats 非 nil = 实现目录规模报告（TSC-5，/context 一行用）。
+	catStats *port.ToolCatalogStats
 }
 
 func (r *fakeRunner) Specs(context.Context) ([]tool.Spec, error) { return r.specs, nil }
 
 // Catalog 可选能力（TSC-4）：装配层据此注入尾部目录。
 func (r *fakeRunner) Catalog(context.Context, []string) (string, error) { return r.catalog, nil }
+
+// CatalogStats 可选能力（TSC-5）。
+func (r *fakeRunner) CatalogStats(context.Context) (port.ToolCatalogStats, bool) {
+	if r.catStats == nil {
+		return port.ToolCatalogStats{}, false
+	}
+	return *r.catStats, true
+}
 
 func (r *fakeRunner) Execute(_ context.Context, call tool.Call) (tool.Result, error) {
 	r.ran = append(r.ran, call)

@@ -107,6 +107,7 @@ var zhSessionTexts = map[string]string{
 	"session.ctx.manage_none":                "上下文管理：不处理（到上限中断）",
 	"session.ctx.manage_truncate":            "上下文管理：截断（策略 {strategy}，裁到 {ratio}）",
 	"session.ctx.manage_compact":             "上下文管理：自动压缩（阈值 {at} tokens）",
+	"session.ctx.catalog":                    "折叠目录：≈{tok} tokens（pinned {pinned}、列出 {shown}/{total}）",
 	"session.ctx.manage_budget":              "预算：{est} / {max} tokens，到 {warn} 提示、到上限中断",
 	"session.ctx.mode_now":                   "上下文管理：{mode}",
 	"session.ctx.mode_set":                   "已切到 {mode}；这是会话内切换，长期生效请改 context.manage.mode",

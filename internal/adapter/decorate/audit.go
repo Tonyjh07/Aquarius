@@ -320,6 +320,14 @@ func (t *auditTool) Catalog(ctx context.Context, excluded []string) (string, err
 	return "", nil
 }
 
+// CatalogStats 透传可选能力（TSC-5）：/context 的目录规模行同样不能被包装吃掉。
+func (t *auditTool) CatalogStats(ctx context.Context) (port.ToolCatalogStats, bool) {
+	if c, ok := t.inner.(port.ToolCatalogReporter); ok {
+		return c.CatalogStats(ctx)
+	}
+	return port.ToolCatalogStats{}, false
+}
+
 func (t *auditTool) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
 	start := time.Now()
 	res, err := t.inner.Execute(ctx, call)

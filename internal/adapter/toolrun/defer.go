@@ -164,6 +164,47 @@ func (r *Runner) Catalog(ctx context.Context, excluded []string) (string, error)
 	return b.String(), nil
 }
 
+// CatalogStats 实现 port.ToolCatalogReporter（TSC-5）：/context 那一行的数字。ptc 档与
+// 没有折叠时返回 false——那份目录在 run_code 描述里，不归这里报。
+func (r *Runner) CatalogStats(ctx context.Context) (port.ToolCatalogStats, bool) {
+	if r.ptc || !r.deferring() {
+		return port.ToolCatalogStats{}, false
+	}
+	specs, err := r.mergedSpecs(ctx)
+	if err != nil {
+		return port.ToolCatalogStats{}, false
+	}
+	// 视图不掌握本轮「另行摘掉」的名单（那是请求装配期的信息），所以这里按未剔除算；
+	// 与真实尾部目录最多差几行，数值仍是同一量级。
+	hidden := r.hiddenSpecs(ctx, specs, nil)
+	if len(hidden) == 0 {
+		return port.ToolCatalogStats{}, false
+	}
+	cat := r.buildCatalog(hidden)
+	pinned := 0
+	for _, s := range hidden {
+		if r.isPinned(s.Name) {
+			pinned++
+		}
+	}
+	return port.ToolCatalogStats{
+		Tokens: toolsearch.Cost(cat.Text),
+		Pinned: pinned,
+		Shown:  cat.Shown,
+		Total:  cat.Total,
+	}, true
+}
+
+// isPinned 目录恒列名单判定（与 buildCatalog 用同一份 r.pinned）。
+func (r *Runner) isPinned(name string) bool {
+	for _, n := range r.pinned {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
 // buildCatalog 把隐藏声明折成三段式目录（TSC-4）。pinned 名单只影响目录里的恒列与
 // 预算分配，不改变折叠本身。
 func (r *Runner) buildCatalog(specs []tool.Spec) toolsearch.Catalog {
