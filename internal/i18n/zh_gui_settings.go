@@ -129,6 +129,8 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.sec.usable_on":          "已开放给模型：{name}",
 	"ui.settings.sec.usable_off":         "已收回模型授权：{name}",
 	"ui.settings.sec.usable_failed":      "切换模型可用位失败：{err}",
+	"ui.settings.sec.clear_ok":           "已清除 {n} 条模型自建密钥",
+	"ui.settings.sec.clear_failed":       "清除模型自建失败：{err}",
 	"ui.settings.sec.import_failed":      "导入失败：{err}",
 	"ui.settings.sec.import_none":        "没有需要导入的密钥",
 	"ui.settings.sec.import_ok":          "已导入 {n} 条",

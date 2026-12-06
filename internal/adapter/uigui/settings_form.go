@@ -129,6 +129,7 @@ type settingsForm struct {
 	secretsStatus string                       // 反馈文案（状态行；不含值）
 	secretsErr    bool                         // 反馈是否为错误
 	secretConfirm string                       // 待删目标名（"" = 无；行内二次确认）
+	secretClear   bool                         // 「清除全部模型创建」的行内二次确认（SEC-7）
 	// importStatus/importErr 一键导入的反馈（D304：入口在「从旧处收进来」那一块，反馈同行
 	// 摆在按钮右侧）。
 	importStatus string

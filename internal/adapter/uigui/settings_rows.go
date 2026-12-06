@@ -183,6 +183,7 @@ const (
 	rowSecretName   // 新增/覆盖的键名（单行编辑档）
 	rowSecretValue  // 新增/覆盖的值（单行编辑档；动作后恒清空）
 	rowSecretAdd    // 「存入」按钮行
+	rowSecretClear  // 「清除全部模型创建」行（SEC-7；行内二次确认）
 	rowSecretStatus // 存入/删除反馈状态行
 	// D179：语音页（识别 / 合成 / 音色与风格 / 试听）。D222 起每路另有端点与密钥。
 	rowAudioASRProvider // 识别服务（选择器选 provider）

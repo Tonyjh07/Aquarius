@@ -128,6 +128,8 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.sec.usable_on":          "Model may use: {name}",
 	"ui.settings.sec.usable_off":         "Model access revoked: {name}",
 	"ui.settings.sec.usable_failed":      "Could not change model access: {err}",
+	"ui.settings.sec.clear_ok":           "Cleared {n} model-created secret(s)",
+	"ui.settings.sec.clear_failed":       "Could not clear model-created secrets: {err}",
 	"ui.settings.sec.import_failed":      "Import failed: {err}",
 	"ui.settings.sec.import_none":        "Nothing to import",
 	"ui.settings.sec.import_ok":          "Imported {n}",

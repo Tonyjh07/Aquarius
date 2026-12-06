@@ -171,6 +171,9 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.secrets.model_usable_off": "Model can use: off",
 	"ui.page.secrets.source_user":      "Source: user",
 	"ui.page.secrets.source_model":     "Source: model",
+	"ui.page.secrets.clear_model":      "Clear all model-created secrets",
+	"ui.page.secrets.clear_confirm":    "Delete {n} model-created secret(s)?",
+	"ui.page.secrets.clear_do":         "Confirm clear",
 
 	// 对话页（限额五项）
 	"ui.page.chat.section_limits":    "Limits",

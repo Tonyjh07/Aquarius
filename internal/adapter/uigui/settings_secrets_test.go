@@ -72,6 +72,25 @@ func (a *fakeSecretsAdmin) SetModelUsable(name string, usable bool) error {
 	return nil
 }
 
+// ClearModelCreated 删除全部 `m/` 条目（SEC-7）：只按前缀删，用户条目不受影响。
+func (a *fakeSecretsAdmin) ClearModelCreated() (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	n := 0
+	for name := range a.store {
+		if strings.HasPrefix(name, "m/") {
+			delete(a.store, name)
+			delete(a.usable, name)
+			n++
+		}
+	}
+	a.actions = append(a.actions, "clear_model")
+	if n > 0 {
+		a.rebuild()
+	}
+	return n, nil
+}
+
 func (a *fakeSecretsAdmin) Delete(name string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -108,10 +127,18 @@ func (a *fakeSecretsAdmin) rebuild() {
 			mask += string(v[len(v)-4:])
 		}
 		a.snap.Entries = append(a.snap.Entries, SecretEntry{
-			Name: n, Mask: mask, ModelUsable: a.usable[n], Source: "user",
+			Name: n, Mask: mask, ModelUsable: a.usable[n], Source: secretSourceFor(n),
 		})
 	}
 	a.rev++
+}
+
+// secretSourceFor 来源标记（与装配根同判据：`m/` 前缀 = 模型自建）。
+func secretSourceFor(name string) string {
+	if strings.HasPrefix(name, "m/") {
+		return "model"
+	}
+	return "user"
 }
 
 func (a *fakeSecretsAdmin) actionList() []string {
@@ -459,5 +486,58 @@ func TestSecretsToggleModelUsable(t *testing.T) {
 	}
 	if got := secretSourceLabel("user"); got != i18n.T("ui.page.secrets.source_user") {
 		t.Fatalf("user 来源词 = %q", got)
+	}
+}
+
+// TestSecretsPageClearModelCreated 模型自建（m/）才有批量清除入口：动作只清 m/，
+// 用户条目保留；状态行报条数且不含值。
+func TestSecretsPageClearModelCreated(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	u, f, sa := secretsPageUI(t, SecretsSnapshot{Entries: []SecretEntry{
+		{Name: "m/KEY", Mask: "••••••1234", ModelUsable: true, Source: "model"},
+		{Name: "USER_KEY", Mask: "••••••5678", Source: "user"},
+	}}, map[string]string{"m/KEY": "sk-model-1234", "USER_KEY": "sk-user-5678"})
+	f.syncSecretsSnapshot()
+
+	hasClear := false
+	for _, r := range f.pageRows(pageSecrets) {
+		if r.kind == rowSecretClear {
+			hasClear = true
+		}
+	}
+	if !hasClear {
+		t.Fatal("有 m/ 条目却没有清除入口")
+	}
+
+	u.secretsAction(f, "clear_model", "")
+	if f.secretsErr {
+		t.Fatalf("清除失败: %q", f.secretsStatus)
+	}
+	if !strings.Contains(f.secretsStatus, "1") {
+		t.Fatalf("状态行应报条数: %q", f.secretsStatus)
+	}
+	if strings.Contains(f.secretsStatus, "sk-") {
+		t.Fatalf("状态行不得回显值: %q", f.secretsStatus)
+	}
+	if len(sa.store) != 1 || sa.store["USER_KEY"] != "sk-user-5678" {
+		t.Fatalf("用户条目应保留: %+v", sa.store)
+	}
+	if f.secretClear {
+		t.Fatal("清除后应退出二次确认态")
+	}
+}
+
+// TestSecretsPageNoClearWithoutModel 没有 m/ 条目时不出现清除入口（不做永远删不到东西的按钮）。
+func TestSecretsPageNoClearWithoutModel(t *testing.T) {
+	t.Parallel()
+	_, f, _ := secretsPageUI(t, SecretsSnapshot{Entries: []SecretEntry{
+		{Name: "USER_KEY", Mask: "••••••5678", Source: "user"},
+	}}, nil)
+	f.syncSecretsSnapshot()
+	for _, r := range f.pageRows(pageSecrets) {
+		if r.kind == rowSecretClear {
+			t.Fatal("没有 m/ 条目却出现清除入口")
+		}
 	}
 }

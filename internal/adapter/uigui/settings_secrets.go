@@ -29,6 +29,9 @@ type SecretsAdmin interface {
 	Delete(name string) error
 	// SetModelUsable 切换「模型可用」位（SEC-1）：只改授权，不动值。
 	SetModelUsable(name string, usable bool) error
+	// ClearModelCreated 删除全部 `m/` 条目（SEC-7 的模型自建），返回删除条数。
+	// 用户条目一条都不碰；没有可删的返回 0、不改文件。
+	ClearModelCreated() (int, error)
 	// Import 一键把「旧处的密钥」收进密钥库：config 里仍是明文的 api_key（收库后把 config
 	// 改写成 `secret:<名>` 引用），以及「库里没有、只存在于同名环境变量里」的引用值。
 	// 同步执行（本地小文件 IO + 一次配置改写）。**库解不开时拒绝**——写库会从空表起步，
@@ -150,6 +153,14 @@ func (u *UI) secretsAction(f *settingsForm, act string, name string) {
 		} else {
 			f.secretsStatus = i18n.Tf("ui.settings.sec.usable_on", "name", name)
 		}
+	case "clear_model":
+		n, err := f.secrets.ClearModelCreated()
+		if err != nil {
+			f.secretsErr, f.secretsStatus = true, i18n.Tf("ui.settings.sec.clear_failed", "err", err.Error())
+			break
+		}
+		f.secretsErr, f.secretsStatus = false, i18n.Tf("ui.settings.sec.clear_ok", "n", n)
+		f.secretClear = false
 	case "import":
 		res, err := f.secrets.Import()
 		if err != nil {

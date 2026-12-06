@@ -168,6 +168,9 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.secrets.model_usable_off": "模型可用：关",
 	"ui.page.secrets.source_user":      "来源：用户",
 	"ui.page.secrets.source_model":     "来源：模型",
+	"ui.page.secrets.clear_model":      "清除全部模型创建",
+	"ui.page.secrets.clear_confirm":    "确认删除 {n} 条模型自建密钥？",
+	"ui.page.secrets.clear_do":         "确认清除",
 
 	// 对话页（限额五项）
 	"ui.page.chat.section_limits":    "限额",

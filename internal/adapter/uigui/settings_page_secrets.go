@@ -34,6 +34,10 @@ func (secretsPage) Rows(f *settingsForm) []rowDesc {
 	for _, e := range f.secretsSnap.Entries {
 		rows = append(rows, rowDesc{kind: rowSecretEntry, text: e.Name})
 	}
+	// 模型自建（SEC-7）：有才出现入口，免得空库里多一个永远删不到东西的按钮。
+	if modelSecretCount(f.secretsSnap) > 0 {
+		rows = append(rows, rowDesc{kind: rowSecretClear})
+	}
 	rows = append(rows,
 		sec(i18n.T("ui.page.secrets.section_import")),
 		rowDesc{kind: rowSecretNote},
@@ -75,6 +79,8 @@ func (secretsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 			editorBox(th, &f.secretValue, i18n.T("ui.page.secrets.value_hint"))), true
 	case rowSecretAdd:
 		return f.secretAddRow(gtx, th), true
+	case rowSecretClear:
+		return f.secretClearRow(gtx, th), true
 	case rowSecretStatus:
 		return f.secretStatusRow(gtx, th), true
 	}
@@ -101,6 +107,12 @@ func (secretsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 				f.secretConfirm = ""
 			case strings.HasPrefix(key, "confirm:"):
 				u.secretsAction(f, "delete", strings.TrimPrefix(key, "confirm:"))
+			case key == "clear:":
+				f.secretClear = true
+			case key == "clear_cancel:":
+				f.secretClear = false
+			case key == "clear_confirm:":
+				u.secretsAction(f, "clear_model", "")
 			}
 		}
 	}
@@ -208,6 +220,40 @@ func (f *settingsForm) secretImportRow(gtx layout.Context, th *material.Theme) l
 			})
 		}),
 	)
+}
+
+// secretClearRow 「清除全部模型创建」（SEC-7）：模型自建的 `m/` 条目只有一行一个删除口
+// 太慢，给一个批量动作；仍走行内二次确认，且只按前缀删——用户条目一条都不碰。
+func (f *settingsForm) secretClearRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
+	if !f.secretClear {
+		return f.secretActionButton(gtx, th, "clear:", i18n.T("ui.page.secrets.clear_model"), paperBtnDanger)
+	}
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Body2(th, i18n.Tf("ui.page.secrets.clear_confirm", "n", modelSecretCount(f.secretsSnap)))
+			l.Color = paperOf().danger
+			return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, l.Layout)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return f.secretActionButton(gtx, th, "clear_cancel:", i18n.T("ui.common.cancel"), paperBtnSecondary)
+			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return f.secretActionButton(gtx, th, "clear_confirm:", i18n.T("ui.page.secrets.clear_do"), paperBtnDanger)
+		}),
+	)
+}
+
+// modelSecretCount 快照里模型自建的条目数（`m/` 前缀，与装配根加来源列的判据一致）。
+func modelSecretCount(s SecretsSnapshot) int {
+	n := 0
+	for _, e := range s.Entries {
+		if strings.HasPrefix(e.Name, "m/") {
+			n++
+		}
+	}
+	return n
 }
 
 // secretActionButton 密钥库页动作按钮（get-or-create 按 key 缓存；文案与配色按帧给定）。

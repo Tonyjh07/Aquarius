@@ -82,6 +82,22 @@ func (a *secretsAdmin) Put(name, value string) error {
 	return nil
 }
 
+// ClearModelCreated 删除全部 `m/` 条目（SEC-7）：用户点「清除全部模型创建」时调用。
+// 只按前缀删，用户条目不受影响；没有可删的返回 0 且不递增 Revision。
+func (a *secretsAdmin) ClearModelCreated() (int, error) {
+	if a.w.secretsBin == nil {
+		return 0, errors.New(i18n.T("cmd.secrets.err.bin_unwired_write"))
+	}
+	n, err := a.w.secretsBin.ClearModelCreated(context.Background())
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		a.w.secretsRev.Add(1)
+	}
+	return n, nil
+}
+
 // Delete 删除一条；名字不存在报错（不静默成功——UI 据此报「已不在」）。
 func (a *secretsAdmin) Delete(name string) error {
 	if a.w.secretsBin == nil {
