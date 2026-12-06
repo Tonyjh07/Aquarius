@@ -380,6 +380,36 @@ func stepQuote(s string, i int, style Style, q quoteState) (quoteState, int) {
 	return q, 0
 }
 
+// Collect 文本里全部语法合法引用的名字，去重、按首次出现顺序。
+//
+// 不判位置、不取值、不报错：给确认面列「这次会用到哪些密钥」用，非法引用
+// （未闭合、名字不合规）在那里只是普通文本，不必让用户看见一条用不上的名字。
+func Collect(text string) []string {
+	var (
+		names []string
+		seen  map[string]bool
+	)
+	for from := 0; from < len(text); {
+		j := strings.Index(text[from:], Open)
+		if j < 0 {
+			return names
+		}
+		if name, w, ok := parseRef(text[from+j:]); ok {
+			if !seen[name] {
+				if seen == nil {
+					seen = make(map[string]bool, 4)
+				}
+				seen[name] = true
+				names = append(names, name)
+			}
+			from += j + w
+			continue
+		}
+		from += j + 1
+	}
+	return names
+}
+
 // NameReason 名字不合规的原因。与密钥库写入规则一一对应。
 type NameReason string
 

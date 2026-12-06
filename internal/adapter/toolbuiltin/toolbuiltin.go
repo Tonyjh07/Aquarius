@@ -23,9 +23,13 @@ type PathOf func(name string) (string, bool)
 
 // Deps 内置工具的装配依赖（全部来自端口，内置不享特权，D13）。
 type Deps struct {
-	Memory  port.MemoryStore     // 记忆存储；nil = memory_* 报未配置
-	PathOf  PathOf               // 记忆文档名 → 磁盘路径（FileTarget 申报）
-	Jobs    port.JobManager      // 任务端口（term_exec / job_*）
+	Memory port.MemoryStore // 记忆存储；nil = memory_* 报未配置
+	PathOf PathOf           // 记忆文档名 → 磁盘路径（FileTarget 申报）
+	// Jobs 任务端口（term_exec / job_*）
+	Jobs port.JobManager
+	// Secrets 模型侧的密钥读写面（SEC-3）：命令里的 @@secret:NAME@@ 与 env 的
+	// secret:NAME 都经它取值。nil = 引用一律报「用不了」，工具本身照常可用。
+	Secrets port.ModelSecrets
 	Sandbox string               // 特权沙盒目录（相对路径报错时给可行动的替代提示）
 	Blobs   port.AttachmentStore // 附件库：file_read 读图片时写入磁盘（nil = 图片不可用）
 	Vision  bool                 // 当前模型是否接受图片输入（D169/D173：装配根按整链 caps 取与；false 必须明确报因）
@@ -73,7 +77,7 @@ func allTools(d Deps) []port.Tool {
 		&fileDelete{sandbox: d.Sandbox},
 		&thinkTool{},
 		&sleepTool{},
-		&termExec{jobs: d.Jobs},
+		&termExec{jobs: d.Jobs, secrets: d.Secrets},
 		&jobStart{jobs: d.Jobs},
 		&jobWait{jobs: d.Jobs},
 		&jobList{jobs: d.Jobs},

@@ -759,6 +759,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 			return p, err == nil
 		},
 		Jobs:           w.jobs,
+		Secrets:        w.modelSecrets(),
 		Sandbox:        w.sandboxDir,
 		Blobs:          w.blobs,
 		Vision:         w.cfg.Model.chainCaps().Vision,
@@ -1132,4 +1133,16 @@ func (w *wiring) stackDecorators(ctx context.Context) (port.LLM, error) {
 	}
 	// len(stacked) == 0 = 空态：没有真实调用可截断、可审计、可降级，直接用占位实现。
 	return gen, nil
+}
+
+// modelSecrets 模型侧的密钥读面（SEC-3）：库本体直接实现，**不经** secretChain
+// 的三级回落——回落等于绕过「模型可用」位。
+//
+// 这里显式判 nil 再装进接口：把一个 nil 指针赋给接口会得到一个非 nil 接口，
+// 工具侧 `secrets == nil` 就判不到了，调用时才在 nil 上取字段。
+func (w *wiring) modelSecrets() port.ModelSecrets {
+	if w.secretsBin == nil {
+		return nil
+	}
+	return w.secretsBin
 }
