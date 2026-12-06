@@ -72,6 +72,8 @@ var zhAdapterGateTexts = map[string]string{
 	"tool.cmd.describe.line":               "命令：{command}",
 	"tool.cmd.describe.with_refs":          "命令：{command}；将注入 {count} 个密钥：{names}",
 	"tool.cmd.describe.sep":                "、",
+	"tool.watch.describe.line":             "观察：{kind} {target}",
+	"tool.watch.describe.with_refs":        "观察：{kind} {target}；每次取样将注入 {count} 个密钥：{names}",
 
 	// ---- decorate：审计文件与计数转发的内部哨兵（只有测试与诊断看，仍收进表以清干净字面量）。 ----
 	"tool.err.audit_closed": "audit: 文件已关闭",

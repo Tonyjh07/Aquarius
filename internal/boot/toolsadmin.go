@@ -132,6 +132,12 @@ func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
 		}
 		switch ov.Origin {
 		case perm.OriginTool:
+			if ov.Tool == perm.SecretToolKey {
+				// 虚拟键没有对应的工具行：单独占一档，否则这条规则在界面上看不见、
+				// 撤不掉——而它正是用户点「以后都允许」写下的。
+				s.SecretPolicy = string(ov.Mode)
+				continue
+			}
 			perTool[ov.Tool] = string(ov.Mode)
 		case perm.OriginAgent:
 			s.AgentPolicy = string(ov.Mode)
@@ -206,6 +212,12 @@ func (a *toolsAdmin) SetToolPolicy(name, mode string) error {
 // SetAgentPolicy 外部代理整来源的放行档位（"" = 回默认）。
 func (a *toolsAdmin) SetAgentPolicy(mode string) error {
 	return a.setPolicy(string(perm.OriginAgent), "", "", mode)
+}
+
+// SetSecretPolicy 密钥引用虚拟键的放行档位（SEC-6；"" = 回默认）：工具名是虚拟键，
+// 没有同名工具，所以不走 SetToolPolicy 的内置名校验。
+func (a *toolsAdmin) SetSecretPolicy(mode string) error {
+	return a.setPolicy(string(perm.OriginTool), perm.SecretToolKey, "", mode)
 }
 
 // RevokeDirPolicy 撤销一条目录级放宽（D282）：这条规则由确认框写入，界面上只有

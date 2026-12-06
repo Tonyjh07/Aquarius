@@ -99,6 +99,19 @@ func (a *fakeToolsAdmin) SetAgentPolicy(mode string) error {
 	return nil
 }
 
+// SetSecretPolicy 密钥引用虚拟键的档位（SEC-6）。
+func (a *fakeToolsAdmin) SetSecretPolicy(mode string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.policyErr != nil {
+		return a.policyErr
+	}
+	a.snap.SecretPolicy = mode
+	a.snap.Revision++
+	a.actions = append(a.actions, "secretpolicy:/"+mode)
+	return nil
+}
+
 func (a *fakeToolsAdmin) SetPluginEnabled(name string, enabled bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

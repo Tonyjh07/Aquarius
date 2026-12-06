@@ -93,6 +93,36 @@ func (t *jobStart) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 	return okResult(fmt.Sprintf("started %s (pid=%d; log is written alongside the task, see job_logs)", job.ID, job.PID)), nil
 }
 
+// jobSecretNames 任务引用的密钥名（不含值）：command/args 里的 @@secret:NAME@@ 与
+// env 里的 `secret:NAME`。确认摘要与权限位共用，两处各扫一遍迟早对不上。
+func jobSecretNames(command string, args []string, env map[string]string) []string {
+	names := secretref.Collect(command)
+	for _, arg := range args {
+		names = append(names, secretref.Collect(arg)...)
+	}
+	keys := make([]string, 0, len(env))
+	for k, v := range env {
+		if name, ok := strings.CutPrefix(v, "secret:"); ok {
+			keys = append(keys, name+" ("+k+")")
+		}
+	}
+	sort.Strings(keys)
+	return append(names, keys...)
+}
+
+// SecretRefs 权限层申报引用（SEC-6）：只从原始参数扫名字，不读库。
+func (t *jobStart) SecretRefs(_ context.Context, call tool.Call) []string {
+	var a struct {
+		Command string            `json:"command"`
+		Args    []string          `json:"args"`
+		Env     map[string]string `json:"env"`
+	}
+	if err := json.Unmarshal(call.Args, &a); err != nil {
+		return nil
+	}
+	return jobSecretNames(a.Command, a.Args, a.Env)
+}
+
 // jobDescribe 确认摘要：命令行（program + args）一行 + 要注入的密钥名（不含值）。
 //
 // 引用在 command/args 里是 @@secret:NAME@@、在 env 里是 secret:NAME，都只是占位符，
@@ -110,18 +140,7 @@ func jobDescribe(args json.RawMessage) string {
 	parts = append(parts, strings.TrimSpace(a.Command))
 	parts = append(parts, a.Args...)
 	line := clipCommand(strings.Join(parts, " "), 200)
-	names := secretref.Collect(a.Command)
-	for _, arg := range a.Args {
-		names = append(names, secretref.Collect(arg)...)
-	}
-	keys := make([]string, 0, len(a.Env))
-	for k, v := range a.Env {
-		if name, ok := strings.CutPrefix(v, "secret:"); ok {
-			keys = append(keys, name+" ("+k+")")
-		}
-	}
-	sort.Strings(keys)
-	return describeCommand(line, append(names, keys...))
+	return describeCommand(line, jobSecretNames(a.Command, a.Args, a.Env))
 }
 
 // jobList 列出后台任务（Safe）。

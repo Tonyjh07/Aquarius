@@ -99,6 +99,19 @@ func (f *settingsForm) applyAgentPolicy(mode string) {
 	f.syncToolsSnapshot()
 }
 
+// applySecretPolicy 写密钥引用虚拟键的档位（SEC-6；"" = 回默认）。
+func (f *settingsForm) applySecretPolicy(mode string) {
+	if f.tools == nil {
+		return
+	}
+	if err := f.tools.SetSecretPolicy(mode); err != nil {
+		f.toolsStatus, f.toolsErr = i18n.Tf("ui.common.failed", "err", err.Error()), true
+		return
+	}
+	f.toolsStatus, f.toolsErr = i18n.T("ui.page.policy.updated"), false
+	f.syncToolsSnapshot()
+}
+
 // polExec 该工具是否执行类（读快照标记，不在这里另写一份名单）。
 func (f *settingsForm) polExec(name string) bool {
 	for _, b := range f.toolsSnap.Builtins {

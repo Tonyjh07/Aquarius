@@ -118,22 +118,15 @@ func (t *termExec) getter() secretref.Getter {
 	return t.secrets.GetForModel
 }
 
-// termDescribe 确认摘要：命令一行 + 要注入的密钥名（不含值）。
-//
-// 引用在命令里是 @@secret:NAME@@、在 env 里是 secret:NAME，两者都只是占位符，
-// 所以这里能放心把名字念出来——用户判断的正是「这条命令要用哪几把钥匙」。
-func termDescribe(args json.RawMessage) string {
-	var a struct {
-		Command string            `json:"command"`
-		Env     map[string]string `json:"env"`
-	}
-	if err := json.Unmarshal(args, &a); err != nil {
-		return "" // 参数读不懂就交给默认提示，别编一句半截的
-	}
-	line := clipCommand(strings.TrimSpace(a.Command), 200)
-	if line == "" {
-		return ""
-	}
+// termArgs term_exec 的参数形态（确认摘要与权限位共用一次解析）。
+type termArgs struct {
+	Command string            `json:"command"`
+	Env     map[string]string `json:"env"`
+}
+
+// secretNames 本次调用引用的密钥名（不含值）：命令里的 @@secret:NAME@@ 与 env 里的
+// `secret:NAME`。env 的名字后附变量名，好让用户认出「这把钥匙进哪个变量」。
+func (a termArgs) secretNames() []string {
 	keys := make([]string, 0, len(a.Env))
 	for k, v := range a.Env {
 		if name, ok := strings.CutPrefix(v, "secret:"); ok {
@@ -141,8 +134,28 @@ func termDescribe(args json.RawMessage) string {
 		}
 	}
 	sort.Strings(keys)
-	names := append(secretref.Collect(a.Command), keys...)
-	return describeCommand(line, names)
+	return append(secretref.Collect(a.Command), keys...)
+}
+
+// SecretRefs 权限层申报引用（SEC-6）：只从原始参数扫名字，不读库。
+func (t *termExec) SecretRefs(_ context.Context, call tool.Call) []string {
+	var a termArgs
+	if err := json.Unmarshal(call.Args, &a); err != nil {
+		return nil
+	}
+	return a.secretNames()
+}
+
+// termDescribe 确认摘要：命令一行 + 要注入的密钥名（不含值）。
+//
+// 引用在命令里是 @@secret:NAME@@、在 env 里是 secret:NAME，两者都只是占位符，
+// 所以这里能放心把名字念出来——用户判断的正是「这条命令要用哪几把钥匙」。
+func termDescribe(args json.RawMessage) string {
+	var a termArgs
+	if err := json.Unmarshal(args, &a); err != nil {
+		return "" // 参数读不懂就交给默认提示，别编一句半截的
+	}
+	return describeCommand(clipCommand(strings.TrimSpace(a.Command), 200), a.secretNames())
 }
 
 // describeCommand 命令类工具的确认摘要：命令行一行 + 要注入的密钥名（不含值）。

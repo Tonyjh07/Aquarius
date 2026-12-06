@@ -12,6 +12,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
@@ -88,7 +89,7 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 	}
 	// 外部代理没有稳定的工具名（ACP 的 fs/terminal 回调），只能按整个来源设一条。
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_policy")),
-		rowDesc{kind: rowToolsAgent}, rowDesc{kind: rowToolsHard})
+		rowDesc{kind: rowToolsAgent}, rowDesc{kind: rowToolsSecret}, rowDesc{kind: rowToolsHard})
 	// 模型辅助决策（decide，实验性）：全键表单，保存后重启生效。
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_decide")),
 		rowDesc{kind: rowDecideNote},
@@ -177,6 +178,8 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		return f.policyConfirmRow(gtx, th, f.toolsSnap.Builtins[r.field].Name), true
 	case rowToolsAgent:
 		return f.agentPolicyRow(gtx, th), true
+	case rowToolsSecret:
+		return f.secretPolicyRow(gtx, th), true
 	case rowToolsDir:
 		if r.field < 0 || r.field >= len(f.toolsSnap.DirRules) {
 			return layout.Dimensions{}, true
@@ -344,6 +347,13 @@ func (toolsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 			f.applyAgentPolicy(values[idx])
 		}
 	}
+	// 密钥引用虚拟键（SEC-6）：带引用的调用把这一位与工具位合取，撤销出口在这里。
+	if idx := f.polSegFor(perm.SecretToolKey).clicked(gtx); idx >= 0 {
+		values, _ := policySegments(f.toolsSnap.SecretPolicy)
+		if idx < len(values) {
+			f.applySecretPolicy(values[idx])
+		}
+	}
 }
 
 // FirstEditor decide 表单的首个编辑档（开窗聚焦；本页自此有编辑档）。
@@ -403,6 +413,30 @@ func (f *settingsForm) agentPolicyRow(gtx layout.Context, th *material.Theme) la
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return f.polSegFor("").layout(gtx, th, labels, policyIndex(values, f.toolsSnap.AgentPolicy))
+		}),
+	)
+}
+
+// secretPolicyRow 密钥引用一行（SEC-6）：带 @@secret:NAME@@ 的工具调用把这一位与工具位
+// 合取，所以它要能在界面上看见、撤得掉——用户点过「以后都允许」才写进来的。
+func (f *settingsForm) secretPolicyRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
+	values, labels := policySegments(f.toolsSnap.SecretPolicy)
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return material.Body1(th, i18n.T("ui.page.policy.secret_label")).Layout(gtx)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					l := material.Body2(th, i18n.T("ui.page.policy.secret_hint"))
+					l.Color = paperOf().text3
+					return l.Layout(gtx)
+				}),
+			)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return f.polSegFor(perm.SecretToolKey).layout(gtx, th, labels,
+				policyIndex(values, f.toolsSnap.SecretPolicy))
 		}),
 	)
 }

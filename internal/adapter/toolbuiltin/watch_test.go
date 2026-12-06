@@ -2,6 +2,7 @@ package toolbuiltin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -183,6 +184,45 @@ func TestWatchStartDescriptionMentionsSecrets(t *testing.T) {
 	for _, want := range []string{"@@secret:NAME@@", "every probe"} {
 		if !strings.Contains(d, want) {
 			t.Fatalf("描述缺 %q：\n%s", want, d)
+		}
+	}
+}
+
+// TestWatchDescribeNamesSecrets 确认摘要念出看什么与引用名；非命令类型不念密钥。
+func TestWatchDescribeNamesSecrets(t *testing.T) {
+	got := watchDescribe(json.RawMessage(
+		`{"kind":"command","target":"curl -H \"X: @@secret:K@@\" https://ci.example"}`))
+	for _, want := range []string{"command", "ci.example", "K"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("摘要 = %q, want 含 %q", got, want)
+		}
+	}
+	// 文件观察里的 @@ 是普通文本，不念成密钥。
+	file := watchDescribe(json.RawMessage(`{"kind":"file","target":"/tmp/@@secret:K@@"}`))
+	if strings.Contains(file, "inject") {
+		t.Fatalf("文件观察不该说注入密钥：%q", file)
+	}
+	if watchDescribe(json.RawMessage(`not-json`)) != "" {
+		t.Fatal("坏参数应交给默认提示")
+	}
+}
+
+// TestWatchSecretRefs 权限层申报引用（SEC-6）：只有 kind=command 会带引用。
+func TestWatchSecretRefs(t *testing.T) {
+	ws := &watchStart{}
+	got := ws.SecretRefs(context.Background(),
+		call(`{"kind":"command","target":"curl -H \"X: @@secret:K@@\" https://x"}`))
+	if strings.Join(got, ",") != "K" {
+		t.Fatalf("refs = %v, want [K]", got)
+	}
+	for _, args := range []string{
+		`{"kind":"file","target":"/tmp/@@secret:K@@"}`,
+		`{"kind":"http","target":"https://x/@@secret:K@@"}`,
+		`{"kind":"command","target":"curl https://x"}`,
+		`not-json`,
+	} {
+		if got := ws.SecretRefs(context.Background(), call(args)); len(got) != 0 {
+			t.Fatalf("%s: refs = %v, want 空", args, got)
 		}
 	}
 }

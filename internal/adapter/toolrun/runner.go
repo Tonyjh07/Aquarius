@@ -5,6 +5,8 @@
 //   - 文件类：工具实现 port.FileTarget 自申报 (path, op) → level.File(inSandbox(path), op)
 //     只看路径格，Risk 不叠加抬高；
 //   - 执行类：未申报者 → level.Tool(spec.Risk) 只看工具列；
+//   - 密钥引用：工具实现 port.SecretRefs 申报引用名 → level.SecretRef() 与上述判定
+//     合取（都 allow 才免确认，SEC-6）；
 //   - 判定为 Ask → 经 port.Confirmer 逐次确认，拒绝回填 OK=false（§10）。
 //
 // 横切的重试（含退避）/审计是装配根的装饰器（D14/M4），不在本包。
@@ -562,18 +564,26 @@ func deniedResult(call tool.Call, reason string) tool.Result {
 // native 两条路共用，确认语义只有一份。
 func (r *Runner) confirmCall(ctx context.Context, t port.Tool, call tool.Call,
 	spec tool.Spec, target string, op perm.Op, hasOp bool) (port.ConfirmAnswer, error) {
+	hasRefs := len(secretNames(ctx, t, call)) > 0
+	persistTool := ""
+	canPersist := !perm.HardTarget(target, r.sensitive)
+	if hasRefs {
+		// 含引用时「以后都允许」只写 secret 这一条：命令内容每次不同，放宽工具位
+		// 等于放行任意命令。只写密钥位则不受硬名单影响，这个钮始终有意义。
+		persistTool = perm.SecretToolKey
+		canPersist = true
+	}
 	req := port.ConfirmRequest{
-		Origin:  port.OriginTool,
-		Tool:    call.Name,
-		Op:      op,
-		HasOp:   hasOp,
-		Target:  target,
-		Risk:    spec.Risk,
-		HasRisk: true,
-		Prompt:  confirmPrompt(call, target, spec),
-		// 硬名单里的目标放宽了也不会生效（decideAt 最后那一步照样降回询问），
-		// 所以不提供这个钮，而不是让用户点了之后发现还在问。
-		CanPersist: !perm.HardTarget(target, r.sensitive),
+		Origin:      port.OriginTool,
+		Tool:        call.Name,
+		Op:          op,
+		HasOp:       hasOp,
+		Target:      target,
+		Risk:        spec.Risk,
+		HasRisk:     true,
+		Prompt:      confirmPrompt(call, target, spec),
+		CanPersist:  canPersist,
+		PersistTool: persistTool,
 	}
 	ans, err := r.conf.Confirm(ctx, req)
 	if err != nil {
@@ -729,12 +739,17 @@ func (r *Runner) decide(ctx context.Context, t port.Tool, call tool.Call) (perm.
 }
 
 // persistAllow 把「以后都允许」交给装配根（D282）：范围由 perm.AutoAllow 算——执行类
-// 落工具级，文件类收窄到目标所在目录。本包只提供判定上下文，写入磁盘与审计不在这里。
+// 落工具级，文件类收窄到目标所在目录。含引用时写的是 secret 这一条（SEC-6）。
 func (r *Runner) persistAllow(req port.ConfirmRequest) {
 	if r.permit == nil {
 		return
 	}
-	r.permit(perm.AutoAllow(perm.OriginTool, req.Tool, req.Target, req.HasOp), req)
+	tool, hasTarget := req.Tool, req.HasOp
+	if req.PersistTool != "" {
+		// 虚拟键没有目标路径可收窄：secret 条目恒为来源+工具级。
+		tool, hasTarget = req.PersistTool, false
+	}
+	r.permit(perm.AutoAllow(perm.OriginTool, tool, req.Target, hasTarget), req)
 }
 
 // decideAt 权限判定：文件类按路径格，执行类按工具列（D22）。
@@ -744,7 +759,8 @@ func (r *Runner) persistAllow(req port.ConfirmRequest) {
 // level 显式传入而不是读 r.level()：确认框里直选档位之后要按**刚选的**那一档重判本次
 // （D282），而 /permission 的那次写回是异步的（经输入通道投递），等不到写回实现。
 func (r *Runner) decideAt(ctx context.Context, t port.Tool, call tool.Call, level perm.Level) (perm.Decision, string, perm.Op, bool) {
-	base := level.Tool(t.Spec().Risk)
+	spec := t.Spec()
+	base := level.Tool(spec.Risk)
 	target := ""
 	var op perm.Op
 	var hasOp bool
@@ -756,7 +772,16 @@ func (r *Runner) decideAt(ctx context.Context, t port.Tool, call tool.Call, leve
 	}
 	decision := base
 	if r.overrides != nil {
-		decision = r.overrides().Apply(base, perm.OriginTool, t.Spec().Name, target)
+		decision = r.overrides().Apply(base, perm.OriginTool, spec.Name, target)
+	}
+	// 密钥引用位（SEC-6）：调用带引用时与执行位合取——都 allow 才免确认，否则一次。
+	// 工具没实现可选能力或没有引用时不进这条分支，行为与从前逐字节相同。
+	if len(secretNames(ctx, t, call)) > 0 {
+		secret := level.SecretRef()
+		if r.overrides != nil {
+			secret = r.overrides().Apply(secret, perm.OriginTool, perm.SecretToolKey, "")
+		}
+		decision = perm.Conjoin(decision, secret)
 	}
 	// 硬名单（D280 第 6 条）：策略表把这一条放宽到免确认，但目标属于密钥目录、
 	// 配置目录、系统目录或执行控制类文件时，仍然问一次。
@@ -764,6 +789,15 @@ func (r *Runner) decideAt(ctx context.Context, t port.Tool, call tool.Call, leve
 		decision = perm.Ask
 	}
 	return decision, target, op, hasOp
+}
+
+// secretNames 工具申报的引用名（SEC-6）。未实现可选能力 = 没有引用。
+func secretNames(ctx context.Context, t port.Tool, call tool.Call) []string {
+	sr, ok := t.(port.SecretRefs)
+	if !ok {
+		return nil
+	}
+	return sr.SecretRefs(ctx, call)
 }
 
 // inSandbox 判定路径是否位于特权目录内（含边界：/a/sandbox 不覆盖 /a/sandbox2）。

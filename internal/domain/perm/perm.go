@@ -123,6 +123,38 @@ func (l Level) Tool(risk tool.Risk) Decision {
 	return Ask
 }
 
+// SecretRef 密钥引用位（SEC-6）：回答「这次要不要问」，与可用位分工不同——
+// 可用位（按名、默认关）由密钥库的读面回答「能不能用」，判定层管不着。
+//
+// full-access 免确认，其余逐次。它从不单独生效：调用带引用时与工具位/路径位合取。
+func (l Level) SecretRef() Decision {
+	if l == FullAccess {
+		return Allow
+	}
+	return Ask
+}
+
+// SecretToolKey 策略表里代表「密钥引用」的虚拟键（没有同名真工具）。
+// 「以后都允许」在含引用时只写这一条，不放宽命令位——命令内容每次不同。
+const SecretToolKey = "secret"
+
+// Conjoin 两位合取：都 allow 才免确认，否则一次确认（SEC-6）。
+//
+// Assist 夹在中间：一侧 allow、另一侧 assist 时得 assist（比 allow 严、比 ask 宽），
+// 只有任一侧明确 ask 才落回 ask。这样用户显式设的 assist 不会被另一侧的 allow 抹掉。
+func Conjoin(a, b Decision) Decision {
+	if a == Allow {
+		return b
+	}
+	if b == Allow {
+		return a
+	}
+	if a == Ask || b == Ask {
+		return Ask
+	}
+	return Assist
+}
+
 // Cell 矩阵格显示值。
 type Cell string
 

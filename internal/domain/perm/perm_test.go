@@ -90,3 +90,43 @@ func TestParseAndDefault(t *testing.T) {
 		t.Fatalf("Parse(root) = %v, want 报因并列出可用等级", err)
 	}
 }
+
+// TestSecretRef 密钥位：full-access 免确认，其余逐次（与可用位分工不同）。
+func TestSecretRef(t *testing.T) {
+	cases := map[Level]Decision{
+		FullAccess: Allow,
+		Strict:     Ask,
+		Permissive: Ask,
+		ReadOnly:   Ask,
+	}
+	for level, want := range cases {
+		if got := level.SecretRef(); got != want {
+			t.Errorf("%s.SecretRef() = %s, want %s", level, got, want)
+		}
+	}
+}
+
+// TestConjoin 两位合取：都 allow 才免；assist 夹在中间，任一侧 ask 落回 ask。
+func TestConjoin(t *testing.T) {
+	cases := []struct {
+		a, b, want Decision
+	}{
+		{Allow, Allow, Allow},
+		{Allow, Ask, Ask},
+		{Ask, Allow, Ask},
+		{Ask, Ask, Ask},
+		{Allow, Assist, Assist},
+		{Assist, Allow, Assist},
+		{Assist, Ask, Ask},
+		{Ask, Assist, Ask},
+	}
+	for _, tc := range cases {
+		if got := Conjoin(tc.a, tc.b); got != tc.want {
+			t.Errorf("Conjoin(%s, %s) = %s, want %s", tc.a, tc.b, got, tc.want)
+		}
+		// 交换律：谁先谁后不影响结果。
+		if got := Conjoin(tc.b, tc.a); got != tc.want {
+			t.Errorf("Conjoin(%s, %s) = %s, want %s", tc.b, tc.a, got, tc.want)
+		}
+	}
+}

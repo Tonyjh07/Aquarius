@@ -114,6 +114,7 @@ const (
 	// D280/D282：放行档位并进工具页——说明、外部代理整来源一行、硬名单、执行类确认。
 	rowToolsNote    // 内置工具区说明（默认跟随哪个权限档）
 	rowToolsAgent   // 外部代理 · 全部请求（一个档位分段）
+	rowToolsSecret  // 密钥引用 · 虚拟键（一个档位分段，SEC-6）
 	rowToolsHard    // 硬名单说明（text 忽略；文案在 Body 内）
 	rowToolsConfirm // 执行类自动放行的行内二次确认（field = 内置工具下标）
 	rowToolsDir     // 目录级放宽一条（field = 快照 DirRules 下标；带撤销钮）

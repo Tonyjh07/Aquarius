@@ -2,11 +2,14 @@ package toolbuiltin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -50,8 +53,51 @@ func (t *watchStart) Spec() tool.Spec {
 		}`, watchMinIntervalSec, watchMaxIntervalSec, watchMinIntervalSec, watchMaxIntervalSec, watchDefaultIntervalSec,
 			watchMaxChecksBound, watchDefaultMaxChecks, watchMaxChecksBound,
 			watchMaxDeadlineSec, watchDefaultDeadlineSec, watchMaxDeadlineSec)),
-		Risk: tool.Confirm,
+		Risk:     tool.Confirm,
+		Describe: watchDescribe,
 	}
+}
+
+// watchDescribe 确认摘要：看什么一行 + 每次取样要注入的密钥名（不含值）。
+//
+// 只有 kind=command 会带引用——文件与 HTTP 的 target 不是 shell 行。
+func watchDescribe(args json.RawMessage) string {
+	var a struct {
+		Kind   string `json:"kind"`
+		Target string `json:"target"`
+	}
+	if err := json.Unmarshal(args, &a); err != nil {
+		return "" // 参数读不懂就交给默认提示
+	}
+	kind := strings.ToLower(strings.TrimSpace(a.Kind))
+	target := clipCommand(strings.TrimSpace(a.Target), 200)
+	if target == "" {
+		return ""
+	}
+	var names []string
+	if port.WatchKind(kind) == port.WatchCommand {
+		names = secretref.Collect(a.Target)
+	}
+	if len(names) == 0 {
+		return i18n.Tf("tool.watch.describe.line", "kind", kind, "target", target)
+	}
+	return i18n.Tf("tool.watch.describe.with_refs", "kind", kind, "target", target,
+		"count", len(names), "names", strings.Join(names, i18n.T("tool.cmd.describe.sep")))
+}
+
+// SecretRefs 权限层申报引用（SEC-6）：只在 kind=command 时成立，不读库。
+func (t *watchStart) SecretRefs(_ context.Context, call tool.Call) []string {
+	var a struct {
+		Kind   string `json:"kind"`
+		Target string `json:"target"`
+	}
+	if err := json.Unmarshal(call.Args, &a); err != nil {
+		return nil
+	}
+	if port.WatchKind(strings.ToLower(strings.TrimSpace(a.Kind))) != port.WatchCommand {
+		return nil
+	}
+	return secretref.Collect(a.Target)
 }
 
 func (t *watchStart) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {

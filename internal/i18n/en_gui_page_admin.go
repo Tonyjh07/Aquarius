@@ -253,7 +253,9 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.policy.seg.allow":   "Allow",
 	"ui.page.policy.note": "\"Default\" follows the {level} level. A row you change here is judged by the " +
 		"level you pick; \"Allow\" stops asking, and tightening to \"Ask\" works the same way.",
-	"ui.page.policy.agent_label": "External agents · all requests",
+	"ui.page.policy.agent_label":  "External agents · all requests",
+	"ui.page.policy.secret_label": "Secret references",
+	"ui.page.policy.secret_hint":  "calls with @@secret:NAME@@ need this and the tool's policy both set to allow",
 	"ui.page.policy.hard_note": "Secret files, the config file, system directories and version-control " +
 		"hooks are not affected. These paths still ask; auto-allow does not apply.",
 	"ui.page.policy.mode.assist_short": "Assisted",

@@ -6,6 +6,8 @@ package uigui
 import (
 	"errors"
 	"testing"
+
+	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 )
 
 // policyUI 搭一个停在工具页、带两三个内置工具的快照。
@@ -72,7 +74,7 @@ func TestPolicySegmentsOnToolRows(t *testing.T) {
 		t.Fatalf("默认档位应有 3 格，实 %d", len(seg.btns))
 	}
 	kinds := policyKinds(f)
-	for _, want := range []rowKind{rowBuiltin, rowToolsNote, rowToolsAgent, rowToolsHard} {
+	for _, want := range []rowKind{rowBuiltin, rowToolsNote, rowToolsAgent, rowToolsSecret, rowToolsHard} {
 		if !hasKind(kinds, want) {
 			t.Fatalf("缺行型 %v：%v", want, kinds)
 		}
@@ -81,6 +83,31 @@ func TestPolicySegmentsOnToolRows(t *testing.T) {
 		if page.Key() == "policy" {
 			t.Fatalf("不该再有独立的策略页")
 		}
+	}
+}
+
+// TestSecretPolicySegmentWrites 密钥引用虚拟键（SEC-6）：它没有对应的工具行，但必须
+// 能在这里撤销——用户点过「以后都允许」才写进来的规则。
+func TestSecretPolicySegmentWrites(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	u, f, ta := policyUI(t, BuiltinToolState{Name: "term_exec", Label: "执行命令", Enabled: true, Exec: true})
+	segClick(t, f, perm.SecretToolKey, 2) // 允许
+	toolsFrame(f, u)
+	if got := ta.actionList(); len(got) != 1 || got[0] != "secretpolicy:/allow" {
+		t.Fatalf("动作 = %v", got)
+	}
+	if f.toolsSnap.SecretPolicy != "allow" {
+		t.Fatalf("快照档位 = %q", f.toolsSnap.SecretPolicy)
+	}
+
+	segClick(t, f, perm.SecretToolKey, 0) // 默认
+	toolsFrame(f, u)
+	if got := ta.actionList(); len(got) != 2 || got[1] != "secretpolicy:/" {
+		t.Fatalf("动作 = %v", got)
+	}
+	if f.toolsSnap.SecretPolicy != "" {
+		t.Fatalf("默认应收掉例外：%q", f.toolsSnap.SecretPolicy)
 	}
 }
 

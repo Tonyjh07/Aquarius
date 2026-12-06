@@ -262,12 +262,27 @@ func TestToolsSnapshotCarriesPolicy(t *testing.T) {
 	if err := a.SetAgentPolicy("ask"); err != nil {
 		t.Fatal(err)
 	}
+	// 密钥引用虚拟键（SEC-6）：单独一档，不混进工具行。
+	if err := a.SetSecretPolicy("deny"); err == nil {
+		t.Fatalf("未知档位应报错")
+	}
+	if err := a.SetSecretPolicy("allow"); err != nil {
+		t.Fatal(err)
+	}
 	snap := a.Snapshot()
 	if snap.Level != "strict" {
 		t.Fatalf("Level = %q", snap.Level)
 	}
 	if snap.AgentPolicy != "ask" {
 		t.Fatalf("AgentPolicy = %q", snap.AgentPolicy)
+	}
+	if snap.SecretPolicy != "allow" {
+		t.Fatalf("SecretPolicy = %q", snap.SecretPolicy)
+	}
+	for _, b := range snap.Builtins {
+		if b.Name == perm.SecretToolKey {
+			t.Fatalf("虚拟键不该出现在工具行里")
+		}
 	}
 	var got string
 	var exec bool

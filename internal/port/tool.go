@@ -153,6 +153,9 @@ type ConfirmRequest struct {
 	// 「写了也不会生效」的情形（目标命中硬名单——那条规则永远轮不到），界面据此
 	// 决定给不给这个钮。界面自己不做这个判断：界面拿不到敏感根。
 	CanPersist bool
+	// PersistTool 「以后都允许」写哪条策略（空 = Tool）。含密钥引用时填 secret：
+	// 只放宽密钥位，不放宽命令位——命令内容每次不同，放宽等于放行任意命令（SEC-6）。
+	PersistTool string
 }
 
 // Confirm 逐次确认（Risk=Confirm 的工具、越界文件访问、插件授权等）。
@@ -165,6 +168,15 @@ type Confirmer interface {
 // 未申报（非文件类）的工具走执行类判定（只看工具列 Risk）。
 type FileTarget interface {
 	Target(ctx context.Context, call tool.Call) (path string, op perm.Op, ok bool)
+}
+
+// SecretRefs 可选能力（SEC-6）：工具申报本次调用会用到哪些密钥（只回名字，不含值）。
+//
+// ToolRunner 据此把密钥权限位与工具位合取：都 allow 才免确认，否则一次确认。
+// 不实现或回空 = 没有引用，行为与从前逐字节相同。实现从**原始参数**里扫名字，
+// 不读密钥库——密钥事后被删也不该让权限判定口径漂移。
+type SecretRefs interface {
+	SecretRefs(ctx context.Context, call tool.Call) []string
 }
 
 // Interactive 可选能力（D184/D189）：工具自己的等待时长由这个能力管，ToolRunner 不套默认

@@ -23,11 +23,12 @@ import (
 // 测试替身
 // ---------------------------------------------------------------------------
 
-// stubTool 固定返回的工具；可选实现 FileTarget。
+// stubTool 固定返回的工具；可选实现 FileTarget / SecretRefs。
 type stubTool struct {
 	spec        tool.Spec
 	target      string  // 非空 = 申报文件目标（op 恒 write，够用）
 	op          perm.Op // 申报的操作（默认 write）
+	secrets     []string
 	out         string
 	delay       time.Duration // 模拟慢工具
 	err         error
@@ -35,6 +36,9 @@ type stubTool struct {
 }
 
 func (s *stubTool) Spec() tool.Spec { return s.spec }
+
+// SecretRefs 可选能力（SEC-6）：回报本次调用引用的密钥名（测试直接给）。
+func (s *stubTool) SecretRefs(context.Context, tool.Call) []string { return s.secrets }
 
 // Interactive 可选能力（D184）：等人应答的工具不吃默认超时。
 func (s *stubTool) Interactive() bool { return s.interactive }
@@ -1275,5 +1279,93 @@ func TestStaleShortNameFallsBackToUnknown(t *testing.T) {
 	}
 	if res.OK || !strings.Contains(res.Err, "unknown tool") {
 		t.Fatalf("摘除源后短名应按 unknown 拒绝：%+v", res)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 密钥引用位与执行位合取（SEC-6）
+// ---------------------------------------------------------------------------
+
+// TestSecretDecisionConjunction 四象限：工具位与密钥位都 allow 才免确认。
+//
+// 「无引用」只看工具位（零次）；「有引用」再与密钥位合取——任一侧不是 allow
+// 就恰好一次确认，且同一次请求里问完（不拆成命令与密钥两次）。
+func TestSecretDecisionConjunction(t *testing.T) {
+	toolAllow := perm.Overrides{{Origin: perm.OriginTool, Tool: "run", Mode: perm.ModeAllow}}
+	bothAllow := append(append(perm.Overrides{}, toolAllow...),
+		perm.Override{Origin: perm.OriginTool, Tool: perm.SecretToolKey, Mode: perm.ModeAllow})
+	cases := []struct {
+		name      string
+		level     perm.Level
+		refs      []string
+		overrides perm.Overrides
+		wantAsks  int
+	}{
+		{"strict 无引用", perm.Strict, nil, nil, 1},
+		{"strict 有引用", perm.Strict, []string{"K"}, nil, 1},
+		{"full-access 无引用", perm.FullAccess, nil, nil, 0},
+		{"full-access 有引用", perm.FullAccess, []string{"K"}, nil, 0},
+		{"工具放行，无引用", perm.Strict, nil, toolAllow, 0},
+		{"工具放行，有引用", perm.Strict, []string{"K"}, toolAllow, 1},
+		{"两位放行，有引用", perm.Strict, []string{"K"}, bothAllow, 0},
+	}
+	for _, tc := range cases {
+		conf := &scriptConf{answers: []bool{true, true}}
+		r := New(Options{
+			Tools:     []port.Tool{&stubTool{spec: tool.Spec{Name: "run", Risk: tool.Confirm}, secrets: tc.refs, out: "ok"}},
+			Confirmer: conf,
+			Level:     levelFn(tc.level),
+			Overrides: func() perm.Overrides { return tc.overrides },
+		})
+		res, err := r.Execute(context.Background(), c("run", `{}`))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !res.OK {
+			t.Fatalf("%s: 应放行，res = %+v", tc.name, res)
+		}
+		if len(conf.reqs) != tc.wantAsks {
+			t.Fatalf("%s: 确认 %d 次, want %d", tc.name, len(conf.reqs), tc.wantAsks)
+		}
+	}
+}
+
+// TestSecretRefDeniedFeedsBack 带引用的调用被拒：按普通拒绝回填（不抛错、不执行）。
+func TestSecretRefDeniedFeedsBack(t *testing.T) {
+	conf := &scriptConf{answers: []bool{false}, denyReason: "no"}
+	r := New(Options{
+		Tools:     []port.Tool{&stubTool{spec: tool.Spec{Name: "run", Risk: tool.Confirm}, secrets: []string{"K"}, out: "ok"}},
+		Confirmer: conf,
+		Level:     levelFn(perm.Strict),
+	})
+	res, err := r.Execute(context.Background(), c("run", `{}`))
+	if err != nil {
+		t.Fatalf("拒绝不该抛错: %v", err)
+	}
+	if res.OK || !strings.Contains(res.Err, "user denied") {
+		t.Fatalf("res = %+v, want 拒绝回填", res)
+	}
+}
+
+// TestSecretPersistWritesSecretKey 含引用时「以后都允许」只写 secret 这一条：
+// 命令位保持原样，下一次同工具仍要问（命令内容每次不同）。
+func TestSecretPersistWritesSecretKey(t *testing.T) {
+	var got perm.Override
+	conf := &scriptConf{answers: []bool{true}, persists: []bool{true}}
+	r := New(Options{
+		Tools:     []port.Tool{&stubTool{spec: tool.Spec{Name: "run", Risk: tool.Confirm}, secrets: []string{"K"}, out: "ok"}},
+		Confirmer: conf,
+		Level:     levelFn(perm.Strict),
+		Permit:    func(ov perm.Override, _ port.ConfirmRequest) { got = ov },
+	})
+	if _, err := r.Execute(context.Background(), c("run", `{}`)); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if got.Tool != perm.SecretToolKey || got.Mode != perm.ModeAllow || got.Dir != "" {
+		t.Fatalf("override = %+v, want 只放宽 secret", got)
+	}
+	// 写进去的是 secret 条目，不是 run：策略表里没有 run 的放行，下一次照样问。
+	if ov, ok := (perm.Overrides{got}).Resolve(perm.OriginTool, "run", ""); ok {
+		t.Fatalf("不该命中命令位：%+v", ov)
 	}
 }

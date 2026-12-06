@@ -248,7 +248,9 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.policy.seg.allow":   "允许",
 	"ui.page.policy.note": "「默认」跟随权限档 {level}。改过的行按这里设的档位判定；" +
 		"「允许」是以后不再询问，收紧成「询问」同样生效。",
-	"ui.page.policy.agent_label": "外部代理 · 全部请求",
+	"ui.page.policy.agent_label":  "外部代理 · 全部请求",
+	"ui.page.policy.secret_label": "密钥引用",
+	"ui.page.policy.secret_hint":  "命令里带 @@secret:NAME@@ 的调用要和工具档一起放行才免确认",
 	"ui.page.policy.hard_note": "密钥文件、配置文件、系统目录与版本控制钩子不受这里影响。" +
 		"命中这些路径时照旧询问，自动放行不生效。",
 	"ui.page.policy.mode.assist_short": "辅助",

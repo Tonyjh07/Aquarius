@@ -68,6 +68,8 @@ var enAdapterGateTexts = map[string]string{
 	"tool.cmd.describe.line":               "Command: {command}",
 	"tool.cmd.describe.with_refs":          "Command: {command}; will inject {count} secret(s): {names}",
 	"tool.cmd.describe.sep":                ", ",
+	"tool.watch.describe.line":             "Observation: {kind} {target}",
+	"tool.watch.describe.with_refs":        "Observation: {kind} {target}; every probe will inject {count} secret(s): {names}",
 
 	// ---- decorate：审计文件与计数转发的内部哨兵（只有测试与诊断看，仍收进表以清干净字面量）。 ----
 	"tool.err.audit_closed": "audit: the file is closed",

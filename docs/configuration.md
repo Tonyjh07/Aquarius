@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-06 @ 88e7e26 -->
+<!-- docs-sync: 2026-12-06 @ abb459c -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -227,7 +227,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 |---|---|---|---|
 | `permissions.level` | string | `strict` | `read-only` / `strict` / `permissive` / `full-access`；非法值启动报错；`/permission` 切换**写回**本字段 |
 | `permissions.unattended` | bool | `false` | 无人值守：模型发起的越界操作**当场拒绝**并说明，不再弹确认等人；权限等级本身不变。`/unattended [on|off]`、球/托盘菜单「无人值守」、设置窗「常规」→「权限」勾选都会**写回**本字段并热生效。你自己键入的命令确认（删除会话等）与插件授权照常询问 |
-| `permissions.overrides` | array | `[]` | 按「来源 × 工具」存放行例外，覆盖矩阵两个方向。每项 `{origin, tool, dir, mode}`：`origin` 取 `toolrun`（本地工具）或 `acpgate`（外部代理）；`tool` 只对 `toolrun` 必填，`acpgate` 留空表示整个来源；`dir` 把放行收窄到某个目录（确认框「以后都允许」写进来，非空时必须同时有 `tool`）；`mode` 取 `ask` / `assist` / `allow`。**只写改过的条目**，没写的跟矩阵走。「禁用」不在这里，用 `tools.disabled` |
+| `permissions.overrides` | array | `[]` | 按「来源 × 工具」存放行例外，覆盖矩阵两个方向。每项 `{origin, tool, dir, mode}`：`origin` 取 `toolrun`（本地工具）或 `acpgate`（外部代理）；`tool` 只对 `toolrun` 必填，`acpgate` 留空表示整个来源，`tool: "secret"` 是密钥引用的虚拟键（没有同名工具）；`dir` 把放行收窄到某个目录（确认框「以后都允许」写进来，非空时必须同时有 `tool`）；`mode` 取 `ask` / `assist` / `allow`。**只写改过的条目**，没写的跟矩阵走。「禁用」不在这里，用 `tools.disabled` |
 
 等级语义（矩阵格 = 免确认范围，矩阵外逐次确认）：
 

@@ -30,6 +30,8 @@ type ToolsAdmin interface {
 	// SetAgentPolicy 外部代理整来源的放行档位（"" = 回默认）。ACP 的 fs/terminal 回调
 	// 没有稳定的工具名，这一维到不了工具粒度。
 	SetAgentPolicy(mode string) error
+	// SetSecretPolicy 密钥引用虚拟键的放行档位（SEC-6，"" = 回默认）。
+	SetSecretPolicy(mode string) error
 	// RevokeDirPolicy 撤销一条目录级放宽（D282 的「以后都允许」在文件类工具上写下的
 	// 那条）。这是该放宽唯一的撤销入口——确认框里点出来的东西，用户事后只在这里能找回来。
 	RevokeDirPolicy(tool, dir string) error
@@ -54,8 +56,11 @@ type ToolsSnapshot struct {
 	Level string
 	// AgentPolicy 外部代理整来源的档位："" = 默认（跟随权限档）。
 	AgentPolicy string
-	Builtins    []BuiltinToolState // 内置工具（含禁用态与放行档位）
-	Plugins     []PluginToolState  // MCP 插件（config / 插件目录两来源）
+	// SecretPolicy 密钥引用虚拟键的档位（SEC-6）："" = 默认（跟随权限档）。
+	// 带引用的调用把这一位与工具位合取，所以它必须能在界面上看见、撤得掉。
+	SecretPolicy string
+	Builtins     []BuiltinToolState // 内置工具（含禁用态与放行档位）
+	Plugins      []PluginToolState  // MCP 插件（config / 插件目录两来源）
 	// DirRules 目录级放宽（D282）：「以后都允许」在文件类工具上只收窄到目标所在目录，
 	// 这些条目不在任何一行工具档位里，得单独列出来才看得见、撤得掉。
 	DirRules []DirRule

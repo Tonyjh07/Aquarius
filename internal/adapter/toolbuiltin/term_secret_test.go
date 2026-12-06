@@ -266,3 +266,20 @@ func TestTermSpecMentionsEnv(t *testing.T) {
 		t.Fatalf("schema 缺 env：%s", spec.Schema)
 	}
 }
+
+// TestTermExecSecretRefs 权限层申报引用（SEC-6）：命令里的 @@ 与 env 里的 secret:
+// 都算，普通 env 值与非法参数不算。
+func TestTermExecSecretRefs(t *testing.T) {
+	te := &termExec{}
+	got := te.SecretRefs(context.Background(),
+		call(`{"command":"curl -H \"X: @@secret:A@@\"","env":{"T":"secret:C","P":"plain"}}`))
+	if strings.Join(got, ",") != "A,C (T)" {
+		t.Fatalf("refs = %v, want [A C (T)]", got)
+	}
+	if got := te.SecretRefs(context.Background(), call(`not-json`)); got != nil {
+		t.Fatalf("坏参数 = %v, want nil", got)
+	}
+	if got := te.SecretRefs(context.Background(), call(`{"command":"echo hi"}`)); len(got) != 0 {
+		t.Fatalf("无引用 = %v, want 空", got)
+	}
+}

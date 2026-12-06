@@ -80,3 +80,17 @@ func TestJobStartSpecMentionsEnv(t *testing.T) {
 		t.Fatalf("schema 缺 env：%s", spec.Schema)
 	}
 }
+
+// TestJobStartSecretRefs 权限层申报引用（SEC-6）：command、args 与 env 三处的名字
+// 都要收齐——漏一处就等于那处的引用免确认。
+func TestJobStartSecretRefs(t *testing.T) {
+	js := &jobStart{}
+	got := js.SecretRefs(context.Background(), call(
+		`{"command":"srv","args":["--key","@@secret:A@@"],"env":{"T":"secret:C","P":"plain"}}`))
+	if strings.Join(got, ",") != "A,C (T)" {
+		t.Fatalf("refs = %v, want [A C (T)]", got)
+	}
+	if got := js.SecretRefs(context.Background(), call(`not-json`)); got != nil {
+		t.Fatalf("坏参数 = %v, want nil", got)
+	}
+}
