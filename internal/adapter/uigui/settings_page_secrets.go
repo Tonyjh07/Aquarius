@@ -95,6 +95,8 @@ func (secretsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 			switch {
 			case strings.HasPrefix(key, "del:"):
 				f.secretConfirm = strings.TrimPrefix(key, "del:")
+			case strings.HasPrefix(key, "usable:"):
+				u.secretsAction(f, "usable", strings.TrimPrefix(key, "usable:"))
 			case strings.HasPrefix(key, "cancel:"):
 				f.secretConfirm = ""
 			case strings.HasPrefix(key, "confirm:"):
@@ -112,13 +114,22 @@ func (secretsPage) FirstEditor(f *settingsForm) *widget.Editor { return &f.secre
 // 删除走**行内二次确认**（D161 落点④）：点「删除」不等于删——该行就地换成
 // 「确认删除 / 取消」，避免误点把 MCP 插件还在引用的密钥删掉。
 func (f *settingsForm) secretEntryRow(gtx layout.Context, th *material.Theme, name string) layout.Dimensions {
-	mask := ""
+	mask, source, usable := "", "", false
 	for _, e := range f.secretsSnap.Entries {
 		if e.Name == name {
-			mask = e.Mask
+			mask, source, usable = e.Mask, e.Source, e.ModelUsable
 		}
 	}
+	maskLine := mask
+	if source != "" {
+		maskLine += " · " + secretSourceLabel(source)
+	}
 	confirming := f.secretConfirm == name
+	usableLabel := i18n.T("ui.page.secrets.model_usable_off")
+	usableKind := paperBtnSecondary
+	if usable {
+		usableLabel, usableKind = i18n.T("ui.page.secrets.model_usable_on"), paperBtnPrimary
+	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			// 名字与掩码**竖排**（同插件行规则）：横排会被右侧「确认删除/取消」挤压，
@@ -129,11 +140,16 @@ func (f *settingsForm) secretEntryRow(gtx layout.Context, th *material.Theme, na
 						return material.Body1(th, name).Layout(gtx)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Body2(th, mask)
+						l := material.Body2(th, maskLine)
 						l.Color = paperOf().text3
 						return l.Layout(gtx)
 					}),
 				)
+			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return f.secretActionButton(gtx, th, "usable:"+name, usableLabel, usableKind)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -157,6 +173,14 @@ func (f *settingsForm) secretEntryRow(gtx layout.Context, th *material.Theme, na
 			)
 		}),
 	)
+}
+
+// secretSourceLabel 来源列的展示词（`user` 是缺省；SEC-7 的模型自建条目前缀为 m/）。
+func secretSourceLabel(src string) string {
+	if src == "model" {
+		return i18n.T("ui.page.secrets.source_model")
+	}
+	return i18n.T("ui.page.secrets.source_user")
 }
 
 // secretAddRow 新增/覆盖入口（键名与值在上一行；值字段动作后恒清空）。

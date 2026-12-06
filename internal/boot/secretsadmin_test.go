@@ -375,3 +375,59 @@ func TestSecretsAdminImportDefaultsEmptyRef(t *testing.T) {
 		t.Fatalf("回落引用的值 = %q", got)
 	}
 }
+
+// TestSecretsAdminModelUsable 模型可用位与来源列（SEC-1）：快照带 ModelUsable/Source，
+// 切换只动授权并递增 Revision；不存在的条目报「已不在」；未接线报错。
+func TestSecretsAdminModelUsable(t *testing.T) {
+	dir := t.TempDir()
+	bin, err := secretbin.New(dir)
+	if err != nil {
+		t.Fatalf("new store: %v", err)
+	}
+	w := &wiring{secretsBin: bin}
+	sa := &secretsAdmin{w: w}
+
+	if err := sa.Put("USER_KEY", "sk-abcdefgh-9876"); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	s := sa.Snapshot()
+	if len(s.Entries) != 1 || s.Entries[0].ModelUsable || s.Entries[0].Source != "user" {
+		t.Fatalf("新条目快照 = %+v, want 不可用 + 来源 user", s.Entries)
+	}
+
+	rev := w.secretsRev.Load()
+	if err := sa.SetModelUsable("USER_KEY", true); err != nil {
+		t.Fatalf("SetModelUsable: %v", err)
+	}
+	if w.secretsRev.Load() != rev+1 {
+		t.Fatalf("切换后 Revision = %d, want %d", w.secretsRev.Load(), rev+1)
+	}
+	s = sa.Snapshot()
+	if !s.Entries[0].ModelUsable || s.Entries[0].Mask != "••••••9876" {
+		t.Fatalf("切换后快照 = %+v, want 可用且掩码不变", s.Entries[0])
+	}
+	if v, err := bin.GetForModel(context.Background(), "USER_KEY"); err != nil || v != "sk-abcdefgh-9876" {
+		t.Fatalf("GetForModel = (%q, %v)", v, err)
+	}
+
+	// m/ 前缀按模型来源展示（SEC-7 的条目形状提前可见）。
+	if err := sa.Put("m/created_by_model", "value-x"); err != nil {
+		t.Fatalf("Put m/: %v", err)
+	}
+	s = sa.Snapshot()
+	for _, e := range s.Entries {
+		if e.Name == "m/created_by_model" && e.Source != "model" {
+			t.Fatalf("m/ 条目来源 = %q, want model", e.Source)
+		}
+	}
+
+	if err := sa.SetModelUsable("NOPE", true); err == nil ||
+		!strings.Contains(err.Error(), "NOPE") {
+		t.Fatalf("不存在的条目应报点名错误，得 %v", err)
+	}
+
+	unwired := &secretsAdmin{w: &wiring{}}
+	if err := unwired.SetModelUsable("USER_KEY", true); err == nil {
+		t.Fatalf("未接线应报错")
+	}
+}

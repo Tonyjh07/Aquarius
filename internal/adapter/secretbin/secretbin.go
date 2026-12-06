@@ -30,7 +30,11 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/atomicfile"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
+
+// Store 同时实现模型侧读面（SEC-1/D380）：库是唯一实现方，换别的库也要过同一套授权。
+var _ port.ModelSecrets = (*Store)(nil)
 
 // 密文档名（写进文件头，读时按密文档名分派；跨平台文件只在同档可读）。
 const (
@@ -39,7 +43,11 @@ const (
 )
 
 // fileVersion 文件格式版本（换代时旧版本显式报错，不静默当零值解析）。
-const fileVersion = 1
+// v2（SEC-1/D380）在密文里多存一条「模型是否可用」；v1 仍可读，按全部不可用理解。
+const (
+	fileVersion   = 2
+	legacyVersion = 1
+)
 
 // 键名/值约束（写入规则：名字要能被 `secret:<名>` 引用，空值没有意义——清掉一条
 // 用 Delete，不是写个空串）。
@@ -65,10 +73,28 @@ func (secretUnreadableError) Error() string { return i18n.T("secret.err.unreadab
 
 var ErrUnreadable error = secretUnreadableError{}
 
-// Entry 一条密钥的展示项（名字 + 掩码）：值永不回显（D161 落点④）。
+// ErrNotAvailable 模型侧取不到这个名字：不存在，或存在但未开放给模型。两者刻意用
+// **同一句**错误——分开报会让模型能枚举库里有哪些名字（SEC-1/D380）。
+type secretNotAvailableError struct{}
+
+func (secretNotAvailableError) Error() string { return i18n.T("secret.err.not_available") }
+
+var ErrNotAvailable error = secretNotAvailableError{}
+
+// record 一条库记录（密文内的形状）：值 + 模型可用位。
+type record struct {
+	Value string `json:"value"` // 真值
+	Model bool   `json:"model,omitempty"`
+}
+
+// table 整表：名字 → 记录。v1 只有值，读到后 Model 全为 false。
+type table map[string]record
+
+// Entry 一条密钥的展示项（名字 + 掩码 + 模型可用位）：值永不回显（D161 落点④）。
 type Entry struct {
-	Name string // 键名（`secret:<名>` 里的 <名>）
-	Mask string // 掩码：•••••• + 尾 4 位（值短于 8 位则整条打码）
+	Name        string // 键名（`secret:<名>` 里的 <名>）
+	Mask        string // 掩码：•••••• + 尾 4 位（值短于 8 位则整条打码）
+	ModelUsable bool   // 模型可引用（SEC-1）
 }
 
 // cipherFor 写盘时用的密文档（默认为平台档）。**可覆盖**——AES 档因此在 Windows 上
@@ -110,11 +136,69 @@ func (s *Store) Get(ctx context.Context, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	v, ok := m[name]
+	r, ok := m[name]
 	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrNotFound, name)
 	}
-	return v, nil
+	return r.Value, nil
+}
+
+// GetForModel 模型侧读取（SEC-1/D380）：只回「存在且开放给模型」的值。不存在与未开放
+// 报同一句 ErrNotAvailable，不泄露库里有没有这个名字；也**不回落环境变量**——回落等于
+// 绕过可用位（用户放在环境变量里、库里没开的那条会被读走）。
+func (s *Store) GetForModel(ctx context.Context, name string) (string, error) {
+	if err := ctxErr(ctx); err != nil {
+		return "", err
+	}
+	m, err := s.load(ctx)
+	if err != nil {
+		return "", err
+	}
+	r, ok := m[name]
+	if !ok || !r.Model {
+		return "", ErrNotAvailable
+	}
+	return r.Value, nil
+}
+
+// UsableNames 开放给模型的条目名（按名排序，不含值）。secret_list 的唯一数据源。
+func (s *Store) UsableNames(ctx context.Context) ([]string, error) {
+	if err := ctxErr(ctx); err != nil {
+		return nil, err
+	}
+	m, err := s.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(m))
+	for n, r := range m {
+		if r.Model {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// SetModelUsable 切换一条的模型可用位。名字不存在报 ErrNotFound；值不动。
+func (s *Store) SetModelUsable(ctx context.Context, name string, usable bool) error {
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
+	m, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	r, ok := m[name]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNotFound, name)
+	}
+	if r.Model == usable {
+		return nil
+	}
+	r.Model = usable
+	m[name] = r
+	return s.save(ctx, m)
 }
 
 // Set 写入/覆盖一条密钥。库解不开时**从空表起步**（旧文件留一代 .bak）——换机后
@@ -137,9 +221,12 @@ func (s *Store) Set(ctx context.Context, name, value string) error {
 		return err // 真 IO 错（权限等）：不动文件，报因
 	}
 	if errors.Is(err, ErrUnreadable) {
-		m = map[string]string{} // 解不开：从空表起步，旧密文整份留给 .bak
+		m = table{} // 解不开：从空表起步，旧密文整份留给 .bak
 	}
-	m[name] = value
+	// 覆盖已有条目时保留它原来的模型可用位：改值不等于改授权。
+	r := m[name]
+	r.Value = value
+	m[name] = r
 	return s.save(ctx, m)
 }
 
@@ -172,8 +259,8 @@ func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
 		return nil, err
 	}
 	out := make([]Entry, 0, len(m))
-	for n, v := range m {
-		out = append(out, Entry{Name: n, Mask: maskOf(v)})
+	for n, r := range m {
+		out = append(out, Entry{Name: n, Mask: maskOf(r.Value), ModelUsable: r.Model})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -181,7 +268,7 @@ func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
 
 // load 读并解密整表。文件不存在 = 空表（不是错误）；解不开/结构坏/旧版本 = ErrUnreadable，
 // 此时先试一代 .bak——两代都救不回来才报 ErrUnreadable（同 storejson 的主/备规则）。
-func (s *Store) load(ctx context.Context) (map[string]string, error) {
+func (s *Store) load(ctx context.Context) (table, error) {
 	m, err := s.decodeFile(ctx, s.path)
 	if err == nil {
 		return m, nil
@@ -199,11 +286,12 @@ func (s *Store) load(ctx context.Context) (map[string]string, error) {
 	return nil, err
 }
 
-// decodeFile 单个文件的读取路径。
-func (s *Store) decodeFile(ctx context.Context, path string) (map[string]string, error) {
+// decodeFile 单个文件的读取路径。v2 是本版形状；v1 读进来后全部按「模型不可用」，
+// 只在内存里转换、不主动写回（启动不该改文件；下一次写入自然落成 v2）。
+func (s *Store) decodeFile(ctx context.Context, path string) (table, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]string{}, nil // 还没存过任何密钥：空表
+		return table{}, nil // 还没存过任何密钥：空表
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.Tf("secret.err.read", "path", path), err)
@@ -212,7 +300,7 @@ func (s *Store) decodeFile(ctx context.Context, path string) (map[string]string,
 	if err := json.Unmarshal(data, &env); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnreadable, i18n.Tf("secret.err.bad_structure", "path", path, "detail", err))
 	}
-	if env.Version != fileVersion {
+	if env.Version != fileVersion && env.Version != legacyVersion {
 		return nil, fmt.Errorf("%w: %s", ErrUnreadable, i18n.Tf("secret.err.bad_version", "path", path, "version", env.Version, "want", fileVersion))
 	}
 	blob, err := base64.StdEncoding.DecodeString(env.Payload)
@@ -223,18 +311,28 @@ func (s *Store) decodeFile(ctx context.Context, path string) (map[string]string,
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnreadable, i18n.Tf("secret.err.decrypt_failed", "path", path, "detail", err))
 	}
-	var m map[string]string
+	m := table{}
+	if env.Version == legacyVersion {
+		var legacy map[string]string
+		if err := json.Unmarshal(plain, &legacy); err != nil {
+			return nil, fmt.Errorf("%w: %s", ErrUnreadable, i18n.Tf("secret.err.bad_plain", "path", path, "detail", err))
+		}
+		for n, v := range legacy {
+			m[n] = record{Value: v} // 不可用：用户得在设置窗逐条勾
+		}
+		return m, nil
+	}
 	if err := json.Unmarshal(plain, &m); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnreadable, i18n.Tf("secret.err.bad_plain", "path", path, "detail", err))
 	}
 	if m == nil {
-		m = map[string]string{}
+		m = table{}
 	}
 	return m, nil
 }
 
 // save 加密整表写入磁盘：旧文件先留一代 .bak，再经 atomicfile 原子换入（0600）。
-func (s *Store) save(ctx context.Context, m map[string]string) error {
+func (s *Store) save(ctx context.Context, m table) error {
 	plain, err := json.Marshal(m)
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T("secret.err.marshal"), err)

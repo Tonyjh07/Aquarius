@@ -43,9 +43,31 @@ func (a *secretsAdmin) Snapshot() uigui.SecretsSnapshot {
 		return s // 解不开：空条目（不回显错误，免得与「空库」混淆）
 	}
 	for _, e := range entries {
-		s.Entries = append(s.Entries, uigui.SecretEntry{Name: e.Name, Mask: e.Mask})
+		source := "user"
+		if strings.HasPrefix(e.Name, "m/") {
+			source = "model" // SEC-7 的模型自建条目前缀；现在先按名字标来源
+		}
+		s.Entries = append(s.Entries, uigui.SecretEntry{
+			Name: e.Name, Mask: e.Mask, ModelUsable: e.ModelUsable, Source: source,
+		})
 	}
 	return s
+}
+
+// SetModelUsable 切换「模型可用」位（SEC-1）：只改授权、不动值；成功递增 Revision。
+func (a *secretsAdmin) SetModelUsable(name string, usable bool) error {
+	if a.w.secretsBin == nil {
+		return errors.New(i18n.T("cmd.secrets.err.bin_unwired_write"))
+	}
+	err := a.w.secretsBin.SetModelUsable(context.Background(), name, usable)
+	if errors.Is(err, secretbin.ErrNotFound) {
+		return errors.New(i18n.Tf("cmd.secrets.err.entry_missing", "name", strconv.Quote(name)))
+	}
+	if err != nil {
+		return err
+	}
+	a.w.secretsRev.Add(1)
+	return nil
 }
 
 // Put 写入/覆盖一条密钥；值永不回显，同名即覆盖。写成功后递增 Revision。

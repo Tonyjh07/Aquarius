@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-05 @ cb6bf00 -->
+<!-- docs-sync: 2026-12-06 @ 88e7e26 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1493,6 +1493,23 @@ type Decision struct {
 ```
 
 `scored=false` 表示没拿到分数（那三个零值不可当真）；`allow` 就是只进审计的 `should_allow`。
+
+### 5.21 `misc.go` —— 模型密钥读写面（SEC-1/D380）
+
+```go
+type ModelSecrets interface {
+    GetForModel(ctx context.Context, name string) (string, error)
+    UsableNames(ctx context.Context) ([]string, error)
+}
+```
+
+- 与 `port.Secrets` 分家：`Secrets` 是「库 → 同名环境变量 → 插件」三级回落；`ModelSecrets`
+  只读**库内且「模型可用」位为开**的条目——回落等于绕开授权。
+- `GetForModel` 对「不存在」与「存在但未开放」返回**同一句**错误，调用方不得区分；不返回
+  掩码或条数以外的元信息。
+- `UsableNames` 是 `secret_list` 的唯一数据源；只给名字、不给值。
+- 库本体 `secretbin` 文件格式 v2 在密文内保存「值 + 模型可用」；v1 可读、全部按不可用。
+  授权只能经设置窗 `SetModelUsable` 显式切换，覆盖值不改授权。
 
 ## 6. 插件架构
 

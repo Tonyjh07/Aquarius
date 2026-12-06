@@ -27,6 +27,8 @@ type SecretsAdmin interface {
 	Put(name, value string) error
 	// Delete 删除一条；名字不存在报错（不静默成功）。
 	Delete(name string) error
+	// SetModelUsable 切换「模型可用」位（SEC-1）：只改授权，不动值。
+	SetModelUsable(name string, usable bool) error
 	// Import 一键把「旧处的密钥」收进密钥库：config 里仍是明文的 api_key（收库后把 config
 	// 改写成 `secret:<名>` 引用），以及「库里没有、只存在于同名环境变量里」的引用值。
 	// 同步执行（本地小文件 IO + 一次配置改写）。**库解不开时拒绝**——写库会从空表起步，
@@ -56,8 +58,10 @@ type SecretsSnapshot struct {
 
 // SecretEntry 一条密钥的展示项（值永不回显）。
 type SecretEntry struct {
-	Name string // 键名（`secret:<名>` 里的 <名>）
-	Mask string // 掩码：•••••• + 尾 4 位（值短于 8 位则整条打码）
+	Name        string // 键名（`secret:<名>` 里的 <名>）
+	Mask        string // 掩码：•••••• + 尾 4 位（值短于 8 位则整条打码）
+	ModelUsable bool   // 模型可引用（SEC-1）
+	Source      string // 来源：`user`（用户建的）/ `model`（模型建的 m/ 条目，SEC-7）
 }
 
 // syncSecretsSnapshot 密钥库快照同步（Revision 变了才重建行/按钮；同工具页规则）。
@@ -129,6 +133,23 @@ func (u *UI) secretsAction(f *settingsForm, act string, name string) {
 		}
 		f.secretsErr, f.secretsStatus = false, i18n.Tf("ui.settings.sec.del_ok", "name", name)
 		f.secretConfirm = ""
+	case "usable":
+		cur := false
+		for _, e := range f.secretsSnap.Entries {
+			if e.Name == name {
+				cur = e.ModelUsable
+			}
+		}
+		if err := f.secrets.SetModelUsable(name, !cur); err != nil {
+			f.secretsErr, f.secretsStatus = true, i18n.Tf("ui.settings.sec.usable_failed", "err", err.Error())
+			break
+		}
+		f.secretsErr = false
+		if cur {
+			f.secretsStatus = i18n.Tf("ui.settings.sec.usable_off", "name", name)
+		} else {
+			f.secretsStatus = i18n.Tf("ui.settings.sec.usable_on", "name", name)
+		}
 	case "import":
 		res, err := f.secrets.Import()
 		if err != nil {

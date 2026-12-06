@@ -26,6 +26,7 @@ var zhAdapterGateTexts = map[string]string{
 	"secret.err.dpapi_unprotect":    "CryptUnprotectData 失败（本机账户与写入时不是同一个，或文件已损坏）",
 	"secret.err.dpapi_empty_result": "DPAPI 返回空结果",
 	"secret.err.not_found":          "secretbin: 密钥不存在",
+	"secret.err.not_available":      "secretbin: 密钥不可用",
 	"secret.err.unreadable":         "secretbin: 密钥库解不开",
 	"secret.err.dir_empty":          "secretbin: 目录不能为空",
 	"secret.err.dir_unusable":       "secretbin: 目录 {dir} 不可用",

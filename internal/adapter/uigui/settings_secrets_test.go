@@ -24,6 +24,7 @@ type fakeSecretsAdmin struct {
 	snap      SecretsSnapshot
 	rev       int64
 	store     map[string]string
+	usable    map[string]bool
 	actions   []string
 	importRes SecretsImportResult
 	importErr error
@@ -51,6 +52,22 @@ func (a *fakeSecretsAdmin) Put(name, value string) error {
 		a.store = map[string]string{}
 	}
 	a.store[name] = value
+	a.rebuild()
+	return nil
+}
+
+// SetModelUsable 切换模型可用位（SEC-1）：只改标记，不动值。
+func (a *fakeSecretsAdmin) SetModelUsable(name string, usable bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.actions = append(a.actions, "usable:"+name)
+	if _, ok := a.store[name]; !ok {
+		return errors.New("密钥库中已没有同名条目")
+	}
+	if a.usable == nil {
+		a.usable = map[string]bool{}
+	}
+	a.usable[name] = usable
 	a.rebuild()
 	return nil
 }
@@ -90,7 +107,9 @@ func (a *fakeSecretsAdmin) rebuild() {
 		if len(v) >= 8 {
 			mask += string(v[len(v)-4:])
 		}
-		a.snap.Entries = append(a.snap.Entries, SecretEntry{Name: n, Mask: mask})
+		a.snap.Entries = append(a.snap.Entries, SecretEntry{
+			Name: n, Mask: mask, ModelUsable: a.usable[n], Source: "user",
+		})
 	}
 	a.rev++
 }
@@ -406,5 +425,39 @@ func TestSecretsPageNotWired(t *testing.T) {
 	u.secretsAction(f, "import", "")
 	if !f.importErr || !strings.Contains(f.importStatus, i18n.T("ui.settings.sec.not_wired")) {
 		t.Fatalf("未接线导入反馈 = (%v, %q)", f.importErr, f.importStatus)
+	}
+}
+
+// TestSecretsToggleModelUsable 模型可用位切换（SEC-1）：动作走管理面、快照刷新、
+// 状态行按开关两套文案；来源列的展示词随 `model` 切换。
+func TestSecretsToggleModelUsable(t *testing.T) {
+	restoreLight(t)
+	u, f, sa := secretsPageUI(t, SecretsSnapshot{}, map[string]string{"K1": "sk-val-1234"})
+	f.secretsSnap = f.secrets.Snapshot()
+
+	u.secretsAction(f, "usable", "K1")
+	if f.secretsErr || !strings.Contains(f.secretsStatus, i18n.Tf("ui.settings.sec.usable_on", "name", "K1")) {
+		t.Fatalf("开放后反馈 = (%v, %q)", f.secretsErr, f.secretsStatus)
+	}
+	if len(f.secretsSnap.Entries) != 1 || !f.secretsSnap.Entries[0].ModelUsable {
+		t.Fatalf("快照未刷新可用位: %+v", f.secretsSnap.Entries)
+	}
+	if acts := sa.actionList(); len(acts) != 1 || acts[0] != "usable:K1" {
+		t.Fatalf("管理面动作 = %v", acts)
+	}
+
+	u.secretsAction(f, "usable", "K1")
+	if !strings.Contains(f.secretsStatus, i18n.Tf("ui.settings.sec.usable_off", "name", "K1")) {
+		t.Fatalf("收回后反馈 = %q", f.secretsStatus)
+	}
+	if f.secretsSnap.Entries[0].ModelUsable {
+		t.Fatalf("收回后仍标可用: %+v", f.secretsSnap.Entries[0])
+	}
+
+	if got := secretSourceLabel("model"); got != i18n.T("ui.page.secrets.source_model") {
+		t.Fatalf("model 来源词 = %q", got)
+	}
+	if got := secretSourceLabel("user"); got != i18n.T("ui.page.secrets.source_user") {
+		t.Fatalf("user 来源词 = %q", got)
 	}
 }

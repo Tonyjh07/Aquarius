@@ -22,6 +22,7 @@ var enAdapterGateTexts = map[string]string{
 	"secret.err.dpapi_unprotect":    "CryptUnprotectData failed (this machine's account differs from the one that wrote it, or the file is damaged)",
 	"secret.err.dpapi_empty_result": "DPAPI returned an empty result",
 	"secret.err.not_found":          "secretbin: no such secret",
+	"secret.err.not_available":      "secretbin: secret not available",
 	"secret.err.unreadable":         "secretbin: cannot open the secret store",
 	"secret.err.dir_empty":          "secretbin: the directory cannot be empty",
 	"secret.err.dir_unusable":       "secretbin: directory {dir} is not usable",

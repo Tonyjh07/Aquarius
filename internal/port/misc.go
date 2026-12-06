@@ -24,3 +24,13 @@ type IDGen interface {
 type Secrets interface {
 	Get(ctx context.Context, name string) (string, error)
 }
+
+// ModelSecrets 宿主给模型的密钥读写面（SEC-1/D380）：与 Secrets 分家——那条是
+// 「库 → 环境变量 → 插件」三级回落，拿它给模型用等于绕过「模型可用」位。
+type ModelSecrets interface {
+	// GetForModel 只回「存在且开放给模型」的值；不存在与未开放报同一句错，
+	// 不回落环境变量。
+	GetForModel(ctx context.Context, name string) (string, error)
+	// UsableNames 开放给模型的条目名（不含值）。
+	UsableNames(ctx context.Context) ([]string, error)
+}
