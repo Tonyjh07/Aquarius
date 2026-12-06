@@ -25,13 +25,17 @@ type waitJobs struct {
 	startErr error
 	killErr  error
 	waitErr  error
+	// entered 每次有调用方进到 Wait 的阻塞点就发一个信号：测试靠它判断
+	// 「还有谁在等」，否则「谁先拿到终态」只能靠调度，断言会时对时错。
+	entered chan struct{}
 }
 
 func newWaitJobs() *waitJobs {
 	return &waitJobs{
-		jobs:  map[port.JobID]port.Job{},
-		logs:  map[port.JobID]string{},
-		waits: map[port.JobID]chan struct{}{},
+		jobs:    map[port.JobID]port.Job{},
+		logs:    map[port.JobID]string{},
+		waits:   map[port.JobID]chan struct{}{},
+		entered: make(chan struct{}, 8),
 	}
 }
 
@@ -136,6 +140,10 @@ func (m *waitJobs) Wait(ctx context.Context, id port.JobID) (port.Job, error) {
 		m.waits[id] = ch
 	}
 	m.mu.Unlock()
+	select {
+	case m.entered <- struct{}{}:
+	default: // 没人听就算了：这是个同步闩，不是数据通道
+	}
 	select {
 	case <-ch:
 	case <-ctx.Done():
@@ -427,14 +435,33 @@ func TestWatchingJobsWaitClaims(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	go jobs.finish(port.Job{ID: job.ID, Status: port.JobDone, ExitCode: 0, StartedAt: time.Now(), EndedAt: time.Now()})
-
-	got, err := j.Wait(ctx, job.ID)
-	if err != nil {
-		t.Fatalf("Wait: %v", err)
+	// 前台 job_wait 在进入 Wait 之前就预领了终态（watchingJobs.Wait 开头 Claim），
+	// 所以先起它、等两路 Wait 都进到阻塞点再收尾：此时归属一定已在前台手里。
+	// 不按这个顺序，收尾的 goroutine 可能抢在前台之前跑完，断言就成了调度竞速。
+	type waited struct {
+		job port.Job
+		err error
 	}
-	if got.Status != port.JobDone {
-		t.Fatalf("status = %v", got.Status)
+	gotc := make(chan waited, 1)
+	go func() {
+		j, err := j.Wait(ctx, job.ID)
+		gotc <- waited{job: j, err: err}
+	}()
+	for i := 0; i < 2; i++ {
+		select {
+		case <-jobs.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("第 %d 路 Wait 没进到阻塞点", i+1)
+		}
+	}
+	jobs.finish(port.Job{ID: job.ID, Status: port.JobDone, ExitCode: 0, StartedAt: time.Now(), EndedAt: time.Now()})
+
+	res := <-gotc
+	if res.err != nil {
+		t.Fatalf("Wait: %v", res.err)
+	}
+	if res.job.Status != port.JobDone {
+		t.Fatalf("status = %v", res.job.Status)
 	}
 	select {
 	case in := <-inj.ch:
