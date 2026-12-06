@@ -79,6 +79,36 @@ func (secretNotAvailableError) Error() string { return i18n.T("secret.err.not_av
 
 var ErrNotAvailable error = secretNotAvailableError{}
 
+// ErrModelName 模型写入的名字不在 `m/` 命名空间（SEC-7）：模型只能碰自己建的条目，
+// 这条与权限等级无关，任何档位都生效。
+type secretModelNameError struct{}
+
+func (secretModelNameError) Error() string { return i18n.T("secret.err.model_name") }
+
+var ErrModelName error = secretModelNameError{}
+
+// ErrExists 同名条目已存在（SEC-7）：模型写入不覆盖，避免静默改掉用户正在用的值。
+type secretExistsError struct{}
+
+func (secretExistsError) Error() string { return i18n.T("secret.err.exists") }
+
+var ErrExists error = secretExistsError{}
+
+// ErrModelFull `m/` 条目已达上限（SEC-7）：上限是能力边界，不是错误配置。
+type secretModelFullError struct{}
+
+func (secretModelFullError) Error() string {
+	return i18n.Tf("secret.err.model_full", "n", maxModelEntries)
+}
+
+var ErrModelFull error = secretModelFullError{}
+
+// 模型自建条目的命名空间与上限（SEC-7）：`m/` 与用户条目分开，删/清都能按前缀批量做。
+const (
+	modelPrefix     = "m/"
+	maxModelEntries = 32
+)
+
 // record 一条库记录（密文内的形状）：值 + 模型可用位。
 type record struct {
 	Value string `json:"value"` // 真值
@@ -176,6 +206,93 @@ func (s *Store) UsableNames(ctx context.Context) ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// PutByModel 模型自建一条（SEC-7）：只接受 `m/` 前缀，同名即拒，条目默认可用。
+//
+// 与 Set 的关键差别是**库解不开时不从空表起步**：Set 的单条语义是「向导窗首次填密钥
+// 必须能写入」，而模型写入若遇到解不开的库还整份覆盖，会把用户所有条目丢进 .bak。
+// 这里宁可报错，让模型知道这次没写成。
+func (s *Store) PutByModel(ctx context.Context, name, value string) error {
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(name, modelPrefix) || len(name) == len(modelPrefix) {
+		return ErrModelName
+	}
+	if err := validName(name); err != nil {
+		return err
+	}
+	if strings.TrimSpace(value) == "" {
+		return errors.New(i18n.Tf("secret.err.value_empty", "name", name))
+	}
+	if len(value) > maxValueLen {
+		return errors.New(i18n.Tf("secret.err.value_too_long", "name", name, "max", maxValueLen))
+	}
+	m, err := s.load(ctx)
+	if err != nil {
+		return err // 解不开就报因，不覆盖
+	}
+	if _, ok := m[name]; ok {
+		return fmt.Errorf("%w: %s", ErrExists, name)
+	}
+	n := 0
+	for k := range m {
+		if strings.HasPrefix(k, modelPrefix) {
+			n++
+		}
+	}
+	if n >= maxModelEntries {
+		return ErrModelFull
+	}
+	m[name] = record{Value: value, Model: true}
+	return s.save(ctx, m)
+}
+
+// ForgetByModel 删除一条模型自建（SEC-7）：只接受 `m/` 前缀——模型不能删用户的条目。
+// 名字不存在报 ErrNotFound（不静默成功）。
+func (s *Store) ForgetByModel(ctx context.Context, name string) error {
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(name, modelPrefix) || len(name) == len(modelPrefix) {
+		return ErrModelName
+	}
+	m, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	if _, ok := m[name]; !ok {
+		return fmt.Errorf("%w: %s", ErrNotFound, name)
+	}
+	delete(m, name)
+	return s.save(ctx, m)
+}
+
+// ClearModelCreated 删除全部 `m/` 条目（SEC-7 设置页的「清除全部模型创建」）。
+// 返回删除条数；没有可删的就不动文件（避免无意义的重写与备份轮转）。
+func (s *Store) ClearModelCreated(ctx context.Context) (int, error) {
+	if err := ctxErr(ctx); err != nil {
+		return 0, err
+	}
+	m, err := s.load(ctx)
+	if err != nil {
+		return 0, err // 解不开时也删不了（不知道有什么），报因不动文件
+	}
+	n := 0
+	for k := range m {
+		if strings.HasPrefix(k, modelPrefix) {
+			delete(m, k)
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	if err := s.save(ctx, m); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 // SetModelUsable 切换一条的模型可用位。名字不存在报 ErrNotFound；值不动。

@@ -30,12 +30,18 @@ type Deps struct {
 	// Secrets 模型侧的密钥读写面（SEC-3）：命令里的 @@secret:NAME@@ 与 env 的
 	// secret:NAME 都经它取值。nil = 引用一律报「用不了」，工具本身照常可用。
 	Secrets port.ModelSecrets
-	Sandbox string               // 特权沙盒目录（相对路径报错时给可行动的替代提示）
-	Blobs   port.AttachmentStore // 附件库：file_read 读图片时写入磁盘（nil = 图片不可用）
-	Vision  bool                 // 当前模型是否接受图片输入（D169/D173：装配根按整链 caps 取与；false 必须明确报因）
-	Capture port.Capture         // 屏幕捕获（D178；nil = 截图工具明确报「本构建未提供」）
-	Asker   port.Asker           // 提问通道（D184；nil = ask_user 明确报「本构建未提供」）
-	Watches port.WatchManager    // 观察器（D190）：watch_* 工具；nil = 明确报「本构建未提供」。
+	// SecretAdmin 模型侧的密钥写面（SEC-7）：secret_put / secret_forget 的唯一入口。
+	// nil = 这两个工具明确报「本构建未提供」，secret_list 仍按 Secrets 列出名字。
+	SecretAdmin port.SecretAdmin
+	// SecretAudit 密钥操作审计（SEC-7）：每次写入/删除记一行 kind=secret（只有名字）。
+	// nil = 不记（审计没开出来时装配层留的就是 nil）。
+	SecretAudit port.SecretAudit
+	Sandbox     string               // 特权沙盒目录（相对路径报错时给可行动的替代提示）
+	Blobs       port.AttachmentStore // 附件库：file_read 读图片时写入磁盘（nil = 图片不可用）
+	Vision      bool                 // 当前模型是否接受图片输入（D169/D173：装配根按整链 caps 取与；false 必须明确报因）
+	Capture     port.Capture         // 屏幕捕获（D178；nil = 截图工具明确报「本构建未提供」）
+	Asker       port.Asker           // 提问通道（D184；nil = ask_user 明确报「本构建未提供」）
+	Watches     port.WatchManager    // 观察器（D190）：watch_* 工具；nil = 明确报「本构建未提供」。
 	// WebSearch / WebFetch 联网能力（D197）：nil = 未配置提供商，对应工具明确报因。
 	WebSearch port.WebSearch
 	WebFetch  port.WebFetch
@@ -78,6 +84,9 @@ func allTools(d Deps) []port.Tool {
 		&thinkTool{},
 		&sleepTool{},
 		&termExec{jobs: d.Jobs, secrets: d.Secrets},
+		&secretPut{admin: d.SecretAdmin, audit: d.SecretAudit},
+		&secretForget{admin: d.SecretAdmin, audit: d.SecretAudit},
+		&secretList{secrets: d.Secrets},
 		&jobStart{jobs: d.Jobs},
 		&jobWait{jobs: d.Jobs},
 		&jobList{jobs: d.Jobs},
@@ -163,6 +172,9 @@ var displayNameKeys = map[string]string{
 	"think":          "tool.label.think",
 	"sleep":          "tool.label.sleep",
 	"term_exec":      "tool.label.term_exec",
+	"secret_put":     "tool.label.secret_put",
+	"secret_forget":  "tool.label.secret_forget",
+	"secret_list":    "tool.label.secret_list",
 	"job_start":      "tool.label.job_start",
 	"job_wait":       "tool.label.job_wait",
 	"job_list":       "tool.label.job_list",

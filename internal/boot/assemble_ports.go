@@ -766,6 +766,8 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		},
 		Jobs:           w.jobs,
 		Secrets:        w.modelSecrets(),
+		SecretAdmin:    w.modelSecretAdmin(),
+		SecretAudit:    w.audit,
 		Sandbox:        w.sandboxDir,
 		Blobs:          w.blobs,
 		Vision:         w.cfg.Model.chainCaps().Vision,
@@ -1147,6 +1149,15 @@ func (w *wiring) stackDecorators(ctx context.Context) (port.LLM, error) {
 // 这里显式判 nil 再装进接口：把一个 nil 指针赋给接口会得到一个非 nil 接口，
 // 工具侧 `secrets == nil` 就判不到了，调用时才在 nil 上取字段。
 func (w *wiring) modelSecrets() port.ModelSecrets {
+	if w.secretsBin == nil {
+		return nil
+	}
+	return w.secretsBin
+}
+
+// modelSecretAdmin 模型侧的密钥写面（SEC-7）：与读面同一份库，单独取接口是为了让
+// 只读消费方（term_exec / jobproc / probe）不必拿到写能力。nil 判法同 modelSecrets。
+func (w *wiring) modelSecretAdmin() port.SecretAdmin {
 	if w.secretsBin == nil {
 		return nil
 	}

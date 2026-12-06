@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-06 @ abb459c -->
+<!-- docs-sync: 2026-12-06 @ f4e757d -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -240,6 +240,9 @@
 | `file_write` / `file_delete` | 覆盖写入 / 删除 | Confirm |
 | `term_exec` | 终端命令同步执行（超时返回，输出保头尾）；命令里可写 `@@secret:NAME@@`，`env` 值可为 `secret:NAME` | Confirm |
 | `job_start` | 后台任务；结束自动通知（完成事件，不轮询），本轮要结果用 `job_wait`；命令里可写 `@@secret:NAME@@`，`env` 值可为 `secret:NAME` | Confirm |
+| `secret_put` | 模型自建密钥（SEC-7）：只写 `m/` 前缀、同名拒、默认可用、`m/*` 上限 32。值随调用参数进会话树与导出，**不做脱敏**（A 方案）；确认摘要与描述写明这一点 | Confirm |
+| `secret_forget` | 删除模型自建密钥（只认 `m/`；用户条目不可删；不存在即报错） | Confirm |
+| `secret_list` | 列出模型可用的密钥名（只给名字、不回值；`UsableNames` 是唯一数据源） | Safe |
 | `job_wait` | 等后台任务到终态并回填状态/退出码/耗时/日志尾部（D189） | Safe |
 | `job_list` / `job_status` / `job_logs` / `job_kill` | 后台任务管理 | Safe |
 | `watch_start` | 声明观察器（D190）：`kind`=command/file/http；`match` 省略 = 按输出变化判定。**命中才注入**，未命中不打扰；`kind=command` 的命令行里可写 `@@secret:NAME@@`；会结束的任务不用 `watch_start`（用 `job_wait`） | Confirm |
@@ -1504,12 +1507,18 @@ type Decision struct {
 
 `scored=false` 表示没拿到分数（那三个零值不可当真）；`allow` 就是只进审计的 `should_allow`。
 
-### 5.21 `misc.go` —— 模型密钥读写面（SEC-1/D380）
+### 5.21 `misc.go` —— 模型密钥读写面（SEC-1/D380、SEC-7）
 
 ```go
 type ModelSecrets interface {
     GetForModel(ctx context.Context, name string) (string, error)
     UsableNames(ctx context.Context) ([]string, error)
+}
+
+// SecretAdmin 只有 secret_put / secret_forget 用；与读面分家，只读消费方拿不到写能力。
+type SecretAdmin interface {
+    PutByModel(ctx context.Context, name, value string) error
+    ForgetByModel(ctx context.Context, name string) error
 }
 ```
 
@@ -1520,6 +1529,15 @@ type ModelSecrets interface {
 - `UsableNames` 是 `secret_list` 的唯一数据源；只给名字、不给值。
 - 库本体 `secretbin` 文件格式 v2 在密文内保存「值 + 模型可用」；v1 可读、全部按不可用。
   授权只能经设置窗 `SetModelUsable` 显式切换，覆盖值不改授权。
+- **模型写入（SEC-7）**：只接受 `m/` 前缀（裸 `m/` 也拒），同名即拒（不静默改值），默认
+  可用，`m/*` 至多 32 条；删除同样只认 `m/`，模型不能删用户条目。库解不开时**拒绝写入**
+  （不从空表起步——那会把全库丢进 `.bak`）。
+- **不脱敏（A 方案）**：值作为 `PartTool.Args` 进会话树、每轮请求与导出，命令输出里的
+  明文同样原样回填。密钥库保证的是静态加密、按名引用、审计与一键删，**不是上下文保密**；
+  这条边界写在工具描述与确认摘要里，也写进用户文档，不要再当 bug 修。
+- 每次 `secret_put` / `secret_forget` 落一条 `kind=secret` 审计行（`name` + `origin=model`，
+  不含值）；`kind=tool` 行照旧另记一条。设置窗按 `m/` 前缀标出来源，并提供「清除全部
+  模型创建」（行内二次确认，只按前缀删，用户条目不动）。
 
 ## 6. 插件架构
 

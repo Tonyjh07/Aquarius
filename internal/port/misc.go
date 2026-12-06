@@ -34,3 +34,19 @@ type ModelSecrets interface {
 	// UsableNames 开放给模型的条目名（不含值）。
 	UsableNames(ctx context.Context) ([]string, error)
 }
+
+// SecretAdmin 模型侧的密钥写面（SEC-7）：只有 secret_put / secret_forget 需要。
+//
+// 与 ModelSecrets 分家的理由：读面用于替换（term_exec / job_start / watch_start），
+// 写面只在密钥工具里用；窄接口让只读实现（测试替身、插件侧）不必补空方法。
+type SecretAdmin interface {
+	// PutByModel 新建一条模型自建密钥。只接受 `m/` 前缀，同名即拒（不静默改值）。
+	PutByModel(ctx context.Context, name, value string) error
+	// ForgetByModel 删除一条模型自建密钥。只接受 `m/` 前缀——模型不能删用户的条目。
+	ForgetByModel(ctx context.Context, name string) error
+}
+
+// SecretAudit 密钥操作审计（SEC-7）：kind=secret 一行，只有名字与来源，没有值。
+type SecretAudit interface {
+	Secret(name, source string, ok bool, errMsg string)
+}

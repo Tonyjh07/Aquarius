@@ -5,6 +5,7 @@ package decorate
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 )
 
@@ -16,7 +17,32 @@ func TestNilAuditIsSafe(t *testing.T) {
 	// 下面三个入口都是生产路径上会走到的：策略写入、判定记录、单行追加。
 	a.Policy("user", "write", "allow", "workdir", "write", "", true, "")
 	a.Decide(DecideRecord{})
+	a.Secret("m/x", "model", true, "")
 	if err := a.record(auditLine{Kind: "llm"}); !errors.Is(err, errAuditClosed) {
 		t.Fatalf("nil 审计追加应报已关闭，实际 %v", err)
+	}
+}
+
+// TestAuditSecretLine kind=secret：只有名字与来源，没有值（SEC-7）。
+func TestAuditSecretLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	a, err := NewAudit(path, 0)
+	if err != nil {
+		t.Fatalf("new audit: %v", err)
+	}
+	a.Secret("m/KEY", "model", true, "")
+	a.Secret("m/BAD", "model", false, "secretbin: only m/ names")
+	if err := a.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	lines := readLines(t, path)
+	if len(lines) != 2 {
+		t.Fatalf("行数 = %d, want 2", len(lines))
+	}
+	if lines[0].Kind != "secret" || lines[0].Name != "m/KEY" || lines[0].Origin != "model" || !lines[0].OK {
+		t.Fatalf("成功行 = %+v", lines[0])
+	}
+	if lines[1].OK || lines[1].Err == "" {
+		t.Fatalf("失败行应带原因: %+v", lines[1])
 	}
 }

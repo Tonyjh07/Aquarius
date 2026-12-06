@@ -41,7 +41,7 @@ type Audit struct {
 // auditLine 单条审计记录（一行 JSON）。
 type auditLine struct {
 	TS    string `json:"ts"`              // RFC3339Nano（UTC）
-	Kind  string `json:"kind"`            // "llm" | "tool" | "policy"
+	Kind  string `json:"kind"`            // "llm" | "tool" | "policy" | "decide" | "secret"
 	Model string `json:"model,omitempty"` // kind=llm：目标模型
 	Name  string `json:"name,omitempty"`  // kind=tool/policy：工具名
 	Msgs  int    `json:"msgs,omitempty"`  // kind=llm：请求消息条数
@@ -346,6 +346,16 @@ func (t *auditTool) Execute(ctx context.Context, call tool.Call) (tool.Result, e
 		DurMS: time.Since(start).Milliseconds(), OK: err == nil && res.OK, Err: errMsg,
 	})
 	return res, err
+}
+
+// Secret 记一次模型密钥操作（SEC-7）：kind=secret，只有名字与来源，**不含值**。
+//
+// 与 kind=tool 那一行并存是有意的：tool 行回答「这个工具调用多久、成没成」，secret 行
+// 回答「库被谁动过」。后者按名字可查，前者只认工具名。
+func (a *Audit) Secret(name, source string, ok bool, errMsg string) {
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "secret", Name: name, Origin: source, OK: ok, Err: errMsg,
+	})
 }
 
 // Policy 记一条策略写入（D282「以后都允许」）：规范化的范围 + 触发该策略写入的那次调用。
