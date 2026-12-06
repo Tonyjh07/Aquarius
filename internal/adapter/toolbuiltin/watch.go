@@ -31,6 +31,8 @@ func (t *watchStart) Spec() tool.Spec {
 		Description: "Watch something that does not finish on its own - a CI status, a log line, a file appearing - and report back when it " +
 			"matches. The host probes on a fixed interval (no backoff) and injects one notice when the criterion matches; " +
 			"nothing is injected while it does not. For tasks that finish on their own (builds, test runs) use job_start/job_wait instead. " +
+			"With kind=command the command line may contain @@secret:NAME@@ where a stored secret should go; the placeholder stays in " +
+			"the observation and is expanded again on every probe, so a rotated secret takes effect at the next one. " +
 			"Requires user confirmation, so it is refused in unattended mode.",
 		Schema: jsonSchema(fmt.Sprintf(`{
 			"type": "object",

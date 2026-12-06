@@ -694,8 +694,12 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	w.jobs = app.NewWatchingJobs(jobs, w.jobWatch)
 	// D190：观察器与任务收尾是两件事——任务有终态（等完成事件），观察器盯不确定的
 	// 外部状态（按模型给的节奏取样）。探针走端口，注入与唤醒复用同一条通道。
+	// 密钥读面交给探针（SEC-5）：kind=command 的引用在 exec 之前展开，
+	// WatchSpec.Target 本身不动，watch_list 与命中报告因此只见占位符。
+	prober := probe.New()
+	prober.Secrets = w.modelSecrets()
 	w.watcher = app.NewWatcher(app.WatcherOptions{
-		Prober: probe.New(),
+		Prober: prober,
 		Injector: func() port.Injector {
 			if s := w.sessPtr.Load(); s != nil {
 				return s

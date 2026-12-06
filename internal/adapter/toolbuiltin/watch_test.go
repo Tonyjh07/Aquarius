@@ -149,6 +149,44 @@ func TestWatchListAndStop(t *testing.T) {
 	}
 }
 
+// TestWatchStartKeepsSecretPlaceholder 引用在探针层才展开（SEC-5）。
+//
+// watch_start 原样把命令行交给观察器，所以 WatchSpec、watch_list 与命中报告
+// 看到的都是占位符；真值只在取样那一刻进子进程。
+func TestWatchStartKeepsSecretPlaceholder(t *testing.T) {
+	const line = `curl -H "Authorization: Bearer @@secret:CI_TOKEN@@" https://ci.example`
+	w := &fakeWatches{}
+	ws := &watchStart{watches: w}
+	args := `{"kind":"command","target":"curl -H \"Authorization: Bearer @@secret:CI_TOKEN@@\" https://ci.example"}`
+	if _, err := ws.Execute(context.Background(), call(args)); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if w.started[0].Target != line {
+		t.Fatalf("Target = %q, want 原样占位符", w.started[0].Target)
+	}
+	w.list = []port.WatchState{{
+		ID: "w1", Spec: w.started[0], StartedAt: time.Now(), EndsAt: time.Now().Add(time.Hour),
+	}}
+	res, err := (&watchList{watches: w}).Execute(context.Background(), call(`{}`))
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if !strings.Contains(res.Output, "@@secret:CI_TOKEN@@") {
+		t.Fatalf("watch_list 里没有占位符：%q", res.Output)
+	}
+}
+
+// TestWatchStartDescriptionMentionsSecrets 模型要知道命令行能写引用——描述里不写，
+// 这个能力等于没有。
+func TestWatchStartDescriptionMentionsSecrets(t *testing.T) {
+	d := (&watchStart{}).Spec().Description
+	for _, want := range []string{"@@secret:NAME@@", "every probe"} {
+		if !strings.Contains(d, want) {
+			t.Fatalf("描述缺 %q：\n%s", want, d)
+		}
+	}
+}
+
 // TestWatchToolsNotAvailable 端口未装配时三个工具都明确报因（不 panic）。
 func TestWatchToolsNotAvailable(t *testing.T) {
 	ctx := context.Background()

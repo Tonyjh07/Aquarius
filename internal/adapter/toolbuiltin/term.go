@@ -77,7 +77,7 @@ func (t *termExec) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 	line := command
 	// 有引用才动命令；没有时逐字节保持原样（绝大多数命令走这条路）。
 	if secretref.HasRef(line) {
-		r, err := secretref.ResolveLine(ctx, line, platformStyle(), t.getter())
+		r, err := secretref.ResolveLine(ctx, line, secretref.PlatformStyle(), t.getter())
 		if err != nil {
 			return tool.Result{}, err // 已经点名到具体密钥与原因，整条不执行
 		}
@@ -116,14 +116,6 @@ func (t *termExec) getter() secretref.Getter {
 		return nil
 	}
 	return t.secrets.GetForModel
-}
-
-// platformStyle 引用所在的 shell 方言：命令行走哪个 shell 就用哪套转义。
-func platformStyle() secretref.Style {
-	if runtime.GOOS == "windows" {
-		return secretref.StyleWindows
-	}
-	return secretref.StylePOSIX
 }
 
 // termDescribe 确认摘要：命令一行 + 要注入的密钥名（不含值）。

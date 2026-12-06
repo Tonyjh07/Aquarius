@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,6 +31,9 @@ const (
 type Prober struct {
 	// HTTP 客户端（可注入；nil = 15s 超时的缺省客户端）。
 	Client *http.Client
+	// Secrets 模型侧密钥读面：kind=command 的命令行引用在这里展开（SEC-5）。
+	// nil = 引用一律报「用不了」，其余取样照常。
+	Secrets port.ModelSecrets
 	// Log 运行日志（D276）：与其余适配器同一个结构化出口；nil = 丢弃。
 	Log port.Log
 }
@@ -56,12 +60,28 @@ func (p *Prober) Probe(ctx context.Context, spec port.WatchProbe) (port.WatchPro
 
 // command 跑一条命令取其输出（stdout+stderr）。退出码进 Status，不当错误。
 func (p *Prober) command(ctx context.Context, spec port.WatchProbe) (port.WatchProbeResult, error) {
-	cmd := shellCommand(ctx, spec.Target)
+	line, env, err := p.resolveCommand(ctx, spec.Target)
+	if err != nil {
+		return port.WatchProbeResult{}, err
+	}
+	cmd := shellCommand(ctx, line)
 	if cmd == nil {
 		return port.WatchProbeResult{}, errors.New("probe: empty command")
 	}
 	if spec.WorkDir != "" {
 		cmd.Dir = spec.WorkDir
+	}
+	if len(env) > 0 {
+		keys := make([]string, 0, len(env))
+		for k := range env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		merged := os.Environ()
+		for _, k := range keys {
+			merged = append(merged, k+"="+env[k])
+		}
+		cmd.Env = merged
 	}
 	out, err := cmd.CombinedOutput()
 	res := port.WatchProbeResult{Output: clip(string(out))}

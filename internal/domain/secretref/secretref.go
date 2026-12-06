@@ -18,6 +18,7 @@ package secretref
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 )
 
@@ -41,6 +42,16 @@ const (
 	// StyleArgv 是不经 shell 的参数数组：没有引号语义，值原样放进去。
 	StyleArgv
 )
+
+// PlatformStyle 本机命令行所在的 shell 方言：命令行走哪个 shell 就用哪套转义。
+//
+// 只区分两类：Windows 是 cmd，其余按 POSIX 处理（argv 通道与平台无关，不在此列）。
+func PlatformStyle() Style {
+	if runtime.GOOS == "windows" {
+		return StyleWindows
+	}
+	return StylePOSIX
+}
 
 // Getter 按名取真值。返回错误表示这个名字用不了（不存在，或未开放给模型）。
 // 错误串由调用方产出，本包只转述，不读它的内容。

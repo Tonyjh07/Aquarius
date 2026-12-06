@@ -127,6 +127,25 @@ func TestWatcherReportsOnMatchOnly(t *testing.T) {
 	}
 }
 
+// TestWatcherReportKeepsSecretPlaceholder 引用只在下层展开（SEC-5）：观察器把占位符
+// 原样交给探针，命中报告里也只见占位符——真值从不进会话树。
+func TestWatcherReportKeepsSecretPlaceholder(t *testing.T) {
+	prober := &fakeProber{steps: []probeStep{{out: "passed"}}}
+	inj := newCaptureInjector()
+	w := newTestWatcher(prober, inj)
+	defer w.Close()
+
+	spec := matchSpec()
+	spec.Target = `curl -H "Bearer @@secret:CI_TOKEN@@" https://ci.example`
+	if _, err := w.Start(context.Background(), spec); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	body := waitInjection(t, inj.ch).Parts[0].Text
+	if !strings.Contains(body, "@@secret:CI_TOKEN@@") {
+		t.Fatalf("报告里没有占位符：%q", body)
+	}
+}
+
 // TestWatcherSilentUntilMatch 未命中不投递；次数用完报「观察结束，未命中」。
 func TestWatcherSilentUntilMatch(t *testing.T) {
 	prober := &fakeProber{steps: []probeStep{{out: "pending"}}}
