@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/atomicfile"
+	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -50,11 +51,8 @@ const (
 )
 
 // 键名/值约束（写入规则：名字要能被 `secret:<名>` 引用，空值没有意义——清掉一条
-// 用 Delete，不是写个空串）。
-const (
-	maxNameLen  = 128
-	maxValueLen = 16 << 10
-)
+// 用 Delete，不是写个空串）。名字规则与引用解析同源，在 domain/secretref 里。
+const maxValueLen = 16 << 10
 
 // ErrNotFound 库里没有这个名字（**不是**错误态：调用方继续查同名环境变量）。
 // 零宽结构体：errors.Is 与 == 照旧成立，而 Error() 每次取词（§7.2）。
@@ -404,25 +402,24 @@ func maskOf(v string) string {
 	return strings.Repeat("•", 6) + string(r[len(r)-4:])
 }
 
-// validName 键名约束：非空、无空白与控制字符、无 `:`（会和 `secret:` 前缀读混）。
+// validName 键名约束：规则在 domain/secretref 里只有一份（引用解析与写入必须同源——
+// 写进去的名字得能在命令里当引用用），这里只把原因翻成面向用户的文案。
 func validName(name string) error {
-	switch {
-	case name == "":
-		return errors.New(i18n.T("secret.err.name_empty"))
-	case name != strings.TrimSpace(name):
-		return errors.New(i18n.Tf("secret.err.name_space", "name", name))
-	case len(name) > maxNameLen:
-		return errors.New(i18n.Tf("secret.err.name_too_long", "max", maxNameLen))
+	e := secretref.CheckName(name)
+	if e == nil {
+		return nil
 	}
-	if strings.ContainsAny(name, ": \t\r\n") {
+	switch e.Reason {
+	case secretref.NameEmpty:
+		return errors.New(i18n.T("secret.err.name_empty"))
+	case secretref.NameSpace:
+		return errors.New(i18n.Tf("secret.err.name_space", "name", name))
+	case secretref.NameTooLong:
+		return errors.New(i18n.Tf("secret.err.name_too_long", "max", e.Limit))
+	case secretref.NameChars:
 		return errors.New(i18n.Tf("secret.err.name_chars", "name", name))
 	}
-	for _, r := range name {
-		if r < 0x20 || r == 0x7f {
-			return errors.New(i18n.Tf("secret.err.name_control", "name", name))
-		}
-	}
-	return nil
+	return errors.New(i18n.Tf("secret.err.name_control", "name", name))
 }
 
 // ctxErr 取消传播（本地小文件 IO 很快，但契约上仍尊重调用方 ctx）。
