@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-06 @ 0203a0e -->
+<!-- docs-sync: 2026-12-06 @ 06a0dd6 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -163,19 +163,17 @@
   从未在对话里出现过的值，模型仍只见名字。这条边界写进 [guide.md](guide.md) 与
   [usage.md](usage.md)，免得日后被当成 bug「修掉」。
 
-**排期（剩 2 笔；SEC-1 已完成：库扩位、v1→v2 迁移、`ModelSecrets` 读面、设置窗勾选与来源列；
+**排期（剩 1 笔；SEC-1 已完成：库扩位、v1→v2 迁移、`ModelSecrets` 读面、设置窗勾选与来源列；
 SEC-2 已完成：`domain/secretref` 扫描与两套转义，名字规则下沉、`secretbin` 改为调用；
 SEC-3 已完成：`term_exec` 接入替换与 `env` 参数、确认摘要念密钥名；
 SEC-4 已完成：替换下移到 `jobproc.Start` / `Run`，`job_start` 加 `env` 与确认摘要，`term_exec`
 只递占位符；
 SEC-5 已完成：`watch_start` 的 `kind=command` 在 `probe.Probe` 取样前展开，每次取样重新解析；
 SEC-6 已完成：`port.SecretRefs` 申报引用名、`perm.SecretRef` 与 `Conjoin`、策略表虚拟键
-`secret`（设置窗可撤销）、`PersistTool` 只放宽密钥位）**
+`secret`（设置窗可撤销）、`PersistTool` 只放宽密钥位；
+SEC-7 已完成：`secret_put` / `secret_forget` / `secret_list`、`m/` 命名空间与 32 条上限、
+`kind=secret` 审计行、设置窗「清除全部模型创建」；不做脱敏（A 方案））**
 
-- **SEC-7 · 模型注册密钥**（M ≈ 2 小时）：`secret_put` / `secret_forget` / `secret_list`
-  三个工具；`kind=secret` 审计行；设置窗「来源」列与「清除全部模型创建」；确认摘要与工具
-  描述写明「值会留在对话记录与导出里」。**不做脱敏**（A 方案）。测试覆盖前缀拒绝、同名
-  拒绝、`full-access` 下零确认、`strict` 下恰好一次、`m/*` 上限、审计行只有名字没有值。
 - **SEC-8 · 用户面文档与收口**（S ≈ 30 分钟）：补 [guide.md](guide.md) /
   [configuration.md](configuration.md) / [usage.md](usage.md)，roadmap 记一行。
 
