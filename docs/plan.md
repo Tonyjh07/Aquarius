@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-06 @ d72eaf1 -->
+<!-- docs-sync: 2026-12-06 @ 874c232 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -157,12 +157,10 @@
   批准，**不做输出脱敏，也不把明文换回引用名**——命令输出里的明文原样回填。这是能力边界，
   写进文档免得日后被当成 bug「修掉」。
 
-**排期（剩 6 笔；SEC-1 已完成：库扩位、v1→v2 迁移、`ModelSecrets` 读面、设置窗勾选与来源列；
-SEC-2 已完成：`domain/secretref` 扫描与两套转义，名字规则下沉、`secretbin` 改为调用）**
+**排期（剩 5 笔；SEC-1 已完成：库扩位、v1→v2 迁移、`ModelSecrets` 读面、设置窗勾选与来源列；
+SEC-2 已完成：`domain/secretref` 扫描与两套转义，名字规则下沉、`secretbin` 改为调用；
+SEC-3 已完成：`term_exec` 接入替换与 `env` 参数、确认摘要念密钥名）**
 
-- **SEC-3 · `term_exec` 接入与 `env` 参数**（M ≈ 1 小时）：替换 + `Describe`；`env` 对象
-  解析（复用 `secret:` 语义）。测试用假 `ModelSecrets` + 真 `jobproc`，断言 argv 里是转义后
-  的真值、日志无名。
 - **SEC-4 · `job_start`**（M ≈ 1 小时）：替换下移到 `jobproc.Start` / `Run`，`env` 参数；
   确认摘要。测试断言 `jobs/<id>.log` 头行、`ledger.json`、`job_list`、`/jobs`、启动对账
   正文五处都是占位符。
