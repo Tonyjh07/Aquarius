@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-06 @ 9419449 -->
+<!-- docs-sync: 2026-12-06 @ 52a00a9 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -157,14 +157,13 @@
   批准，**不做输出脱敏，也不把明文换回引用名**——命令输出里的明文原样回填。这是能力边界，
   写进文档免得日后被当成 bug「修掉」。
 
-**排期（剩 4 笔；SEC-1 已完成：库扩位、v1→v2 迁移、`ModelSecrets` 读面、设置窗勾选与来源列；
+**排期（剩 3 笔；SEC-1 已完成：库扩位、v1→v2 迁移、`ModelSecrets` 读面、设置窗勾选与来源列；
 SEC-2 已完成：`domain/secretref` 扫描与两套转义，名字规则下沉、`secretbin` 改为调用；
 SEC-3 已完成：`term_exec` 接入替换与 `env` 参数、确认摘要念密钥名；
 SEC-4 已完成：替换下移到 `jobproc.Start` / `Run`，`job_start` 加 `env` 与确认摘要，`term_exec`
-只递占位符）**
+只递占位符；
+SEC-5 已完成：`watch_start` 的 `kind=command` 在 `probe.Probe` 取样前展开，每次取样重新解析）**
 
-- **SEC-5 · `watch_start`**（S ≈ 40 分钟）：替换下移到 `probe.Probe`（仅 `kind=command`）。
-  测试断言 `watch_list` 与命中报告里是占位符、轮换密钥后下次取样用新值。
 - **SEC-6 · 权限合取**（S ≈ 40 分钟）：策略表加 `secret` 虚拟键、`perm.SecretRef`、工具经
   可选能力申报引用名、`toolrun` 合取、`PersistTool`。四象限测试：两档允许组合 × 有无引用，
   断言确认次数（无引用零次、双允许零次、其余恰好一次）与拒绝回填。
