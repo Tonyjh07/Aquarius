@@ -42,12 +42,20 @@ const maxRunOutput = 4 << 20 // 4MB
 // 到点强制关管道返回，Run 不会被孙进程拖住。
 const waitDelay = 2 * time.Second
 
+// Options 管理器依赖。
+type Options struct {
+	// Secrets 模型侧密钥读面（SEC-4）：spec 里的密钥引用经它取值。nil = 引用
+	// 一律报「用不了」，其余功能照常——任务本身不因为库没装配就跑不起来。
+	Secrets port.ModelSecrets
+}
+
 // Manager port.JobManager 实现。
 type Manager struct {
-	logDir string
-	mu     sync.Mutex
-	byID   map[port.JobID]*jobRec
-	seq    int // 任务号序列（日志文件 O_EXCL 占位保证跨进程不撞号）
+	logDir  string
+	secrets port.ModelSecrets
+	mu      sync.Mutex
+	byID    map[port.JobID]*jobRec
+	seq     int // 任务号序列（日志文件 O_EXCL 占位保证跨进程不撞号）
 
 	// ledgerPath / ledgerMu 未收尾台账（D262）：与日志同目录，进程内串行读写。
 	ledgerPath string
@@ -73,14 +81,19 @@ type jobRec struct {
 }
 
 // New 创建任务管理器并确保日志目录存在。
-func New(logDir string) (*Manager, error) {
+func New(logDir string, opts Options) (*Manager, error) {
 	if strings.TrimSpace(logDir) == "" {
 		return nil, errors.New("log directory is empty")
 	}
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create log directory %s: %w", logDir, err)
 	}
-	return &Manager{logDir: logDir, byID: map[port.JobID]*jobRec{}, ledgerPath: ledgerPathFor(logDir)}, nil
+	return &Manager{
+		logDir:     logDir,
+		secrets:    opts.Secrets,
+		byID:       map[port.JobID]*jobRec{},
+		ledgerPath: ledgerPathFor(logDir),
+	}, nil
 }
 
 // Start 后台启动任务：独立进程 + 日志写入磁盘，返回即刻快照（Status=running）。
@@ -91,6 +104,11 @@ func (m *Manager) Start(ctx context.Context, spec port.JobSpec) (port.Job, error
 	}
 	if strings.TrimSpace(spec.Command) == "" {
 		return port.Job{}, errors.New("missing command")
+	}
+	// 引用在锁外解析：读库是文件 IO，不该占着登记表；解析失败也不该留下一个空日志文件。
+	resolved, err := m.resolveSpec(ctx, spec)
+	if err != nil {
+		return port.Job{}, err
 	}
 	// 关停闸门与登记在同一个临界区里：Close 之后不再起新进程（工具调用都发生在主循环
 	// 里，关停后不该再有），而「放行检查」与「登记进 byID」隔开就会留一个窗口——Close
@@ -105,8 +123,8 @@ func (m *Manager) Start(ctx context.Context, spec port.JobSpec) (port.Job, error
 		m.mu.Unlock()
 		return port.Job{}, err
 	}
-	cmd := exec.Command(spec.Command, spec.Args...)
-	applySpec(cmd, spec)
+	cmd := exec.Command(resolved.Command, resolved.Args...)
+	applySpec(cmd, resolved)
 	setupProc(cmd) // unix 独立进程组（killTree 连子进程终止）；windows 控制台窗压制（D118）+ cmd/c 原始命令行
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	// 日志头行先于启动写入（§14 M3 遗留：Start 后写会排在子进程输出之后）。
@@ -160,8 +178,12 @@ func (m *Manager) Run(ctx context.Context, spec port.JobSpec) (tool.Result, erro
 	if strings.TrimSpace(spec.Command) == "" {
 		return tool.Result{OK: false, Err: "missing command"}, nil
 	}
-	cmd := exec.CommandContext(ctx, spec.Command, spec.Args...)
-	applySpec(cmd, spec)
+	resolved, rerr := m.resolveSpec(ctx, spec)
+	if rerr != nil {
+		return tool.Result{}, rerr // 引用用不了：整条不执行，错误点名到具体密钥
+	}
+	cmd := exec.CommandContext(ctx, resolved.Command, resolved.Args...)
+	applySpec(cmd, resolved)
 	setupProc(cmd)
 	cmd.WaitDelay = waitDelay
 	buf := &capBuffer{max: maxRunOutput}

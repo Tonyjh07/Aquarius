@@ -73,10 +73,7 @@ func (t *termExec) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 	if command == "" {
 		return tool.Result{}, fmt.Errorf("missing command")
 	}
-	env, err := t.envVars(ctx, a.Env)
-	if err != nil {
-		return tool.Result{}, err
-	}
+	env := a.Env
 	line := command
 	// 有引用才动命令；没有时逐字节保持原样（绝大多数命令走这条路）。
 	if secretref.HasRef(line) {
@@ -96,6 +93,8 @@ func (t *termExec) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 	}
 	spec := shellSpec(line)
 	if len(env) > 0 {
+		// env 里的 `secret:NAME` 不在这一层展开：任务管理器统一解析（SEC-4），
+		// 这样 term_exec 与 job_start 走同一份规则，spec 交给下层时仍是占位符。
 		spec.Env = env
 	}
 	// 模型给出的是完整命令行字符串：包一层平台 shell 执行（不做分词，
@@ -117,62 +116,6 @@ func (t *termExec) getter() secretref.Getter {
 		return nil
 	}
 	return t.secrets.GetForModel
-}
-
-// envVars 解析 env 参数：`secret:NAME` 取库值，其余按普通环境变量。
-//
-// 名字按 key 排序处理，只为让「先失败的那条」稳定可预期——map 的遍历顺序随机，
-// 否则同一条坏配置每次报的错可能不是同一个。
-func (t *termExec) envVars(ctx context.Context, in map[string]string) (map[string]string, error) {
-	if len(in) == 0 {
-		return nil, nil
-	}
-	keys := make([]string, 0, len(in))
-	for k := range in {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	out := make(map[string]string, len(in))
-	for _, k := range keys {
-		if !validEnvName(k) {
-			return nil, fmt.Errorf("env %q: not a valid environment variable name", k)
-		}
-		v := in[k]
-		name, ok := strings.CutPrefix(v, "secret:")
-		if !ok {
-			out[k] = v // 普通值：模型自己写的，本来就看得见
-			continue
-		}
-		if err := secretref.CheckName(name); err != nil {
-			return nil, fmt.Errorf("env %q: %w", k, err)
-		}
-		if t.secrets == nil {
-			return nil, fmt.Errorf("env %q: %w", k, &secretref.Error{Name: name, Reason: secretref.ReasonMissing})
-		}
-		val, err := t.secrets.GetForModel(ctx, name)
-		if err != nil {
-			return nil, fmt.Errorf("env %q: %w", k, &secretref.Error{Name: name, Reason: secretref.ReasonMissing, Err: err})
-		}
-		out[k] = val
-	}
-	return out, nil
-}
-
-// validEnvName 环境变量名：字母或下划线开头，其余为字母、数字、下划线。
-func validEnvName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for i := 0; i < len(name); i++ {
-		c := name[i]
-		switch {
-		case c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'):
-		case i > 0 && c >= '0' && c <= '9':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // platformStyle 引用所在的 shell 方言：命令行走哪个 shell 就用哪套转义。
@@ -207,11 +150,22 @@ func termDescribe(args json.RawMessage) string {
 	}
 	sort.Strings(keys)
 	names := append(secretref.Collect(a.Command), keys...)
-	if len(names) == 0 {
-		return i18n.Tf("tool.term.describe.line", "command", line)
+	return describeCommand(line, names)
+}
+
+// describeCommand 命令类工具的确认摘要：命令行一行 + 要注入的密钥名（不含值）。
+//
+// term_exec 与 job_start 共用同一句话——用户面对的是同一件事：这条命令/这个任务
+// 会用到哪几把钥匙。名字可以随便念，值从不出现。
+func describeCommand(line string, names []string) string {
+	if line == "" {
+		return "" // 读不懂参数就交给默认提示，别编一句半截的
 	}
-	return i18n.Tf("tool.term.describe.with_refs", "command", line,
-		"count", len(names), "names", strings.Join(names, i18n.T("tool.term.describe.sep")))
+	if len(names) == 0 {
+		return i18n.Tf("tool.cmd.describe.line", "command", line)
+	}
+	return i18n.Tf("tool.cmd.describe.with_refs", "command", line,
+		"count", len(names), "names", strings.Join(names, i18n.T("tool.cmd.describe.sep")))
 }
 
 // clipCommand 摘要里的命令截断：只在超长时折成一行，不改变短命令的样子。

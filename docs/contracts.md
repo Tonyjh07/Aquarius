@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-06 @ 403e928 -->
+<!-- docs-sync: 2026-12-06 @ 78133b3 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -239,7 +239,7 @@
 | `file_edit` | 按精确子串替换（`old_string` 须唯一）；保留原换行与 BOM | Confirm |
 | `file_write` / `file_delete` | 覆盖写入 / 删除 | Confirm |
 | `term_exec` | 终端命令同步执行（超时返回，输出保头尾）；命令里可写 `@@secret:NAME@@`，`env` 值可为 `secret:NAME` | Confirm |
-| `job_start` | 后台任务；结束自动通知（完成事件，不轮询），本轮要结果用 `job_wait` | Confirm |
+| `job_start` | 后台任务；结束自动通知（完成事件，不轮询），本轮要结果用 `job_wait`；命令里可写 `@@secret:NAME@@`，`env` 值可为 `secret:NAME` | Confirm |
 | `job_wait` | 等后台任务到终态并回填状态/退出码/耗时/日志尾部（D189） | Safe |
 | `job_list` / `job_status` / `job_logs` / `job_kill` | 后台任务管理 | Safe |
 | `watch_start` | 声明观察器（D190）：`kind`=command/file/http；`match` 省略 = 按输出变化判定。**命中才注入**，未命中不打扰；会结束的任务不用 `watch_start`（用 `job_wait`） | Confirm |
@@ -259,9 +259,11 @@
 
 - 文件工具是**裸通用文件操作**：没有 cwd 工作区、项目根、索引、监听。路径权限按 **§9 权限等级矩阵**：
   读全盘免确认，写按等级格（`rw` 格免确认，其余逐次确认）——D22 取代 D6。
-- **密钥引用**（SEC-3）：`term_exec` 命令里的 `@@secret:NAME@@` 与 `env` 值的 `secret:NAME` 在调用
-  shell 之前换成真值。命令、参数与日志只留占位符，真值只进子进程的 argv 与环境。`env` 是首选
-  形态——值不进命令行，也不进进程列表。
+- **密钥引用**（SEC-3/SEC-4）：`term_exec` 与 `job_start` 的命令里可写 `@@secret:NAME@@`，`env` 值可为
+  `secret:NAME`。替换在任务管理器里发生，一处解析、两条通道共用：`term_exec` 的整条 shell 行由工具按
+  平台的 shell 转义语法解析，`job_start` 的 `command`/`args` 按 argv 解析（值原样放入，不经 shell 引号）。
+  任务记录、日志头与未收尾台账只留占位符，真值只进子进程的 argv 与环境；`env` 是首选形态——值不进
+  命令行，也不进进程列表。取不到值即整条不执行，连日志文件都不留。
 - **引用转义与位置**：POSIX 裸上下文包单引号、双引号内只转义四个字符、**单引号内拒绝**；Windows
   换成 `%AQ_n%` 并走子进程环境，**引用必须在双引号内**。值含 NUL 或换行全平台拒，Windows 另拒
   双引号。任一引用取不到即整条不执行，报因点名不带值。

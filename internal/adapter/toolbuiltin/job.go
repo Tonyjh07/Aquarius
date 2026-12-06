@@ -2,10 +2,13 @@ package toolbuiltin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -23,6 +26,9 @@ func (t *jobStart) Spec() tool.Spec {
 			"command is a single program to launch, not a shell line - pipes, redirects and shell builtins (cd, for, if) " +
 			"do not work here; put shell syntax in term_exec or wrap the line in cmd /c or sh -c yourself. " +
 			"This differs from watch_start's kind=command, which does take a shell command line. " +
+			"To use a stored secret, write @@secret:NAME@@ inside an argument or name it in env; args are passed as an argument list, " +
+			"so the value goes in as is with no shell quoting around it, and env keeps secret:NAME. " +
+			"env is the preferred form because it also stays out of the command line and the process list. " +
 			"Returns a task ID. The session is notified automatically when the task finishes; do not poll it. " +
 			"If you need the result within this turn (a build, a test run), call job_wait on the returned ID. " +
 			"job_status/job_logs/job_kill remain available for manual checks. May require user confirmation depending on the permission level.",
@@ -31,12 +37,15 @@ func (t *jobStart) Spec() tool.Spec {
 			"properties": {
 				"command": {"type": "string", "description": "program to launch (single executable name or absolute path, no shell syntax)"},
 				"args": {"type": "array", "items": {"type": "string"}, "description": "argument list"},
+				"env": {"type": "object", "additionalProperties": {"type": "string"},
+					"description": "environment variables for this task; a value of the form secret:NAME is replaced by that stored secret"},
 				"workdir": {"type": "string", "description": "working directory (absolute path; defaults to the home directory)"},
 				"timeout_sec": {"type": "integer", "minimum": 0, "maximum": %d, "description": "the task's own timeout in seconds (0/omitted = no limit, at most %d); this is not the per-call tool timeout"}
 			},
 			"required": ["command"]
 		}`, maxJobTimeoutSec, maxJobTimeoutSec)),
-		Risk: tool.Confirm,
+		Risk:     tool.Confirm,
+		Describe: jobDescribe,
 	}
 }
 
@@ -49,10 +58,11 @@ func (t *jobStart) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 		return tool.Result{}, err
 	}
 	var a struct {
-		Command    string   `json:"command"`
-		Args       []string `json:"args"`
-		WorkDir    string   `json:"workdir"`
-		TimeoutSec int      `json:"timeout_sec"`
+		Command    string            `json:"command"`
+		Args       []string          `json:"args"`
+		Env        map[string]string `json:"env"`
+		WorkDir    string            `json:"workdir"`
+		TimeoutSec int               `json:"timeout_sec"`
 	}
 	if err := decodeArgs(call, &a); err != nil {
 		return tool.Result{}, err
@@ -73,13 +83,45 @@ func (t *jobStart) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 	job, err := jobs.Start(ctx, port.JobSpec{
 		Command: a.Command,
 		Args:    a.Args,
-		WorkDir: wd, // 用校验过的 trim 值（审查修复：尾空格的路径校验通过却启动失败）
+		Env:     a.Env, // 值是 secret:NAME 时由任务管理器取值（命令与台账里只有占位符）
+		WorkDir: wd,    // 用校验过的 trim 值（审查修复：尾空格的路径校验通过却启动失败）
 		Timeout: time.Duration(a.TimeoutSec) * time.Second,
 	})
 	if err != nil {
 		return tool.Result{}, fmt.Errorf("start task: %w", err)
 	}
 	return okResult(fmt.Sprintf("started %s (pid=%d; log is written alongside the task, see job_logs)", job.ID, job.PID)), nil
+}
+
+// jobDescribe 确认摘要：命令行（program + args）一行 + 要注入的密钥名（不含值）。
+//
+// 引用在 command/args 里是 @@secret:NAME@@、在 env 里是 secret:NAME，都只是占位符，
+// 所以这里能放心念名字。与 term_exec 的摘要共用同一个拼装，口径不会两样。
+func jobDescribe(args json.RawMessage) string {
+	var a struct {
+		Command string            `json:"command"`
+		Args    []string          `json:"args"`
+		Env     map[string]string `json:"env"`
+	}
+	if err := json.Unmarshal(args, &a); err != nil {
+		return "" // 参数读不懂就交给默认提示
+	}
+	parts := make([]string, 0, len(a.Args)+1)
+	parts = append(parts, strings.TrimSpace(a.Command))
+	parts = append(parts, a.Args...)
+	line := clipCommand(strings.Join(parts, " "), 200)
+	names := secretref.Collect(a.Command)
+	for _, arg := range a.Args {
+		names = append(names, secretref.Collect(arg)...)
+	}
+	keys := make([]string, 0, len(a.Env))
+	for k, v := range a.Env {
+		if name, ok := strings.CutPrefix(v, "secret:"); ok {
+			keys = append(keys, name+" ("+k+")")
+		}
+	}
+	sort.Strings(keys)
+	return describeCommand(line, append(names, keys...))
 }
 
 // jobList 列出后台任务（Safe）。

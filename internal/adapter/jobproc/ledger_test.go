@@ -18,7 +18,7 @@ import (
 func TestLedgerTracksRunningJob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestLedgerTracksRunningJob(t *testing.T) {
 func TestUnfinishedReportsFinishedJob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestUnfinishedReportsFinishedJob(t *testing.T) {
 func TestUnfinishedTakesAndClears(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestUnfinishedTakesAndClears(t *testing.T) {
 func TestUnfinishedCarriesLogTail(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestUnfinishedCarriesLogTail(t *testing.T) {
 func TestUnfinishedIgnoresBrokenLedger(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}

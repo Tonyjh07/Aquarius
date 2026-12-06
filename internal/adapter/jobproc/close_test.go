@@ -17,7 +17,7 @@ import (
 func TestCloseWaitsForFinishedReaper(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestCloseWaitsForFinishedReaper(t *testing.T) {
 func TestCloseDoesNotWaitForRunningJob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestCloseDoesNotWaitForRunningJob(t *testing.T) {
 func TestCloseIsIdempotentAndStopsNewJobs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir)
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}

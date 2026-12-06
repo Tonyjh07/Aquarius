@@ -139,8 +139,11 @@ func TestTermExecNoSecretStore(t *testing.T) {
 	}
 }
 
-// TestTermExecEnvParams env 里 secret:NAME 换成真值，普通值原样；值不进命令行。
-func TestTermExecEnvParams(t *testing.T) {
+// TestTermExecEnvPassedDown env 原样交给任务管理器，替换在那一层做（SEC-4）。
+//
+// 工具侧的职责是「把占位符递下去」：spec 里留着 secret:NAME，真值由 jobproc 解析。
+// 这样 term_exec 与 job_start 共用一份规则，工具层也不必自己读库。
+func TestTermExecEnvPassedDown(t *testing.T) {
 	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	args := `{"command":"curl -H \"X: $TOKEN\" https://x","env":{"TOKEN":"secret:K","PLAIN":"hello"}}`
@@ -148,8 +151,8 @@ func TestTermExecEnvParams(t *testing.T) {
 		t.Fatalf("execute: %v", err)
 	}
 	spec := jobs.ran[0]
-	if spec.Env["TOKEN"] != "sk-1" {
-		t.Fatalf("Env[TOKEN] = %q, want 真值", spec.Env["TOKEN"])
+	if spec.Env["TOKEN"] != "secret:K" {
+		t.Fatalf("Env[TOKEN] = %q, want 占位符递下去", spec.Env["TOKEN"])
 	}
 	if spec.Env["PLAIN"] != "hello" {
 		t.Fatalf("Env[PLAIN] = %q, want 原样", spec.Env["PLAIN"])
@@ -159,23 +162,17 @@ func TestTermExecEnvParams(t *testing.T) {
 	}
 }
 
-// TestTermExecEnvRejects 环境变量名与 secret: 引用都要校验。
-func TestTermExecEnvRejects(t *testing.T) {
+// TestTermExecEnvUnvalidatedHere env 的合法性由任务管理器判（SEC-4）：工具层只搬运。
+//
+// 这条锁住责任划分——工具层要是又开始自己校验，两处规则迟早对不上。
+func TestTermExecEnvUnvalidatedHere(t *testing.T) {
 	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "v"}}
-	for _, args := range []string{
-		`{"command":"x","env":{"A-B":"v"}}`,
-		`{"command":"x","env":{"1A":"v"}}`,
-		`{"command":"x","env":{"T":"secret:"}}`,
-		`{"command":"x","env":{"T":"secret:a b"}}`,
-		`{"command":"x","env":{"T":"secret:NOPE"}}`,
-	} {
-		if _, err := te.Execute(context.Background(), call(args)); err == nil {
-			t.Fatalf("%s 应被拒", args)
-		}
+	te := &termExec{jobs: jobs}
+	if _, err := te.Execute(context.Background(), call(`{"command":"x","env":{"A-B":"v"}}`)); err != nil {
+		t.Fatalf("工具层不该自己判 env 名：%v", err)
 	}
-	if len(jobs.ran) != 0 {
-		t.Fatalf("非法参数不该执行：%v", jobs.ran)
+	if got := jobs.ran[0].Env["A-B"]; got != "v" {
+		t.Fatalf("Env = %v, want 原样递下去", jobs.ran[0].Env)
 	}
 }
 
@@ -223,7 +220,7 @@ func TestTermDescribeShowsTheReferences(t *testing.T) {
 // 「含某个词就算过」。
 func TestTermDescribeWithoutRefs(t *testing.T) {
 	got := termDescribe(json.RawMessage(`{"command":"  go   test ./...  "}`))
-	want := i18n.Tf("tool.term.describe.line", "command", "go test ./...")
+	want := i18n.Tf("tool.cmd.describe.line", "command", "go test ./...")
 	if got != want {
 		t.Fatalf("摘要 = %q, want %q", got, want)
 	}

@@ -65,9 +65,9 @@ var enAdapterGateTexts = map[string]string{
 	"tool.delegate.describe.scope_default": "in the agent's configured working directory",
 	"tool.delegate.describe.scope_plus":    "{scope}, plus {roots}",
 	"tool.delegate.describe.line":          "Agent {agent}; {scope}; task: {task}",
-	"tool.term.describe.line":              "Command: {command}",
-	"tool.term.describe.with_refs":         "Command: {command}; will inject {count} secret(s): {names}",
-	"tool.term.describe.sep":               ", ",
+	"tool.cmd.describe.line":               "Command: {command}",
+	"tool.cmd.describe.with_refs":          "Command: {command}; will inject {count} secret(s): {names}",
+	"tool.cmd.describe.sep":                ", ",
 
 	// ---- decorate：审计文件与计数转发的内部哨兵（只有测试与诊断看，仍收进表以清干净字面量）。 ----
 	"tool.err.audit_closed": "audit: the file is closed",
