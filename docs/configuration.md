@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-07 @ 8ed68a7 -->
+<!-- docs-sync: 2026-12-08 @ 9a3c553 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -268,7 +268,7 @@ Confirm 仅 full-access 免）。**执行接入已生效**；插件能力授权�
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `limits.max_turns` | int | 32 | 单次请求内"生成+工具"循环上限（终端类多步任务常见 8 轮以上） |
+| `limits.max_turns` | int | 64 | 单次请求内"生成+工具"循环上限。用尽时本轮照常入树（半截工作仍是有效上下文），并提示一句「继续」接着做；「对话」页可改（1–512），改后重启生效 |
 | `limits.max_context_tokens` | int | 256000 | 上下文预算**上限**：实际预算 = min(本值, 当前模型声明的 `context_window`)，见上文「上下文窗口」。硬保底由截断装饰器执行 |
 | `limits.compact_threshold` | float | 0.7 | 触发比例（×max_context_tokens）。`context.manage.compact.threshold` 出现后本键退为兼容别名；两者同时写启动报错，见 §context |
 | `limits.tool_output_chars` | int | 20000 | 工具结果截断 |
@@ -937,7 +937,7 @@ profile 配置 `<data>/profiles/default/config.json`：
   "plugins": {},
   "permissions": { "level": "strict", "unattended": false },
   "limits": {
-    "max_turns": 32,
+    "max_turns": 64,
     "max_context_tokens": 256000,
     "compact_threshold": 0.7,
     "tool_output_chars": 20000,
