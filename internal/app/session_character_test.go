@@ -235,7 +235,7 @@ func TestBuildRequestAppendsTail(t *testing.T) {
 	// 档位行恒在最末（MODE-1），尾部指令排在它前面、仍在历史之后。
 	n := len(req.Messages)
 	last := req.Messages[n-1]
-	if msgText(last) != "Work mode = B (the task)." {
+	if msgText(last) != "Work mode = B (intent)." {
 		t.Fatalf("last message = %+v, want 工作档位行", last)
 	}
 	tail := req.Messages[n-2]
@@ -283,7 +283,7 @@ func TestBuildRequestBlankTailSkipped(t *testing.T) {
 		t.Fatalf("buildRequest: %v", err)
 	}
 	n := len(req.Messages)
-	if msgText(req.Messages[n-1]) != "Work mode = B (the task)." || req.Messages[n-2].Role != port.PromptUser {
+	if msgText(req.Messages[n-1]) != "Work mode = B (intent)." || req.Messages[n-2].Role != port.PromptUser {
 		t.Fatalf("blank tail must not add a message: %+v", req.Messages)
 	}
 }

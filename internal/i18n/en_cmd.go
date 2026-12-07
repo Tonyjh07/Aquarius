@@ -400,7 +400,7 @@ var enCmdTexts = map[string]string{
 	"cmd.mode.desc":      "Work mode a|b|c (session-scoped switch, not persisted)",
 	"cmd.mode.usage":     "[tier]",
 	"cmd.mode.p1.name":   "tier",
-	"cmd.mode.p1.desc":   "a = only asked: the one change named; b = the task: it and its direct consequences; c = the whole job: find what is missing, then do the reversible parts. Permissions are identical in all three",
+	"cmd.mode.p1.desc":   "a = literal: only the change named, and one clarifying question when the words are ambiguous; b = intent: work out what the user wants, then deliver it (default); c = extra: finish the request, then add worthwhile additions, reported separately. Permissions are identical in all three",
 
 	// /help
 	"cmd.help.desc": "List every command (the static catalog plus registered dynamic ones)",

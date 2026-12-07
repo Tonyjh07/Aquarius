@@ -26,11 +26,11 @@ var enRuntimeTexts = map[string]string{
 	"code.catalog":             "tool catalog at that run:",
 	"code.empty":               "no run_code script has run in this session yet.",
 	"clock.switched":           "time perception switched to {mode} (this session only; startup restores the configured mode)",
-	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; this session only) | A only asked: the one change named | B the task: it and its direct consequences | C the whole job: find what is missing, then do the reversible parts",
+	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; this session only) | A literal: only the change named, ask first when ambiguous | B intent: deliver what the user wants (default) | C extra: finish the request, then add worthwhile additions",
 	"mode.switched":            "work mode switched to {tier} {label} (this session only; startup restores the configured tier)",
-	"mode.tier.a":              "only asked",
-	"mode.tier.b":              "the task",
-	"mode.tier.c":              "the whole job",
+	"mode.tier.a":              "literal",
+	"mode.tier.b":              "intent",
+	"mode.tier.c":              "extra",
 	// 英文没有单字可放：chip 仍给代号（刻度在面板里，这枚只要认得出是哪一档）。
 	"mode.err.no_session": "no session yet; send a message or run /new first",
 

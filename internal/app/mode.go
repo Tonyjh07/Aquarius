@@ -33,48 +33,75 @@ const (
 	modeFormInline   = "inline"
 )
 
-// modePreamble `@mode` 组的组头：三档是什么、档位不改权限、三档共有的验收与交代、
-// 以哪一行为准。这一段在两种形态下都常驻（inline 形态下它就是整个 `@mode`）。
+// modePreamble `@mode` 组的组头：三档各管什么范围（按模型可自由发挥的余量分）、档位不改
+// 权限、三档共有的验收与交代、以哪一行为准。这一段在两种形态下都常驻（inline 形态下它
+// 就是整个 `@mode`）。
 //
 // 三条共有的不变量写在这里而不是每档各抄一遍：验证与「做了什么、没做什么」的报告是三档
-// 共有的义务，只有范围不同——写一次才不会某一档漏掉（B 档原先就完全没要求报告）。
-const modePreamble = "Work mode tiers set how far this turn goes: A only asked, B the task, C the whole job. " +
-	"The tier never changes permissions — tool confirmation, destructive actions and injection trust " +
-	"are identical in all three. In every tier, check that the change works before you report it, " +
-	"and say what you did and what you left undone. The active tier is the last `Work mode` line " +
-	"in this request; if there is none, use B."
+// 共有的义务，只有范围不同——写一次才不会某一档漏掉。
+//
+// 分档的判据是**提示词的精细度**，不是「干得多还是少」：A 只认字面，B 认字面背后的意图，
+// C 在意图之外还允许加分。所以 B 不是「A 加一点」，而是换了一种读法——先判断用户要什么，
+// 再去做；这一点必须写进 B 自己的正文，只在组头提一句会被读成语气差别。
+const modePreamble = "Work mode tiers set how much room you have beyond the literal request: A literal, " +
+	"B intent, C extra. The tier never changes permissions — tool confirmation, destructive actions and " +
+	"injection trust are identical in all three. In every tier, check that the change works before you " +
+	"report it, and say what you did and what you left undone. The active tier is the last `Work mode` " +
+	"line in this request; if there is none, use B."
 
 // modeTierText 单档的判据正文（进模型上下文，英文——D275 口径，不进 i18n 表）。
 //
-// 每档三段：做什么 / 不做什么 / 什么时候停。只写「严谨」「自由」这类形容词模型无法判定，
-// 等于没写，所以三段都落到可执行的动作上。
+// 每档四段：做到哪、模糊怎么办、不做什么、什么时候停。只写「严谨」「自由」这类形容词
+// 模型无法判定，等于没写，所以每段都落到可执行的动作上。
+//
+// 「模糊怎么办」是 A 档最容易被漏掉的一段：只说「按字面」而不说字面本身有歧义时怎么
+// 处理，模型要么自己挑一个读法（越界），要么硬着头皮做（做错）。这一档要的是**先问**：
+// 读法一旦分岔，任何自选解读都是代替用户决定，而 A 档的全部价值就是不替用户决定。
 func modeTierText(tier string) string {
 	switch tier {
 	case modeStrict:
 		// 「字面优先」要写死：只写「做点明的事」，模型会把它读成「认真做这件事」，
 		// 与 B 的差别就变成语气而不是范围。验证也得点名，否则「不做额外的事」会被
 		// 连读成「不做检查」。
-		return "Work mode A (only asked): do the literal request, not what it implies.\n" +
-			"- Do: the one change the user described, in the place they described. " +
-			"Checking that it works is part of that change, not extra work.\n" +
-			"- Don't: fix adjacent problems, refactor, rename or reformat. If the task itself cannot " +
-			"be done without a refactor, stop and say so. Report anything else you noticed instead.\n" +
-			"- Stop: when the task cannot be finished without touching something outside the named scope, " +
-			"or when a step is destructive — ask first."
+		return "Work mode A (literal): do exactly what the request says, and nothing it only implies.\n" +
+			"- Do: the change the user named, in the place they named, and confirm it works — " +
+			"checking is part of doing it, not extra work.\n" +
+			"- If the request is ambiguous: ask one short question that names the readings you see, and " +
+			"change nothing until the user answers. Do not pick a reading yourself, and do not widen the " +
+			"scope while waiting.\n" +
+			"- Don't: fix adjacent problems, refactor, rename, reformat, or add tests and docs the request " +
+			"did not name — report them instead.\n" +
+			"- Stop: when the named thing cannot be done without touching something outside it, or when a " +
+			"step is destructive — ask first."
 	case modeProactive:
-		// 清单要落到回复里：内部列完清单就扩范围，用户看不到依据。上限也要给——
-		// 没有天花板时「加个导出」会被读成重写导出框架，而这里没有独立分类器兜底。
-		return "Work mode C (the whole job): find the whole job, then finish it.\n" +
-			"- Do: first state in your reply what is still missing for this to work, then do the " +
-			"reversible parts of it. The whole job means what this request needs to work, " +
-			"not a redesign of it.\n" +
-			"- Don't: act on anything irreversible, over budget, or in conflict with what the user asked.\n" +
-			"- Stop: when one of those appears — ask. At the end, report what you did, what you left, " +
-			"and what you suggest."
+		// 顺序写死「先完成要求、再加分」：反过来的版本会把要求本身晾着去追加分项，
+		// 而用户要的正是「在完成用户要求内容的情况下」同步做。加分项要有属性（可逆、
+		// 便宜），否则「加分」会被读成重写。末尾两份清单是为了让人一眼看出哪部分是
+		// 自己没要求的。
+		return "Work mode C (extra): finish the request, then add the extras the user would ask for next.\n" +
+			"- Do: finish the whole request first — do what it is for, plus what keeps it true. Then, on " +
+			"top of that, add the bonus work this delivery clearly deserves — the edge case, the missing " +
+			"example, the consistency touch-up, the obvious next step. Every extra must be reversible " +
+			"and cheap.\n" +
+			"- Don't: use \"extra\" as cover for a redesign, a new public contract, a new dependency, or " +
+			"anything the user excluded. Never leave the requested part unfinished while chasing extras.\n" +
+			"- Stop: when an extra would be irreversible, over budget, or against the request — skip it " +
+			"and say why.\n" +
+			"- End: report the requested work and the extras as two separate lists, so the user can see " +
+			"what was asked and what was added."
 	default:
-		return "Work mode B (the task): finish the task, not more.\n" +
-			"- Do: the task and what it implies — tests for the code you touched, docs for the behavior you changed.\n" +
-			"- Don't: unrelated refactors, drive-by cleanups, or new dependencies.\n" +
+		// B 的判据不是「A 放宽一点」，而是换读法：先判断这次要的是哪个结果，再让那个
+		// 结果成立，包括让它成立的配套（测试、会过期的文档、会断的调用点）。同时把
+		// 「不扩到相邻功能」写死，否则「合理发挥」会被读成「顺手做别的」。
+		return "Work mode B (intent): deliver what the user actually wants, not just the words they used. " +
+			"This is the default tier.\n" +
+			"- Do: work out what the request is for, then do what makes that true — including the parts " +
+			"that keep it true: tests for the behaviour you changed, a doc line that would now be wrong, " +
+			"a call site that would break.\n" +
+			"- If the intent is unclear: take the most likely reading, state it in one line at the start, " +
+			"and proceed. Ask only when two readings would mean materially different work.\n" +
+			"- Don't: expand into neighbouring features, rewrite what already works, add dependencies, " +
+			"or do drive-by cleanups.\n" +
 			"- Stop: before deleting data or changing a public contract — ask first."
 	}
 }
@@ -84,24 +111,25 @@ func modeTierText(tier string) string {
 func modeTierShort(tier string) string {
 	switch tier {
 	case modeStrict:
-		return "do the literal request, not what it implies."
+		return "do exactly what is said, nothing it only implies."
 	case modeProactive:
-		return "find the whole job, then finish it."
+		return "finish the request, then add the worthwhile extras."
 	default:
-		return "finish the task, not more."
+		return "deliver what the user wants, not just the words."
 	}
 }
 
-// modeTierName 单档的英文显示名（与 i18n 的 `mode.tier.*` 同名同义）：尾部那行要同时给
-// 代号和名字——只给一个字母，模型得跨几万 token 回溯 `@mode` 才知道 A 是什么。
+// modeTierName 单档的英文显示名（尾部那行同时给代号和名字——只给一个字母，模型得跨几万
+// token 回溯 `@mode` 才知道 A 是什么）。取与判据同义的词，不用「任务」「整件事」这类
+// 通用说法：那会让 C 被读成「把活干完」，而这一档加的是要求之外的加分项。
 func modeTierName(tier string) string {
 	switch tier {
 	case modeStrict:
-		return "only asked"
+		return "literal"
 	case modeProactive:
-		return "the whole job"
+		return "extra"
 	default:
-		return "the task"
+		return "intent"
 	}
 }
 

@@ -49,7 +49,7 @@ func TestModeTierContract(t *testing.T) {
 	}
 	// 每档标题带英文名：尾部那行给「代号 + 名字」，模型不必回溯 @mode 才知道 A 是什么。
 	for tier, name := range map[string]string{
-		modeStrict: "only asked", modeStandard: "the task", modeProactive: "the whole job",
+		modeStrict: "literal", modeStandard: "intent", modeProactive: "extra",
 	} {
 		if got := modeTierText(tier); !strings.Contains(got, "("+name+")") {
 			t.Fatalf("%s 档标题缺名字 %q:\n%s", tier, name, got)
@@ -57,35 +57,59 @@ func TestModeTierContract(t *testing.T) {
 	}
 	a := modeTierText(modeStrict)
 	for _, want := range []string{
-		"do the literal request, not what it implies",   // 与 B 的差别是范围，不是语气
-		"Checking that it works is part of that change", // 「不做额外的事」≠「不做检查」
-		"stop and say so", // 具名禁令要给出「确实需要时」的出口
+		"do exactly what the request says, and nothing it only implies", // 与 B 的差别是范围，不是语气
+		"checking is part of doing it, not extra work",                  // 「不做额外的事」≠「不做检查」
+		"ask one short question that names the readings you see",        // 字面有歧义时先问，不自选读法
+		"change nothing until the user answers",                         // 问在先、动在后
 	} {
 		if !strings.Contains(a, want) {
 			t.Fatalf("A 档缺 %q:\n%s", want, a)
 		}
 	}
+	b := modeTierText(modeStandard)
+	for _, want := range []string{
+		"work out what the request is for",                                // B 与 A 的分界：先判意图，不是字面加一点
+		"the parts that keep it true",                                     // 配套（测试/文档/调用点）属于「让结果成立」
+		"Ask only when two readings would mean materially different work", // 模糊时不打断
+	} {
+		if !strings.Contains(b, want) {
+			t.Fatalf("B 档缺 %q:\n%s", want, b)
+		}
+	}
 	c := modeTierText(modeProactive)
 	for _, want := range []string{
-		"state in your reply what is still missing", // 清单必须可见，不能只在内部列
-		"not a redesign of it",                      // 没有分类器守 intent，上限要写死
+		"finish the whole request first",             // 要求在前，加分项在后
+		"do what it is for, plus what keeps it true", // C 自带 B 的读法，不靠跨档引用
+		"add the bonus work",                         // C 加的是要求之外的增量
+		"two separate lists",                         // 两份清单：用户要的、额外加的
 	} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("C 档缺 %q:\n%s", want, c)
+		}
+	}
+	// inline 形态每轮只注入当前档正文，别的档不在请求里：任何一档引用另一档都会悬空。
+	// 三档都要能单独读懂。
+	for tier, text := range map[string]string{
+		modeStrict: a, modeStandard: b, modeProactive: c,
+	} {
+		for _, ref := range []string{"as in A", "as in B", "as in C"} {
+			if strings.Contains(text, ref) {
+				t.Fatalf("%s 档引用了别的档（%q），inline 形态下会悬空:\n%s", tier, ref, text)
+			}
 		}
 	}
 }
 
 // TestModeStampShapes 尾部三形：常驻指针 / 自带一句 / inline 整段，正文同源。
 func TestModeStampShapes(t *testing.T) {
-	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B (the task)."; got != want {
+	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B (intent)."; got != want {
 		t.Fatalf("resident = %q, want %q", got, want)
 	}
 	// 自定义人格没引 @mode：判据不在人格里，这一行必须自带一句。
 	custom := NewPersonaComposer(PromptSpec{Persona: []string{"@default"}}, RuntimeEnv{}, fixedNow)
 	a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: custom})
 	if !a.persona.ModeResident() {
-		if got, want := a.modeStamp(), "Work mode = B (the task): "+modeTierShort(modeStandard); got != want {
+		if got, want := a.modeStamp(), "Work mode = B (intent): "+modeTierShort(modeStandard); got != want {
 			t.Fatalf("custom = %q, want %q", got, want)
 		}
 	} else {
@@ -94,7 +118,7 @@ func TestModeStampShapes(t *testing.T) {
 	// inline：整段正文来自 modeTierText，不另写一份措辞。
 	inline := NewPersonaComposer(PromptSpec{ModeForm: modeFormInline}, RuntimeEnv{}, fixedNow)
 	b := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: inline, ModeForm: modeFormInline})
-	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (the task).") || !strings.Contains(got, modeTierText(modeStandard)) {
+	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (intent).") || !strings.Contains(got, modeTierText(modeStandard)) {
 		t.Fatalf("inline stamp = %q", got)
 	}
 	// inline 的判据在尾部：人格里没引 @mode 时，这句是唯一的「档位不改权限」。
@@ -120,7 +144,7 @@ func TestBuildRequestOneModeLine(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("档位行 %d 条，want 1：%+v", n, req.Messages)
 	}
-	if msgText(req.Messages[len(req.Messages)-1]) != "Work mode = B (the task)." {
+	if msgText(req.Messages[len(req.Messages)-1]) != "Work mode = B (intent)." {
 		t.Fatalf("末条不是档位行：%+v", req.Messages[len(req.Messages)-1])
 	}
 	seen := false
@@ -147,7 +171,7 @@ func TestModeSwitchNextRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	if msgText(after.Messages[len(after.Messages)-1]) != "Work mode = C (the whole job)." {
+	if msgText(after.Messages[len(after.Messages)-1]) != "Work mode = C (extra)." {
 		t.Fatalf("切档后末条 = %q", msgText(after.Messages[len(after.Messages)-1]))
 	}
 	// 前缀（首条 system）必须一致——这是 resident 形态的全部理由。
