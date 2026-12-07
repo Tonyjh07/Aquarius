@@ -23,6 +23,10 @@ var enGuiCommonTexts = map[string]string{
 	"ui.common.post_dropped": "The UI was busy; that action was not submitted, click again",
 	"ui.common.none":         "None",
 	"ui.common.unset":        "Not set",
+	"ui.effort.minimal":      "Minimal",
+	"ui.effort.low":          "Low",
+	"ui.effort.medium":       "Medium",
+	"ui.effort.high":         "High",
 	"ui.common.unwired":      "Not wired yet (read-only placeholder)",
 	// List separator used when the UI joins "A, B, C" (D275: no literals in source).
 	"ui.common.list_sep": ", ",

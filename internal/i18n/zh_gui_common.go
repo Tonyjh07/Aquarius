@@ -29,7 +29,12 @@ var zhGuiCommonTexts = map[string]string{
 	"ui.common.post_dropped": "界面正忙，这条操作没投出去，请再点一次",
 	"ui.common.none":         "无",
 	"ui.common.unset":        "未设",
-	"ui.common.unwired":      "当前不可用（只读占位）",
+	// 推理强度的四档档名（取值是协议字符串，界面显示用这四个词；设置页与旋钮面板共用）。
+	"ui.effort.minimal": "极低",
+	"ui.effort.low":     "低",
+	"ui.effort.medium":  "中",
+	"ui.effort.high":    "高",
+	"ui.common.unwired": "当前不可用（只读占位）",
 	// ui.common.list_sep 列表分隔符：界面里拼「A、B、C」用，别在源码里写死（D275 规则）。
 	"ui.common.list_sep": "、",
 }

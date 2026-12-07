@@ -361,7 +361,11 @@ var (
 
 // effortLevels 推理档位展示名（D34）：首项 = 未设（键值 "" = 清除态）。
 func effortLevels() []string {
-	return []string{i18n.T("ui.common.unset"), "minimal", "low", "medium", "high"}
+	return []string{
+		i18n.T("ui.common.unset"),
+		i18n.T("ui.effort.minimal"), i18n.T("ui.effort.low"),
+		i18n.T("ui.effort.medium"), i18n.T("ui.effort.high"),
+	}
 }
 
 // themeLevels 主题档展示名（§15.4/D61）。

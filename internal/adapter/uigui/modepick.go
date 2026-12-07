@@ -285,11 +285,11 @@ func (u *UI) drawKnobPanel(gtx layout.Context, absY int, chip image.Rectangle) {
 
 	eff := i18n.T("ui.common.unset")
 	if cur := u.currentEffort(); cur != "" {
-		eff = cur
+		eff = i18n.T("ui.effort." + cur)
 	}
 	u.effortTrackWin = lay.effort.track.Add(image.Pt(0, absY))
 	u.drawKnobSection(gtx, lay.effort, i18n.T("ui.knob.title_effort"), eff,
-		effortTiers, u.effortIndex(), len(modeTiers), p.meter[:], true)
+		effortTierLabels(), u.effortIndex(), len(modeTiers), p.meter[:], true)
 
 	// 权限段不画节点连线（D376）：只留四个点。点档仍要过确认卡，见 pickLevelFromKnob。
 	perm := u.currentPermLevel()
@@ -325,6 +325,15 @@ func permTierLabels() []string {
 	out := make([]string, len(permLevels))
 	for i, lv := range permLevels {
 		out[i] = i18n.T("ui.perm.short." + lv)
+	}
+	return out
+}
+
+// effortTierLabels 四档强度的展示名（刻度两端的档名）：取值是协议字符串，显示走文案表。
+func effortTierLabels() []string {
+	out := make([]string, len(effortTiers))
+	for i, t := range effortTiers {
+		out[i] = i18n.T("ui.effort." + t)
 	}
 	return out
 }
