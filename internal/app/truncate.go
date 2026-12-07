@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -15,6 +16,27 @@ const defaultToolOutputChars = 20000
 
 // toolClippedNote 随请求发给模型的省略标注：进入模型上下文的字符串一律英文。
 const toolClippedNote = "\n[tool output clipped]"
+
+// truncateNoteFmt 截断后给模型的交代（`context.manage` 截断档）：模型看到的历史从中间
+// 开始，而它分不清「宿主裁掉了」与「对话本来就从这开始」。不说这一句，它会把缺失当成
+// 事实（否认之前说过的话，或把已经答过的问题再问一遍）。与压缩摘要的
+// `[Conversation summary of earlier turns; ...]` 同一个思路：省略要留痕。
+const truncateNoteFmt = "\n\n[Host note: %d earlier messages are not shown because they did " +
+	"not fit the context window. This conversation does not start at the first message you " +
+	"see; if something from before that point matters, ask the user.]"
+
+// appendTruncateNote 把交代拼到首条 system 末尾，并记一段标签给 `/context` 看。
+// 不改条数与角色：插入一条独立 system 会在部分端点被判非法，而动 user 消息又会
+// 让「这是用户说的」失真，附在 persona 之后是同一处、同一类的追加（与常驻声明同法）。
+func appendTruncateNote(req *port.GenerateRequest, marks []sectionMark, omitted int) []sectionMark {
+	if omitted <= 0 || len(req.Messages) == 0 || req.Messages[0].Role != port.PromptSystem {
+		return marks
+	}
+	part := len(req.Messages[0].Content)
+	req.Messages[0].Content = append(req.Messages[0].Content,
+		port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(truncateNoteFmt, omitted)})
+	return append(marks, sectionMark{Msg: 0, Part: part, Kind: labelTruncated})
+}
 
 // applyTruncate 按配置的策略与参数裁一轮请求。cause 非空 = compact 失败后的回退，
 // 提示语带上原因；空 = truncate 档主动裁剪。
@@ -46,6 +68,8 @@ func (a *Agent) applyTruncate(ctx context.Context, req port.GenerateRequest, mar
 	}
 	// 裁剪改变了本轮模型看到的内容 → 必须立刻可见。
 	_ = a.ui.Emit(ctx, port.NoticeEvent{Text: text, Attention: true})
+	// 用户看到的提示只说「裁了多少」；模型那侧还得知道「历史不是从这开始」。
+	marks = appendTruncateNote(&req, marks, omitted)
 
 	ne, _ := a.est.Estimate(ctx, req)
 	if ne >= a.maxCtx {

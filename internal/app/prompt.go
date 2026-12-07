@@ -547,6 +547,9 @@ const (
 	// labelDeferred 折叠工具的隐藏目录（TSC-4，尾部 system）：它随激活集合变化，与
 	// clock / mode 一样不进前缀稳定性口径。
 	labelDeferred = "deferred"
+	// labelTruncated 截断交代（`context.manage` 截断档）：附在首条 system 末尾，说明
+	// 前面有消息被宿主丢掉。与 note 同位置，但只在真裁过时出现。
+	labelTruncated = "truncated"
 )
 
 // assemblePath 把 Path() 装配为模型消息序列（§7.1，含 D21 水位裁剪）：

@@ -229,6 +229,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.tool.cap_granted":       "已预授权（省一次确认，不等于绕过风险）",
 	"ui.settings.tool.hint.think":        "思考草稿工具：模型用原生思考草稿空间",
 	"ui.settings.tool.hint.compact":      "禁用后模型失去自管理上下文能力（自动压缩与 /compact 仍在）",
+	"ui.settings.tool.hint.compact_off":  "当前上下文管理档为「不处理」，模型侧不提供此工具（/compact 仍可用）",
 	"ui.settings.tool.status.ready":      "已连接",
 	"ui.settings.tool.status.connecting": "连接中",
 	"ui.settings.tool.status.failed":     "首连失败",

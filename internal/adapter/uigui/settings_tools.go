@@ -303,7 +303,12 @@ func (f *settingsForm) builtinToolRow(gtx layout.Context, th *material.Theme, b 
 	case "think":
 		hint = i18n.T("ui.settings.tool.hint.think")
 	case "context_compact":
+		// 档位为「不处理」时这个工具在模型面被摘掉（app 的 dropCompactTool）：开关
+		// 仍写着「启用」，页面得说清它此刻并没有交给模型，否则用户以为拨了没反应。
 		hint = i18n.T("ui.settings.tool.hint.compact")
+		if contextModeNorm(f.snap.ContextMode) == "none" {
+			hint = i18n.T("ui.settings.tool.hint.compact_off")
+		}
 	}
 	action := i18n.T("ui.common.disable")
 	if !b.Enabled {

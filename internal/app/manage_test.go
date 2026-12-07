@@ -122,6 +122,13 @@ func TestManageTruncateCuts(t *testing.T) {
 	if !hasNotice(rec.events, "已省略") {
 		t.Fatalf("裁剪不可见: %v", eventNames(rec.events))
 	}
+	// 用户看到「已省略 N 条」还不够：模型那侧得知道历史不是从这开始，否则它会把
+	// 「看不到」当成「没发生」。
+	sys := llm.requests[0].Messages[0]
+	last := sys.Content[len(sys.Content)-1].Text
+	if !strings.Contains(last, "earlier messages are not shown") {
+		t.Fatalf("模型没收到截断交代: %q", last)
+	}
 }
 
 // TestRecentTurnFloor keep_recent_turns 保护最近 N 轮：floor 是第 N 条 user 的下标，
@@ -248,5 +255,37 @@ func TestContextManageLine(t *testing.T) {
 	compact := render(ManageCompact)
 	if want := i18n.Tf("session.ctx.manage_compact", "at", compact.at); !strings.Contains(compact.text, want) {
 		t.Fatalf("compact 档缺 %q:\n%s", want, compact.text)
+	}
+}
+
+// TestAppendTruncateNote 截断交代的落点与边界：只附在首条 system 末尾、记一段标签，
+// 没裁过或首条不是 system 时一个字都不动（请求体的「无变化」口径不能被它破坏）。
+func TestAppendTruncateNote(t *testing.T) {
+	req := func(role port.PromptRole) port.GenerateRequest {
+		return port.GenerateRequest{Messages: []port.PromptMessage{
+			{Role: role, Content: []port.PromptPart{{Kind: port.PromptText, Text: "persona"}}},
+		}}
+	}
+	r := req(port.PromptSystem)
+	marks := appendTruncateNote(&r, nil, 3)
+	if len(r.Messages[0].Content) != 2 {
+		t.Fatalf("交代没附上: %d 段", len(r.Messages[0].Content))
+	}
+	if got := r.Messages[0].Content[1].Text; !strings.Contains(got, "3 earlier messages") {
+		t.Errorf("条数没写进去: %q", got)
+	}
+	if len(marks) != 1 || marks[0].Kind != labelTruncated || marks[0].Msg != 0 || marks[0].Part != 1 {
+		t.Errorf("标签 = %+v", marks)
+	}
+
+	// 没裁过：不加段、不留标签。
+	r = req(port.PromptSystem)
+	if marks := appendTruncateNote(&r, nil, 0); len(marks) != 0 || len(r.Messages[0].Content) != 1 {
+		t.Errorf("omitted=0 动了请求: marks=%d parts=%d", len(marks), len(r.Messages[0].Content))
+	}
+	// 首条不是 system：没有可附的位置，也不该新插一条消息（部分端点会拒）。
+	r = req(port.PromptUser)
+	if marks := appendTruncateNote(&r, nil, 5); len(marks) != 0 || len(r.Messages) != 1 {
+		t.Errorf("下了非 system 首条: marks=%d msgs=%d", len(marks), len(r.Messages))
 	}
 }

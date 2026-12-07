@@ -228,6 +228,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.tool.cap_granted":       "Pre-authorized (saves one confirmation; does not bypass the risk)",
 	"ui.settings.tool.hint.think":        "Draft-thinking tool: the model uses native reasoning scratch space",
 	"ui.settings.tool.hint.compact":      "Disabling removes the model's ability to manage its own context (auto-compaction and /compact still work)",
+	"ui.settings.tool.hint.compact_off":  "Context management is set to None, so this tool is not offered to the model (/compact still works)",
 	"ui.settings.tool.status.ready":      "Connected",
 	"ui.settings.tool.status.connecting": "Connecting",
 	"ui.settings.tool.status.failed":     "First connect failed",
