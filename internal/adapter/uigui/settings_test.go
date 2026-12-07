@@ -8,6 +8,7 @@ package uigui
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -653,4 +654,63 @@ func newTestForm(t *testing.T) *settingsForm {
 		ApplySettings: func(p SettingsPatch) ([]port.Command, error) { return nil, nil },
 	})
 	return newSettingsForm(u)
+}
+
+// TestMaxTurnsBoundsHeadless 最大轮数在表单侧就拦住 0 与超限。为什么要有上界：每轮是
+// 一次请求，手滑填个 99999 等于把「什么时候停」交给模型自己判断（缺省 64 的来历见
+// app.defaultMaxTurns）。
+func TestMaxTurnsBoundsHeadless(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	cases := []string{"0", "-1", strconv.Itoa(port.SettingsMaxTurnsMax + 1), "abc"}
+	for _, v := range cases {
+		t.Run(v, func(t *testing.T) {
+			called := false
+			u := newHeadless(t, Options{
+				Settings: func() SettingsSnapshot {
+					return SettingsSnapshot{Model: "m1", Theme: "system", MaxTurns: 64}
+				},
+				ApplySettings: func(SettingsPatch) ([]port.Command, error) { called = true; return nil, nil },
+			})
+			f := newSettingsForm(u)
+			f.maxTurns.SetText(v)
+			u.saveSettings(f)
+			if called {
+				t.Fatalf("%q 不该触达写回调", v)
+			}
+			want := i18n.Tf("ui.settings.err.max_turns", "max", port.SettingsMaxTurnsMax)
+			if !f.err || !strings.Contains(f.status, want) {
+				t.Fatalf("反馈 = (%v, %q), want 含 %q", f.err, f.status, want)
+			}
+		})
+	}
+}
+
+// TestMaxTurnsNeedsRestart 最大轮数改动要提示重启，改成同一个值则不提示。
+// 为什么单独测：它是装配期读的（Agent 构造时取一次），漏判会让人以为下一轮就按新值跑。
+func TestMaxTurnsNeedsRestart(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	run := func(v string) (SettingsPatch, *settingsForm) {
+		var got SettingsPatch
+		u := newHeadless(t, Options{
+			Settings: func() SettingsSnapshot {
+				return SettingsSnapshot{Model: "m1", Theme: "system", MaxTurns: 64}
+			},
+			ApplySettings: func(p SettingsPatch) ([]port.Command, error) { got = p; return nil, nil },
+		})
+		f := newSettingsForm(u)
+		f.maxTurns.SetText(v)
+		u.saveSettings(f)
+		if f.err {
+			t.Fatalf("%q 保存失败: %s", v, f.status)
+		}
+		return got, f
+	}
+	if got, f := run("96"); got.MaxTurns != 96 || !strings.Contains(f.status, i18n.T("ui.settings.act.saved_restart")) {
+		t.Fatalf("改成 96：patch=%d status=%q", got.MaxTurns, f.status)
+	}
+	if got, f := run("64"); got.MaxTurns != 64 || strings.Contains(f.status, i18n.T("ui.settings.act.saved_restart")) {
+		t.Fatalf("保持 64：patch=%d status=%q", got.MaxTurns, f.status)
+	}
 }

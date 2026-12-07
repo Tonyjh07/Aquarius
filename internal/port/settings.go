@@ -296,6 +296,11 @@ const (
 	// characters.lore.scan_depth 同界。
 	SettingsLoreScanMax = 100
 
+	// SettingsMaxTurnsMax 单轮"生成 + 工具"循环的界面上限。上限本身是「别让一次手滑把
+	// 循环变成不限次」——每轮一次请求，填个 99999 等于把账单交给模型的自我判断。缺省 64
+	// 已经覆盖长任务（见 app.defaultMaxTurns 的来历），512 是「明知很长还要跑」的人为上限。
+	SettingsMaxTurnsMax = 512
+
 	// SettingsBackupKeepMin/Max 会话树保留的备份代数（D254）。至少一代，否则等于没有
 	// 兜底；上限 20 是「够用但不至于把磁盘塞满」的粗界。配置侧只在 `< 1` 时回落默认 3，
 	// 手改 config 写更大的值仍按原值走——这里限的是界面入口。

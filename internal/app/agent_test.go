@@ -477,6 +477,16 @@ func TestRunMaxTurns(t *testing.T) {
 	if names := eventNames(rec.events); len(names) > 0 && names[len(names)-1] == "error" {
 		t.Fatalf("events = %v, agent 不直接发 ErrorEvent（装配根统一上抛）", names)
 	}
+	// 撞线提示必须自带 Attention：错误事件进折叠条（D323），而「这轮只做了一半、发一句
+	// 继续」是用户必须立刻看见的那一句。
+	last := rec.events[len(rec.events)-1]
+	notice, ok := last.(port.NoticeEvent)
+	if !ok || !notice.Attention {
+		t.Fatalf("最后一个事件 = %#v, want NoticeEvent{Attention:true}", last)
+	}
+	if !strings.Contains(notice.Text, "2") {
+		t.Fatalf("提示里应带轮数: %q", notice.Text)
+	}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
 	}

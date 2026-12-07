@@ -126,6 +126,11 @@ func restartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
 	if p.DeferSet && (!slices.Equal(p.DeferFold, snap.DeferFold) || !slices.Equal(p.DeferUnfold, snap.DeferUnfold)) {
 		return true
 	}
+	// 最大轮数在装配期交给 Agent（boot 构造时读一次），保存后要重启才换。
+	// 原来漏了这一项：改完只说「已保存」，用户以为下一轮就按新值跑。
+	if p.MaxTurns != 0 && p.MaxTurns != snap.MaxTurns {
+		return true
+	}
 	// 会话与文档 / 角色 / 工具目录 / 日志级别 / 三键：同样都是装配期读的项。
 	if p.TitleEnabled != nil && *p.TitleEnabled != snap.TitleEnabled {
 		return true
@@ -417,8 +422,9 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	p.TTS = f.tts.Value
 	if v := strings.TrimSpace(f.maxTurns.Text()); v != "" {
 		n, perr := strconv.Atoi(v)
-		if perr != nil || n < 0 {
-			return SettingsPatch{}, errors.New(i18n.T("ui.settings.err.max_turns"))
+		if perr != nil || n < 1 || n > port.SettingsMaxTurnsMax {
+			return SettingsPatch{}, fmt.Errorf("%s", i18n.Tf("ui.settings.err.max_turns",
+				"max", port.SettingsMaxTurnsMax))
 		}
 		p.MaxTurns = n
 	}

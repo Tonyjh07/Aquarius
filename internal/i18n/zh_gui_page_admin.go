@@ -231,7 +231,7 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.chat.inject_date_hint":        "跨日时补一条今天的日期；关掉后模型只有会话开始时那天，会过期",
 	"ui.page.chat.section_limits":          "限额",
 	"ui.page.chat.max_turns":               "最大轮数",
-	"ui.page.chat.max_turns_hint":          "单次提问的工具调用轮数上限（空 = 保持）",
+	"ui.page.chat.max_turns_hint":          "一次提问里最多连续调几轮工具；用尽了本轮会停下（空 = 保持，缺省 64）",
 	"ui.page.chat.max_ctx":                 "上下文上限",
 	"ui.page.chat.max_ctx_hint":            "tokens；三档都按这个值算预算（不处理档到上限直接拦停，压缩与截断档按它留余量；空 = 保持）",
 	"ui.page.chat.compact":                 "压缩阈值",

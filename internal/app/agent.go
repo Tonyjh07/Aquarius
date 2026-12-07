@@ -42,7 +42,13 @@ func (e *maxTurnsError) Is(target error) bool {
 }
 
 // defaultMaxTurns Config.MaxTurns <= 0 时的默认值（§8 limits.max_turns；D196）。
-const defaultMaxTurns = 32
+//
+// 32 → 64（2026-12-07，本仓第一例真实工作用例 01M98EJS 撞线）：一次「读仓库 + 写单页 +
+// 截图核对」的活，32 轮在核对阶段就用完了，其中十余轮耗在无头浏览器与 shell 语法上；
+// 撞线时页面已经写完，只差把截图看清楚。这类多步任务的实际用量远高于「8 轮够用」的旧口径。
+// 代价是线性的（每轮一次请求），所以只翻一倍：真跑长任务的人自己会调上去（上限见
+// port.SettingsMaxTurnsMax）。
+const defaultMaxTurns = 64
 
 // Deps Agent 依赖（全部端口，测试注入替身）。
 type Deps struct {
@@ -72,7 +78,7 @@ type Config struct {
 	// 每轮装配时现取——模型可被 /model 热切换，逐模型覆盖得跟着名字走。
 	SamplingFor func(model string) port.Sampling
 	Budget      port.TokenBudget
-	MaxTurns    int // <=0 = 32
+	MaxTurns    int // <=0 = defaultMaxTurns
 	// ToolOutputChars 单条工具结果的字符上限（config limits.tool_output_chars）。
 	// tool_first 策略据此把超长结果再压一档；<=0 用内置默认 20000。
 	ToolOutputChars int
@@ -463,6 +469,13 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 	if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeDone); cerr != nil {
 		return fmt.Errorf("%w (commit failed: %v)", ErrMaxTurns, cerr)
 	}
+	// 这条提示必须看得见（Attention=true）：撞线时本轮只做了一半，而错误事件的归宿是折叠条
+	// （D323）——用户会以为任务失败，不知道该说一句「继续」。节点终态仍是 done（半截工作
+	// 在树里是有效上下文），所以能接着跑的前提只能靠这句话交代。
+	_ = a.ui.Emit(ctx, port.NoticeEvent{
+		Text:      i18n.Tf("agent.notice.max_turns", "n", a.maxTurns),
+		Attention: true,
+	})
 	return &maxTurnsError{n: a.maxTurns}
 }
 

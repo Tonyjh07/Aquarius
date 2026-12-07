@@ -117,6 +117,7 @@ var enAgentTexts = map[string]string{
 	"agent.err_no_clock":           "Clock dependency is nil",
 	"agent.err.max_turns":          "agent: ran out of turns",
 	"agent.err.max_turns_count":    "agent: ran out of turns ({n})",
+	"agent.notice.max_turns":       "This turn used all {n} tool rounds and stopped before the work was done. Send another message (for example \"continue\") to pick it up, or raise Max turns on the chat page.",
 
 	// 上下文装配
 	"prompt.err_read_attachment": "read attachment {name}",

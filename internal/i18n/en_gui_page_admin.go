@@ -234,7 +234,7 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.chat.inject_date_hint":        "A fresh date when the session crosses midnight; with this off the model keeps the date from when the session started",
 	"ui.page.chat.section_limits":          "Limits",
 	"ui.page.chat.max_turns":               "Max turns",
-	"ui.page.chat.max_turns_hint":          "Tool-call rounds per request (empty = keep current)",
+	"ui.page.chat.max_turns_hint":          "Tool rounds in one request; the turn stops when they run out (empty = keep current, default 64)",
 	"ui.page.chat.max_ctx":                 "Context limit",
 	"ui.page.chat.max_ctx_hint":            "Tokens; every mode budgets against this value (None blocks at the limit, Compact/Truncate size their room by it; empty = keep current)",
 	"ui.page.chat.compact":                 "Compact threshold",

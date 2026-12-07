@@ -120,6 +120,7 @@ var zhAgentTexts = map[string]string{
 	"agent.err_no_clock":           "Clock 依赖为空",
 	"agent.err.max_turns":          "agent: 超过最大轮次数",
 	"agent.err.max_turns_count":    "agent: 超过最大轮次数（{n}）",
+	"agent.notice.max_turns":       "这一轮用完了 {n} 轮工具调用，活还没做完就停在这里。发一句「继续」接着做，或到「对话」页把「最大轮数」调大。",
 
 	// 上下文装配
 	"prompt.err_read_attachment": "读取附件 {name}",

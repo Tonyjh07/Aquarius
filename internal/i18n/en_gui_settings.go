@@ -66,7 +66,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.err.win_width":         "Window width must be a non-negative pixel value",
 	"ui.settings.err.win_height":        "Window height must be a non-negative pixel value",
 	"ui.settings.err.hotkey":            "Invalid hotkey",
-	"ui.settings.err.max_turns":         "Max turns must be a non-negative integer",
+	"ui.settings.err.max_turns":         "Max turns must be an integer between 1 and {max}",
 	"ui.settings.err.max_ctx":           "Context limit must be a non-negative integer",
 	"ui.settings.err.compact":           "Compact threshold must be a decimal between {min} and {max}",
 	"ui.settings.err.keep_turns":        "Kept turns must be an integer between 0 and {max}",

@@ -67,7 +67,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.err.win_width":         "窗口宽须为非负像素数值",
 	"ui.settings.err.win_height":        "窗口高须为非负像素数值",
 	"ui.settings.err.hotkey":            "快捷键非法",
-	"ui.settings.err.max_turns":         "最大轮数须为非负整数",
+	"ui.settings.err.max_turns":         "最大轮数须为 1–{max} 的整数",
 	"ui.settings.err.max_ctx":           "上下文上限须为非负整数",
 	"ui.settings.err.compact":           "压缩阈值须为 {min}–{max} 的小数",
 	"ui.settings.err.keep_turns":        "保留轮数须为 0–{max} 的整数",
