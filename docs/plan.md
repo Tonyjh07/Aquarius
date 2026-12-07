@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-07 @ 27b104e -->
+<!-- docs-sync: 2026-12-07 @ ed5c430 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -276,13 +276,14 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - guide 新写「工作模式与推理强度」一节：三档各管什么、切档只影响本会话、强度四档与「未设」；
 - usage 补 `tool_search` 与 `/mode`；roadmap 补工具按需检索（TSC）一行。
 
-### 批 2 · 设置页四项（L，未开始）
+### 批 2 · 设置页四项（L，已完成 2026-12-07）
 
 1. **「对话」页加上下文管理三档**（`context.manage.mode` = none / truncate / compact）与
    truncate 策略、保留轮数；**同时修一个真实缺陷**：该页「压缩阈值」写的是
    `limits.compact_threshold`，档位不是 `compact` 时这个值不起作用，页面却仍写「占用超阈值触发
-   自动压缩」——档位切走后这一行是假的，要按档位换文案或置灰。
-2. **注入开关**（`context.disabled` 的 note / date_note 两项）：给一段总开关 + 两个子项。
+   自动压缩」——档位切走后这一行是假的。已改成**按档位换文案**（非 compact 档写「不自动压缩，
+   值仍然保存」）。
+2. **注入开关**（`context.disabled` 的 note / date_note 两项）：一段总开关 + 两个子项。
 3. **图错回写开关**（`ui.diagram.repair` = auto / off）：现在只有 config，连命令都没有；
    `/redraw` 是手动重画，关不掉自动回写。
 4. **工具折叠**（`tools.defer` 默认折叠 `mcp:*`、`ptc.catalog_tokens`、`ptc.pinned`）：至少给
