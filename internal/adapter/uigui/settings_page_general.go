@@ -29,7 +29,7 @@ func (generalPage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.general.section.perm")), {kind: rowPerm}, {kind: rowUnattended},
 		sec(i18n.T("ui.page.general.section.appearance")),
 		{kind: rowLang}, {kind: rowPlaceholder}, {kind: rowHotkey}, {kind: rowTheme}, {kind: rowScale},
-		{kind: rowFontSize}, {kind: rowWinSize},
+		{kind: rowFontSize}, {kind: rowWinSize}, {kind: rowDiagramRepair},
 		sec(i18n.T("ui.page.general.section.output")), {kind: rowNotify}, {kind: rowTTS},
 		sec(i18n.T("ui.page.general.section.storage")), {kind: rowBackupKeep}, {kind: rowDataWipe},
 	}
@@ -132,6 +132,13 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 				"min", port.SettingsFontSizeMin, "max", port.SettingsFontSizeMax))), true
 	case rowWinSize:
 		return fieldRow(gtx, th, i18n.T("ui.page.general.win_size_label"), sizeRow(gtx, th, &f.winW, &f.winH)), true
+	case rowDiagramRepair:
+		return fieldRow(gtx, th, i18n.T("ui.page.general.diagram_repair_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.diagramRepair, i18n.T("ui.page.general.diagram_repair_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.general.diagram_repair_hint"))),
+			)
+		}), true
 	case rowNotify:
 		return paperCheckBox(th, &f.notify, i18n.T("ui.page.general.notify_check"))(gtx), true
 	case rowTTS:

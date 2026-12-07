@@ -85,6 +85,17 @@ func selectBtn(th *material.Theme, c *selectField) layout.Widget {
 	}
 }
 
+// hintBeside 控件右侧的说明文字（选择器行与开关行共用；与工具页 mode 行的排版一致）。
+func hintBeside(th *material.Theme, text string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			l := material.Body2(th, text)
+			l.Color = paperOf().text3
+			return l.Layout(gtx)
+		})
+	}
+}
+
 // fillFieldBg 输入框底衬：Paper 的「下沉面 + 1dp hairline」。
 //
 // Gio 没有描边，靠「先铺满描边色、再内缩 1dp 铺底色」画出真正的空心框——直接给透明

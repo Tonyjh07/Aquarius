@@ -165,6 +165,10 @@ var enCmdAdminTexts = map[string]string{
 	"cmd.settings.err.lang":              "Recording language must be auto-detect, Chinese or English",
 	"cmd.settings.err.raw_json":          "JSON parse failed (the original file is untouched)",
 	"cmd.settings.err.write_config":      "Write {path}",
+	"cmd.settings.err.context_mode":      "Unknown context management mode {value} (none | truncate | compact)",
+	"cmd.settings.err.context_strategy":  "Unknown truncation order {value} (oldest | tool_first)",
+	"cmd.settings.err.keep_turns":        "Kept turns must be between 0 and {max}",
+	"cmd.settings.err.defer_name":        "The fold list has a blank name (that is a typo, not \"unfold everything\")",
 	"cmd.settings.audio.asr_label":       "speech recognition",
 	"cmd.settings.audio.tts_label":       "speech synthesis",
 

@@ -44,6 +44,8 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 			}
 		}
 	}
+	rows = append(rows, sec(i18n.T("ui.page.tools.section_defer")),
+		rowDesc{kind: rowDeferNote}, rowDesc{kind: rowDeferUnfold})
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_mcp")))
 	for i := range f.toolsSnap.Plugins {
 		rows = append(rows, rowDesc{kind: rowPlugin, field: i})
@@ -228,6 +230,13 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 			f.toolBtns["g:"+r.name] = btn
 		}
 		return toolGroupRow(gtx, th, btn, r.text, f.toolsFold[r.name]), true
+	case rowDeferNote:
+		l := material.Body2(th, i18n.T("ui.page.tools.defer_note"))
+		l.Color = paperOf().text3
+		return l.Layout(gtx), true
+	case rowDeferUnfold:
+		return fieldRow(gtx, th, i18n.T("ui.page.tools.defer_label"),
+			editorBoxH(th, &f.deferUnfold, i18n.T("ui.page.tools.defer_hint"), 90)), true
 	default:
 		if d, ok := f.mcpRow(gtx, th, r); ok {
 			return d, true

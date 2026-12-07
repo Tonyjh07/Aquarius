@@ -58,7 +58,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.act.saved_raw":      "已保存（config.json 原文已替换；provider/密钥类改动重启生效）",
 	"ui.settings.act.saved_prompt":   "已保存（人格组合只对新会话生效，重启后应用）",
 	"ui.settings.act.saved_fallback": "已保存（降级链改动重启后生效）",
-	"ui.settings.act.saved_restart":  "已保存（呈现模式与模型辅助决策重启后生效）",
+	"ui.settings.act.saved_restart":  "已保存（部分设置重启后生效）",
 	"ui.settings.act.saved_web":      "已保存（联网提供商改动重启后生效）",
 	"ui.settings.act.saved_lang":     "已保存（界面语言重启后生效）",
 
@@ -70,6 +70,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.err.max_turns":         "最大轮数须为非负整数",
 	"ui.settings.err.max_ctx":           "上下文上限须为非负整数",
 	"ui.settings.err.compact":           "压缩阈值须为 {min}–{max} 的小数",
+	"ui.settings.err.keep_turns":        "保留轮数须为 0–{max} 的整数",
 	"ui.settings.err.tool_chars":        "工具输出上限须为非负整数",
 	"ui.settings.err.tool_timeout":      "工具超时须为非负整数",
 	"ui.settings.err.decide_timeout":    "判定超时须为 {min}–{max} 的整数（毫秒）",

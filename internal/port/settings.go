@@ -114,6 +114,34 @@ type SettingsPatch struct {
 	SamplingMaxTokens   string
 	SamplingStop        string
 
+	// 上下文管理（context.manage，2026-12-03）与常驻注入开关（context.disabled）。
+	// ContextSet 区分「设置窗保存确实管这一段」与「窄写回」——窄写回给的是零值，
+	// 恒写会把用户选好的档位与开关静默拨回默认（与 VADSet 同一条规则）。
+	// 这几项都是装配期读，改后重启生效。
+	ContextSet bool
+	// ContextMode 上下文管理档：none | truncate | compact。
+	ContextMode string
+	// ContextStrategy 截断策略：oldest（先删最旧的轮次）| tool_first（先压工具输出）。
+	ContextStrategy string
+	// ContextKeepTurns 截断时至少保留最近几轮；nil = 不改（0 合法 = 不额外保留）。
+	ContextKeepTurns *int
+	// ContextOffNote / ContextOffDate 关掉常驻说明段与日期说明（写进 context.disabled）。
+	ContextOffNote bool
+	ContextOffDate bool
+
+	// 图错回写（ui.diagram.repair）：DiagramSet 同上（零值不得把用户关掉的自动回写打开）。
+	// 装配期读，改后重启生效。
+	DiagramSet bool
+	// DiagramRepairOff 关掉自动回写（true = 解析失败只停在代码卡）；零值 = 自动回写。
+	DiagramRepairOff bool
+
+	// 工具折叠（tools.defer，TSC-4）：DeferSet 同上。装配期读，改后重启生效。
+	// 界面的口径是「MCP 工具默认折叠 + 例外名单」：DeferUnfold 是例外（值为 false），
+	// DeferFold 是用户在高级页写的其它折叠规则（值为 true，界面只展示、写回原样保留）。
+	DeferSet    bool
+	DeferFold   []string
+	DeferUnfold []string
+
 	// ToolsMode 工具呈现模式（tools.mode，实验性；"" = 不改）：native | ptc。
 	// 装配期读（决定模型面的工具声明形状），改了只能重启生效。
 	ToolsMode string
@@ -195,6 +223,10 @@ const (
 	// SettingsCompactMin/Max 自动压缩阈值（占上下文窗口的比例）。
 	SettingsCompactMin = 0.0
 	SettingsCompactMax = 1.0
+
+	// SettingsKeepTurnsMax 截断时「至少保留最近几轮」的界面上限。配置侧只拒负数，
+	// 这里限的是界面入口：保留上千轮的取值等于不截断，用户真这么想该换档而不是填大数。
+	SettingsKeepTurnsMax = 200
 
 	// SettingsBackupKeepMin/Max 会话树保留的备份代数（D254）。至少一代，否则等于没有
 	// 兜底；上限 20 是「够用但不至于把磁盘塞满」的粗界。配置侧只在 `< 1` 时回落默认 3，

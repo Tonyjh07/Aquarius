@@ -58,6 +58,8 @@ type textSettings struct {
 		FontSize         float64 `json:"font_size"`     // D90：正文字号 sp（0 = 缺省 15）
 		WindowWidth      int     `json:"window_width"`  // D90：主窗像素宽（0 = 缺省）
 		WindowHeight     int     `json:"window_height"` // D90：主窗像素高
+		// Diagram 图错回写（MERMAID-2）：repair = auto | off；空 = auto。
+		Diagram uiDiagramConfig `json:"diagram"`
 	} `json:"ui"`
 }
 
@@ -166,6 +168,14 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		// 工具页（v1.0.0）：呈现模式与 decide 现值（文件即事实源，改动重启生效）。
 		// decide 阈值带生效默认值回填（表单空 = 保持现值，键缺失时「现值」就是默认）。
 		ToolsMode:         toolsModeText(raw.Tools.Mode),
+		ContextMode:       contextModeText(raw.Context.Manage.Mode),
+		ContextStrategy:   contextStrategyText(raw.Context.Manage.Truncate.Strategy),
+		ContextKeepTurns:  raw.Context.Manage.Truncate.KeepRecentTurns,
+		ContextOffNote:    contextPartOff(raw.Context.Disabled, "note"),
+		ContextOffDate:    contextPartOff(raw.Context.Disabled, "date_note"),
+		DiagramRepairOff:  raw.UI.Diagram.Repair == "off",
+		DeferFold:         deferNames(raw.Tools.Defer, true),
+		DeferUnfold:       deferNames(raw.Tools.Defer, false),
 		DecideMode:        strings.ToLower(strings.TrimSpace(raw.Decide.Mode)),
 		DecideBaseURL:     raw.Decide.BaseURL,
 		DecideModel:       raw.Decide.Model,
@@ -212,6 +222,56 @@ func toolsModeText(mode *string) string {
 		return ""
 	}
 	return strings.ToLower(strings.TrimSpace(*mode))
+}
+
+// contextModeText / contextStrategyText 设置页显示的生效档位：键缺失或词表外按启动期
+// 默认（compact / oldest）——与 contextManage 的兜底同一套，页面不能另算一个值。
+func contextModeText(v *string) string {
+	if v != nil {
+		switch m := strings.ToLower(strings.TrimSpace(*v)); m {
+		case "none", "truncate", "compact":
+			return m
+		}
+	}
+	return "compact"
+}
+
+func contextStrategyText(v *string) string {
+	if v != nil {
+		if s := strings.ToLower(strings.TrimSpace(*v)); s == "oldest" || s == "tool_first" {
+			return s
+		}
+	}
+	return "oldest"
+}
+
+// contextPartOff context.disabled 是否含某个名字（大小写不敏感、去空白，与启动期同一套
+// 归一；拼错的名字启动就报错，设置页看到的仍是磁盘里那份原文）。
+func contextPartOff(list []string, want string) bool {
+	for _, raw := range list {
+		if strings.ToLower(strings.TrimSpace(raw)) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// deferNames tools.defer 里值为 want 的名字：跳过空白键与「默认折叠」的 mcp:*，
+// 按名排序（界面按行展示，顺序稳定才不会每次开窗都换一遍）。
+func deferNames(m *map[string]bool, want bool) []string {
+	if m == nil {
+		return nil
+	}
+	out := make([]string, 0, len(*m))
+	for name, on := range *m {
+		name = strings.TrimSpace(name)
+		if name == "" || name == "mcp:*" || on != want {
+			continue
+		}
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // decideTimeoutText / decideTaskCharsText / decideThresholdText decide 数值键 →
@@ -323,6 +383,12 @@ func persistSettingsTextKeys(cfgPath string, p uigui.SettingsPatch) error {
 	if err := validateToolsPatch(p); err != nil {
 		return err
 	}
+	if err := validateContextPatch(p); err != nil {
+		return err
+	}
+	if err := validateDeferPatch(p); err != nil {
+		return err
+	}
 	return persistConfig(cfgPath, func(generic map[string]any) {
 		applySettingsPatch(generic, p, sampling)
 	})
@@ -344,6 +410,19 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 	uiSec["font_size"] = p.FontSize
 	uiSec["window_width"] = p.WindowWidth
 	uiSec["window_height"] = p.WindowHeight
+	// 图错回写（MERMAID-2）：auto 是缺省，删键即回到 auto；off 才落显式值。
+	if p.DiagramSet {
+		if p.DiagramRepairOff {
+			dSec, _ := uiSec["diagram"].(map[string]any)
+			if dSec == nil {
+				dSec = map[string]any{}
+				uiSec["diagram"] = dSec
+			}
+			dSec["repair"] = "off"
+		} else {
+			delete(uiSec, "diagram")
+		}
+	}
 	// 输出（布尔无留空语义，恒写）。
 	outSec, _ := generic["output"].(map[string]any)
 	if outSec == nil {
@@ -388,6 +467,43 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 	}
 	if p.ToolTimeoutSec > 0 {
 		limSec["tool_timeout_sec"] = p.ToolTimeoutSec
+	}
+	// 上下文管理（2026-12-03）：mode / 截断参数与常驻注入开关。阈值不在这里写——它
+	// 走上面那一段（新键与旧键的优先级在 effectiveThreshold 与 contextManage 里定）。
+	if p.ContextSet {
+		ctxSec, _ := generic["context"].(map[string]any)
+		if ctxSec == nil {
+			ctxSec = map[string]any{}
+			generic["context"] = ctxSec
+		}
+		man, _ := ctxSec["manage"].(map[string]any)
+		if man == nil {
+			man = map[string]any{}
+			ctxSec["manage"] = man
+		}
+		man["mode"] = p.ContextMode
+		tr, _ := man["truncate"].(map[string]any)
+		if tr == nil {
+			tr = map[string]any{}
+			man["truncate"] = tr
+		}
+		tr["strategy"] = p.ContextStrategy
+		if p.ContextKeepTurns != nil {
+			tr["keep_recent_turns"] = *p.ContextKeepTurns
+		}
+		// 常驻注入：两项都开 = 删键（回到「键缺失 = 全开」的缺省形状）。
+		var off []any
+		if p.ContextOffNote {
+			off = append(off, "note")
+		}
+		if p.ContextOffDate {
+			off = append(off, "date_note")
+		}
+		if len(off) == 0 {
+			delete(ctxSec, "disabled")
+		} else {
+			ctxSec["disabled"] = off
+		}
 	}
 	// 备份轮转（D254）：留空（0）= 保持 config 现值，只在填了值时才写键。
 	if p.BackupKeep > 0 {
@@ -682,6 +798,45 @@ func settingsCommands(cur uigui.SettingsSnapshot, p uigui.SettingsPatch) []port.
 	return cmds
 }
 
+// validateContextPatch 上下文管理几项与启动期同一套词表：存得进去的值必定过得了下次
+// 启动的校验（与 theme / lang / tools.mode 同一条规矩）。档位与策略拼错会变成「以为选了
+// 其实还在原档」，所以这里拒写而不是静默归默认。
+func validateContextPatch(p uigui.SettingsPatch) error {
+	if !p.ContextSet {
+		return nil
+	}
+	switch p.ContextMode {
+	case "none", "truncate", "compact":
+	default:
+		return errors.New(i18n.Tf("cmd.settings.err.context_mode", "value", p.ContextMode))
+	}
+	switch p.ContextStrategy {
+	case "oldest", "tool_first":
+	default:
+		return errors.New(i18n.Tf("cmd.settings.err.context_strategy", "value", p.ContextStrategy))
+	}
+	if p.ContextKeepTurns != nil && (*p.ContextKeepTurns < 0 || *p.ContextKeepTurns > port.SettingsKeepTurnsMax) {
+		return errors.New(i18n.Tf("cmd.settings.err.keep_turns", "max", port.SettingsKeepTurnsMax))
+	}
+	return nil
+}
+
+// validateDeferPatch 折叠名单里的空白名字是写坏了，不是「全部不折叠」——与启动期
+// `tools.defer` 对空白键的判定同一口径。
+func validateDeferPatch(p uigui.SettingsPatch) error {
+	if !p.DeferSet {
+		return nil
+	}
+	for _, list := range [][]string{p.DeferFold, p.DeferUnfold} {
+		for _, name := range list {
+			if strings.TrimSpace(name) == "" {
+				return errors.New(i18n.T("cmd.settings.err.defer_name"))
+			}
+		}
+	}
+	return nil
+}
+
 // validateToolsPatch 工具页两组装配期配置的写前校验（呈现模式与 decide；词表与区间
 // 与启动期归一化同规则——config_decide.go 的 decideOptions / toolsConfig.toolsMode），
 // 写进去的值必须过得了下次启动的校验。
@@ -744,6 +899,23 @@ func writeToolsSection(generic map[string]any, p uigui.SettingsPatch) {
 			generic["tools"] = tSec
 		}
 		tSec["mode"] = p.ToolsMode
+	}
+	// 工具折叠（TSC-4）：界面管理的口径是「MCP 默认折叠 + 例外名单」，所以这张表
+	// 恒带 `mcp:*: true`；用户手写在高级页的其它折叠项（DeferFold）原样保留。
+	if p.DeferSet {
+		tSec, _ := generic["tools"].(map[string]any)
+		if tSec == nil {
+			tSec = map[string]any{}
+			generic["tools"] = tSec
+		}
+		rules := map[string]any{"mcp:*": true}
+		for _, name := range p.DeferFold {
+			rules[strings.TrimSpace(name)] = true
+		}
+		for _, name := range p.DeferUnfold {
+			rules[strings.TrimSpace(name)] = false
+		}
+		tSec["defer"] = rules
 	}
 	if !p.DecideSet {
 		return

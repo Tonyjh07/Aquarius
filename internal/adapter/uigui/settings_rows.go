@@ -77,6 +77,18 @@ const (
 	rowCompact
 	rowToolChars
 	rowToolTo
+	// 上下文管理（context.manage）与常驻注入（context.disabled）：「对话」页。
+	rowCtxMode     // 上下文管理档（选择器：none / truncate / compact）
+	rowCtxStrategy // 截断策略（选择器：oldest / tool_first）
+	rowCtxTurns    // 截断时至少保留最近几轮（单行档）
+	rowCtxAll      // 常驻说明总开关（两项的子项全开 / 全关）
+	rowCtxNote     // 常驻说明子项
+	rowCtxDate     // 日期说明子项
+	// 图错回写（ui.diagram.repair）：「常规」页外观区。
+	rowDiagramRepair
+	// 工具折叠（tools.defer）：「工具与 MCP」页内置工具区之后。
+	rowDeferNote   // 折叠规则说明
+	rowDeferUnfold // 不折叠名单（多行档）
 	rowSysPrompt
 	rowRaw
 	// S11-7③/D176 规则二：「模型服务」页 provider 卡片。

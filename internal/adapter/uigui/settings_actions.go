@@ -97,15 +97,36 @@ func savedStatus(p SettingsPatch, snap SettingsSnapshot, snapChain []FallbackLin
 		!webProvidersEqual(p.WebFetchProviders, snap.WebFetchProviders) {
 		status = i18n.T("ui.settings.act.saved_web")
 	}
-	// 放最后：语言与「装配期才读」的两组（呈现模式 / decide）都是要重启的；重启句
-	// 排最晚，同时改了别的也先说这一句，免得用户以为马上生效。
-	if p.ToolsMode != "" || p.DecideSet {
+	// 放最后：语言与「装配期才读」的几组（呈现模式 / decide / 上下文管理 / 图错回写 /
+	// 工具折叠）都是要重启的；重启句排最晚，同时改了别的也先说这一句，免得用户以为
+	// 马上生效。
+	if restartNeeded(p, snap) {
 		status = i18n.T("ui.settings.act.saved_restart")
 	}
 	if langOf(p.Lang) != langOf(snap.Lang) {
 		status = i18n.T("ui.settings.act.saved_lang")
 	}
 	return status
+}
+
+// restartNeeded 这次保存是否动了「装配期才读」的设置（这些项写盘后要重启才生效）。
+func restartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
+	if p.ToolsMode != "" || p.DecideSet {
+		return true
+	}
+	if p.ContextSet && (contextModeNorm(p.ContextMode) != contextModeNorm(snap.ContextMode) ||
+		contextStrategyNorm(p.ContextStrategy) != contextStrategyNorm(snap.ContextStrategy) ||
+		(p.ContextKeepTurns != nil && *p.ContextKeepTurns != snap.ContextKeepTurns) ||
+		p.ContextOffNote != snap.ContextOffNote || p.ContextOffDate != snap.ContextOffDate) {
+		return true
+	}
+	if p.DiagramSet && p.DiagramRepairOff != snap.DiagramRepairOff {
+		return true
+	}
+	if p.DeferSet && (!slices.Equal(p.DeferFold, snap.DeferFold) || !slices.Equal(p.DeferUnfold, snap.DeferUnfold)) {
+		return true
+	}
+	return false
 }
 
 // promptModeChanged 默认档或判据落位是否真变了（空 = 这条写路径不管这两项，不算改动）。
@@ -155,6 +176,25 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 	if p.PromptModeForm != "" {
 		promptModeForm = p.PromptModeForm
 	}
+	// 上下文管理 / 图错回写 / 工具折叠：patch 带 Set 位才更新基准（与 DecideSet 同）。
+	ctxMode, ctxStrategy, ctxTurns := snap.ContextMode, snap.ContextStrategy, snap.ContextKeepTurns
+	ctxOffNote, ctxOffDate := snap.ContextOffNote, snap.ContextOffDate
+	repairAuto := snap.DiagramRepairOff
+	deferFold, deferUnfold := snap.DeferFold, snap.DeferUnfold
+	if p.ContextSet {
+		ctxMode, ctxStrategy = p.ContextMode, p.ContextStrategy
+		ctxTurns = 0
+		if p.ContextKeepTurns != nil {
+			ctxTurns = *p.ContextKeepTurns
+		}
+		ctxOffNote, ctxOffDate = p.ContextOffNote, p.ContextOffDate
+	}
+	if p.DiagramSet {
+		repairAuto = p.DiagramRepairOff
+	}
+	if p.DeferSet {
+		deferFold, deferUnfold = p.DeferFold, p.DeferUnfold
+	}
 	return SettingsSnapshot{
 		Permission: p.Permission, Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Hotkey: p.Hotkey, Theme: p.Theme, Lang: p.Lang,
@@ -164,6 +204,10 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		MaxTurns: p.MaxTurns, MaxContextTokens: p.MaxContextTokens,
 		CompactThreshold: p.CompactThreshold, ToolOutputChars: p.ToolOutputChars,
 		ToolTimeoutSec: p.ToolTimeoutSec, SystemPrompt: p.SystemPrompt,
+		ContextMode: ctxMode, ContextStrategy: ctxStrategy, ContextKeepTurns: ctxTurns,
+		ContextOffNote: ctxOffNote, ContextOffDate: ctxOffDate,
+		DiagramRepairOff: repairAuto,
+		DeferFold:        deferFold, DeferUnfold: deferUnfold,
 		BackupKeep:    p.BackupKeep,
 		PromptModules: p.PromptModules, PromptPersona: p.PromptPersona,
 		PromptMode: promptMode, PromptModeForm: promptModeForm,
@@ -393,6 +437,28 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 		p.SamplingMaxTokens, p.SamplingStop); err != nil {
 		return SettingsPatch{}, err
 	}
+	// 上下文管理（「对话」页）：档位与策略按词表由写回侧同表校验；保留轮数空 = 不改
+	// （0 是有效值，所以不能用「0 = 不改」的限额规则，得用「空 = 不改」）。
+	p.ContextSet = true
+	p.ContextMode = f.ctxMode.value()
+	p.ContextStrategy = f.ctxStrategy.value()
+	if v := strings.TrimSpace(f.ctxTurns.Text()); v != "" {
+		n, perr := strconv.Atoi(v)
+		if perr != nil || n < 0 || n > port.SettingsKeepTurnsMax {
+			return SettingsPatch{}, fmt.Errorf("%s", i18n.Tf("ui.settings.err.keep_turns",
+				"max", port.SettingsKeepTurnsMax))
+		}
+		p.ContextKeepTurns = &n
+	}
+	p.ContextOffNote = !f.ctxNoteOn.Value
+	p.ContextOffDate = !f.ctxDateOn.Value
+	// 图错回写（「常规」页）：布尔恒写，零值不得把用户关掉的自动回写悄悄打开。
+	p.DiagramSet = true
+	p.DiagramRepairOff = !f.diagramRepair.Value
+	// 工具折叠（「工具与 MCP」页）：名单是本页的真源，其它折叠规则按快照原样保留。
+	p.DeferSet = true
+	p.DeferFold = f.snap.DeferFold
+	p.DeferUnfold = splitDeferNames(f.deferUnfold.Text())
 	// 工具呈现模式与 decide（实验性）：采集与校验收在 decidePatch，patch 只接线
 	// （funcsize 闸门：patch 不得继续长胖）。
 	applyDecide, err := f.decidePatch()
@@ -404,6 +470,28 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 		p.RawJSON = v
 	}
 	return p, nil
+}
+
+// splitDeferNames 折叠例外名单：一行一个工具名（也容忍逗号与空白分隔），去空、去重、
+// 保序。工具名里的冒号是名字的一部分（`mcp:<server>:<tool>`），不能按它切。
+func splitDeferNames(s string) []string {
+	fields := strings.FieldsFunc(s, func(r rune) bool {
+		switch r {
+		case '\n', '\r', ',', '，', ';', '；', '\t', ' ':
+			return true
+		}
+		return false
+	})
+	out := make([]string, 0, len(fields))
+	seen := map[string]bool{}
+	for _, name := range fields {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
 }
 
 // decidePatch 采集工具页两组装配期配置（呈现模式 + decide 全键），返回一个把结果

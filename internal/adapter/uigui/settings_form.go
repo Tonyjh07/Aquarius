@@ -185,6 +185,23 @@ type settingsForm struct {
 	backupKeep widget.Editor // D254：会话树保留的备份代数（「常规」页存储区）
 	rawCfg     widget.Editor // 多行：config.json 原文（Q10）
 
+	// 上下文管理（context.manage）与常驻注入开关（context.disabled）：「对话」页。
+	// ctxAllOn 是「常驻说明」的总开关，语义 = 至少一项开；它与两个子项的不变量每帧在
+	// chatPage.Events 里归一（见该函数）。
+	ctxMode     selectField
+	ctxStrategy selectField
+	ctxTurns    widget.Editor
+	ctxAllOn    widget.Bool
+	ctxNoteOn   widget.Bool
+	ctxDateOn   widget.Bool
+	ctxAllPrev  bool // 上一帧的总开关状态（区分「刚打开」与「子项刚全关」）
+
+	// 图错回写（ui.diagram.repair，「常规」页外观区）：解析失败时是否让模型重画。
+	diagramRepair widget.Bool
+
+	// 工具折叠例外名单（tools.defer，「工具与 MCP」页）：多行，一行一个工具名。
+	deferUnfold widget.Editor
+
 	// 人格模块树（S7/D144，S7b/D145 独立成页）：编辑区实现收在 promptEditor 里，
 	// 与历史窗遮罩的「默认模板」页签共用（D154）——字段仍按原名提升，设置页侧
 	// 代码不必改称。
@@ -338,6 +355,8 @@ func newSettingsFormState() *settingsForm {
 		ttsKind:      selectField{displays: ttsKindLevels(), values: ttsKindValues},
 		toolsMode:    selectField{displays: toolsModeLevels(), values: toolsModeValues},
 		decideMode:   selectField{displays: decideModeLevels(), values: decideModeValues},
+		ctxMode:      selectField{displays: contextModeLevels(), values: contextModeValues},
+		ctxStrategy:  selectField{displays: contextStrategyLevels(), values: contextStrategyValues},
 		toolsFold:    map[string]bool{},
 		testResults:  make(chan testOutcome, 8),
 		toolRes:      make(chan toolActionResult, 16),
@@ -442,6 +461,7 @@ func newSettingsForm(u *UI) *settingsForm {
 		s.FontSize = fontSpBase
 	}
 	for _, ed := range []*widget.Editor{&f.maxTurns, &f.maxCtx, &f.compact, &f.toolChars, &f.toolTo, &f.backupKeep,
+		&f.ctxTurns,
 		&f.asrModel, &f.asrPath, &f.asrBaseURL, &f.asrKey, &f.ttsModel, &f.ttsBaseURL, &f.ttsKey,
 		&f.ttsVoice, &f.ttsDesign, &f.ttsStyle, &f.ttsTags,
 		&f.webCount, &f.webMaxChars, &f.webProxy, &f.webUA, &f.webTimeout,
@@ -524,6 +544,21 @@ func newSettingsForm(u *UI) *settingsForm {
 	}
 	f.decideWarmup.Value = s.DecideWarmup
 	f.decideDeny.Value = s.DecideDenyEnabled
+	// 上下文管理（「对话」页）：档位与截断参数按生效值回填；保留轮数为 0 时留空
+	// （空 = 按 token 目标自动裁剪，与填 0 同义，留空读起来才是「没设」）。
+	f.ctxMode.setValue(contextModeNorm(s.ContextMode))
+	f.ctxStrategy.setValue(contextStrategyNorm(s.ContextStrategy))
+	if s.ContextKeepTurns > 0 {
+		f.ctxTurns.SetText(strconv.Itoa(s.ContextKeepTurns))
+	}
+	f.ctxNoteOn.Value = !s.ContextOffNote
+	f.ctxDateOn.Value = !s.ContextOffDate
+	f.ctxAllOn.Value = f.ctxNoteOn.Value || f.ctxDateOn.Value
+	f.ctxAllPrev = f.ctxAllOn.Value
+	// 图错回写（「常规」页）：默认开。
+	f.diagramRepair.Value = !s.DiagramRepairOff
+	// 工具折叠例外（「工具与 MCP」页）：一行一个名字。
+	f.deferUnfold.SetText(strings.Join(s.DeferUnfold, "\n"))
 	// 语音页填表（D179/D222）：provider 选项来自本窗的 provider 快照；未配置 = 首项。
 	// 端点原样回填；密钥框恒空（只写不回显）。
 	f.setAudioProviderChoices(s.ASRProvider, &f.asrProv)

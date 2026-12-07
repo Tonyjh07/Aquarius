@@ -212,8 +212,24 @@ type SettingsSnapshot struct {
 	MaxTurns         int
 	MaxContextTokens int
 	CompactThreshold float64
-	ToolOutputChars  int
-	ToolTimeoutSec   int
+	// 上下文管理（context.manage）：三档与截断参数，读侧给生效值（键缺失 = compact /
+	// oldest / 0）。档位决定「压缩阈值」那一行说不说得通，所以界面必须知道它。
+	ContextMode      string
+	ContextStrategy  string
+	ContextKeepTurns int
+	// ContextOffNote / ContextOffDate 常驻说明与日期说明是否被关掉（context.disabled）。
+	// 两项都关 = 请求里不再出现常驻说明段。
+	ContextOffNote bool
+	ContextOffDate bool
+	// DiagramRepairOff 关掉图解析失败后的自动回写（ui.diagram.repair = off）：默认开，
+	// 零值 = 自动回写，这样零值快照与默认行为一致。
+	DiagramRepairOff bool
+	// DeferFold / DeferUnfold 工具折叠规则（tools.defer）：前者是值为 true 的自定义条目
+	// （界面不编辑、写回保留），后者是「不折叠」名单（MCP 工具默认折叠，这里是例外）。
+	DeferFold       []string
+	DeferUnfold     []string
+	ToolOutputChars int
+	ToolTimeoutSec  int
 	// BackupKeep 会话树保留的备份代数（D254；0 = 缺省 3，与 config 键缺失同规则）。
 	BackupKeep    int
 	SystemPrompt  string             // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
@@ -428,6 +444,47 @@ func decideModeNorm(v string) string {
 		return "off"
 	}
 	return v
+}
+
+// contextModeValues / contextStrategyValues 上下文管理两台的键值（config 原文，与
+// app.ManageConfig 的词表逐字一致；键值不随语言变）。
+var (
+	contextModeValues     = []string{"none", "truncate", "compact"}
+	contextStrategyValues = []string{"oldest", "tool_first"}
+)
+
+// contextModeLevels 上下文管理三档的展示名。
+func contextModeLevels() []string {
+	return []string{
+		i18n.T("ui.page.chat.mode_none"),
+		i18n.T("ui.page.chat.mode_truncate"),
+		i18n.T("ui.page.chat.mode_compact"),
+	}
+}
+
+// contextStrategyLevels 截断策略的展示名。
+func contextStrategyLevels() []string {
+	return []string{
+		i18n.T("ui.page.chat.strategy_oldest"),
+		i18n.T("ui.page.chat.strategy_tool_first"),
+	}
+}
+
+// contextModeNorm / contextStrategyNorm 快照值 → 选择器键值：词表外按启动期默认
+// （compact / oldest）。不归一的话 setValue 落不到键值上，选项会错挂到首项。
+func contextModeNorm(v string) string {
+	switch v {
+	case "none", "truncate", "compact":
+		return v
+	}
+	return "compact"
+}
+
+func contextStrategyNorm(v string) string {
+	if v == "tool_first" {
+		return "tool_first"
+	}
+	return "oldest"
 }
 
 // asrKindLevels 识别协议档展示名（首项 = 缺省 chat-audio）。

@@ -57,7 +57,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.act.saved_raw":      "Saved (config.json replaced; provider and secret changes take effect after restart)",
 	"ui.settings.act.saved_prompt":   "Saved (prompt composition applies to new sessions and after restart)",
 	"ui.settings.act.saved_fallback": "Saved (fallback chain changes take effect after restart)",
-	"ui.settings.act.saved_restart":  "Saved (tool mode and model-judged decisions take effect after restart)",
+	"ui.settings.act.saved_restart":  "Saved (some settings take effect after restart)",
 	"ui.settings.act.saved_web":      "Saved (web provider changes take effect after restart)",
 	"ui.settings.act.saved_lang":     "Saved (the interface language takes effect after restart)",
 
@@ -69,6 +69,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.err.max_turns":         "Max turns must be a non-negative integer",
 	"ui.settings.err.max_ctx":           "Context limit must be a non-negative integer",
 	"ui.settings.err.compact":           "Compact threshold must be a decimal between {min} and {max}",
+	"ui.settings.err.keep_turns":        "Kept turns must be an integer between 0 and {max}",
 	"ui.settings.err.tool_chars":        "Tool output limit must be a non-negative integer",
 	"ui.settings.err.tool_timeout":      "Tool timeout must be a non-negative integer",
 	"ui.settings.err.decide_timeout":    "Judge timeout must be an integer between {min} and {max} ms",

@@ -165,6 +165,10 @@ var zhCmdAdminTexts = map[string]string{
 	"cmd.settings.err.lang":              "录音语种只能是自动识别、中文或英文",
 	"cmd.settings.err.raw_json":          "JSON 解析失败（原文件未动）",
 	"cmd.settings.err.write_config":      "写入 {path}",
+	"cmd.settings.err.context_mode":      "上下文管理方式 {value} 不认识（可选 none | truncate | compact）",
+	"cmd.settings.err.context_strategy":  "截断顺序 {value} 不认识（可选 oldest | tool_first）",
+	"cmd.settings.err.keep_turns":        "保留轮数须在 0–{max} 之间",
+	"cmd.settings.err.defer_name":        "折叠名单里有空白名字（写坏了，不是「全部不折叠」）",
 	"cmd.settings.audio.asr_label":       "语音识别",
 	"cmd.settings.audio.tts_label":       "语音合成",
 
