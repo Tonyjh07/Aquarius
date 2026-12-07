@@ -142,6 +142,61 @@ type SettingsPatch struct {
 	DeferFold   []string
 	DeferUnfold []string
 
+	// 会话与文档（「对话」页，2026-12-07）：标题生成、时间感知、文档上传的用途档与
+	// 服务端保留时长。全部装配期读，改后重启生效。
+	//
+	// TitleEnabled 用指针而不是「值 + Set 位」：默认是开，零值 false 有语义，必须能
+	// 区分「不改」与「关掉」（同 DecideWarmup 的写法）。
+	TitleEnabled *bool
+	// ClockMode 时间感知档（clock.mode）：off | live | tree；"" = 不改。
+	ClockMode string
+	// FilesSet 这条写路径管整个 files 段（purpose 的 "" 是有效取值「不上传」，不能拿
+	// 空串当「不改」，故另设一位）。
+	FilesSet bool
+	// FilesPurpose 文档上传给服务端解析的用途档："" = 不上传（只本地解析）|
+	// text_recognition | rich_layout_recognition。
+	FilesPurpose string
+	// FilesTTLHours 服务端保留小时数（写回时换算成 files.ttl_seconds）；nil = 不改，
+	// 0 = 不过期。
+	FilesTTLHours *int
+
+	// 上下文管理的两个比例（「对话」页）：0 = 不改（有效区间是开区间 (0,1)，0 不可能
+	// 是用户想要的取值）。
+	WarnAt      float64 // context.manage.warn_at：不处理档到这个比例先提醒一次
+	TargetRatio float64 // context.manage.truncate.target_ratio：截断裁到上限的多少
+	// CompactPromptFile 自定义压缩提示词的文件路径（context.manage.compact.prompt_file）：
+	// nil = 不改；空串 = 删键回到内置提示词。
+	CompactPromptFile *string
+
+	// 角色卡投影开关与世界书激活（characters.*，「角色」页）。三个开关键默认是开，
+	// 零值 false 会静默关掉用户的东西，所以另设 CharacterSet：只有设置窗保存才写。
+	CharacterSet           bool
+	CharPreferSystemPrompt bool
+	CharApplyPostHistory   bool
+	CharInjectConstantBook bool
+	CharInjectExamples     bool
+	// LoreEnabled 世界书按关键词激活（characters.lore.enabled）；nil = 不改。
+	LoreEnabled *bool
+	// LoreScanDepth 扫描最近多少条消息（0 = 不改，即按内置缺省）。
+	LoreScanDepth int
+	// LoreBudgetRatio 世界书能占上下文预算的比例（0 = 不改）。
+	LoreBudgetRatio float64
+
+	// 工具目录（tools.ptc，TSC-3）：CatalogTokens 是目录的 token 预算，nil = 不改、
+	// 0 = 只列命名空间行与 pinned；Pinned 是恒列工具名，nil = 不改、空数组 = 一个都不列。
+	CatalogTokens *int
+	Pinned        *[]string
+
+	// 运行日志级别（ui.log_level）：debug | info | warn | error；"" = 不改。启动时定
+	// 一次，改后重启生效。
+	LogLevel string
+	// 输入栏三键（ui.keys，§5.19）：空 = 该键用缺省（Enter / Shift+Enter / Ctrl+Enter）。
+	// KeysSet 区分「这条写路径管三键」与窄写回（零值不得把用户改过的键抹掉）。
+	KeysSet    bool
+	KeySend    string
+	KeySteer   string
+	KeyNewline string
+
 	// ToolsMode 工具呈现模式（tools.mode，实验性；"" = 不改）：native | ptc。
 	// 装配期读（决定模型面的工具声明形状），改了只能重启生效。
 	ToolsMode string
@@ -227,6 +282,19 @@ const (
 	// SettingsKeepTurnsMax 截断时「至少保留最近几轮」的界面上限。配置侧只拒负数，
 	// 这里限的是界面入口：保留上千轮的取值等于不截断，用户真这么想该换档而不是填大数。
 	SettingsKeepTurnsMax = 200
+
+	// SettingsFilesTTLHoursMax 上传文档在服务端保留的小时上限（30 天）。配置侧收的是
+	// 秒（3600–2592000），界面按小时收：整小时是用户唯一会想的单位，秒级的差异没有
+	// 意义。0 = 不过期，那是另一档语义，不受这条上限约束。
+	SettingsFilesTTLHoursMax = 720
+
+	// SettingsCatalogTokensMax 工具目录 token 预算上限。再往上目录本身比「全列工具」
+	// 还贵，预算就失去意义（与启动期 tools.ptc.catalog_tokens 同界）。
+	SettingsCatalogTokensMax = 8000
+
+	// SettingsLoreScanMax 世界书扫描深度上限（最近多少条消息）。与启动期
+	// characters.lore.scan_depth 同界。
+	SettingsLoreScanMax = 100
 
 	// SettingsBackupKeepMin/Max 会话树保留的备份代数（D254）。至少一代，否则等于没有
 	// 兜底；上限 20 是「够用但不至于把磁盘塞满」的粗界。配置侧只在 `< 1` 时回落默认 3，

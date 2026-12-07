@@ -10,12 +10,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -36,6 +39,12 @@ type textSettings struct {
 	// Tools / Decide 工具页两段（v1.0.0；均为实验性，段缺失 = 功能「不存在」）。
 	Tools  toolsConfig  `json:"tools"`
 	Decide decideConfig `json:"decide"`
+	// Title / Clock / Files / Characters：会话标题、时间感知、文档解析与角色投影。
+	// 都是装配期读的段，设置窗只写不回显别的（这里读的是原文，用于回填）。
+	Title      titleConfig      `json:"title"`
+	Clock      clockConfig      `json:"clock"`
+	Files      filesConfig      `json:"files"`
+	Characters charactersConfig `json:"characters"`
 	// Model 采样参数（D204）：只读 model.sampling 这一段——provider/模型编辑走
 	// ProviderManager，不在这里。
 	Model struct {
@@ -50,6 +59,8 @@ type textSettings struct {
 	UI struct {
 		// Lang 界面语言（D275/§7.8）：auto | zh | en；键缺失 = auto（= ""）。
 		Lang string `json:"lang"`
+		// LogLevel 运行日志级别（§7.9）：debug | info | warn | error；键缺失 = info。
+		LogLevel string `json:"log_level"`
 		// InputPlaceholder 输入框占位文字（D279/§7.8）：用户自定义的灰字，空 = 内置文案。
 		InputPlaceholder string  `json:"input_placeholder"`
 		Hotkey           string  `json:"hotkey"`
@@ -58,6 +69,8 @@ type textSettings struct {
 		FontSize         float64 `json:"font_size"`     // D90：正文字号 sp（0 = 缺省 15）
 		WindowWidth      int     `json:"window_width"`  // D90：主窗像素宽（0 = 缺省）
 		WindowHeight     int     `json:"window_height"` // D90：主窗像素高
+		// Keys 输入栏三键（§5.19）：发送 / 引导 / 换行；空 = 该项用缺省。
+		Keys uiKeysConfig `json:"keys"`
 		// Diagram 图错回写（MERMAID-2）：repair = auto | off；空 = auto。
 		Diagram uiDiagramConfig `json:"diagram"`
 	} `json:"ui"`
@@ -133,8 +146,7 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		WindowWidth:      raw.UI.WindowWidth,
 		WindowHeight:     raw.UI.WindowHeight,
 		RawJSON:          string(data),
-		// 语音（D179/D222）：文件即事实源（服务/模型改动重启生效，与快照规则一致）。
-		// 端点原样回填；密钥只带形态（D35）。
+		// 语音（D179/D222）：文件即事实源，端点原样回填，密钥只带形态（D35）。
 		ASRProvider:  raw.Audio.ASR.Provider,
 		ASRKind:      raw.Audio.ASR.Kind,
 		ASRModel:     raw.Audio.ASR.Model,
@@ -187,6 +199,7 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		DecideDenyEnabled: raw.Decide.Deny.Enabled,
 		DecideHumanAbove:  decideThresholdText(raw.Decide.Deny.HumanAbove, 0.85),
 	}
+	readSessionSnapshot(&snap, &raw)
 	// 语音密钥只带形态（D35）：已入库的给引用名，明文的只标形态。
 	snap.ASRKeySaved, snap.ASRKeyPlain, snap.ASRKeyRef = keyShapeOf(raw.Audio.ASR.APIKey)
 	snap.TTSKeySaved, snap.TTSKeyPlain, snap.TTSKeyRef = keyShapeOf(raw.Audio.TTS.APIKey)
@@ -201,6 +214,31 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 	sort.Strings(snap.MCPServers)
 	sort.Strings(snap.Plugins)
 	return snap
+}
+
+// readSessionSnapshot 会话 / 文档 / 角色 / 目录 / 日志 / 三键的快照字段。都是装配期读的
+// 段，读侧给**生效值**（键缺失按启动期默认），页面因此不必各自再猜一遍缺省。
+func readSessionSnapshot(snap *uigui.SettingsSnapshot, raw *textSettings) {
+	snap.WarnAt = contextWarnText(raw.Context.Manage.WarnAt)
+	snap.TargetRatio = contextTargetText(raw.Context.Manage.Truncate.TargetRatio)
+	snap.CompactPromptFile = raw.Context.Manage.Compact.PromptFile
+	snap.TitleEnabled = raw.Title.Enabled == nil || *raw.Title.Enabled
+	snap.ClockMode = clockModeText(raw.Clock.Mode)
+	snap.FilesPurpose = filesPurposeText(raw.Files.Purpose)
+	snap.FilesTTLHours = raw.Files.TTLSeconds / 3600
+	snap.CharPreferSystemPrompt = raw.Characters.PreferSystemPrompt
+	snap.CharApplyPostHistory = raw.Characters.ApplyPostHistory == nil || *raw.Characters.ApplyPostHistory
+	snap.CharInjectConstantBook = raw.Characters.InjectConstantBook == nil || *raw.Characters.InjectConstantBook
+	snap.CharInjectExamples = raw.Characters.InjectExamples == nil || *raw.Characters.InjectExamples
+	snap.LoreEnabled = raw.Characters.Lore.Enabled == nil || *raw.Characters.Lore.Enabled
+	snap.LoreScanDepth = raw.Characters.Lore.ScanDepth
+	snap.LoreBudgetRatio = raw.Characters.Lore.BudgetRatio
+	snap.CatalogTokens = catalogTokensText(raw.Tools.PTC.CatalogTokens)
+	snap.Pinned = pinnedText(raw.Tools.PTC.Pinned)
+	snap.LogLevel = strings.ToLower(strings.TrimSpace(raw.UI.LogLevel))
+	snap.KeySend = raw.UI.Keys.Send
+	snap.KeySteer = raw.UI.Keys.Steer
+	snap.KeyNewline = raw.UI.Keys.Newline
 }
 
 // keyShapeOf 一条密钥引用的界面形态（D35：值永不回显）：已入库的给引用名，明文的只标
@@ -254,6 +292,62 @@ func contextPartOff(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// contextWarnText / contextTargetText 两个比例 → 设置页显示的生效值：键缺失或越界按
+// 启动期默认（0.85 / 0.6）——与 contextManage 的兜底同一套，页面不能另算一个数。
+func contextWarnText(v *float64) float64 {
+	if v == nil || *v <= 0 || *v >= 1 {
+		return 0.85
+	}
+	return *v
+}
+
+func contextTargetText(v *float64) float64 {
+	if v == nil || *v <= 0 || *v >= 1 {
+		return 0.6
+	}
+	return *v
+}
+
+// clockModeText 时间感知档 → 设置页显示的生效值（键缺失 / 词表外按 live）。
+func clockModeText(v *string) string {
+	if v != nil {
+		switch m := strings.ToLower(strings.TrimSpace(*v)); m {
+		case "off", "live", "tree":
+			return m
+		}
+	}
+	return "live"
+}
+
+// filesPurposeText 文档用途档 → 设置页显示的生效值：键缺失 = text_recognition（该档是
+// 缺省），空串是**显式不上传**，原样保留。
+func filesPurposeText(v *string) string {
+	if v == nil {
+		return "text_recognition"
+	}
+	switch p := strings.TrimSpace(*v); p {
+	case "", "text_recognition", "rich_layout_recognition":
+		return p
+	}
+	return "text_recognition"
+}
+
+// catalogTokensText 工具目录预算 → 设置页显示的生效值（键缺失 = 内置缺省）。
+func catalogTokensText(v *int) int {
+	if v == nil {
+		return toolsearch.DefaultCatalogTokens
+	}
+	return *v
+}
+
+// pinnedText 目录恒列名单 → 设置页显示的生效值（键缺失 = 内置缺省名单；显式空表照实给）。
+func pinnedText(v *[]string) []string {
+	if v == nil {
+		return append([]string(nil), toolsearch.DefaultPinned...)
+	}
+	return append([]string(nil), (*v)...)
 }
 
 // deferNames tools.defer 里值为 want 的名字：跳过空白键与「默认折叠」的 mcp:*，
@@ -389,6 +483,9 @@ func persistSettingsTextKeys(cfgPath string, p uigui.SettingsPatch) error {
 	if err := validateDeferPatch(p); err != nil {
 		return err
 	}
+	if err := validateSessionPatch(cfgPath, p); err != nil {
+		return err
+	}
 	return persistConfig(cfgPath, func(generic map[string]any) {
 		applySettingsPatch(generic, p, sampling)
 	})
@@ -410,6 +507,29 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 	uiSec["font_size"] = p.FontSize
 	uiSec["window_width"] = p.WindowWidth
 	uiSec["window_height"] = p.WindowHeight
+	// 运行日志级别（§7.9）：空 = 不改；写显式值（info 也写），下次启动按它定级别。
+	if p.LogLevel != "" {
+		uiSec["log_level"] = p.LogLevel
+	}
+	// 输入栏三键（§5.19）：空键删掉，三键都空则整段删——「键缺失 = 用缺省」的语义
+	// 只能靠删键表达，写空串会留下一个空壳。
+	if p.KeysSet {
+		keys := map[string]any{}
+		if v := strings.TrimSpace(p.KeySend); v != "" {
+			keys["send"] = v
+		}
+		if v := strings.TrimSpace(p.KeySteer); v != "" {
+			keys["steer"] = v
+		}
+		if v := strings.TrimSpace(p.KeyNewline); v != "" {
+			keys["newline"] = v
+		}
+		if len(keys) == 0 {
+			delete(uiSec, "keys")
+		} else {
+			uiSec["keys"] = keys
+		}
+	}
 	// 图错回写（MERMAID-2）：auto 是缺省，删键即回到 auto；off 才落显式值。
 	if p.DiagramSet {
 		if p.DiagramRepairOff {
@@ -505,6 +625,7 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 			ctxSec["disabled"] = off
 		}
 	}
+	applyManageExtras(generic, p)
 	// 备份轮转（D254）：留空（0）= 保持 config 现值，只在填了值时才写键。
 	if p.BackupKeep > 0 {
 		bSec, _ := generic["backup"].(map[string]any)
@@ -568,6 +689,113 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 		writeSamplingSection(generic, sampling)
 	}
 	writeToolsSection(generic, p)
+	applySessionPatch(generic, p)
+}
+
+// applyManageExtras 上下文管理的两个比例与自定义压缩提示词。与 ContextSet 分开写：
+// 这几项各自有独立的「空 / 0 = 不改」语义，不该被「这次保存管不管档位」绑住。
+// warn_at 只对「不处理」档有意义、target_ratio 只对「截断」档有意义，但都照写——
+// 档位随时可能切回来，值不该丢。
+func applyManageExtras(generic map[string]any, p uigui.SettingsPatch) {
+	if p.WarnAt <= 0 && p.TargetRatio <= 0 && p.CompactPromptFile == nil {
+		return
+	}
+	ctxSec, _ := generic["context"].(map[string]any)
+	if ctxSec == nil {
+		ctxSec = map[string]any{}
+		generic["context"] = ctxSec
+	}
+	man, _ := ctxSec["manage"].(map[string]any)
+	if man == nil {
+		man = map[string]any{}
+		ctxSec["manage"] = man
+	}
+	if p.WarnAt > 0 {
+		man["warn_at"] = p.WarnAt
+	}
+	if p.TargetRatio > 0 {
+		tr, _ := man["truncate"].(map[string]any)
+		if tr == nil {
+			tr = map[string]any{}
+			man["truncate"] = tr
+		}
+		tr["target_ratio"] = p.TargetRatio
+	}
+	if p.CompactPromptFile != nil {
+		path := strings.TrimSpace(*p.CompactPromptFile)
+		comp, _ := man["compact"].(map[string]any)
+		if path == "" {
+			if comp != nil {
+				delete(comp, "prompt_file")
+			}
+			return
+		}
+		if comp == nil {
+			comp = map[string]any{}
+			man["compact"] = comp
+		}
+		comp["prompt_file"] = path
+	}
+}
+
+// applySessionPatch 会话标题、时间感知、文档解析、角色投影四组（「对话」「角色」两页）。
+// 都写显式值而不是删键：这几项的默认值是「开」或「发」，删键会被读成默认，用户关掉
+// 之后又被打开。lore 的两个数值 0 表示「按内置缺省」，所以只在 > 0 时才落键。
+func applySessionPatch(generic map[string]any, p uigui.SettingsPatch) {
+	if p.TitleEnabled != nil {
+		sec, _ := generic["title"].(map[string]any)
+		if sec == nil {
+			sec = map[string]any{}
+			generic["title"] = sec
+		}
+		sec["enabled"] = *p.TitleEnabled
+	}
+	if p.ClockMode != "" {
+		sec, _ := generic["clock"].(map[string]any)
+		if sec == nil {
+			sec = map[string]any{}
+			generic["clock"] = sec
+		}
+		sec["mode"] = p.ClockMode
+	}
+	if p.FilesSet {
+		sec, _ := generic["files"].(map[string]any)
+		if sec == nil {
+			sec = map[string]any{}
+			generic["files"] = sec
+		}
+		// purpose 的空串是有效取值（显式不上传），照写。
+		sec["purpose"] = p.FilesPurpose
+		if p.FilesTTLHours != nil {
+			sec["ttl_seconds"] = *p.FilesTTLHours * 3600
+		}
+	}
+	if !p.CharacterSet {
+		return
+	}
+	sec, _ := generic["characters"].(map[string]any)
+	if sec == nil {
+		sec = map[string]any{}
+		generic["characters"] = sec
+	}
+	sec["prefer_system_prompt"] = p.CharPreferSystemPrompt
+	sec["apply_post_history"] = p.CharApplyPostHistory
+	sec["inject_constant_book"] = p.CharInjectConstantBook
+	sec["inject_examples"] = p.CharInjectExamples
+	if p.LoreEnabled != nil {
+		lore, _ := sec["lore"].(map[string]any)
+		if lore == nil {
+			lore = map[string]any{}
+			sec["lore"] = lore
+		}
+		lore["enabled"] = *p.LoreEnabled
+		if p.LoreScanDepth > 0 {
+			lore["scan_depth"] = p.LoreScanDepth
+		}
+		if p.LoreBudgetRatio > 0 {
+			lore["budget_ratio"] = p.LoreBudgetRatio
+		}
+	}
 }
 
 // applyAudioPatch 写语音与语音输入两段。asr / tts 的空值语义只在这里用，
@@ -821,6 +1049,77 @@ func validateContextPatch(p uigui.SettingsPatch) error {
 	return nil
 }
 
+// validateSessionPatch 会话 / 文档 / 角色 / 工具目录 / 日志 / 三键的写前校验。词表与区间
+// 全按启动期同一套判定（clockMode / filesOptions / contextManage / loreOptions /
+// ptcLimits / logging.ParseLevel / uicommon.ParseKeyBindings）：存得进去的值必定过得了
+// 下次启动，不会出现「设置窗能存、重启却起不来」。
+func validateSessionPatch(cfgPath string, p uigui.SettingsPatch) error {
+	switch p.ClockMode {
+	case "", "off", "live", "tree":
+	default:
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.clock_mode", "value", strconv.Quote(p.ClockMode)))
+	}
+	if p.FilesSet {
+		switch p.FilesPurpose {
+		case "", "text_recognition", "rich_layout_recognition":
+		default:
+			return fmt.Errorf("%s", i18n.Tf("cmd.config.files.bad_purpose", "value", p.FilesPurpose))
+		}
+		if p.FilesTTLHours != nil {
+			if h := *p.FilesTTLHours; h < 0 || h > port.SettingsFilesTTLHoursMax {
+				return fmt.Errorf("%s", i18n.Tf("cmd.config.files.bad_ttl", "value", h*3600))
+			}
+		}
+	}
+	for _, r := range []struct {
+		key string
+		v   float64
+	}{
+		{"warn_at", p.WarnAt},
+		{"target_ratio", p.TargetRatio},
+	} {
+		if r.v != 0 && (r.v <= 0 || r.v >= 1) {
+			return fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_ratio", "key", r.key, "value", r.v))
+		}
+	}
+	// 压缩提示词：相对路径按 profile 目录（config.json 所在目录）解析，与启动期同规则。
+	// 读不到就拒写——写进去的是一份启动会被拒的配置。
+	if p.CompactPromptFile != nil {
+		if path := strings.TrimSpace(*p.CompactPromptFile); path != "" {
+			full := path
+			if !filepath.IsAbs(full) {
+				full = filepath.Join(filepath.Dir(cfgPath), full)
+			}
+			if _, err := os.ReadFile(full); err != nil {
+				return fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_prompt_file", "path", path, "err", err))
+			}
+		}
+	}
+	if p.LoreScanDepth < 0 || p.LoreScanDepth > port.SettingsLoreScanMax {
+		return errors.New(i18n.T("cmd.config.err_lore_scan_depth"))
+	}
+	if p.LoreBudgetRatio < 0 || p.LoreBudgetRatio > 1 {
+		return errors.New(i18n.T("cmd.config.err_lore_budget"))
+	}
+	if p.CatalogTokens != nil {
+		if n := *p.CatalogTokens; n < 0 || n > port.SettingsCatalogTokensMax {
+			return errors.New(i18n.Tf("cmd.config.err.ptc_limits", "key", "catalog_tokens",
+				"value", n, "lo", 0, "hi", port.SettingsCatalogTokensMax))
+		}
+	}
+	switch p.LogLevel {
+	case "", "debug", "info", "warn", "error":
+	default:
+		return errors.New(i18n.Tf("cmd.settings.err.log_level", "value", strconv.Quote(p.LogLevel)))
+	}
+	if p.KeysSet {
+		if _, err := uicommon.ParseKeyBindings(p.KeySend, p.KeySteer, p.KeyNewline); err != nil {
+			return fmt.Errorf("%s: %w", i18n.T("cmd.settings.err.keys"), err)
+		}
+	}
+	return nil
+}
+
 // validateDeferPatch 折叠名单里的空白名字是写坏了，不是「全部不折叠」——与启动期
 // `tools.defer` 对空白键的判定同一口径。
 func validateDeferPatch(p uigui.SettingsPatch) error {
@@ -916,6 +1215,30 @@ func writeToolsSection(generic map[string]any, p uigui.SettingsPatch) {
 			rules[strings.TrimSpace(name)] = false
 		}
 		tSec["defer"] = rules
+	}
+	// 工具目录（TSC-3）：预算与恒列名单。显式空数组是有效取值「一个都不 pin」，
+	// 所以用 []any{} 而不是跳过——写回侧与启动期对「键缺失 / 显式空表」判定不同。
+	if p.CatalogTokens != nil || p.Pinned != nil {
+		tSec, _ := generic["tools"].(map[string]any)
+		if tSec == nil {
+			tSec = map[string]any{}
+			generic["tools"] = tSec
+		}
+		ptc, _ := tSec["ptc"].(map[string]any)
+		if ptc == nil {
+			ptc = map[string]any{}
+			tSec["ptc"] = ptc
+		}
+		if p.CatalogTokens != nil {
+			ptc["catalog_tokens"] = *p.CatalogTokens
+		}
+		if p.Pinned != nil {
+			list := make([]any, 0, len(*p.Pinned))
+			for _, name := range *p.Pinned {
+				list = append(list, strings.TrimSpace(name))
+			}
+			ptc["pinned"] = list
+		}
 	}
 	if !p.DecideSet {
 		return

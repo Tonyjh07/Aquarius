@@ -221,6 +221,39 @@ type SettingsSnapshot struct {
 	// 两项都关 = 请求里不再出现常驻说明段。
 	ContextOffNote bool
 	ContextOffDate bool
+	// WarnAt / TargetRatio 两个比例（context.manage.warn_at 与 truncate.target_ratio），
+	// 读侧给生效值（0.85 / 0.6）——页面按档位解释它们，不能另算一个数。
+	WarnAt      float64
+	TargetRatio float64
+	// CompactPromptFile 自定义压缩提示词的文件路径（空 = 内置提示词）。
+	CompactPromptFile string
+	// TitleEnabled 首轮请求让模型顺带生成会话标题（title.enabled，键缺失 = 开）。
+	TitleEnabled bool
+	// ClockMode 时间感知档（clock.mode）：off | live | tree，读侧给生效值 live。
+	ClockMode string
+	// FilesPurpose 文档上传的用途档（files.purpose）："" = 不上传。
+	FilesPurpose string
+	// FilesTTLHours 服务端保留小时数（files.ttl_seconds 换算；0 = 不过期）。
+	FilesTTLHours int
+	// 角色卡投影开关（characters.*）：三个默认是开，读侧给生效值。
+	CharPreferSystemPrompt bool
+	CharApplyPostHistory   bool
+	CharInjectConstantBook bool
+	CharInjectExamples     bool
+	LoreEnabled            bool
+	// LoreScanDepth / LoreBudgetRatio 世界书参数：0 = 内置缺省（4 条 / 上下文的 15%）。
+	LoreScanDepth   int
+	LoreBudgetRatio float64
+	// CatalogTokens 工具目录的 token 预算（tools.ptc.catalog_tokens，读侧给生效值）。
+	CatalogTokens int
+	// Pinned 恒列在工具目录里的工具名（tools.ptc.pinned，读侧给生效值 = 内置缺省名单）。
+	Pinned []string
+	// LogLevel 运行日志级别（ui.log_level）："" = 缺省 info。
+	LogLevel string
+	// KeySend / KeySteer / KeyNewline 输入栏三键（ui.keys）："" = 该项用缺省。
+	KeySend    string
+	KeySteer   string
+	KeyNewline string
 	// DiagramRepairOff 关掉图解析失败后的自动回写（ui.diagram.repair = off）：默认开，
 	// 零值 = 自动回写，这样零值快照与默认行为一致。
 	DiagramRepairOff bool
@@ -468,6 +501,71 @@ func contextStrategyLevels() []string {
 		i18n.T("ui.page.chat.strategy_oldest"),
 		i18n.T("ui.page.chat.strategy_tool_first"),
 	}
+}
+
+// clockValues 时间感知档的键值（clock.mode）：键缺失 = live（与启动期同一套词表）。
+var clockValues = []string{"off", "live", "tree"}
+
+// clockLevels 时间感知档的展示名。
+func clockLevels() []string {
+	return []string{
+		i18n.T("ui.page.chat.clock_off"),
+		i18n.T("ui.page.chat.clock_live"),
+		i18n.T("ui.page.chat.clock_tree"),
+	}
+}
+
+// filesPurposeValues 文档用途档的键值（files.purpose）：首项 "" = 显式不上传。
+var filesPurposeValues = []string{"", "text_recognition", "rich_layout_recognition"}
+
+// filesPurposeLevels 文档用途档的展示名。
+func filesPurposeLevels() []string {
+	return []string{
+		i18n.T("ui.page.chat.files_purpose_off"),
+		i18n.T("ui.page.chat.files_purpose_text"),
+		i18n.T("ui.page.chat.files_purpose_rich"),
+	}
+}
+
+// logLevelValues 运行日志级别的键值（ui.log_level）。空串在配置里等价于 info，所以
+// 档位直接给 info，不再留一个「跟随缺省」的空项——那会让用户看着两个都叫 info 的档。
+var logLevelValues = []string{"info", "debug", "warn", "error"}
+
+// logLevelLevels 日志级别的展示名（debug 与 error 两种语言同形，仍走表：同表的键
+// 缺失会被「键必须两边都有」的测试拦下）。
+func logLevelLevels() []string {
+	return []string{
+		i18n.T("ui.page.logs.level_info"),
+		i18n.T("ui.page.logs.level_debug"),
+		i18n.T("ui.page.logs.level_warn"),
+		i18n.T("ui.page.logs.level_error"),
+	}
+}
+
+// clockNorm / filesPurposeNorm / logLevelNorm 快照值 → 选择器键值：词表外按启动期
+// 默认归一（live / text_recognition / info），否则 setValue 落不到键值上，选项会错挂首项。
+func clockNorm(v string) string {
+	switch v {
+	case "off", "live", "tree":
+		return v
+	}
+	return "live"
+}
+
+func filesPurposeNorm(v string) string {
+	switch v {
+	case "", "text_recognition", "rich_layout_recognition":
+		return v
+	}
+	return "text_recognition"
+}
+
+func logLevelNorm(v string) string {
+	switch v {
+	case "debug", "warn", "error":
+		return v
+	}
+	return "info"
 }
 
 // contextModeNorm / contextStrategyNorm 快照值 → 选择器键值：词表外按启动期默认

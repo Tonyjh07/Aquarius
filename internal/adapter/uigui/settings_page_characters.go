@@ -2,10 +2,11 @@ package uigui
 
 // settings_page_characters.go 「角色」页（§5.17；数据面与头像加载见 settings_characters.go）。
 //
-// 页面内容三块：
-//  1. 已导入清单（头像 / 显示名 / 来源与条目数）——「开始对话」开新会话，「删除」行内二次确认；
-//  2. 导入（卡文件来源输入档 + 「选择文件…」+「导入」）；
-//  3. 动作反馈与读目录失败提示。
+// 页面内容四块：
+//  1. 投影开关（characters.*）：卡里的人格 / 尾部指令 / 常驻世界书 / 示例怎么进请求；
+//  2. 世界书激活（characters.lore.*）：按关键词触发、扫描深度、预算比例；
+//  3. 已导入清单（头像 / 显示名 / 来源与条目数）——「开始对话」开新会话，「删除」行内二次确认；
+//  4. 导入（卡文件来源输入档 + 「选择文件…」 + 「导入」）与动作反馈。
 //
 // 动作全部经 `/character` 命令通道（回执进主窗转写区），本页不直连管理面；卡片只读导入，
 // 不编辑、不导出。
@@ -20,6 +21,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui/platform"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // charactersPage 角色页模块。
@@ -28,7 +30,15 @@ type charactersPage struct{}
 func (charactersPage) Key() string { return "characters" }
 
 func (charactersPage) Rows(f *settingsForm) []rowDesc {
-	rows := []rowDesc{sec(i18n.T("ui.page.characters.section_imported"))}
+	// 投影开关与世界书在最上面：它们是「卡里的东西怎么进请求」的规则，先立规则再选卡。
+	rows := []rowDesc{
+		sec(i18n.T("ui.page.characters.section_projection")),
+		{kind: rowCharPrefer}, {kind: rowCharPost},
+		{kind: rowCharConst}, {kind: rowCharExample},
+		sec(i18n.T("ui.page.characters.section_lore")),
+		{kind: rowLoreOn}, {kind: rowLoreScan}, {kind: rowLoreBudget},
+		sec(i18n.T("ui.page.characters.section_imported")),
+	}
 	if !f.charWired {
 		return append(rows, rowDesc{kind: rowCharEmpty, text: i18n.T("ui.common.unwired")})
 	}
@@ -58,6 +68,48 @@ func (charactersPage) Rows(f *settingsForm) []rowDesc {
 func (charactersPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	r := rows[i]
 	switch r.kind {
+	case rowCharPrefer:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.prefer_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.charPrefer, i18n.T("ui.page.characters.prefer_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.prefer_hint"))),
+			)
+		}), true
+	case rowCharPost:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.post_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.charPost, i18n.T("ui.page.characters.post_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.post_hint"))),
+			)
+		}), true
+	case rowCharConst:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.const_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.charConst, i18n.T("ui.page.characters.const_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.const_hint"))),
+			)
+		}), true
+	case rowCharExample:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.example_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.charExample, i18n.T("ui.page.characters.example_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.example_hint"))),
+			)
+		}), true
+	case rowLoreOn:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.lore_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.loreOn, i18n.T("ui.page.characters.lore_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.lore_hint"))),
+			)
+		}), true
+	case rowLoreScan:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.lore_scan"),
+			editorBox(th, &f.loreScan, i18n.Tf("ui.page.characters.lore_scan_hint",
+				"max", port.SettingsLoreScanMax))), true
+	case rowLoreBudget:
+		return fieldRow(gtx, th, i18n.T("ui.page.characters.lore_budget"),
+			editorBox(th, &f.loreBudget, i18n.T("ui.page.characters.lore_budget_hint"))), true
 	case rowCharItem:
 		if r.field < 0 || r.field >= len(f.charactersSnap.Items) {
 			return layout.Dimensions{}, true

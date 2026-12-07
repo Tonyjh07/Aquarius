@@ -22,10 +22,15 @@ func (chatPage) Rows(f *settingsForm) []rowDesc {
 	return []rowDesc{
 		sec(i18n.T("ui.page.chat.section_context")),
 		{kind: rowCtxMode}, {kind: rowCtxStrategy}, {kind: rowCtxTurns},
+		{kind: rowCtxWarn}, {kind: rowCtxTarget}, {kind: rowCompact}, {kind: rowCompactPr},
 		sec(i18n.T("ui.page.chat.section_inject")),
 		{kind: rowCtxAll}, {kind: rowCtxNote}, {kind: rowCtxDate},
+		sec(i18n.T("ui.page.chat.section_session")),
+		{kind: rowTitleOn}, {kind: rowClockMode},
+		sec(i18n.T("ui.page.chat.section_docs")),
+		{kind: rowFilesPurpose}, {kind: rowFilesTTL},
 		sec(i18n.T("ui.page.chat.section_limits")),
-		{kind: rowMaxTurns}, {kind: rowMaxCtx}, {kind: rowCompact},
+		{kind: rowMaxTurns}, {kind: rowMaxCtx},
 		{kind: rowToolChars}, {kind: rowToolTo},
 	}
 }
@@ -49,6 +54,40 @@ func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 	case rowCtxTurns:
 		return fieldRow(gtx, th, i18n.T("ui.page.chat.ctx_turns"),
 			editorBox(th, &f.ctxTurns, ctxTurnsHint(f.ctxMode.value()))), true
+	case rowCtxWarn:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.warn_label"),
+			editorBox(th, &f.ctxWarn, warnHint(f.ctxMode.value()))), true
+	case rowCtxTarget:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.target_label"),
+			editorBox(th, &f.ctxTarget, targetHint(f.ctxMode.value()))), true
+	case rowCompactPr:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.compact_prompt"),
+			editorBox(th, &f.compactPrompt, i18n.T("ui.page.chat.compact_prompt_hint"))), true
+	case rowTitleOn:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.title_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.titleOn, i18n.T("ui.page.chat.title_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.title_hint"))),
+			)
+		}), true
+	case rowClockMode:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.clock_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(selectBtn(th, &f.clock)),
+				layout.Flexed(1, hintBeside(th, clockHint(f.clock.value()))),
+			)
+		}), true
+	case rowFilesPurpose:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.files_purpose"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(selectBtn(th, &f.filesPurpose)),
+				layout.Flexed(1, hintBeside(th, filesPurposeHint(f.filesPurpose.value()))),
+			)
+		}), true
+	case rowFilesTTL:
+		return fieldRow(gtx, th, i18n.T("ui.page.chat.files_ttl"),
+			editorBox(th, &f.filesTTL, i18n.Tf("ui.page.chat.files_ttl_hint",
+				"max", port.SettingsFilesTTLHoursMax))), true
 	case rowCtxAll:
 		return fieldRow(gtx, th, i18n.T("ui.page.chat.inject_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -126,11 +165,51 @@ func ctxTurnsHint(mode string) string {
 	return i18n.T("ui.page.chat.ctx_turns_hint_off")
 }
 
+// warnHint 预警比例的说明：它只在「不处理」档起作用（到比例先提醒一次，到上限拦停）。
+func warnHint(mode string) string {
+	if mode == "none" {
+		return i18n.T("ui.page.chat.warn_hint")
+	}
+	return i18n.T("ui.page.chat.warn_hint_off")
+}
+
+// targetHint 截断目标比例的说明：只在「截断」档起作用。
+func targetHint(mode string) string {
+	if mode == "truncate" {
+		return i18n.T("ui.page.chat.target_hint")
+	}
+	return i18n.T("ui.page.chat.target_hint_off")
+}
+
+// clockHint 时间感知三档各说各做什么。
+func clockHint(mode string) string {
+	switch mode {
+	case "off":
+		return i18n.T("ui.page.chat.clock_hint_off")
+	case "tree":
+		return i18n.T("ui.page.chat.clock_hint_tree")
+	}
+	return i18n.T("ui.page.chat.clock_hint_live")
+}
+
+// filesPurposeHint 上传用途档的说明：「不上传」是一档语义，不是没配。
+func filesPurposeHint(purpose string) string {
+	switch purpose {
+	case "":
+		return i18n.T("ui.page.chat.files_purpose_hint_off")
+	case "rich_layout_recognition":
+		return i18n.T("ui.page.chat.files_purpose_hint_rich")
+	}
+	return i18n.T("ui.page.chat.files_purpose_hint_text")
+}
+
 // Events 本页无独立动作，只有两个选择器与一组开关的不变量。
 func (chatPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	f.syncCtxToggles()
 	f.openPicker(gtx, i18n.T("ui.page.chat.mode_label"), &f.ctxMode)
 	f.openPicker(gtx, i18n.T("ui.page.chat.strategy_label"), &f.ctxStrategy)
+	f.openPicker(gtx, i18n.T("ui.page.chat.clock_label"), &f.clock)
+	f.openPicker(gtx, i18n.T("ui.page.chat.files_purpose"), &f.filesPurpose)
 }
 
 // syncCtxToggles 总开关与两个子项的不变量（每帧一次，抽出来是为了能单独测）。

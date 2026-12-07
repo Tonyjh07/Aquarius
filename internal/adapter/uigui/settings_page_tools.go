@@ -14,6 +14,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // toolsPage 工具与 MCP 页模块。
@@ -46,6 +47,10 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 	}
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_defer")),
 		rowDesc{kind: rowDeferNote}, rowDesc{kind: rowDeferUnfold})
+	// 工具目录（tools.ptc）：预算与恒列名单，两档呈现模式共用这一份目录。放在折叠
+	// 规则之后——两者说的是同一件事（哪些工具占上下文），挨着才好一起调。
+	rows = append(rows, sec(i18n.T("ui.page.tools.section_catalog")),
+		rowDesc{kind: rowCatalogTokens}, rowDesc{kind: rowPinnedTools})
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_mcp")))
 	for i := range f.toolsSnap.Plugins {
 		rows = append(rows, rowDesc{kind: rowPlugin, field: i})
@@ -223,6 +228,13 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 				}),
 			)
 		}), true
+	case rowCatalogTokens:
+		return fieldRow(gtx, th, i18n.T("ui.page.tools.catalog_tokens"),
+			editorBox(th, &f.catalogTokens, i18n.Tf("ui.page.tools.catalog_tokens_hint",
+				"max", port.SettingsCatalogTokensMax))), true
+	case rowPinnedTools:
+		return fieldRow(gtx, th, i18n.T("ui.page.tools.pinned_label"),
+			editorBox(th, &f.pinnedTools, i18n.T("ui.page.tools.pinned_hint"))), true
 	case rowBuiltinGroup:
 		btn := f.toolBtns["g:"+r.name]
 		if btn == nil { // 防御：Rows 与 Events 共用同一 toolBtns，正常不会缺

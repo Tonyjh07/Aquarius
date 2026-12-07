@@ -169,6 +169,8 @@ var zhCmdAdminTexts = map[string]string{
 	"cmd.settings.err.context_strategy":  "截断顺序 {value} 不认识（可选 oldest | tool_first）",
 	"cmd.settings.err.keep_turns":        "保留轮数须在 0–{max} 之间",
 	"cmd.settings.err.defer_name":        "折叠名单里有空白名字（写坏了，不是「全部不折叠」）",
+	"cmd.settings.err.log_level":         "日志级别 {value} 不可用（debug / info / warn / error）",
+	"cmd.settings.err.keys":              "输入栏按键",
 	"cmd.settings.audio.asr_label":       "语音识别",
 	"cmd.settings.audio.tts_label":       "语音合成",
 

@@ -126,6 +126,43 @@ func restartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
 	if p.DeferSet && (!slices.Equal(p.DeferFold, snap.DeferFold) || !slices.Equal(p.DeferUnfold, snap.DeferUnfold)) {
 		return true
 	}
+	// 会话与文档 / 角色 / 工具目录 / 日志级别 / 三键：同样都是装配期读的项。
+	if p.TitleEnabled != nil && *p.TitleEnabled != snap.TitleEnabled {
+		return true
+	}
+	if p.ClockMode != "" && clockNorm(p.ClockMode) != clockNorm(snap.ClockMode) {
+		return true
+	}
+	if p.FilesSet && (filesPurposeNorm(p.FilesPurpose) != filesPurposeNorm(snap.FilesPurpose) ||
+		(p.FilesTTLHours != nil && *p.FilesTTLHours != snap.FilesTTLHours)) {
+		return true
+	}
+	if (p.WarnAt != 0 && p.WarnAt != snap.WarnAt) || (p.TargetRatio != 0 && p.TargetRatio != snap.TargetRatio) {
+		return true
+	}
+	if p.CompactPromptFile != nil && *p.CompactPromptFile != snap.CompactPromptFile {
+		return true
+	}
+	if p.CharacterSet && (p.CharPreferSystemPrompt != snap.CharPreferSystemPrompt ||
+		p.CharApplyPostHistory != snap.CharApplyPostHistory ||
+		p.CharInjectConstantBook != snap.CharInjectConstantBook ||
+		p.CharInjectExamples != snap.CharInjectExamples ||
+		p.LoreScanDepth != snap.LoreScanDepth || p.LoreBudgetRatio != snap.LoreBudgetRatio) {
+		return true
+	}
+	if p.LoreEnabled != nil && *p.LoreEnabled != snap.LoreEnabled {
+		return true
+	}
+	if (p.CatalogTokens != nil && *p.CatalogTokens != snap.CatalogTokens) ||
+		(p.Pinned != nil && !slices.Equal(*p.Pinned, snap.Pinned)) {
+		return true
+	}
+	if p.LogLevel != "" && p.LogLevel != logLevelNorm(snap.LogLevel) {
+		return true
+	}
+	if p.KeysSet && (p.KeySend != snap.KeySend || p.KeySteer != snap.KeySteer || p.KeyNewline != snap.KeyNewline) {
+		return true
+	}
 	return false
 }
 
@@ -195,6 +232,60 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 	if p.DeferSet {
 		deferFold, deferUnfold = p.DeferFold, p.DeferUnfold
 	}
+	// 会话与文档 / 角色 / 工具目录 / 级别与三键：patch 带了值才更新基准，否则保持原值
+	// （与上面几组同一条规则——窄写回不得把用户选好的东西在快照里抹掉）。
+	title := snap.TitleEnabled
+	if p.TitleEnabled != nil {
+		title = *p.TitleEnabled
+	}
+	clock := snap.ClockMode
+	if p.ClockMode != "" {
+		clock = clockNorm(p.ClockMode)
+	}
+	filesPurpose, filesTTL := snap.FilesPurpose, snap.FilesTTLHours
+	if p.FilesSet {
+		filesPurpose = p.FilesPurpose
+		if p.FilesTTLHours != nil {
+			filesTTL = *p.FilesTTLHours
+		}
+	}
+	warnAt, targetRatio := snap.WarnAt, snap.TargetRatio
+	if p.WarnAt != 0 {
+		warnAt = p.WarnAt
+	}
+	if p.TargetRatio != 0 {
+		targetRatio = p.TargetRatio
+	}
+	promptFile := snap.CompactPromptFile
+	if p.CompactPromptFile != nil {
+		promptFile = *p.CompactPromptFile
+	}
+	charPrefer, charPost := snap.CharPreferSystemPrompt, snap.CharApplyPostHistory
+	charConst, charExample := snap.CharInjectConstantBook, snap.CharInjectExamples
+	loreOn, loreScan, loreBudget := snap.LoreEnabled, snap.LoreScanDepth, snap.LoreBudgetRatio
+	if p.CharacterSet {
+		charPrefer, charPost = p.CharPreferSystemPrompt, p.CharApplyPostHistory
+		charConst, charExample = p.CharInjectConstantBook, p.CharInjectExamples
+		loreScan, loreBudget = p.LoreScanDepth, p.LoreBudgetRatio
+	}
+	if p.LoreEnabled != nil {
+		loreOn = *p.LoreEnabled
+	}
+	catalog, pinned := snap.CatalogTokens, snap.Pinned
+	if p.CatalogTokens != nil {
+		catalog = *p.CatalogTokens
+	}
+	if p.Pinned != nil {
+		pinned = append([]string(nil), *p.Pinned...)
+	}
+	logLevel := snap.LogLevel
+	if p.LogLevel != "" {
+		logLevel = p.LogLevel
+	}
+	keySend, keySteer, keyNewline := snap.KeySend, snap.KeySteer, snap.KeyNewline
+	if p.KeysSet {
+		keySend, keySteer, keyNewline = p.KeySend, p.KeySteer, p.KeyNewline
+	}
 	return SettingsSnapshot{
 		Permission: p.Permission, Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Hotkey: p.Hotkey, Theme: p.Theme, Lang: p.Lang,
@@ -206,6 +297,15 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		ToolTimeoutSec: p.ToolTimeoutSec, SystemPrompt: p.SystemPrompt,
 		ContextMode: ctxMode, ContextStrategy: ctxStrategy, ContextKeepTurns: ctxTurns,
 		ContextOffNote: ctxOffNote, ContextOffDate: ctxOffDate,
+		WarnAt: warnAt, TargetRatio: targetRatio, CompactPromptFile: promptFile,
+		TitleEnabled: title, ClockMode: clock,
+		FilesPurpose: filesPurpose, FilesTTLHours: filesTTL,
+		CharPreferSystemPrompt: charPrefer, CharApplyPostHistory: charPost,
+		CharInjectConstantBook: charConst, CharInjectExamples: charExample,
+		LoreEnabled: loreOn, LoreScanDepth: loreScan, LoreBudgetRatio: loreBudget,
+		CatalogTokens: catalog, Pinned: pinned,
+		LogLevel: logLevel,
+		KeySend:  keySend, KeySteer: keySteer, KeyNewline: keyNewline,
 		DiagramRepairOff: repairAuto,
 		DeferFold:        deferFold, DeferUnfold: deferUnfold,
 		BackupKeep:    p.BackupKeep,
@@ -459,6 +559,11 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	p.DeferSet = true
 	p.DeferFold = f.snap.DeferFold
 	p.DeferUnfold = splitDeferNames(f.deferUnfold.Text())
+	// 会话 / 文档 / 角色 / 工具目录 / 日志与三键：这几组收在 pagesPatch 里（funcsize
+	// 闸门：patch 不得继续长胖），规则与上面的「空 = 保持」一致。
+	if err := f.pagesPatch(&p); err != nil {
+		return SettingsPatch{}, err
+	}
 	// 工具呈现模式与 decide（实验性）：采集与校验收在 decidePatch，patch 只接线
 	// （funcsize 闸门：patch 不得继续长胖）。
 	applyDecide, err := f.decidePatch()

@@ -33,7 +33,12 @@ type logsPage struct{}
 func (logsPage) Key() string { return "logs" }
 
 func (logsPage) Rows(f *settingsForm) []rowDesc {
-	rows := []rowDesc{sec(i18n.T("ui.page.logs.section_files"))}
+	// 级别在最上面：它是排查问题时第一个要动的东西，摆在一串文件名之前才找得到。
+	rows := []rowDesc{
+		sec(i18n.T("ui.page.logs.section_level")),
+		{kind: rowLogLevel},
+		sec(i18n.T("ui.page.logs.section_files")),
+	}
 	if f.logs == nil {
 		return append(rows, rowDesc{kind: rowLogEmpty, text: i18n.T("ui.common.unwired")})
 	}
@@ -54,6 +59,13 @@ func (logsPage) Rows(f *settingsForm) []rowDesc {
 func (logsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	r := rows[i]
 	switch r.kind {
+	case rowLogLevel:
+		return fieldRow(gtx, th, i18n.T("ui.page.logs.level_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(selectBtn(th, &f.logLevel)),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.logs.level_hint"))),
+			)
+		}), true
 	case rowLogNote:
 		l := material.Body2(th, i18n.T("ui.page.logs.note"))
 		l.Color = paperOf().text3
@@ -91,6 +103,7 @@ func (logsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 			f.openLogTail(u, name)
 		}
 	}
+	f.openPicker(gtx, i18n.T("ui.page.logs.level_label"), &f.logLevel)
 }
 
 // OnEnter 进入本页时取一次文件清单（去重：切回来不必重读目录）。

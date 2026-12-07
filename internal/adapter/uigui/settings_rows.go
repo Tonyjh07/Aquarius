@@ -81,11 +81,28 @@ const (
 	rowCtxMode     // 上下文管理档（选择器：none / truncate / compact）
 	rowCtxStrategy // 截断策略（选择器：oldest / tool_first）
 	rowCtxTurns    // 截断时至少保留最近几轮（单行档）
+	rowCtxWarn     // 预警比例（context.manage.warn_at；不处理档才生效）
+	rowCtxTarget   // 截断目标比例（truncate.target_ratio）
+	rowCompactPr   // 自定义压缩提示词文件（compact.prompt_file；空 = 内置）
 	rowCtxAll      // 常驻说明总开关（两项的子项全开 / 全关）
 	rowCtxNote     // 常驻说明子项
 	rowCtxDate     // 日期说明子项
+	// 会话与文档（「对话」页）：标题生成 / 时间感知 / 文档上传的用途档与保留时长。
+	rowTitleOn      // 首轮请求让模型顺带生成会话标题（title.enabled）
+	rowClockMode    // 时间感知档（clock.mode：off / live / tree）
+	rowFilesPurpose // 文档上传用途档（files.purpose；首项 = 不上传）
+	rowFilesTTL     // 服务端保留小时数（files.ttl_seconds；0 = 不过期）
 	// 图错回写（ui.diagram.repair）：「常规」页外观区。
 	rowDiagramRepair
+	// 输入栏三键（ui.keys）：「常规」页外观区，紧跟在全局快捷键之后。
+	rowKeySend    // 发送键（空 = Enter）
+	rowKeySteer   // 引导键（空 = Shift+Enter）
+	rowKeyNewline // 换行键（空 = Ctrl+Enter）
+	// 工具目录（tools.ptc）：预算与恒列名单，「工具与 MCP」页呈现模式之后。
+	rowCatalogTokens // 目录 token 预算（0 = 只列命名空间行）
+	rowPinnedTools   // 恒列工具名（多行档，一行一个）
+	// 运行日志级别（ui.log_level）：「日志」页顶部。
+	rowLogLevel
 	// 工具折叠（tools.defer）：「工具与 MCP」页内置工具区之后。
 	rowDeferNote   // 折叠规则说明
 	rowDeferUnfold // 不折叠名单（多行档）
@@ -178,6 +195,14 @@ const (
 	rowCharSource // 卡文件来源输入档（+「导入」按钮）
 	rowCharPick   // 「选择文件…」（原生选择框只填来源框）
 	rowCharStatus // 动作反馈状态行
+	// 角色卡投影开关与世界书激活（characters.*）：「角色」页顶部。
+	rowCharPrefer  // 卡里的人格顶掉用户人格引用（prefer_system_prompt；默认关）
+	rowCharPost    // 每轮追加卡的尾部指令（apply_post_history；默认开）
+	rowCharConst   // 常驻世界书条目进 @char.book（inject_constant_book；默认开）
+	rowCharExample // mes_example 落注入节点（inject_examples；默认开）
+	rowLoreOn      // 世界书按关键词激活（lore.enabled；默认开）
+	rowLoreScan    // 扫描最近多少条消息（lore.scan_depth；0 = 缺省）
+	rowLoreBudget  // 世界书能占上下文预算的比例（lore.budget_ratio；0 = 缺省）
 	// S7/D144：人格模块树（「系统提示词」页，S7b/D145 独立成页）。
 	rowPromptNote     // 说明（text = 文案）
 	rowPromptMode     // 默认工作档（MODE-2：三档分段）

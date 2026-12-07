@@ -199,6 +199,37 @@ type settingsForm struct {
 	// 图错回写（ui.diagram.repair，「常规」页外观区）：解析失败时是否让模型重画。
 	diagramRepair widget.Bool
 
+	// 会话与文档（「对话」页）：标题生成 / 时间感知 / 文档上传的用途档与保留时长，
+	// 以及上下文管理的两个比例与自定义压缩提示词。
+	titleOn       widget.Bool
+	clock         selectField
+	filesPurpose  selectField
+	filesTTL      widget.Editor
+	ctxWarn       widget.Editor
+	ctxTarget     widget.Editor
+	compactPrompt widget.Editor
+
+	// 角色页：投影开关（characters.*）与世界书激活参数（characters.lore.*）。
+	charPrefer  widget.Bool
+	charPost    widget.Bool
+	charConst   widget.Bool
+	charExample widget.Bool
+	loreOn      widget.Bool
+	loreScan    widget.Editor
+	loreBudget  widget.Editor
+
+	// 工具页：工具目录预算与恒列名单（tools.ptc.*）。
+	catalogTokens widget.Editor
+	pinnedTools   widget.Editor
+
+	// 日志页：运行日志级别（ui.log_level；启动时定一次，重启生效）。
+	logLevel selectField
+
+	// 常规页：输入栏三键（ui.keys；空 = 该项用缺省）。
+	keySend    widget.Editor
+	keySteer   widget.Editor
+	keyNewline widget.Editor
+
 	// 工具折叠例外名单（tools.defer，「工具与 MCP」页）：多行，一行一个工具名。
 	deferUnfold widget.Editor
 
@@ -357,6 +388,9 @@ func newSettingsFormState() *settingsForm {
 		decideMode:   selectField{displays: decideModeLevels(), values: decideModeValues},
 		ctxMode:      selectField{displays: contextModeLevels(), values: contextModeValues},
 		ctxStrategy:  selectField{displays: contextStrategyLevels(), values: contextStrategyValues},
+		clock:        selectField{displays: clockLevels(), values: clockValues},
+		filesPurpose: selectField{displays: filesPurposeLevels(), values: filesPurposeValues},
+		logLevel:     selectField{displays: logLevelLevels(), values: logLevelValues},
 		toolsFold:    map[string]bool{},
 		testResults:  make(chan testOutcome, 8),
 		toolRes:      make(chan toolActionResult, 16),
@@ -461,7 +495,9 @@ func newSettingsForm(u *UI) *settingsForm {
 		s.FontSize = fontSpBase
 	}
 	for _, ed := range []*widget.Editor{&f.maxTurns, &f.maxCtx, &f.compact, &f.toolChars, &f.toolTo, &f.backupKeep,
-		&f.ctxTurns,
+		&f.ctxTurns, &f.ctxWarn, &f.ctxTarget, &f.compactPrompt, &f.filesTTL,
+		&f.loreScan, &f.loreBudget, &f.catalogTokens,
+		&f.keySend, &f.keySteer, &f.keyNewline,
 		&f.asrModel, &f.asrPath, &f.asrBaseURL, &f.asrKey, &f.ttsModel, &f.ttsBaseURL, &f.ttsKey,
 		&f.ttsVoice, &f.ttsDesign, &f.ttsStyle, &f.ttsTags,
 		&f.webCount, &f.webMaxChars, &f.webProxy, &f.webUA, &f.webTimeout,
@@ -559,6 +595,43 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.diagramRepair.Value = !s.DiagramRepairOff
 	// 工具折叠例外（「工具与 MCP」页）：一行一个名字。
 	f.deferUnfold.SetText(strings.Join(s.DeferUnfold, "\n"))
+	// 上下文管理的两个比例与压缩提示词（「对话」页）：比例按生效值回填，
+	// 提示词路径原样（空 = 内置）。
+	if s.WarnAt > 0 {
+		f.ctxWarn.SetText(fmt.Sprintf("%g", s.WarnAt))
+	}
+	if s.TargetRatio > 0 {
+		f.ctxTarget.SetText(fmt.Sprintf("%g", s.TargetRatio))
+	}
+	f.compactPrompt.SetText(s.CompactPromptFile)
+	// 会话与文档（「对话」页）：标题默认开；时间感知与用途档按生效值归一。
+	f.titleOn.Value = s.TitleEnabled
+	f.clock.setValue(clockNorm(s.ClockMode))
+	f.filesPurpose.setValue(filesPurposeNorm(s.FilesPurpose))
+	if s.FilesTTLHours > 0 {
+		f.filesTTL.SetText(strconv.Itoa(s.FilesTTLHours))
+	}
+	// 角色页：投影开关与世书参数（0 = 内置缺省，留空即可表达）。
+	f.charPrefer.Value = s.CharPreferSystemPrompt
+	f.charPost.Value = s.CharApplyPostHistory
+	f.charConst.Value = s.CharInjectConstantBook
+	f.charExample.Value = s.CharInjectExamples
+	f.loreOn.Value = s.LoreEnabled
+	if s.LoreScanDepth > 0 {
+		f.loreScan.SetText(strconv.Itoa(s.LoreScanDepth))
+	}
+	if s.LoreBudgetRatio > 0 {
+		f.loreBudget.SetText(fmt.Sprintf("%g", s.LoreBudgetRatio))
+	}
+	// 工具页：目录预算与恒列名单（预算 0 是有效取值「只列命名空间」，照实回填）。
+	f.catalogTokens.SetText(strconv.Itoa(s.CatalogTokens))
+	f.pinnedTools.SetText(strings.Join(s.Pinned, "\n"))
+	// 日志页：级别按 info 归一（空串在配置里等价于 info）。
+	f.logLevel.setValue(logLevelNorm(s.LogLevel))
+	// 常规页：输入栏三键（空 = 该项用缺省）。
+	f.keySend.SetText(s.KeySend)
+	f.keySteer.SetText(s.KeySteer)
+	f.keyNewline.SetText(s.KeyNewline)
 	// 语音页填表（D179/D222）：provider 选项来自本窗的 provider 快照；未配置 = 首项。
 	// 端点原样回填；密钥框恒空（只写不回显）。
 	f.setAudioProviderChoices(s.ASRProvider, &f.asrProv)
