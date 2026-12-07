@@ -218,6 +218,7 @@ func TestAdapterPeersAreSharedInfra(t *testing.T) {
 		"uicommon":   "多前端共用件（输入切分/命令分派/文本视图），repl/uitui/uigui/notify 消费",
 		"micwin":     "Windows 录音平台原语，ingestmic 借该原语拿麦克风流",
 		"textmask":   "矢量轮廓光栅层（sfnt 字形轮廓 + 路径 → alpha 掩码 → 按色出图），公式与图表渲染共用",
+		"imagefit":   "图片收边共用件（长边/像素/字节上限 + 按源格式重缩 + 内容哈希缓存），llm 三条 wire 发请求前与 mcpgate 落库共用",
 	}
 
 	var bad []string

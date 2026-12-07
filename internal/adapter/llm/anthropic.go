@@ -6,7 +6,6 @@ package llm
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -267,14 +266,11 @@ func anthropicBlocks(parts []port.PromptPart, allowImage bool) ([]any, error) {
 			if len(p.Data) == 0 {
 				return nil, errors.New(i18n.T("llm.err.image_no_data"))
 			}
-			mime := p.MIME
-			if mime == "" {
-				mime = "image/png"
-			}
+			mime, data := imagePart(p.Data, p.MIME)
 			out = append(out, anthropicImage{
 				Type: "image",
 				Source: anthropicImageSource{
-					Type: "base64", MediaType: mime, Data: base64.StdEncoding.EncodeToString(p.Data),
+					Type: "base64", MediaType: mime, Data: data,
 				},
 			})
 			continue

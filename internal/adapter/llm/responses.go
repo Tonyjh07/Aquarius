@@ -226,13 +226,10 @@ func responsesContents(parts []port.PromptPart, textType string, allowImage bool
 			if len(p.Data) == 0 {
 				return nil, errors.New(i18n.T("llm.err.image_no_data"))
 			}
-			mime := p.MIME
-			if mime == "" {
-				mime = "image/png"
-			}
+			mime, data := imagePart(p.Data, p.MIME)
 			out = append(out, responsesImagePart{
 				Type:     "input_image",
-				ImageURL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(p.Data),
+				ImageURL: "data:" + mime + ";base64," + data,
 			})
 			continue
 		}

@@ -6,12 +6,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"  // 解码器注册：尺寸探测要认这几类（MIME 仍按魔数判定，见 imageMIME）
+	_ "image/jpeg" // 同上
+	_ "image/png"  // 同上
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	_ "golang.org/x/image/webp" // 同上
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/atomicfile"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
@@ -230,11 +236,32 @@ func (t *fileRead) readImage(ctx context.Context, f *os.File, path, mime string)
 	if err != nil {
 		return tool.Result{}, fmt.Errorf("store image: %w", err)
 	}
+	// 尺寸一并报给模型：整页截图这类「又高又窄」的图，它看不出自己拿到的是整页的缩影，
+	// 会以为看到的就是全部；尺寸说出来，它才会想到分段截。与 screen_capture 的回填同款。
+	out := fmt.Sprintf("attached %s (%s, %s)", filepath.Base(path), mime, humanBytes(ref.Size))
+	if w, h, ok := imageSize(f); ok {
+		out = fmt.Sprintf("attached %s (%s, %dx%d, %s)", filepath.Base(path), mime, w, h, humanBytes(ref.Size))
+	}
 	return tool.Result{
 		OK:     true,
-		Output: fmt.Sprintf("attached %s (%s, %s); the image itself is provided with this result.", filepath.Base(path), mime, humanBytes(ref.Size)),
+		Output: out + "; the image itself is provided with this result.",
 		Images: []tool.ImageRef{{Hash: ref.Hash, MIME: ref.MIME, Name: ref.Name, Size: ref.Size}},
 	}, nil
+}
+
+// imageSize 读文件头拿像素尺寸（只看头，不解码整图）。
+//
+// 模型侧另有一道 1600 边长的收口（见 adapter/llm.imagePart）：那张图仍然会以缩小版进
+// 请求体，所以这里报的是**原图**尺寸——模型据此判断「要看细节该分段截」。
+func imageSize(f *os.File) (int, int, bool) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, 0, false
+	}
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return 0, 0, false
+	}
+	return cfg.Width, cfg.Height, true
 }
 
 // readPage 从 1-based offset 开始读取至多 limit 行，返回带行号的页面。

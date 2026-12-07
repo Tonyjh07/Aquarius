@@ -1,8 +1,11 @@
 package toolbuiltin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -160,5 +163,29 @@ func TestFileReadImageResultCarriesNoBytes(t *testing.T) {
 	}
 	if len(decoded.Images) != 1 {
 		t.Fatalf("decoded = %+v", decoded)
+	}
+}
+
+// TestFileReadImageReportsSize 尺寸要报给模型。为什么：整页截图这类「又高又窄」的图，
+// 模型看不出自己拿到的是整页的缩影，会以为看到的就是全部；尺寸说出来它才会想到分段截。
+// 这里用真 PNG——假头（见 pngBytes）解不出尺寸，走的是不带尺寸那条分支。
+func TestFileReadImageReportsSize(t *testing.T) {
+	dir := t.TempDir()
+	img := image.NewRGBA(image.Rect(0, 0, 400, 2000))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "page.png")
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := pick(t, New(Deps{Blobs: &fakeBlobs{}, Vision: true}), "file_read")
+	res, err := r.Execute(context.Background(), call(`{"path":`+js(p)+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Output, "400x2000") {
+		t.Fatalf("回填没报尺寸: %q", res.Output)
 	}
 }

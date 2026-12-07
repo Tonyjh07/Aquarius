@@ -1,7 +1,6 @@
 package llm
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -218,13 +217,10 @@ func buildContent(parts []port.PromptPart) (any, error) {
 			if len(p.Data) == 0 {
 				return nil, errors.New(i18n.T("llm.err.image_no_data"))
 			}
-			mime := p.MIME
-			if mime == "" {
-				mime = "image/png"
-			}
+			mime, data := imagePart(p.Data, p.MIME)
 			out = append(out, chatContentPart{
 				Type:     "image_url",
-				ImageURL: &chatImageURL{URL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(p.Data)},
+				ImageURL: &chatImageURL{URL: "data:" + mime + ";base64," + data},
 			})
 			continue
 		}

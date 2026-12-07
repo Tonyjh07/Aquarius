@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/blobfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/imagefit"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
@@ -39,7 +40,7 @@ func pngBytes(t *testing.T, w, h int) []byte {
 func imageServer(t *testing.T) *mcp.Server {
 	t.Helper()
 	small := pngBytes(t, 8, 6)
-	big := pngBytes(t, maxImageEdge+400, maxImageEdge+400)
+	big := pngBytes(t, imagefit.Edge+400, imagefit.Edge+400)
 	s := mcp.NewServer(&mcp.Implementation{Name: "img-mcp", Version: "0.1.0"}, nil)
 	mcp.AddTool(s, &mcp.Tool{Name: "pic", Description: "text and one image"},
 		func(context.Context, *mcp.CallToolRequest, any) (*mcp.CallToolResult, any, error) {
@@ -176,8 +177,8 @@ func TestImageContentOversizedIsShrunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode config: %v", err)
 	}
-	if cfg.Width != maxImageEdge || cfg.Height != maxImageEdge {
-		t.Fatalf("落库尺寸 = %dx%d，want %dx%d", cfg.Width, cfg.Height, maxImageEdge, maxImageEdge)
+	if cfg.Width != imagefit.Edge || cfg.Height != imagefit.Edge {
+		t.Fatalf("落库尺寸 = %dx%d，want %dx%d", cfg.Width, cfg.Height, imagefit.Edge, imagefit.Edge)
 	}
 }
 
