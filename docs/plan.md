@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-06 @ 829fa77 -->
+<!-- docs-sync: 2026-12-07 @ 27b104e -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -256,6 +256,46 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 三套。可以把 DeepSeek 当第二家真后端跑 anthropic 协议的集成用例——不用 Anthropic 的 key
 也能验证「Anthropic 适配器对非 Anthropic 厂商够不够兼容」。这是测试资产，不是功能，所以不
 占版本位。
+
+---
+
+## 用户面与模型面查漏补缺（UIX，2026-12-07 立项）
+
+> 来源：2026-12-07 把 v1.2.0 / v1.3.0 的功能清单与设置窗注册表、`guide.md` / `usage.md` /
+> `configuration.md`、`@host` / `host_help`、请求尾部注入逐项对照后列出的缺口。分批做，批内按
+> 「用户能不能自己发现这个功能」排。
+
+### 批 1 · 手册对齐（M，已完成 2026-12-07）
+
+- guide §3.4 补输入栏旋钮 chip（三条横条、点开面板、三档 + 强度四档 + 权限、卡底恢复默认）；
+- guide §11.3 补 `full-access` 风险卡（四项能力清单 + 勾选 + 三处入口）；
+- guide §9.4 补节点卡片的「分片」页签（逐片看思考/工具/附件/服务端块、缩略图、另存为）；
+- guide §10 补「记忆」页（注入来源选择器），页序与设置窗对齐；
+- guide 新写「渲染与图」一节：块级/行内公式、mermaid 五类 + 回落、宽图缩到 0.6、代码卡顶栏/
+  复制/高亮/横向滚动、图错自动回写与 `让 AI 重画` / `/redraw`；
+- guide 新写「工作模式与推理强度」一节：三档各管什么、切档只影响本会话、强度四档与「未设」；
+- usage 补 `tool_search` 与 `/mode`；roadmap 补工具按需检索（TSC）一行。
+
+### 批 2 · 设置页四项（L，未开始）
+
+1. **「对话」页加上下文管理三档**（`context.manage.mode` = none / truncate / compact）与
+   truncate 策略、保留轮数；**同时修一个真实缺陷**：该页「压缩阈值」写的是
+   `limits.compact_threshold`，档位不是 `compact` 时这个值不起作用，页面却仍写「占用超阈值触发
+   自动压缩」——档位切走后这一行是假的，要按档位换文案或置灰。
+2. **注入开关**（`context.disabled` 的 note / date_note 两项）：给一段总开关 + 两个子项。
+3. **图错回写开关**（`ui.diagram.repair` = auto / off）：现在只有 config，连命令都没有；
+   `/redraw` 是手动重画，关不掉自动回写。
+4. **工具折叠**（`tools.defer` 默认折叠 `mcp:*`、`ptc.catalog_tokens`、`ptc.pinned`）：至少给
+   一个「不折叠某个 MCP 工具」的出口，否则常用的那个只能改 JSON。
+
+### 批 3 · 模型面（S，已完成 2026-12-07）
+
+- `host_help limits` 补密钥边界：`secret_put` 的值随对话留在会话树与导出里，库只保证静态加密与
+  按名引用；
+- `@host.help` 末行补一句 `tool_search`：工具被折叠时，目录不是全集。
+
+> 明确不做：把权限档位告诉模型。这是故意的——档位是可变的运行时状态，写进提示词会让模型按
+> 「现在能做什么」改写话术，而不是按用户要求做事。
 
 ---
 
