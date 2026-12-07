@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-07 @ 0363be1 -->
+<!-- docs-sync: 2026-12-07 @ 8ed68a7 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -144,7 +144,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 | `ui.kind` | string | `gui`（模板与键缺省） | `gui` = Gio 桌面窗口（Windows 为完整形态，其他平台为降级实现）；`tui` = 终端界面；`repl` = 行式（测试/e2e 后端）；其他值启动报错 |
 | `ui.lang` | string | `auto`（键缺失） | **界面语言**，gui / tui / repl 共用：`auto` = 读系统界面语言、认不出回落 `zh`；`zh` / `en` 强制。**启动时定一次，改完要重启**（设置窗「常规」页有同名选项，保存后提示重启）；**装配前向导第 1 页**也能选（那里是特例：向导每帧取词，选完当场生效，离开这一页时写回本键）；`AQUARIUS_UI_LANG` 环境变量可覆盖本键；与 `input.language`（语音识别）互不推断 |
 | `ui.input_placeholder` | string | `""`（= 内置文案） | **GUI** 输入框占位灰字，主输入框与确认态的原因框共用一条。用户自己写的一句话，**不翻译**——`ui.lang` 切到哪套都用这一句；空 = 回落内置文案（那条随界面语言变）。折成单行、去首尾空白、最多 120 字符；保存超限拒写，手改超长启动时截断。**热生效**（保存即换，不用重启）；仅 gui 生效 |
-| `ui.log_level` | string | `info`（键缺失） | **运行日志级别**：`debug` / `info` / `warn` / `error`；低于该级别的行一律不写（`debug` 记请求与装配细节）。`-log-level` 与 `AQUARIUS_LOG_LEVEL` 可覆盖本键；非法值启动报错。日志落 `profiles/<name>/logs/`；`warn` 以上同时进 `stderr`；从终端启动的 GUI 另把整份日志回显到该终端（双击启动不回显，看文件） |
+| `ui.log_level` | string | `info`（键缺失） | 设置窗「日志」页可选级别。**运行日志级别**：`debug` / `info` / `warn` / `error`；低于该级别的行一律不写（`debug` 记请求与装配细节）。`-log-level` 与 `AQUARIUS_LOG_LEVEL` 可覆盖本键；非法值启动报错。日志落 `profiles/<name>/logs/`；`warn` 以上同时进 `stderr`；从终端启动的 GUI 另把整份日志回显到该终端（双击启动不回显，看文件） |
 | `ui.hotkey` | string | `""`（= `Alt+A`） | **GUI** 全局呼出/收起快捷键：`修饰键+键`（如 `Alt+A`）；注册失败回退 `Ctrl+Alt+A`；仅 gui 生效 |
 | `ui.theme` | string | `system`（键缺失） | **GUI** 深浅主题：`system`/`light`/`dark`，切换热生效；仅 gui 生效 |
 | `ui.scale` | number | `1.0` | **GUI** 元素缩放倍率：夹 [0.75, 2.5]；设置窗百分比档；热生效；仅 gui 生效 |
@@ -153,9 +153,9 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 | `ui.welcomed` | bool | `false`（键缺失） | **GUI** 欢迎 / 首次运行引导是否已看：键缺失 = 未看，**首跑必走装配前向导**。该次引导发生在主窗之前，保存即置位，主窗不再弹欢迎窗；**标记缺失的升级用户**在启动后自动打开欢迎窗一次；完成或显式关闭即置位；入口另在设置窗。第 3 页「稍后配置」不写 `model.providers`，但同样置位（跳过不等于再引导一次） |
 | `ui.consent_version` | int | `0`（键缺失） | **GUI** 已同意的条款版本，与 `internal/legal` 的正文版本比较。本键**小于**正文版本时，打开装配前向导的**第 2 页**（只重过这一页，不打扰配置与其余四页）；勾选 + 继续即写回当前版本。本键**大于**正文版本（回退到旧二进制）视为已同意，不重复打扰 |
 | `ui.diagram.repair` | string | `auto`（键缺失） | 模型写的 mermaid 图解析失败时，宿主自动回写一段诊断（第几个块、行号、原因）让模型重画；同一处**连续两次**不成即停手，用户再开口或图恢复正常即重新计数。`off` = 关掉自动回写（轮末不做体检），但**手动入口不受影响**：图块角的「让 AI 重画」与 `/redraw <id> <N>` 照样可用。不支持的图类型（mindmap / gantt / pie 等）不算错，不触发。检测在会话层（轮末扫本轮回答），不分前端。设置窗「常规」页的「图错回写」就是这个开关 |
-| `ui.keys.send` | string | `"Enter"` | 输入栏**发送**（空闲 = 起一轮；生成中 = 进待发清单按**排队**）。写法 `修饰键+键`（`Ctrl`/`Shift`/`Alt`/`Super`，键名同 `ui.hotkey`）；gui 与 tui 各自解释，非法值启动报错 |
-| `ui.keys.steer` | string | `"Shift+Enter"` | 输入栏**引导**：只在生成中生效（进清单按**引导**，下一次模型请求前插入本轮）；空闲时与 `send` 等价 |
-| `ui.keys.newline` | string | `"Ctrl+Enter"` | 输入栏**换行**（插入 `\n` 不发送）。三个键必须互不相同，重复 = 启动报错 |
+| `ui.keys.send` | string | `"Enter"` | 设置窗「常规」页「发送键」可改。输入栏**发送**（空闲 = 起一轮；生成中 = 进待发清单按**排队**）。写法 `修饰键+键`（`Ctrl`/`Shift`/`Alt`/`Super`，键名同 `ui.hotkey`）；gui 与 tui 各自解释，非法值启动报错 |
+| `ui.keys.steer` | string | `"Shift+Enter"` | 设置窗「常规」页「引导键」可改。输入栏**引导**：只在生成中生效（进清单按**引导**，下一次模型请求前插入本轮）；空闲时与 `send` 等价 |
+| `ui.keys.newline` | string | `"Ctrl+Enter"` | 设置窗「常规」页「换行键」可改。输入栏**换行**（插入 `\n` 不发送）。三个键必须互不相同，重复 = 启动报错 |
 
 **前端各自解释**：gui 认这三个键的全部组合；**tui 只区分得出 Enter 与 Alt+Enter**（多数终端把
 `Shift+Enter` 当普通 `Enter` 送来），所以 tui 的引导缺省是 `Alt+Enter`——配置里写 `Shift+Enter`
@@ -394,8 +394,8 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 | `tools.ptc.max_calls` | 256 | `[1, 4096]` | 单脚本工具调用配额（含失败按尝试计） |
 | `tools.ptc.max_parallel` | 10 | `[1, 64]` | `tools.parallel` 并发上限 |
 | `tools.ptc.confirm_limit` | 8 | `[1, 64]` | 单脚本 distinct 确认上限；触限后需要确认的调用回失败，脚本继续 |
-| `tools.ptc.catalog_tokens` | 1000 | `[0, 8000]` | 工具目录正文的 tokens 预算；`0` = 只列命名空间行与 pinned |
-| `tools.ptc.pinned` | 见下 | — | 恒列进目录的工具名；写 `[]` = 一个都不 pin |
+| `tools.ptc.catalog_tokens` | 1000 | `[0, 8000]` | 工具目录正文的 tokens 预算；`0` = 只列命名空间行与 pinned。设置窗「工具与 MCP」页「目录预算」可改 |
+| `tools.ptc.pinned` | 见下 | — | 恒列进目录的工具名；写 `[]` = 一个都不 pin。设置窗「工具与 MCP」页「恒列工具」可改 |
 
 同一组数字出现在 `run_code` 的工具描述里（模型看得见才会主动分批），改配置即改描述。
 
@@ -435,7 +435,7 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `clock.mode` | string | `live`（**键缺失 = live**） | 给请求注入时间感知：`off` = 不注入（请求体与从前一字节不差）；`live` = 每次请求末尾一条时间戳 system（含日期、时区偏移、星期、本 Turn 已跑多久、上一批工具耗时）；`tree` = live 之上再给历史 user 消息末尾拼各自时刻（不落盘，修订换新、克隆留旧）。词表外的值启动报错。会话内用 `/clock` 切换（不写回本键） |
+| `clock.mode` | string | `live`（**键缺失 = live**） | 设置窗「对话」页「时间感知」可改。给请求注入时间感知：`off` = 不注入（请求体与从前一字节不差）；`live` = 每次请求末尾一条时间戳 system（含日期、时区偏移、星期、本 Turn 已跑多久、上一批工具耗时）；`tree` = live 之上再给历史 user 消息末尾拼各自时刻（不落盘，修订换新、克隆留旧）。词表外的值启动报错。会话内用 `/clock` 切换（不写回本键） |
 
 ### memory（记忆注入的来源）
 
@@ -481,12 +481,12 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `context.manage.mode` | string | `compact` | `none` / `truncate` / `compact`；键缺失 = 今天的形状。词表外启动报错 |
-| `context.manage.warn_at` | float | `0.85` | 仅 `none`：到 `max_context_tokens` 的这个比例先提示一次 |
+| `context.manage.warn_at` | float | `0.85` | 仅 `none`：到 `max_context_tokens` 的这个比例先提示一次；设置窗「对话」页可改 |
 | `context.manage.truncate.strategy` | string | `oldest` | `oldest`（从最旧处逐条裁）/ `tool_first`（先把超长工具结果再压一档，不够再走 `oldest`） |
 | `context.manage.truncate.keep_recent_turns` | int | `0` | `0` = 按 token 目标自动；`>0` = 至少保最近 N 轮（按 user 消息计） |
-| `context.manage.truncate.target_ratio` | float | `0.6` | 裁到上限的这个比例，留余量免得每轮都裁 |
+| `context.manage.truncate.target_ratio` | float | `0.6` | 裁到上限的这个比例，留余量免得每轮都裁；设置窗「对话」页可改 |
 | `context.manage.compact.threshold` | float | `0.7` | 触发比例。**与 `limits.compact_threshold` 是同一个数，两者同时写启动报错**；旧键在新键出现后退为兼容别名 |
-| `context.manage.compact.prompt_file` | string | `""` | 自定义压缩提示词，空 = 内置模板；相对 profile 目录解析，也可绝对路径。读不到启动报错，不静默回落 |
+| `context.manage.compact.prompt_file` | string | `""` | 自定义压缩提示词，空 = 内置模板；相对 profile 目录解析，也可绝对路径。读不到启动报错，不静默回落。设置窗「对话」页填路径，保存时先读一遍，读不到就拒存 |
 
 - `none`：到 `warn_at` 先提示一次；到 `max_context_tokens` **不发请求**，本轮中止并给出三条
   出口（`/compact`、换更大窗口的模型、`/context mode truncate`）。用户这句话留在树里，不能
@@ -510,8 +510,8 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `files.purpose` | string | `"text_recognition"` | 上传给 DeepSeek Files API 的用途档：`text_recognition` = 服务端只提文字（文档内嵌的图表不交给模型）；`rich_layout_recognition` = 文字与内嵌图一起交（扫描件、图表密集的文档更完整，解析更贵更慢）；**空串 = 显式关闭**，文件只走本地解析。词表外的值启动报错。**只对声明了 `server_caps` 含 `files` 的端点生效**：能力位不生效（没声明 / 降级到别家 / 协议不是 `openai-chat`）时照旧走本地解析，请求体与从前一字节不差 |
-| `files.ttl_seconds` | int | `0` | 上传的文件在服务端保留多久后自动删除（服务端 `expires_after`）：`0` = 不传（**服务端永久保留**）；非 0 合法区间 3600–2592000（1 小时 ~ 30 天），越界启动报错。**隐私口径**：文件与解析结果都落在服务端（账号级，跨密钥共享），在意的话要么设短 ttl，要么 `purpose: ""` 关掉这条路径 |
+| `files.purpose` | string | `"text_recognition"` | 设置窗「对话」页「上传解析」可改。上传给 DeepSeek Files API 的用途档：`text_recognition` = 服务端只提文字（文档内嵌的图表不交给模型）；`rich_layout_recognition` = 文字与内嵌图一起交（扫描件、图表密集的文档更完整，解析更贵更慢）；**空串 = 显式关闭**，文件只走本地解析。词表外的值启动报错。**只对声明了 `server_caps` 含 `files` 的端点生效**：能力位不生效（没声明 / 降级到别家 / 协议不是 `openai-chat`）时照旧走本地解析，请求体与从前一字节不差 |
+| `files.ttl_seconds` | int | `0` | 设置窗「对话」页「服务端保留」按**小时**填（0 = 不过期，最长 720）。上传的文件在服务端保留多久后自动删除（服务端 `expires_after`）：`0` = 不传（**服务端永久保留**）；非 0 合法区间 3600–2592000（1 小时 ~ 30 天），越界启动报错。**隐私口径**：文件与解析结果都落在服务端（账号级，跨密钥共享），在意的话要么设短 ttl，要么 `purpose: ""` 关掉这条路径 |
 
 上传时机的三条硬规则：超过 100 MiB（文档）/ 64 MiB（图片）直接报错不静默回落；上传失败或超 120 秒给明确报错、**不做无谓重试**（服务端解析按页计费）；只有本地走「结构化文档解析」的类型（PDF / Word / PPT 一类）才上传，纯文本、表格与图片照旧。
 
@@ -620,10 +620,10 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `characters.prefer_system_prompt` | bool | `false` | `false` = **你的人格在前，卡的系统提示作为附加段**（推荐：卡不该悄悄替换你的规则与安全约束）；`true` = 卡里的 `system_prompt` 替换主提示，其中的 `{{original}}` 展开成你的人格，卡的角色设定段始终保留。**两种模式下运行环境信息都保留**——那是事实，不是人格 |
-| `characters.apply_post_history` | bool | `true` | 每轮把卡的 `post_history_instructions` 追加在**历史之后**（语义就是「最后再说一句」）；内容随会话写入磁盘，关掉只是不再发送，不会删掉 |
-| `characters.inject_constant_book` | bool | `true` | 注入卡的**常驻**世界书条目（`constant: true` 且未禁用），按卡内顺序进人格段。默认开是因为不少卡把角色设定整个写在常驻条目里，不注入就是个空壳。**代价**：常驻条目在人格段里，每轮都付 token、**不会被上下文压缩挤掉**；觉得占地方就关掉这个开关再重开一次会话 |
-| `characters.inject_examples` | bool | `true` | 注入卡的示例对话（`mes_example`），落在人格之后的注入节点里，**会随历史增长被挤掉**；关掉只是不再发送，卡文件照留 |
+| `characters.prefer_system_prompt` | bool | `false` | 设置窗「角色」页「卡的投影」可改。 `false` = **你的人格在前，卡的系统提示作为附加段**（推荐：卡不该悄悄替换你的规则与安全约束）；`true` = 卡里的 `system_prompt` 替换主提示，其中的 `{{original}}` 展开成你的人格，卡的角色设定段始终保留。**两种模式下运行环境信息都保留**——那是事实，不是人格 |
+| `characters.apply_post_history` | bool | `true` | 设置窗「角色」页「卡的投影」可改。每轮把卡的 `post_history_instructions` 追加在**历史之后**（语义就是「最后再说一句」）；内容随会话写入磁盘，关掉只是不再发送，不会删掉 |
+| `characters.inject_constant_book` | bool | `true` | 设置窗「角色」页「卡的投影」可改。注入卡的**常驻**世界书条目（`constant: true` 且未禁用），按卡内顺序进人格段。默认开是因为不少卡把角色设定整个写在常驻条目里，不注入就是个空壳。**代价**：常驻条目在人格段里，每轮都付 token、**不会被上下文压缩挤掉**；觉得占地方就关掉这个开关再重开一次会话 |
+| `characters.inject_examples` | bool | `true` | 设置窗「角色」页「卡的投影」可改。注入卡的示例对话（`mes_example`），落在人格之后的注入节点里，**会随历史增长被挤掉**；关掉只是不再发送，卡文件照留 |
 
 - 你希望在卡里被怎么称呼，用 `prompts.user_name`（默认 `User`）指定，见上文 prompts 段。
 - 四个开关**只影响之后新建的角色会话**，已开始的会话保持建会话时的规则（人格与尾部指令
@@ -639,9 +639,9 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `characters.lore.enabled` | bool | `true` | 是否按键激活不带 `constant` 的条目。关掉后请求逐字节回到没有这个功能的样子 |
-| `characters.lore.scan_depth` | int | `4` | 扫描最近多少条**用户与助手**消息（0–100）。工具输出、注入节点与 system 不参与——否则一份命令输出里偶然出现的词会激活整卡设定 |
-| `characters.lore.budget_ratio` | float | `0.15` | 命中条目最多占上下文预算的比例（0–1）。按条目的 `order` 从大到小装，装不下就整条不激活——不截断正文，半条条目说的是另一件事；觉得总被挡掉就调大这个比例 |
+| `characters.lore.enabled` | bool | `true` | 设置窗「角色」页「世界书激活」可改。是否按键激活不带 `constant` 的条目。关掉后请求逐字节回到没有这个功能的样子 |
+| `characters.lore.scan_depth` | int | `4` | 设置窗「角色」页可改。扫描最近多少条**用户与助手**消息（0–100）。工具输出、注入节点与 system 不参与——否则一份命令输出里偶然出现的词会激活整卡设定 |
+| `characters.lore.budget_ratio` | float | `0.15` | 设置窗「角色」页可改。命中条目最多占上下文预算的比例（0–1）。按条目的 `order` 从大到小装，装不下就整条不激活——不截断正文，半条条目说的是另一件事；觉得总被挡掉就调大这个比例 |
 
 - 匹配是**子串**、默认不区分大小写；`keys` 里的 `{{user}}` / `{{char}}` 先展开再匹配。
   不做正则、不做递归（命中条目的正文不会再触发别的条目）。
@@ -662,7 +662,7 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `title.enabled` | bool | `true` | 是否让模型顺带生成会话标题。关掉后标题回到首条消息的前 24 字摘录 |
+| `title.enabled` | bool | `true` | 设置窗「对话」页「会话标题」可改。是否让模型顺带生成会话标题。关掉后标题回到首条消息的前 24 字摘录 |
 
 - 只在**会话第一轮**问一次：拿到标题就换掉摘录，拿不到就保留摘录——那不是故障，不报错也不提示。
 - [`/title`](usage.md) 手动起过名字的会话**永不被覆盖**；判断依据是「当前标题是否仍等于首条消息的摘录」。

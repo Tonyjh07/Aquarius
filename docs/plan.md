@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-07 @ ed5c430 -->
+<!-- docs-sync: 2026-12-07 @ 8ed68a7 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -297,6 +297,39 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 
 > 明确不做：把权限档位告诉模型。这是故意的——档位是可变的运行时状态，写进提示词会让模型按
 > 「现在能做什么」改写话术，而不是按用户要求做事。
+
+### 批 4 · 配置缺口的界面出口（L，已完成 2026-12-07）
+
+第三轮把 `configuration.md` 的每个字段与设置窗注册表逐项对照，剩下十一组「配置里有、界面没有」。
+按「用户能不能自己发现这个功能」排完，一次补齐：
+
+- **文档页**（隐私，先做）：`files.purpose` 三档——空 = 不上传（原文不出本机）、文字识别、
+  版式还原；`files.ttl_seconds` 按小时收（上限 720，0 = 不过期）。这是唯一一处「文档承诺可以关、
+  界面却没地方关」。
+- **对话页**：`context.manage.warn_at`（不处理档唯一的预警比例）、`truncate.target_ratio`、
+  `compact.prompt_file`（相对 profile 目录，空 = 回内置）。
+- **会话段**：`title.enabled`、`clock.mode`（off / live / tree）。
+- **常规页**：输入栏三键的按键绑定（`ui.keys`）。
+- **工具页**：`tools.ptc.catalog_tokens`（目录预算，0 = 只列命名空间与恒列工具）、`ptc.pinned`；
+  这两项 native 与脚本化两档共用，各喂一份目录。
+- **角色页**：`characters.prefer_system_prompt` / `apply_post_history` / `inject_constant_book` /
+  `inject_examples` 四开关，`lore.enabled` / `scan_depth` / `budget_ratio` 三参。
+- **日志页**：`ui.log_level`（info / debug / warn / error，与 `logging.ParseLevel` 同表）。
+
+顺带修一处文案：`tools.defer` 的说明原来只讲「MCP 默认折叠」，没提呈现模式选脚本化时这一段
+不生效——那时模型面只有 `run_code`，工具目录从脚本里取。
+
+三条贯穿的取舍：
+
+1. **默认开的项不用删键表达「开」**。`title.enabled` 与角色四开关、`lore.enabled`、输入栏三键
+   都是默认开，所以恒写显式 true / false，只有三键全空时才删段。否则「关掉」在下次启动会被
+   读成开。
+2. **值没变就不写键**。保留时长、目录预算、恒列名单、日志级别四项先与快照比对，相等就不落——
+   免得一次无关的保存把「键缺失 = 内置缺省」固化成显式值，以后改缺省也改不动它。
+3. **写入口径与启动期同表**。保存前用启动期那套解析器校验（档位词表、区间、按键绑定），
+   `compact.prompt_file` 还会真读一遍文件：存得进去就起得来。
+
+十一组都是装配期读，`restartNeeded` 按 diff 判，统一提示「部分设置重启后生效」。
 
 ---
 
