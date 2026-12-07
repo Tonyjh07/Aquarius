@@ -60,15 +60,23 @@ func hostLines(h HostFacts) map[string]string {
 }
 
 // helpTail 末行：把「事实」与「做法」的去处分清楚，而不是都塞进常驻块。
+//
+// 有 host_help 的构建在末尾带一句折叠工具提示：目录里没有的工具不等于本构建没有它，
+// 模型看到短列表时最容易得出「工具就这些」的结论，然后把能做到的事说成做不到。
+// 零值仍一行不出（「空组不出」是直接构造组合器那条路径的兼容底线）。
 func (h HostFacts) helpTail() string {
+	var tail string
 	switch {
 	case h.HelpTool && h.BuiltinSkills:
-		return "- For commands, the storage layout, export formats and what this build cannot do, call host_help; " +
+		tail = "- For commands, the storage layout, export formats and what this build cannot do, call host_help; " +
 			"task procedures are in the skills marked [built-in]."
 	case h.HelpTool:
-		return "- For commands, the storage layout, export formats and what this build cannot do, call host_help."
+		tail = "- For commands, the storage layout, export formats and what this build cannot do, call host_help."
 	case h.BuiltinSkills:
-		return "- Task procedures are in the skills marked [built-in]."
+		tail = "- Task procedures are in the skills marked [built-in]."
 	}
-	return ""
+	if h.HelpTool {
+		tail += " Tools missing from your list are folded out: call tool_search to bring one back by name."
+	}
+	return tail
 }

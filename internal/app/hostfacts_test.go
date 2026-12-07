@@ -67,7 +67,7 @@ func TestHostLinesContent(t *testing.T) {
 	}
 }
 
-// TestHostLinesNoEmptyLines 空字段不出行（与 @env 同规则）。
+// TestHostLinesNoEmptyLines 空字段不出行（与 @env 同规则）；零值整组不出。
 func TestHostLinesNoEmptyLines(t *testing.T) {
 	lines := hostLines(HostFacts{Surface: "terminal UI"})
 	if _, ok := lines["@host.storage"]; ok {
@@ -75,6 +75,15 @@ func TestHostLinesNoEmptyLines(t *testing.T) {
 	}
 	if _, ok := lines["@host.help"]; ok {
 		t.Fatalf("既无 host_help 也无内置技能，末行该空：%v", lines)
+	}
+}
+
+// TestHostHelpTailMentionsToolSearch 有 host_help 的构建，末行必须提 tool_search：
+// 目录里没有的工具不等于本构建没有它。
+func TestHostHelpTailMentionsToolSearch(t *testing.T) {
+	tail := hostLines(hostFixture())["@host.help"]
+	if !strings.Contains(tail, "tool_search") {
+		t.Fatalf("末行缺折叠工具提示：%q", tail)
 	}
 }
 

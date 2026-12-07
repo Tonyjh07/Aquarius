@@ -125,7 +125,7 @@ func TestHostHelpExportCoversEveryFormat(t *testing.T) {
 func TestHostHelpLimitsAreStated(t *testing.T) {
 	t.Parallel()
 	page := runHostHelp(t, hostHelpFixture(), "limits")
-	for _, want := range []string{"No workspace", "sampling", "cannot be resumed", "named-pipe", "cron"} {
+	for _, want := range []string{"No workspace", "sampling", "cannot be resumed", "named-pipe", "cron", "secret_put"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("limits 页缺 %q：\n%s", want, page)
 		}
