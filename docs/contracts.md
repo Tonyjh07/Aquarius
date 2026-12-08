@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-08 @ ae33556 -->
+<!-- docs-sync: 2026-12-08 @ 6b1cc77 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2106,7 +2106,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 |---|---|
 | `Name` | 自由文本与枚举是占位名（`<id>`、`等级`）；开关是字面量（`--keep`） |
 | `Desc` | 一句话说明，进参数相提示行（用户面，不带内部编号） |
-| `Kind` | `text` 只提示不填 / `choice` 按 `Values` 给候选 / `flag` 是 `--` 开关 |
+| `Kind` | `text` 只提示不填 / `choice` 按 `Values` 给候选 / `flag` 是 `--` 开关 / `model` 按模型候选给（D383） |
 | `Values` | 枚举可选值（按展示序）；带值的开关（`--format`）也放这里 |
 | `ValueName` | 开关后面还跟一个值时的占位名；空 = 纯开关 |
 | `Repeatable` | 可重复出现（`--attach`、`--drop`），提示里标注「可给多次」 |
@@ -2125,6 +2125,16 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 滚轮可以临时拨开窗口看别处（此时不追高亮，改选或改字即恢复跟随）；底部的提示行报「当前第几
 条 / 共几条」而不报剩余条数——窗口会翻页，只说剩余会自相矛盾。键位、候选行的形态与点击行为
 见 [gui-design.md](gui-design.md)。
+
+**模型名参数**（D383）：`Kind = model` 的位置从 `port.ModelCandidateSource` 取候选——一份按
+provider 分组的只读清单，`Local` 给配置里已启用的声明模型与降级链上的名字（离线即有），
+`Fetch` 异步并各家 `/models` 补服务端多出来的，两路按 `(provider, model)` 去重。浮层里组名
+是**不可填的提示行**（与「还剩几条」同一档：看得见、点不动、Tab 轮换跳过），可填行填的是
+`provider/model`——裸名发出去会落到当前那家，不是用户挑的那家。同一位置还有关键字时
+（`/model` 首位吃 `probe`），`Values` 里的字面量排在模型候选前面。清单只在同一会话里拉一轮
+（间隔十分钟），失败静默继续用本地那份：候选是辅助手段，不该在界面上留一条失败提示。
+设置窗的模型字段用同一个端口，另加「选」按钮弹分组选择器，编辑档本身保留（未声明的名字
+仍可手填）。
 
 `uigui` 侧的命令分派已于 v0.5.0 收口：界面用到的命令名在 `uigui/cmd_dispatch.go` 登记，
 结构化投递与文本拼行各走一个出口，投递点写裸字符串会被装配根的扫描测试拦下。内核命令表的
