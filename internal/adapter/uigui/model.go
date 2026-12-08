@@ -369,6 +369,9 @@ func (m *model) clear() {
 	m.u.turnClicks = m.u.turnClicks[:0]
 	m.u.turnAnchors = nil
 	m.u.turnShow = nil
+	// 排版记忆跟块序走：清屏后块序从 0 重排，旧条目留着只会白占内存（键里有原文，
+	// 误命中的余地很小，但没理由留）。解析缓存不在此列——原文寻址，跨会话仍有效。
+	m.u.rowMemo.m = nil
 	// D332：揭示时间线跟块序走，清屏后块序重排——一并复位，别让新会话第一块继承
 	// 上一会话某个序位的半开状态；在跑的表也停掉。
 	m.u.stopMotionTicker()

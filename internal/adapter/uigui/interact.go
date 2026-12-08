@@ -60,7 +60,7 @@ func (u *UI) frameItems() []blockView {
 				md = u.mdBlocks(b.text)
 			}
 			items = append(items, blockView{
-				kind: blockAssistant, md: md, imgs: b.imgs, bi: bi, id: b.id,
+				kind: blockAssistant, md: md, imgs: b.imgs, bi: bi, id: b.id, raw: b.text,
 			})
 		case b.kind == blockTool && b.chip != nil:
 			// bi 同填（D100：chip 右键经 bubbleHit.bi 回查 chip 态；chipIdx = 点击件缓存槽）。

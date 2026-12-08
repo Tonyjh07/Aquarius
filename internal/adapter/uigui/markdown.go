@@ -464,11 +464,67 @@ func mdCodeLines(n gmast.Node, src []byte) string {
 // mdTrimNL 去尾部换行（行尾硬换行/围栏收尾）。
 func mdTrimNL(s string) string { return strings.TrimRight(s, "\n") }
 
-// mdCacheLimit 展开缓存上限（条）：超限整表重建——长会话防膨胀，重解析代价可忽略。
-const mdCacheLimit = 256
+// mdCacheLimit 展开缓存上限（条）：超出按最久未用淘汰一条。上限要盖过一屏会话的
+// 块数——小上限会让长会话每帧把所有块重新解析一遍（600 块会话每帧多花十毫秒）。
+// 一条缓存是几百字节的解析结果，几千条也就几百 KB。
+const mdCacheLimit = 2048
+
+// mdParseCache 展开解析缓存（原文 → 结构块），每个窗口/goroutine 一份。
+// at = 最近一次访问序号，淘汰取最小者；上限只有几百条，扫一遍比维护双向链表便宜。
+type mdParseCache struct {
+	m    map[string][]mdBlock
+	at   map[string]uint64
+	tick uint64
+}
+
+// get 取缓存并刷新访问序。
+func (c *mdParseCache) get(src string) ([]mdBlock, bool) {
+	if c.m == nil {
+		return nil, false
+	}
+	b, ok := c.m[src]
+	if !ok {
+		return nil, false
+	}
+	c.tick++
+	if c.at == nil {
+		c.at = map[string]uint64{}
+	}
+	c.at[src] = c.tick
+	return b, true
+}
+
+// put 写入一条，超上限时淘汰最久未用的那条。
+func (c *mdParseCache) put(src string, blocks []mdBlock) {
+	if c.m == nil {
+		c.m = map[string][]mdBlock{}
+		c.at = map[string]uint64{}
+	}
+	c.tick++
+	c.m[src] = blocks
+	c.at[src] = c.tick
+	for len(c.m) > mdCacheLimit {
+		c.evictOldest()
+	}
+}
+
+// evictOldest 删掉访问序最小的一条。
+func (c *mdParseCache) evictOldest() {
+	oldest, oldestAt := "", ^uint64(0)
+	for k, at := range c.at {
+		if at < oldestAt {
+			oldest, oldestAt = k, at
+		}
+	}
+	if oldest == "" {
+		return
+	}
+	delete(c.m, oldest)
+	delete(c.at, oldest)
+}
 
 // mdBlocks 助手定稿文本 → markdown 结构块（D65/D66）：主窗事件循环专用，走 UI 上的
-// 解析缓存。**次窗不得调用本方法**——该缓存是主窗 goroutine 独占的裸 map（遮罩层走
+// 解析缓存。**次窗不得调用本方法**——该缓存是主窗 goroutine 独占的（遮罩层走
 // mdBlocksCached + 自己的缓存，见 overlay.go）。
 func (u *UI) mdBlocks(src string) []mdBlock {
 	return mdBlocksCached(src, &u.mdCache)
@@ -478,21 +534,15 @@ func (u *UI) mdBlocks(src string) []mdBlock {
 // 空文本块剔除，但空代码块留下——围栏是模型显式写出来的结构，整块消失会让「呈现」比
 // 「原文」少一块；画一张只有顶栏的卡，至少语言标签还在。解析 panic 或空结果回退单段落
 // 原文（帧循环不可挂，goldmark 虽经模糊测试仍兜底）。
-func mdBlocksCached(src string, cache *map[string][]mdBlock) (blocks []mdBlock) {
-	if *cache == nil {
-		*cache = map[string][]mdBlock{}
-	}
-	if v, ok := (*cache)[src]; ok {
+func mdBlocksCached(src string, cache *mdParseCache) (blocks []mdBlock) {
+	if v, ok := cache.get(src); ok {
 		return v
 	}
 	defer func() {
 		if recover() != nil || len(blocks) == 0 {
 			blocks = []mdBlock{{kind: mdPara, text: src}}
 		}
-		if len(*cache) >= mdCacheLimit {
-			*cache = map[string][]mdBlock{}
-		}
-		(*cache)[src] = blocks
+		cache.put(src, blocks)
 	}()
 	parsed := parseMarkdown(src)
 	blocks = parsed[:0]

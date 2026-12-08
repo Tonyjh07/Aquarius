@@ -496,7 +496,11 @@ type UI struct {
 
 	// markdown 解析缓存（D65/D66）：助手定稿块原文 → 结构块（mdBlocks 维护，上限
 	// mdCacheLimit）。仅事件循环 goroutine 读写。
-	mdCache map[string][]mdBlock
+	mdCache mdParseCache
+
+	// 行排版记忆（PERF）：定稿行的尺寸与键几何跨帧复用，见 rowmemo.go。仅事件循环
+	// goroutine 读写。
+	rowMemo rowCache
 
 	// 工具 chip 视图态（D67）：折叠开合 + 头部点击控件，按块序缓存（块只增不减 →
 	// 序稳定；视图态不进 model，会话重建后复位折叠）。仅事件循环 goroutine 读写。

@@ -182,15 +182,22 @@ func TestMdBlocksFallback(t *testing.T) {
 	}
 }
 
-// TestMdBlocksCacheLimit 缓存上限：超限整表重建（长会话防膨胀，D65）。
+// TestMdBlocksCacheLimit 缓存上限：超限淘汰最久未用的一条（长会话防膨胀，D65）。
 func TestMdBlocksCacheLimit(t *testing.T) {
 	t.Parallel()
 	u := &UI{plat: newFakePlat()}
 	for i := 0; i < mdCacheLimit+1; i++ {
 		u.mdBlocks(fmt.Sprintf("消息 %d", i))
 	}
-	if len(u.mdCache) > mdCacheLimit {
-		t.Fatalf("缓存条目 = %d, 应在重建后 ≤ %d", len(u.mdCache), mdCacheLimit)
+	if len(u.mdCache.m) > mdCacheLimit {
+		t.Fatalf("缓存条目 = %d, 应 ≤ %d", len(u.mdCache.m), mdCacheLimit)
+	}
+	// 淘汰的是最久未用的那条：首条应已不在，末条在。
+	if _, ok := u.mdCache.m["消息 0"]; ok {
+		t.Fatal("最久未用的一条应被淘汰")
+	}
+	if _, ok := u.mdCache.m[fmt.Sprintf("消息 %d", mdCacheLimit)]; !ok {
+		t.Fatal("刚写入的一条应在缓存里")
 	}
 }
 

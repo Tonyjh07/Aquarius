@@ -62,7 +62,7 @@ func (u *UI) transcript(gtx layout.Context, w, h int) {
 	for i := range items {
 		items[i].keyBase = totalKeys // D92：整条复制按键区间取渲染文本
 		rs := &rowSel{u: u, base: totalKeys, n: u.itemSelCount(items[i])}
-		rows[i] = u.measureRow(gtx, items[i], w, rs)
+		rows[i] = u.measureMemo(gtx, items[i], w, rs)
 		total += rowShownH(items[i], rows[i].height())
 		totalKeys += rs.n
 	}
@@ -102,8 +102,21 @@ func (u *UI) transcript(gtx layout.Context, w, h int) {
 	u.pruneSteerCtl(u.pendingSteers())
 	fph := fnv.New64a()
 	y := base - u.scrollPx + pad
+	// 视口缓冲 1/3 屏：滚动一帧的位移通常只有几十像素，铺太宽等于白排。
+	buf := h / 3
 	for i := range rows {
-		rh := u.paintRow(gtx, rows[i], items[i], w, y, viewport, fph)
+		it := items[i]
+		rh := rowShownH(it, rows[i].height())
+		if !rowOnScreen(y, rh, h, buf) {
+			// 视口外：只登记键几何与右键热区（选区、命中、指纹都要看到它），不进 ops。
+			u.placeRow(gtx, it, rows[i], w, y, fph)
+		} else {
+			if rows[i].memo {
+				// 记忆里没有宏（宏带录制时的选态，不能跨帧重放）：绘制前现录一次。
+				rows[i] = u.measureRow(gtx, it, w, rows[i].sel)
+			}
+			u.paintRow(gtx, rows[i], it, w, y, viewport, fph)
+		}
 		y += rh + gap
 	}
 	u.keyRects = u.keyRects[:totalKeys] // 结构缩小时清尾（writeKeyRects 按 base 定位不越界）
@@ -124,7 +137,8 @@ func (u *UI) selFor(i int) *widget.Selectable {
 }
 
 // measuredRow 量高后的转写行（文本录宏 + 样式令牌；sel = 行选几何挂接件，
-// D91 ②——paint 期译 keyRects）。
+// D91 ②——paint 期译 keyRects）。memo = 尺寸与样式来自排版记忆、宏还没录：绘制前要
+// 补一次真排版（见 rowmemo.go）。
 type measuredRow struct {
 	txt                op.CallOp
 	dims               image.Point
@@ -133,6 +147,7 @@ type measuredRow struct {
 	right              bool
 	center             bool // 水平居中（D266：命令条——盒比容器窄时两侧均分）
 	sel                *rowSel
+	memo               bool
 }
 
 // height 行总高（含上下内边距，px）。
@@ -166,10 +181,17 @@ func (u *UI) measureRow(gtx layout.Context, it blockView, w int, rs *rowSel) mea
 	}
 }
 
-// paintRow 绘制底板 + 文本并登记形状；y 为视口内绝对坐标（可为负）。
-// 顺带把本行量期记录译成窗口系键几何（D91 ②）并喂结构指纹；menuable 条目登记
-// 气泡底板矩形（D92 右键命中）。返回行总高（px）。
-func (u *UI) paintRow(gtx layout.Context, mr measuredRow, it blockView, w, y int, viewport image.Rectangle, fph hash.Hash64) int {
+// rowOnScreen 该行是否要真绘制：视口上下各留 buf 缓冲（见 transcript 调用点）。
+func rowOnScreen(y, hgt, viewH, buf int) bool {
+	if hgt <= 0 {
+		return false
+	}
+	return y+hgt >= -buf && y <= viewH+buf
+}
+
+// rowBox 一行的窗口系底板矩形（动画中按揭示因子截短）、键几何写入与右键热区登记。
+// 返回矩形与揭示因子；行被揭示截到零高时矩形为空。绘制与「只登记」两条路共用。
+func (u *UI) rowBox(gtx layout.Context, it blockView, mr measuredRow, w, y int, fph hash.Hash64, geom bool) (image.Rectangle, float32) {
 	x := gtx.Dp(sideMarginDp)
 	switch {
 	case mr.right:
@@ -190,19 +212,36 @@ func (u *UI) paintRow(gtx layout.Context, mr measuredRow, it blockView, w, y int
 	if it.anim {
 		h := rowShownH(it, mr.height())
 		if h <= 0 {
-			return 0
+			return image.Rectangle{}, 0
 		}
 		bgRect.Max.Y = y + h
 		rowFade = revealAlpha(it.reveal)
 	}
 	if mr.sel != nil && rowFade >= 1 {
-		u.writeKeyRects(mr.sel, image.Pt(bgRect.Min.X+mr.padX, bgRect.Min.Y+mr.padY), fph)
+		u.writeKeyRects(mr.sel, image.Pt(bgRect.Min.X+mr.padX, bgRect.Min.Y+mr.padY), fph, geom)
 	}
 	if it.menuable() {
 		u.bubbleRects = append(u.bubbleRects, bubbleHit{
 			rect: bgRect, bi: it.bi, id: it.id, kind: it.kind,
 			keyBase: it.keyBase, keyN: u.itemSelCount(it),
 		})
+	}
+	return bgRect, rowFade
+}
+
+// placeRow 视口外的行：只登记几何（键区 + 右键热区），不产生绘制指令。
+// 选区跨度、右键命中与结构指纹都靠它，所以不能整条跳过。
+func (u *UI) placeRow(gtx layout.Context, it blockView, mr measuredRow, w, y int, fph hash.Hash64) {
+	u.rowBox(gtx, it, mr, w, y, fph, false)
+}
+
+// paintRow 绘制底板 + 文本并登记形状；y 为视口内绝对坐标（可为负）。
+// 顺带把本行量期记录译成窗口系键几何（D91 ②）并喂结构指纹；menuable 条目登记
+// 气泡底板矩形（D92 右键命中）。返回行总高（px）。
+func (u *UI) paintRow(gtx layout.Context, mr measuredRow, it blockView, w, y int, viewport image.Rectangle, fph hash.Hash64) int {
+	bgRect, rowFade := u.rowBox(gtx, it, mr, w, y, fph, true)
+	if bgRect.Empty() {
+		return 0
 	}
 	// 待响应引导（D272）整块淡一档：气泡本体与旁边两枚控件一起算，该气泡还不是会话节点，
 	// 同在转写区的两种「我说的话」得靠观感分开。控件在同一层里画——淡得一样多，才不会

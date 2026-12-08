@@ -51,6 +51,9 @@ type blockView struct {
 	// 行高并淡出；anim=false 的条目（绝大多数）忽略 reveal。
 	anim   bool
 	reveal float64
+	// raw 渲染来源原文（只有助手块填）：text 为空、正文在 md 里，排版记忆需要一个
+	// 「内容变了就换键」的取值——否则修订后同长文本会命中旧高度（见 rowmemo.go）。
+	raw string
 }
 
 // menuable 该条目是否响应气泡右键（D92/D100）：user/assistant 需带节点 ID（编辑/

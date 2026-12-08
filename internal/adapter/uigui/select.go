@@ -848,8 +848,10 @@ func (u *UI) blockText(base, n int) string {
 }
 
 // writeKeyRects 量期记录 → 窗口系几何写入磁盘（paint 期、行原点已定）+ 结构指纹流式
-// 喂哈希（逐键 laid/text，行序即键序）。尾截由 transcript 收口（结构缩小时清尾）。
-func (u *UI) writeKeyRects(rs *rowSel, content image.Point, h hash.Hash64) {
+// 喂哈希（逐键 laid/text，行序即键序）。geom = 是否写视觉几何：视口外的行只写文本与
+// rune 数（跨度计算要用），行盒与逐 rune 盒留给可见行——那里才需要命中与高亮。
+// 尾截由 transcript 收口（结构缩小时清尾）。
+func (u *UI) writeKeyRects(rs *rowSel, content image.Point, h hash.Hash64, geom bool) {
 	for k := 0; k < rs.n; k++ {
 		idx := rs.base + k
 		for len(u.keyRects) <= idx {
@@ -865,14 +867,16 @@ func (u *UI) writeKeyRects(rs *rowSel, content image.Point, h hash.Hash64) {
 		if sk.laid {
 			g.laid = true
 			g.atom, g.own, g.text = sk.atom, sk.own, sk.text
-			g.boxes = append(g.boxes, sk.boxes...)
-			g.atoms = sk.atoms
-			g.origin = content.Add(sk.off)
 			g.nrunes = sk.nrunes
-			for _, lb := range sk.lines {
-				r := lb.Bounds.Add(g.origin)
-				g.lines = append(g.lines, r)
-				g.rect = g.rect.Union(r)
+			g.origin = content.Add(sk.off)
+			if geom {
+				g.boxes = append(g.boxes, sk.boxes...)
+				g.atoms = sk.atoms
+				for _, lb := range sk.lines {
+					r := lb.Bounds.Add(g.origin)
+					g.lines = append(g.lines, r)
+					g.rect = g.rect.Union(r)
+				}
 			}
 			// 指纹 = 逐键 (laid, len(text), text)：长度前缀防拼接碰撞；
 			// 铺开态（chip 开合）与文本（流式改文）任一变化即改值（D91 ④）。

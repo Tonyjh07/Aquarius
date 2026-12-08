@@ -93,7 +93,7 @@ type overlayState struct {
 	src       string    // 源码快照（NodeText，开遮罩时取一次）
 	blocks    []mdBlock // 呈现页签的解析结果
 	blocksKey string    // blocks 对应的源码（缓存键；变化即重解析）
-	cache     map[string][]mdBlock
+	cache     mdParseCache
 
 	// 分片页签（D378）：parts 与 partBlocks 在开卡时定一次——节点内容入树后不再变，
 	// 重开只会读到同一份；folds 指向 historyState 的按节点开合缓存（关掉再开仍保留）。
@@ -168,7 +168,7 @@ func (st *historyState) openOverlay(u *UI, id conversation.MessageID, mode conve
 		src:         src,
 		source:      source,
 		trigger:     trigger,
-		cache:       map[string][]mdBlock{},
+		cache:       mdParseCache{},
 		parts:       u.opts.Tree.NodeParts(id),
 		thumbs:      st.thumbs,
 		inval:       st.inval,
