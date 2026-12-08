@@ -610,3 +610,61 @@ func TestProviderManagerModels(t *testing.T) {
 		t.Fatal("401 应报错")
 	}
 }
+
+// TestProviderApplyKeepsModelInNewPrimary 换主时模型名跟着落到新家（D382）：名字不在
+// 新主家的声明里就改成它的缺省模型——否则重启后第一个请求会用一个新端点没有的名字。
+func TestProviderApplyKeepsModelInNewPrimary(t *testing.T) {
+	t.Parallel()
+	cfgPath, _ := writeProvidersConfig(t) // primary=a, name=m1；a 声明 m1，b 声明 mb
+	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: io.Discard}
+
+	// 换主到 b：m1 不在 b 的声明里 → name 落到 b 的缺省模型。
+	err := m.Apply("b", []uigui.ProviderPatch{
+		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "mb"}}},
+	})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	cfg, err := loadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if cfg.Model.Primary != "b" || cfg.Model.Name != "mb" {
+		t.Fatalf("primary/name = %q/%q, want b/mb", cfg.Model.Primary, cfg.Model.Name)
+	}
+
+	// 两家都声明同名模型：名字留着不动（用户选的就是这个名字）。
+	cfgPath2, _ := writeProvidersConfig(t)
+	m2 := &providerManager{cfgPath: cfgPath2, secrets: testSecrets(t), stderr: io.Discard}
+	err = m2.Apply("b", []uigui.ProviderPatch{
+		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}, {Name: "mb"}}},
+	})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if cfg, err = loadConfig(cfgPath2); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if cfg.Model.Primary != "b" || cfg.Model.Name != "m1" {
+		t.Fatalf("primary/name = %q/%q, want b/m1（同名不动）", cfg.Model.Primary, cfg.Model.Name)
+	}
+
+	// 主家没变：名字一律不动——未声明的运行时模型名是合法用法。
+	cfgPath3, _ := writeProvidersConfig(t)
+	m3 := &providerManager{cfgPath: cfgPath3, secrets: testSecrets(t), stderr: io.Discard}
+	err = m3.Apply("a", []uigui.ProviderPatch{
+		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "mb"}}},
+	})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if cfg, err = loadConfig(cfgPath3); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if cfg.Model.Name != "m1" {
+		t.Fatalf("name = %q, want m1（主家没换就别动）", cfg.Model.Name)
+	}
+}

@@ -66,7 +66,7 @@ var enGuiPageCoreTexts = map[string]string{
 	"ui.page.model.section.chain":    "Fallback chain",
 
 	"ui.page.model.model_name_label": "Current model name",
-	"ui.page.model.model_name_hint":  "model.name; saved changes hot-switch through /model",
+	"ui.page.model.model_name_hint":  "model.name; write provider/model to switch providers in one step, saved changes hot-switch through /model",
 	"ui.page.model.think_check":      "native thinking (/think master switch; the reasoning effort is ignored when off)",
 	"ui.page.model.effort_label":     "Reasoning effort",
 

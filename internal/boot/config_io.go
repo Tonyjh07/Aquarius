@@ -529,10 +529,16 @@ func (c *cfgWriter) persistMCPServer(name string, srv *plugin.MCPServer) error {
 	})
 }
 
-// persistModel 实现 /model 切换写回 config 的 model.name（D32）。
-func (c *cfgWriter) persistModel(name string) error {
+// persistModelRef 写回 model.primary 与 model.name（D32 / D382）：**一次** persistConfig
+// 写两个键，不会留下「主家换了、模型名还指着旧家」的半个状态。provider 空 = 只改模型名
+// （裸名兼容：老配置与 `-model` 的旧用法都不用改）。
+func (c *cfgWriter) persistModelRef(provider, model string) error {
 	return persistConfig(c.path, func(generic map[string]any) {
-		modelSection(generic)["name"] = name
+		m := modelSection(generic)
+		m["name"] = model
+		if provider != "" {
+			m["primary"] = provider
+		}
 	})
 }
 

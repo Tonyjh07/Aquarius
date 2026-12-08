@@ -86,7 +86,9 @@ func TestRunModelSwitchWritesBackConfig(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d, err = %s", code, errBuf.String())
 	}
-	if !strings.Contains(out.String(), i18n.Tf("model.switched", "model", "new-model")) {
+	// D382：回执带命名空间——裸名切换仍指当前那家，回执写全 `provider/model`，
+	// 用户一眼看得出请求会发到哪里。
+	if !strings.Contains(out.String(), i18n.Tf("model.switched", "model", "openai-compatible/new-model")) {
 		t.Fatalf("stdout = %q", out.String())
 	}
 

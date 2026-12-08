@@ -165,17 +165,29 @@ func (w *wiring) probeWithClient(ctx context.Context, p *providerConfig, client 
 func (w *wiring) probeTarget(model string) (*providerConfig, string, error) {
 	model = strings.TrimSpace(model)
 	if model == "" {
-		// 运行态优先：/model 热切换只动 Agent，不回写 w.cfg.Model.Name（那份是启动快照）。
-		if agent := w.agentPtr.Load(); agent != nil {
-			if cur := strings.TrimSpace(agent.CurrentModel()); cur != "" {
-				return w.providerOf(cur)
+		// 运行态优先：`/model` 的热切换只动运行态，不回写 w.cfg.Model（那份是启动快照）。
+		// D382 之后运行态里还带着 provider——切到别家之后探的必须是对面那个模型。
+		if run := w.currentRun(); run.Provider != "" && run.Model != "" {
+			p := w.cfg.Model.byName(run.Provider)
+			if p == nil {
+				return nil, "", errNoProvider() // 配置被改过，运行态指向了一家不存在的 provider
 			}
+			return p, run.Model, nil
 		}
 		p := w.cfg.Model.primaryProvider()
 		if p == nil {
 			return nil, "", errNoProvider() // 空态（D278 决策 3）：没有模型可探
 		}
 		return p, w.cfg.Model.Name, nil
+	}
+	// 命名空间（D382）：点名了 provider 就只在那家找——别家的同名模型不顶替，否则探的
+	// 结论会写回到一条用户根本没打算改的声明上。
+	if prov, name := w.cfg.Model.splitModelRef(model); prov != "" {
+		p := w.cfg.Model.byName(prov)
+		if p == nil || p.modelByName(name) == nil {
+			return nil, "", errors.New(i18n.Tf("cmd.probe.err.model_undeclared", "model", strconv.Quote(model)))
+		}
+		return p, name, nil
 	}
 	return w.providerOf(model)
 }

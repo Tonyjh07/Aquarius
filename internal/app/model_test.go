@@ -305,3 +305,67 @@ func TestAgentModelHotSwitch(t *testing.T) {
 		t.Fatalf("node model = %q, want gpt-switched", last.Model)
 	}
 }
+
+// TestModelCommandNamespace D382：带 provider 的切换只把**裸名**交给 Agent——前缀归
+// 请求层路由；回执写全 `provider/model`，用户一眼看得出请求会发到哪家。斜杠前那段不是
+// 已声明的 provider 时（写回方回裸名）补一句说明，不让它静默变成另一个模型名。
+func TestModelCommandNamespace(t *testing.T) {
+	store := newMemStore()
+	s, _, _ := newTestSession(t, store)
+	ctx := context.Background()
+	s.models = &fakeModels{status: ModelStatus{Provider: "b"}}
+	sw := &fakeModelSwitch{ret: port.ModelRef{Provider: "b", Model: "shared"}}
+	s.modelSwitch = sw
+
+	out, err := s.Handle(ctx, port.UserInput{Command: &port.Command{Name: "model", Args: []string{"b/shared"}}})
+	if err != nil {
+		t.Fatalf("switch: %v", err)
+	}
+	if len(sw.persisted) != 1 || sw.persisted[0] != "b/shared" {
+		t.Fatalf("写回的原文 = %v, want [b/shared]（解析归装配根）", sw.persisted)
+	}
+	if got := s.agent.modelName(); got != "shared" {
+		t.Fatalf("Agent 模型名 = %q, want shared（前缀不进请求体）", got)
+	}
+	if want := i18n.Tf("model.switched", "model", "b/shared"); !strings.Contains(out, want) {
+		t.Fatalf("回执 = %q, want 含 %q", out, want)
+	}
+
+	// 斜杠前不是 provider：写回方回裸名，回执要说明「整串按模型名处理」。
+	s.modelSwitch = &fakeModelSwitch{ret: port.ModelRef{Model: "openrouter/llama-3"}}
+	out, err = s.Handle(ctx, port.UserInput{Command: &port.Command{
+		Name: "model", Args: []string{"openrouter/llama-3"},
+	}})
+	if err != nil {
+		t.Fatalf("switch(bare slash): %v", err)
+	}
+	if want := i18n.Tf("model.slash_bare", "name", "openrouter/llama-3"); !strings.Contains(out, want) {
+		t.Fatalf("回执 = %q, want 含 %q", out, want)
+	}
+}
+
+// TestModelListNamespace /model 无参：模型行与清单都按 `provider/model` 展示；运行态与
+// 启动快照不一致时补一句「能力位与预算要重启才按新家算」。
+func TestModelListNamespace(t *testing.T) {
+	store := newMemStore()
+	s, _, _ := newTestSession(t, store)
+	ctx := context.Background()
+	s.models = &fakeModels{
+		models: []port.ModelInfo{{Name: "shared", Provider: "b"}, {Name: "plugin-model"}},
+		status: ModelStatus{Provider: "b", Pending: true},
+	}
+	out, err := s.Handle(ctx, port.UserInput{Command: &port.Command{Name: "model"}})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, want := range []string{
+		i18n.Tf("model.current", "model", "b/test-model"),
+		i18n.T("model.pending_restart"),
+		"  b/shared",
+		"  plugin-model", // 插件模型不挂 provider：保持裸名
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("/model 缺 %q: %s", want, out)
+		}
+	}
+}

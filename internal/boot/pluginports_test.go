@@ -92,7 +92,7 @@ func (f *fakeSecrets) Get(_ context.Context, name string) (string, error) {
 func TestLLMRouteRoutingAndUnion(t *testing.T) {
 	t.Parallel()
 	builtin := &fakeLLM{models: []string{"m0"}}
-	r := newLLMRoute(builtin)
+	r := newLLMRoute(builtin, nil)
 	ctx := context.Background()
 
 	// 未挂插件：全走内置，清单 = 内置。
@@ -348,7 +348,7 @@ func TestSetTierOnePortsMountAndRestore(t *testing.T) {
 		instance: func() v1.Instance { return inst },
 	})
 	// 容器与槽位由测试预立（真装配在 assembleAudio/buildLLMs；boot 接线不跑那段）。
-	w.llmRoute = newLLMRoute(&fakeLLM{models: []string{"m0"}})
+	w.llmRoute = newLLMRoute(&fakeLLM{models: []string{"m0"}}, nil)
 	w.asrRoute = newTranscribeRoute(nil)
 	w.ttsRoute = newSynthesizeRoute(nil)
 	w.secrets = &secretChain{env: envSecrets{}}

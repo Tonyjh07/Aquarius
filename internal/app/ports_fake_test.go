@@ -126,16 +126,23 @@ var (
 type fakeModelSwitch struct {
 	persisted []string
 	err       error
+	// ret 非零 = 原样作为返回值（模拟带 provider 的切换）；零值 = 只回裸名。
+	ret port.ModelRef
 }
 
 var _ ModelSwitcher = (*fakeModelSwitch)(nil)
 
-func (f *fakeModelSwitch) PersistModel(name string) error {
+// PersistModel 记下写了什么；返回的引用按「裸名」形态给（Provider 空 = 指当前那家），
+// 需要验证命名空间行为的用例直接看 persisted 里的原文。
+func (f *fakeModelSwitch) PersistModel(name string) (port.ModelRef, error) {
 	if f.err != nil {
-		return f.err
+		return port.ModelRef{}, f.err
 	}
 	f.persisted = append(f.persisted, name)
-	return nil
+	if f.ret.Model != "" {
+		return f.ret, nil
+	}
+	return port.ModelRef{Model: name}, nil
 }
 
 // capsPtr 取能力位的指针形式（`ModelStatus.Caps` 用 nil 表示「未声明」，

@@ -195,6 +195,7 @@ func (m *providerManager) Apply(primary string, patches []uigui.ProviderPatch) e
 	return persistConfig(m.cfgPath, func(generic map[string]any) {
 		model := modelSection(generic)
 		old, _ := model["providers"].([]any)
+		oldPrimary, _ := model["primary"].(string)
 		byOrig := func(orig string) map[string]any {
 			if orig == "" {
 				return nil
@@ -230,7 +231,17 @@ func (m *providerManager) Apply(primary string, patches []uigui.ProviderPatch) e
 			list = append(list, entry)
 		}
 		model["providers"] = list
+		prev := previousPrimary(old, oldPrimary)
 		model["primary"] = primary
+		// 主家换了，模型名跟着落到新家（D382）：当前名不在新 provider 的声明里，就改成
+		// 它的缺省模型。否则「改主」会留下一个指向旧家的名字——重启后第一个请求打到新
+		// 端点、用一个那边没有的模型名，报错很难看出是这一步造成的。名没换就一律不动：
+		// 未声明的运行时模型名是合法用法（路由不要求声明）。
+		if primary != prev {
+			if name, _ := model["name"].(string); strings.TrimSpace(name) != "" && !declaresModel(patches, primary, name) {
+				model["name"] = defaultModelOf(patches, primary)
+			}
+		}
 		if fbs, ok := model["fallback"].([]any); ok {
 			kept := make([]any, 0, len(fbs))
 			for _, fb := range fbs {
@@ -486,3 +497,50 @@ var (
 	_ uigui.ProviderManager = (*providerManager)(nil)
 	_ uigui.ProfilesManager = (*profilesManager)(nil)
 )
+
+// previousPrimary 写回之前生效的主 provider（键缺失 = 列表首个，与 normalize 同一规则）。
+func previousPrimary(providers []any, raw string) string {
+	if strings.TrimSpace(raw) != "" {
+		return raw
+	}
+	if len(providers) > 0 {
+		if pm, ok := providers[0].(map[string]any); ok {
+			name, _ := pm["name"].(string)
+			return name
+		}
+	}
+	return ""
+}
+
+// declaresModel 本次提交里该 provider 是否声明了这个模型名。
+func declaresModel(patches []uigui.ProviderPatch, provider, model string) bool {
+	for i := range patches {
+		if patches[i].Name != provider {
+			continue
+		}
+		for _, me := range patches[i].Models {
+			if me.Name == model {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// defaultModelOf 该 provider 在本次提交里的缺省模型：首个启用项（D180），全禁用时取首个。
+func defaultModelOf(patches []uigui.ProviderPatch, provider string) string {
+	for i := range patches {
+		if patches[i].Name != provider {
+			continue
+		}
+		for _, me := range patches[i].Models {
+			if !me.Disabled {
+				return me.Name
+			}
+		}
+		if len(patches[i].Models) > 0 {
+			return patches[i].Models[0].Name
+		}
+	}
+	return ""
+}

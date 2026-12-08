@@ -420,17 +420,29 @@ func (m *modelConfig) costFor(provider, model string) (in, out float64) {
 	return e.CostIn, e.CostOut
 }
 
-// chainCaps 整条降级链的生效能力（D173：三项各自取与）。降级发生在半路上——图片
-// 那时已经进了请求体，剥不掉；工具与思考同规则（发出去就收不回）。
-func (m *modelConfig) chainCaps() port.ModelCaps {
-	caps := m.currentCaps()
+// chainCapsOf 以 provider/model 为链头的整链生效能力（D173：三项各自取与）。
+// 降级发生在半路上——图片那时已经进了请求体，剥不掉；工具与思考同规则（发出去就
+// 收不回）。
+//
+// 参数化是为了 `/model` 展示：热切到另一家之后，括号里的能力位不能还停在启动时那个
+// 模型上（D382）。链头自己不再作为降级项重复取与。
+func (m *modelConfig) chainCapsOf(provider, model string) port.ModelCaps {
+	caps := m.entryCaps(provider, model)
 	for _, fb := range m.Fallback {
+		if fb.Provider == provider && (fb.Model == "" || fb.Model == model) {
+			continue // 链头自己（fallback 里可能留着一模一样的二元组）
+		}
 		c := m.entryCaps(fb.Provider, fb.Model)
 		caps.Tools = caps.Tools && c.Tools
 		caps.Reasoning = caps.Reasoning && c.Reasoning
 		caps.Vision = caps.Vision && c.Vision
 	}
 	return caps
+}
+
+// chainCaps 启动快照那条链的生效能力（primary 的当前模型当链头）。
+func (m *modelConfig) chainCaps() port.ModelCaps {
+	return m.chainCapsOf(m.primaryName(), m.Name)
 }
 
 // chainServerCaps 整条降级链**都认**的服务端能力（D307/D309）：与 chainCaps 同一套取与
@@ -457,52 +469,62 @@ func (m *modelConfig) chainServerCaps() port.ServerCaps {
 // 只返回名字，能力位与上下文窗口只能来自 config。只填不删——列表的可用性以服务端为准，
 // 但声明过的元信息要能显示出来，否则 `/model` 里满屏都是没有标注的裸名字。
 //
+// 按每条自己的 Provider 查声明（D382）：链头换到别家时，补的必须是那家的声明；插件
+// 模型没有 Provider，也就不进这套补齐（它们不挂在任何 provider 上）。
+//
 // D180：**声明过但未启用**的模型不进可选清单（「保留声明但不参与选型」）；当前模型例外
 // ——当前模型是正在跑的事实，藏起来只会让人以为配错了。
-func (m *modelConfig) enrichModels(infos []port.ModelInfo) []port.ModelInfo {
-	p := m.primaryProvider()
-	if p == nil {
-		return infos // 空态：服务端都问不到，没有可补的声明
-	}
+func (m *modelConfig) enrichModels(infos []port.ModelInfo, currentProvider, currentModel string) []port.ModelInfo {
 	out := make([]port.ModelInfo, 0, len(infos))
 	for _, info := range infos {
-		if e := p.modelByName(info.Name); e != nil {
-			if !e.isEnabled() && info.Name != m.Name {
-				continue
+		if p := m.byName(info.Provider); p != nil {
+			if e := p.modelByName(info.Name); e != nil {
+				if !e.isEnabled() && !(info.Provider == currentProvider && info.Name == currentModel) {
+					continue
+				}
+				info.Caps = p.capsOf(*e)
+				info.ContextWindow = e.ContextWindow
+				// D205：单价每百万 token，来自 config 声明（服务端 /models 不报价格）。
+				info.CostIn, info.CostOutUSD = e.CostIn, e.CostOut
 			}
-			info.Caps = p.capsOf(*e)
-			info.ContextWindow = e.ContextWindow
-			// D205：单价每百万 token，来自 config 声明（服务端 /models 不报价格）。
-			info.CostIn, info.CostOutUSD = e.CostIn, e.CostOut
 		}
 		out = append(out, info)
 	}
 	return out
 }
 
-// modelChain 降级链逐环快照（D173：/model 标注「哪一环拉低了整链」）。
-// 首项 = primary 的当前模型，其后按 fallback 顺序。空态（无 provider）返回空链——
-// `/model` 据此显示「还没配置模型」，而不是一条 provider 名为空的假链。
-func (m *modelConfig) modelChain() []app.ModelLink {
-	p := m.primaryProvider()
+// modelChainOf 以 provider/model 为链头的逐环快照（D173：/model 标注「哪一环拉低了
+// 整链」）。首项是链头自己，其后按 fallback 顺序；与链头重复的二元组略过。
+// 空态（无 provider）返回空链——`/model` 据此显示「还没配置模型」，而不是一条
+// provider 名为空的假链。
+func (m *modelConfig) modelChainOf(provider, model string) []app.ModelLink {
+	p := m.byName(provider)
 	if p == nil {
 		return nil
 	}
 	links := []app.ModelLink{{
-		Provider: p.Name, Model: m.Name, Caps: m.currentCaps(), Primary: true,
+		Provider: p.Name, Model: model, Caps: m.entryCaps(p.Name, model), Primary: true,
 	}}
 	for _, fb := range m.Fallback {
-		model := fb.Model
-		if model == "" {
+		if fb.Provider == p.Name && (fb.Model == "" || fb.Model == model) {
+			continue
+		}
+		linkModel := fb.Model
+		if linkModel == "" {
 			if tp := m.byName(fb.Provider); tp != nil {
-				model = tp.models0()
+				linkModel = tp.models0()
 			}
 		}
 		links = append(links, app.ModelLink{
-			Provider: fb.Provider, Model: model, Caps: m.entryCaps(fb.Provider, fb.Model),
+			Provider: fb.Provider, Model: linkModel, Caps: m.entryCaps(fb.Provider, fb.Model),
 		})
 	}
 	return links
+}
+
+// modelChain 启动快照那条链（见 modelChainOf）。
+func (m *modelConfig) modelChain() []app.ModelLink {
+	return m.modelChainOf(m.primaryName(), m.Name)
 }
 
 // currentContextWindow primary 当前模型声明的上下文窗口（0 = 未声明）。
@@ -744,6 +766,12 @@ func (m *modelConfig) normalize() error {
 	}
 	if m.Name == "" {
 		m.Name = m.primaryProvider().models0()
+	}
+	// 命名空间的落盘形态只有一种（D382）：手写的 `provider/model` 在这里拆成 primary +
+	// 裸名。运行期与写回只看拆开后的两份，不必各自再解析一遍；前缀不是已声明的
+	// provider 时整串仍是模型名——老配置里带斜杠的名字照常可用。
+	if prov, model := m.splitModelRef(m.Name); prov != "" {
+		m.Primary, m.Name = prov, model
 	}
 	fbSeen := map[string]bool{}
 	for _, fb := range m.Fallback {

@@ -31,6 +31,10 @@ type ModelStatus struct {
 	Chain []ModelLink
 	// Budget 上下文预算规则；零值 = 未声明（Effective 为 0 时该行不显示）。
 	Budget ContextBudget
+	// Pending 运行态已经切到与启动快照不同的位置（D382）：请求按新位置发，但能力位、
+	// 上下文预算、压缩阈值仍是启动那套，重启之后才按新家重算。为真时展示面补一句，
+	// 否则用户会以为切完就全生效了。
+	Pending bool
 }
 
 // ModelCatalog 模型服务面（`/model` 的读侧）：可用清单 + 静态规则快照。
@@ -49,12 +53,14 @@ type ModelProbe interface {
 	Probe(ctx context.Context, model string) (ProbeReport, error)
 }
 
-// ModelSwitcher 模型切换写回（`/model <name>`，D32）：把新模型名写进 config，成功后
-// 由命令面热切换 Agent。与 ModelCatalog 分开的理由同上——写回是副作用，读侧是查询；
-// 与 ModelProbe 分开是因为两者出错时用户看到的命令不同。
+// ModelSwitcher 模型切换写回（`/model <name>`，D32 / D382）：把新模型写进 config，
+// 带 `provider/model` 的写法同时换主家（一次写盘、一起生效）。成功后由命令面热切换
+// Agent。与 ModelCatalog 分开的理由同上——写回是副作用，读侧是查询；与 ModelProbe
+// 分开是因为两者出错时用户看到的命令不同。
 type ModelSwitcher interface {
-	// PersistModel 把切换后的模型名写回 config；失败时命令面不动运行态。
-	PersistModel(name string) error
+	// PersistModel 把切换后的模型写回 config；失败时命令面不动运行态。
+	// 返回的引用里 Provider 空 = 这次只给了裸名（仍指当前那家），调用方据此提示。
+	PersistModel(name string) (port.ModelRef, error)
 }
 
 // ContextBudget 上下文预算的可读规则（D177：`/model` 展示用）。三处消费者（压缩阈值、
@@ -113,12 +119,24 @@ func (s *Session) execModel(ctx context.Context, args []string) (string, error) 
 	if s.modelSwitch == nil {
 		return "", errors.New("session: " + i18n.T("model.switch_unwired"))
 	}
-	// 先持久化再热切换（同 /permission 规则：写回失败不动运行态）。
-	if err := s.modelSwitch.PersistModel(name); err != nil {
+	// 先持久化再热切换（同 /permission 规则：写回失败不动运行态）。带 provider 的写法
+	// 由装配根一次写回 primary 与 name，Agent 只认模型名——路由在请求层按前缀选家。
+	ref, err := s.modelSwitch.PersistModel(name)
+	if err != nil {
 		return "", wrapSession("agent.err_persist", err)
 	}
-	s.agent.setModel(name)
-	return i18n.Tf("model.switched", "model", name), nil
+	s.agent.setModel(ref.Model)
+	shown := ref
+	if shown.Provider == "" {
+		shown.Provider = s.status().Provider
+	}
+	msg := i18n.Tf("model.switched", "model", shown.String())
+	if ref.Provider == "" && strings.Contains(name, "/") {
+		// 斜杠前那段不是已声明的 provider：整串按模型名处理。这句话必须说——静默下去，
+		// 用户会以为自己切到了那一家，实际请求还发在当前这家的端点上。
+		msg += "\n" + i18n.Tf("model.slash_bare", "name", name)
+	}
+	return msg, nil
 }
 
 // formatModels /model 无参输出：provider 行（D173，未声明时省略）+ 当前模型行 +
@@ -129,7 +147,14 @@ func formatModels(current string, st ModelStatus, models []port.ModelInfo) strin
 	if st.Provider != "" {
 		b.WriteString(i18n.Tf("model.current_provider", "provider", st.Provider) + "\n")
 	}
-	b.WriteString(i18n.Tf("model.current", "model", current) + "\n")
+	// 模型行写成 `provider/model`（D382）：这个形态能直接抄回去当参数，也能一眼看出
+	// 请求发的是哪家——填了别家的模型名却没换端点，正是这次要消掉的那个坑。
+	b.WriteString(i18n.Tf("model.current", "model",
+		port.ModelRef{Provider: st.Provider, Model: current}.String()) + "\n")
+	if st.Pending {
+		// 请求已经按新位置发，但能力位/预算/压缩阈值还是启动那套（会话构造时就定了）。
+		b.WriteString(i18n.T("model.pending_restart") + "\n")
+	}
 	// 上下文窗口（D177）：预算 = min(模型窗口, 全局上限)。不显示的话，用户看到压缩
 	// 提前触发只会以为是 bug——窗口比全局小时必须说明是模型侧在压。
 	if line := formatBudget(st.Budget); line != "" {
@@ -186,7 +211,7 @@ func formatModels(current string, st ModelStatus, models []port.ModelInfo) strin
 	}
 	b.WriteString(i18n.Tf("model.list_head", "n", len(models)) + "\n")
 	for _, m := range models {
-		b.WriteString("  " + m.Name)
+		b.WriteString("  " + port.ModelRef{Provider: m.Provider, Model: m.Name}.String())
 		// 服务端列表不带能力位（零值 = 未知），只在确实声明了才标注。
 		if marks := capsMarks(m.Caps); len(marks) > 0 {
 			fmt.Fprintf(&b, " [%s]", strings.Join(marks, "/"))

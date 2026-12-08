@@ -346,8 +346,8 @@ func TestModelEnrichModels(t *testing.T) {
 		t.Fatalf("normalize: %v", err)
 	}
 	got := m.enrichModels([]port.ModelInfo{
-		{Name: "gpt-big"}, {Name: "unlisted"},
-	})
+		{Name: "gpt-big", Provider: "a"}, {Name: "unlisted", Provider: "a"},
+	}, "a", "gpt-big")
 	if len(got) != 2 || got[0].Name != "gpt-big" || got[1].Name != "unlisted" {
 		t.Fatalf("enrich = %+v", got)
 	}
@@ -393,13 +393,17 @@ func TestModelEnabledFlag(t *testing.T) {
 	}
 
 	// 清单：m1 声明了但未启用 → 不列；m4 未声明 → 照旧列出（可用性以服务端为准）。
-	got := m.enrichModels([]port.ModelInfo{{Name: "m1"}, {Name: "m2"}, {Name: "m4"}})
+	got := m.enrichModels([]port.ModelInfo{
+		{Name: "m1", Provider: "a"}, {Name: "m2", Provider: "a"}, {Name: "m4", Provider: "a"},
+	}, "a", m.Name)
 	if len(got) != 2 || got[0].Name != "m2" || got[1].Name != "m4" {
 		t.Fatalf("enrich 应滤掉未启用项: %+v", got)
 	}
 	// 当前模型即使未启用也要留（否则用户以为配错了）。
 	m.Name = "m1"
-	got = m.enrichModels([]port.ModelInfo{{Name: "m1"}, {Name: "m2"}})
+	got = m.enrichModels([]port.ModelInfo{
+		{Name: "m1", Provider: "a"}, {Name: "m2", Provider: "a"},
+	}, "a", m.Name)
 	if len(got) != 2 || got[0].Name != "m1" {
 		t.Fatalf("当前模型应保留: %+v", got)
 	}

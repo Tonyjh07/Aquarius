@@ -321,56 +321,87 @@ func (w *wiring) filesUploader(ctx context.Context) (port.FileUploader, error) {
 }
 
 func (w *wiring) buildLLMs() error {
+	// 插件模型注册表是跨 provider 共享的（D382）：每条 provider 链最内层都挂一层按名
+	// 路由，插件启停只需要往这张表里加减，哪一家的链头都能立刻用到它。
+	w.llmReg = newPluginModels()
 	// 空态（D278 决策 3）：一条 provider 都没有时没有客户端可建。装一个只会回
 	// 「还没有配置模型提供商」的占位实现，让后面的装配链照常走完——发消息时才报因，
 	// 而不是在启动这里 fatal。
 	if w.primary == nil {
-		w.client = unconfiguredLLM{}
-		w.llmRoute = newLLMRoute(w.client)
+		w.llmRoute = newLLMRoute(unconfiguredLLM{}, w.llmReg)
+		w.client = w.llmRoute
 		return nil
 	}
 	w.logServerCaps(w.primary)
-	client, primaryCounter, err := w.buildClient(w.primary)
-	if err != nil {
-		// D278 决策 3 的延伸，但只对 gui 成立：首跑模板写的是 `secret:DEEPSEEK_API_KEY`，
-		// 机器上没设这个变量是常态；把用户挡在主窗之外，用户连设置窗都进不去补 key。
-		// repl / tui 没有设置窗，缺密钥仍是启动期报因（D141 的原规则）。
-		if w.cfg.UI.Kind != "gui" {
-			return err
+	w.providerClients = make(map[string]port.LLM, len(w.cfg.Model.Providers))
+	w.providerCounters = make(map[string]port.TokenCounter, len(w.cfg.Model.Providers))
+	// 逐 provider 建客户端（D382）：`/model provider/model` 能在运行期把请求引到任一家，
+	// 所以每家都得有链。启动时一次建好，比切换时现建省去并发与缓存两件事——构造一个
+	// 客户端只是拼配置，不连网。
+	fallbackSet := make(map[string]bool, len(w.cfg.Model.Fallback))
+	for _, fb := range w.cfg.Model.Fallback {
+		fallbackSet[fb.Provider] = true
+	}
+	for i := range w.cfg.Model.Providers {
+		p := &w.cfg.Model.Providers[i]
+		if p.Name != w.primary.Name {
+			w.logServerCaps(p)
 		}
-		w.note(logging.LevelWarn, logging.LLM, "log.llm.provider_unconfigured",
-			"log.act.start_without_key", "provider", w.primary.Name, "err", err)
-		client, primaryCounter = unconfiguredLLM{err: err}, nil
+		client, counter, err := w.buildClient(p)
+		if err != nil {
+			switch {
+			// D278 决策 3 的延伸，但只对 gui 成立：首跑模板写的是 `secret:DEEPSEEK_API_KEY`，
+			// 机器上没设这个变量是常态；把用户挡在主窗之外，用户连设置窗都进不去补 key。
+			// repl / tui 没有设置窗，缺密钥仍是启动期报因（D141 的原规则）。
+			case p.Name == w.primary.Name && w.cfg.UI.Kind == "gui":
+				w.note(logging.LevelWarn, logging.LLM, "log.llm.provider_unconfigured",
+					"log.act.start_without_key", "provider", p.Name, "err", err)
+				client, counter = unconfiguredLLM{err: err}, nil
+			case p.Name == w.primary.Name:
+				return err
+			// 降级目标缺密钥只丢这一条降级链，不影响主链启动；否则一条配错的 fallback
+			// 又把整个程序按回 fatal，与上面同一个道理。非 gui 形态沿用原规则。
+			case fallbackSet[p.Name] && w.cfg.UI.Kind != "gui":
+				return err
+			// gui 下的降级目标缺密钥：只丢这条降级链。与「没人引用的 provider 建不出来」
+			// 分开记——前者的后果是那条兜底路径没了，后者只是暂时切不过去。
+			case fallbackSet[p.Name]:
+				w.note(logging.LevelWarn, logging.LLM, "log.llm.provider_unconfigured",
+					"log.act.fallback_skipped", "provider", p.Name, "err", err)
+				continue
+			default:
+				// 声明了但没人引用的 provider（既不主也不降级）：建不出来就先空着，
+				// 真有人切过去时 setHead 会明确报「当前不可用」，不会静默发错端点。
+				w.note(logging.LevelWarn, logging.LLM, "log.llm.provider_unconfigured",
+					"log.act.provider_skipped", "provider", p.Name, "err", err)
+				continue
+			}
+		}
+		// D356：每家链最内层换成插件路由层——请求模型名命中插件模型走插件（照样吃
+		// 截断/审计/重试），没命中回落该 provider 的裸客户端；Models 并集让 /model
+		// 选得到插件模型。外面再套一层打标器：清单里每项带上它属于哪家（D382），
+		// 插件模型不带标（它们不挂在任何 provider 上）。
+		route := newLLMRoute(newProviderTag(p.Name, client), w.llmReg)
+		w.providerClients[p.Name] = route
+		if counter != nil {
+			w.providerCounters[p.Name] = counter
+		}
+		if p.Name == w.primary.Name {
+			w.llmRoute = route
+		}
 	}
-	w.client = client
-	// D356：primary 链最内层换成插件路由层——请求模型名命中插件模型走插件（照样吃
-	// 截断/审计/重试），没命中回落内置裸客户端；Models 并集让 /model 选得到插件模型。
-	// 插件启停只换 llmRoute 内里，装饰器链与降级链不重建。
-	w.llmRoute = newLLMRoute(client)
 	w.client = w.llmRoute
-	// 降级链条目（D173）：Model 空 = 透传 req.Model（primary——agent 每轮注入当前
-	// 模型，热切换不失效）；降级目标 = 该项声明的模型，省略时取该 provider 的 models[0]。
-	w.fallbackEntries = []decorate.FallbackEntry{{Name: w.primary.Name, LLM: w.llmRoute}}
-	w.fallbackCounters = make(map[string]port.TokenCounter, 1+len(w.cfg.Model.Fallback))
-	if primaryCounter != nil {
-		w.fallbackCounters[w.primary.Name] = primaryCounter
-	}
+	// 降级链条目（D173）：只放**配置里声明的降级项**。链头在装配链时按 provider 拼
+	// （stackDecorators），同一条降级项对不同链头含义不变——它只是「这一家失败之后
+	// 试哪家」。
+	w.fallbackEntries = nil
 	for _, fb := range w.cfg.Model.Fallback {
 		p := w.cfg.Model.byName(fb.Provider)
 		if p == nil {
 			return fmt.Errorf("%s", i18n.Tf("cmd.asm.err.fallback_missing", "provider", fb.Provider))
 		}
-		w.logServerCaps(p)
-		c, counter, ferr := w.buildClient(p)
-		if ferr != nil {
-			// 降级目标缺密钥只丢这一条降级链，不影响主链启动；否则一条配错的 fallback
-			// 又把整个程序按回 fatal，与上面同一个道理。非 gui 形态沿用原规则。
-			if w.cfg.UI.Kind != "gui" {
-				return ferr
-			}
-			w.note(logging.LevelWarn, logging.LLM, "log.llm.provider_unconfigured",
-				"log.act.fallback_skipped", "provider", fb.Provider, "err", ferr)
-			continue
+		if w.providerClients[fb.Provider] == nil {
+			continue // 客户端没建起来（gui 已记告警），这条降级项不参与拼链
 		}
 		target := fb.Model
 		if target == "" {
@@ -380,9 +411,8 @@ func (w *wiring) buildLLMs() error {
 		// 由降级装饰器在改写模型名时一并换上——模型名在装饰器里才确定，参数得跟着走。
 		sampling := w.cfg.Model.samplingFor(fb.Provider, target)
 		w.fallbackEntries = append(w.fallbackEntries, decorate.FallbackEntry{
-			Name: fb.Provider, LLM: c, Model: target, Sampling: &sampling,
+			Name: fb.Provider, LLM: nil, Model: target, Sampling: &sampling,
 		})
-		w.fallbackCounters[fb.Provider] = counter
 	}
 	return nil
 }
@@ -920,16 +950,21 @@ func (c modelCatalog) Models(ctx context.Context) ([]port.ModelInfo, error) {
 }
 
 // Current 当前 provider / 能力 / 降级链 / 预算的静态快照（启动期确定，切换 = 重启生效）。
+//
+// D382 之后「当前」有两层，这里各取各的那一份：
+//   - Provider 与 Chain 取**运行态**（`/model provider/model` 切到哪家就是哪家）——
+//     请求此刻发往那里，链的排序也按那家重排（重启后落盘的也是这个顺序）。
+//   - Caps 与 Budget 取**启动快照**：能力位、上下文预算、压缩阈值在会话构造时就定了，
+//     运行中换家不会重算。两者不一致时 Pending 为真，展示面据此说清楚「要重启」。
 func (c modelCatalog) Current() app.ModelStatus {
-	st := app.ModelStatus{Budget: c.w.contextBudget()}
-	if p := c.w.primary; p != nil {
-		st.Provider = p.Name
-	}
+	run := c.w.currentRun()
+	st := app.ModelStatus{Provider: run.Provider, Budget: c.w.contextBudget()}
 	// 能力位按「整链取与」给出。nil 与「三项都关」是两件事：前者表示装配根根本没接
 	// 模型服务（测试或未接线），展示面改从 Chain 推导；后者是明确的「声明了但全关」。
 	caps := c.w.cfg.Model.chainCaps()
 	st.Caps = &caps
-	st.Chain = c.w.cfg.Model.modelChain()
+	st.Chain = c.w.cfg.Model.modelChainOf(run.Provider, run.Model)
+	st.Pending = run.Provider != c.w.cfg.Model.primaryName() || run.Model != c.w.cfg.Model.Name
 	return st
 }
 
@@ -938,9 +973,9 @@ func (c modelCatalog) Probe(ctx context.Context, model string) (app.ProbeReport,
 	return c.w.probeModel(ctx, model)
 }
 
-// PersistModel 切换后的模型名写回 config（D32）。
-func (c modelCatalog) PersistModel(name string) error {
-	return c.w.persist.persistModel(name)
+// PersistModel 切换后的模型写回 config（D32 / D382）：带 provider 的写法同时换主家。
+func (c modelCatalog) PersistModel(name string) (port.ModelRef, error) {
+	return c.w.switchModel(name)
 }
 
 // permSettings 实现 app.PermissionSettings（`/permission` 与 `/unattended` 的写回）。
@@ -1070,12 +1105,19 @@ func (w *wiring) contextBudget() app.ContextBudget {
 }
 
 // listModels /model 无参的可用清单：服务端名字表 + 配置里的能力位/窗口（D177）。
+// 经路由层取当前链头那家的清单（D382：链头换到别家，清单跟着换），清单里每项已带
+// provider 标，展示面据此拼 `provider/model`。
 func (w *wiring) listModels(ctx context.Context) ([]port.ModelInfo, error) {
-	infos, err := w.client.Models(ctx)
+	src := w.client
+	if w.router != nil {
+		src = w.router
+	}
+	infos, err := src.Models(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return w.cfg.Model.enrichModels(infos), nil
+	run := w.currentRun()
+	return w.cfg.Model.enrichModels(infos, run.Provider, run.Model), nil
 }
 
 // stackDecorators 叠横切装饰器链（D14/§10，装配根叠加，铁律 9）：审计记每次真实
@@ -1113,34 +1155,61 @@ func (w *wiring) stackDecorators(ctx context.Context) (port.LLM, error) {
 		})
 	}
 	// 每 provider 一条内链：硬保底截断最内（发给服务端前裁到预算内）→ 审计（记每次
-	// 真实调用）→ 同 provider 重试（外）；跨 provider 降级（D110②/Q5/修订③）罩全体
-	// 最外——重试在内、降级在外（铁律 9：装饰器只在装配根叠加）。
-	stacked := make([]decorate.FallbackEntry, 0, len(w.fallbackEntries))
-	for _, e := range w.fallbackEntries {
-		var inner port.LLM = e.LLM
+	// 真实调用）→ 同 provider 重试（外）；跨 provider 降级（D110②/Q5/修订③）罩在每条
+	// 链头上——重试在内、降级在外（铁律 9：装饰器只在装配根叠加）。
+	//
+	// D382：按 provider 建，不再只给 primary 与 fallback 建。`/model provider/model`
+	// 能把请求引到任一家，而单价、tokenizer、审计归属都是「哪家」的属性，热切换不该
+	// 让请求借用别人的那套规则。
+	stacked := make(map[string]port.LLM, len(w.providerClients))
+	for name, client := range w.providerClients {
 		// D205：费用折算贴在最内（最靠近适配器）——只加工流末的 Usage，不改请求；放在
 		// 降级之内，改写后的模型名才能取到正确单价。单价按**本条链自己那家 provider**
 		// 查：不同 provider 可能给同名模型标不同价。
-		provider := e.Name
+		provider := name
 		price := func(model string) (float64, float64) {
 			return w.cfg.Model.costFor(provider, model)
 		}
-		inner = decorate.NewCost(inner, price)
-		inner = decorate.NewTruncate(inner, fitFor(w.fallbackCounters[e.Name]), truncateNotice)
+		var inner port.LLM = decorate.NewCost(client, price)
+		inner = decorate.NewTruncate(inner, fitFor(w.providerCounters[name]), truncateNotice)
 		inner = decorate.AuditLLM(inner, audit)
 		inner = decorate.NewRetry(inner)
-		stacked = append(stacked, decorate.FallbackEntry{Name: e.Name, LLM: inner, Model: e.Model, Sampling: e.Sampling})
+		stacked[name] = inner
 	}
-	var gen port.LLM = w.client
-	if len(stacked) > 1 {
-		gen = decorate.NewFallback(stacked, func(from, to string) {
-			_ = w.presenter.Emit(ctx, port.NoticeEvent{
-				Text: i18n.Tf("cmd.asm.notice.fallback", "from", from, "to", to),
-			})
+	if len(stacked) == 0 {
+		return w.client, nil // 空态：没有真实调用可截断、可审计、可降级
+	}
+	// 链头链：以某家为链头时，它自己在前，配置里的降级项按原序跟在后面（跳过与链头
+	// 同一家的那条——自己降级到自己没有意义，只会在同一端点上重试一遍）。
+	onDegrade := func(from, to string) {
+		_ = w.presenter.Emit(ctx, port.NoticeEvent{
+			Text: i18n.Tf("cmd.asm.notice.fallback", "from", from, "to", to),
 		})
-	} else if len(stacked) == 1 {
-		gen = stacked[0].LLM
 	}
+	chains := make(map[string]port.LLM, len(stacked))
+	for name, self := range stacked {
+		entries := []decorate.FallbackEntry{{Name: name, LLM: self}}
+		for _, fb := range w.fallbackEntries {
+			next := stacked[fb.Name]
+			if fb.Name == name || next == nil {
+				continue
+			}
+			entries = append(entries, decorate.FallbackEntry{
+				Name: fb.Name, LLM: next, Model: fb.Model, Sampling: fb.Sampling,
+			})
+		}
+		if len(entries) == 1 {
+			chains[name] = self
+			continue
+		}
+		chains[name] = decorate.NewFallback(entries, onDegrade)
+	}
+	w.providerStack = stacked
+	w.router = newProviderRouter(chains, w.primary.Name)
+	if err := w.router.setHead(w.cfg.Model.Primary); err != nil {
+		return nil, err
+	}
+	gen := port.LLM(w.router)
 	// len(stacked) == 0 = 空态：没有真实调用可截断、可审计、可降级，直接用占位实现。
 	return gen, nil
 }

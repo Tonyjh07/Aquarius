@@ -419,9 +419,16 @@ type wiring struct {
 	mic      *ingestmic.Ingestor
 	ttsOut   *outputtts.Adapter
 
-	// buildLLMs 填充（stackDecorators 消费）
+	// buildLLMs / stackDecorators 填充（D382：逐 provider 一套客户端与装饰链）
+	providerClients  map[string]port.LLM
+	providerCounters map[string]port.TokenCounter
+	providerStack    map[string]port.LLM // provider → 它自己的内链（不含降级）
+	router           *providerRouter     // 按请求模型名选链（热切链头）
+	llmReg           *pluginModels       // 插件模型注册表：所有 provider 共用一份
 	fallbackEntries  []decorate.FallbackEntry
-	fallbackCounters map[string]port.TokenCounter
+	// runModel 运行态模型位置（D382）：`/model provider/model` 与设置窗切换只改这里，
+	// cfg.Model 保持启动快照（下次启动才更新）。命令侧写、请求侧读，故用原子指针。
+	runModel atomic.Pointer[modelRun]
 
 	toolTimeout time.Duration
 

@@ -178,23 +178,8 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 	w.cfg = cfg
 	primary := cfg.Model.primaryProvider()
 	w.primary = primary
-
-	// 环境变量与 flag 覆盖（flags > 环境变量 > config；D110 修订②：-model 覆盖
-	// model.name，-base-url 覆盖 primary provider 的 base_url——调试逃生口）。
-	if v := os.Getenv("AQUARIUS_MODEL"); v != "" {
-		cfg.Model.Name = v
-	}
-	// 空态（D278 决策 3）：没有 primary 就没有可覆盖的 base_url——这是调试逃生口，
-	// 不是「新建一家 provider」的入口（那要走设置窗或向导）。
-	if v := os.Getenv("AQUARIUS_BASE_URL"); v != "" && primary != nil {
-		primary.BaseURL = v
-	}
-	if modelName != "" {
-		cfg.Model.Name = modelName
-	}
-	if baseURL != "" && primary != nil {
-		primary.BaseURL = baseURL
-	}
+	primary = w.applyModelOverrides(cfg, modelName, baseURL)
+	w.primary = primary
 	// 能力位警告放在覆盖之后：-model / AQUARIUS_MODEL 可能换成链上另一个模型，
 	// 生效能力随之变化，警告得按最终生效的那个算（D173）。整句由 narrowNote 给（设置窗
 	// 的降级说明与这里同源），所以走 noteText：句子本身就是事件，不再套一层 `警告：`。

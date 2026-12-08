@@ -174,7 +174,9 @@ func TestModelCostEnrich(t *testing.T) {
 	if err := m.normalize(); err != nil {
 		t.Fatalf("normalize: %v", err)
 	}
-	got := m.enrichModels([]port.ModelInfo{{Name: "priced"}, {Name: "free"}, {Name: "unlisted"}})
+	got := m.enrichModels([]port.ModelInfo{
+		{Name: "priced", Provider: "a"}, {Name: "free", Provider: "a"}, {Name: "unlisted", Provider: "a"},
+	}, "a", m.Name)
 	if len(got) != 3 {
 		t.Fatalf("enrich = %+v", got)
 	}

@@ -71,7 +71,7 @@ var zhGuiPageCoreTexts = map[string]string{
 	"ui.page.model.section.chain":    "降级链",
 
 	"ui.page.model.model_name_label": "当前模型名",
-	"ui.page.model.model_name_hint":  "model.name；改动保存后经 /model 热切换",
+	"ui.page.model.model_name_hint":  "model.name；可写 provider/model 一次换到别家，保存后经 /model 热切换",
 	"ui.page.model.think_check":      "原生思考（/think 总开关，关时忽略推理档位）",
 	"ui.page.model.effort_label":     "推理档位",
 

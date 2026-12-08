@@ -23,21 +23,36 @@ import (
 
 // ---------- llmRoute：插件模型按名路由（链中一环） ----------
 
-// llmRoute port.LLM 的插件路由层：primary 链的最内一环。请求模型名命中插件模型 →
-// 走插件；否则回落内置主链。命中与否对上层不可见——截断/审计/重试照常包在外面，
-// 降级链也照常工作（插件 Generate 报瞬时错误同样落到下一条降级链）。
-type llmRoute struct {
+// pluginModels 插件模型的并集路由表（D356 / D382）：**跨 provider 共享**。每条 provider
+// 链的最内层各挂一层 llmRoute，读的都是这一张表——插件启停只动这里，不必逐链通知；
+// 链头切到哪一家，插件模型都照样选得到。
+type pluginModels struct {
 	mu       sync.RWMutex
-	inner    port.LLM            // 内置主链裸客户端（未命中模型名时回落）
 	byMdl    map[string]port.LLM // 模型名 → 插件适配器（并集路由表）
 	owners   map[string][]string // 插件名 → 它注册过的模型名（摘除用）
 	adapters map[string]port.LLM // 插件名 → 适配器（Models 并集遍历用）
 	order    []string            // 插件启用序（Models 并集的稳定顺序）
 }
 
-func newLLMRoute(inner port.LLM) *llmRoute {
-	return &llmRoute{inner: inner, byMdl: map[string]port.LLM{},
+func newPluginModels() *pluginModels {
+	return &pluginModels{byMdl: map[string]port.LLM{},
 		owners: map[string][]string{}, adapters: map[string]port.LLM{}}
+}
+
+// llmRoute port.LLM 的插件路由层：每条 provider 链的最内一环。请求模型名命中插件模型
+// → 走插件；否则回落该 provider 的内置客户端。命中与否对上层不可见——截断/审计/重试
+// 照常包在外面，降级链也照常工作（插件 Generate 报瞬时错误同样落到下一条降级链）。
+type llmRoute struct {
+	inner port.LLM
+	reg   *pluginModels
+}
+
+// newLLMRoute 构造一条路由层；reg 由装配根持有并传给每一条链（共享同一张表）。
+func newLLMRoute(inner port.LLM, reg *pluginModels) *llmRoute {
+	if reg == nil {
+		reg = newPluginModels()
+	}
+	return &llmRoute{inner: inner, reg: reg}
 }
 
 var _ port.LLM = (*llmRoute)(nil)
@@ -45,43 +60,43 @@ var _ port.LLM = (*llmRoute)(nil)
 // attach 注册一个插件模型的全部名字；同名后到覆盖先到（后启用的插件赢，与语音
 // 槽位的「第一个赢」相反——这里是名字冲突，后到者顶掉前者才能被 /model 选到）。
 func (r *llmRoute) attach(plugin string, l port.LLM, models []string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	r.reg.mu.Lock()
+	defer r.reg.mu.Unlock()
 	r.detachLocked(plugin)
 	for _, m := range models {
-		r.byMdl[m] = l
+		r.reg.byMdl[m] = l
 	}
-	r.owners[plugin] = models
-	r.adapters[plugin] = l
-	r.order = append(r.order, plugin)
+	r.reg.owners[plugin] = models
+	r.reg.adapters[plugin] = l
+	r.reg.order = append(r.reg.order, plugin)
 }
 
 // detachLocked 摘掉一个插件注册的全部模型名（调用方持锁）。
 func (r *llmRoute) detachLocked(plugin string) {
-	models, ok := r.owners[plugin]
+	models, ok := r.reg.owners[plugin]
 	if !ok {
 		return
 	}
 	for _, m := range models {
-		delete(r.byMdl, m)
+		delete(r.reg.byMdl, m)
 	}
-	delete(r.owners, plugin)
-	delete(r.adapters, plugin)
-	if i := slices.Index(r.order, plugin); i >= 0 {
-		r.order = slices.Delete(r.order, i, i+1)
+	delete(r.reg.owners, plugin)
+	delete(r.reg.adapters, plugin)
+	if i := slices.Index(r.reg.order, plugin); i >= 0 {
+		r.reg.order = slices.Delete(r.reg.order, i, i+1)
 	}
 }
 
 func (r *llmRoute) detach(plugin string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	r.reg.mu.Lock()
+	defer r.reg.mu.Unlock()
 	r.detachLocked(plugin)
 }
 
 func (r *llmRoute) Generate(ctx context.Context, req port.GenerateRequest) (port.Stream, error) {
-	r.mu.RLock()
-	inner, hit := r.byMdl[req.Model]
-	r.mu.RUnlock()
+	r.reg.mu.RLock()
+	inner, hit := r.reg.byMdl[req.Model]
+	r.reg.mu.RUnlock()
 	if hit {
 		return inner.Generate(ctx, req)
 	}
@@ -94,15 +109,15 @@ func (r *llmRoute) Models(ctx context.Context) ([]port.ModelInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+	r.reg.mu.RLock()
+	defer r.reg.mu.RUnlock()
 	out := slices.Clone(base)
 	seen := map[string]bool{}
 	for _, m := range base {
 		seen[m.Name] = true
 	}
-	for _, p := range r.order {
-		l := r.adapters[p]
+	for _, p := range r.reg.order {
+		l := r.reg.adapters[p]
 		if l == nil {
 			continue
 		}

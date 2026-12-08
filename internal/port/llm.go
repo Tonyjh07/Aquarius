@@ -135,9 +135,30 @@ type GenerateRequest struct {
 	ServerTools []string
 }
 
+// ModelRef 模型引用（D382）：`provider/model` 的命名空间形态。Provider 空 = 没点名
+// provider，指当前生效的那家——裸名仍按原来的规则走，旧配置与旧脚本不必改。
+//
+// 它只是一份「用户说了什么」的形状，解析规则（斜杠什么时候算命名空间）在装配根：
+// 只有前缀正好是一条已声明的 provider 才拆开，否则整串按模型名处理。
+type ModelRef struct {
+	Provider, Model string
+}
+
+// String 展示形态：点名了 provider 就是 `provider/model`，否则只写模型名。
+// 命令回执、`/model` 清单、探测报告共用这一处拼法，避免某处漏了前缀。
+func (r ModelRef) String() string {
+	if r.Provider == "" {
+		return r.Model
+	}
+	return r.Provider + "/" + r.Model
+}
+
 // ModelInfo 模型能力与单价声明；不支持的模态遇之明确报因（§4.2）。
 type ModelInfo struct {
 	Name string
+	// Provider 这条模型属于哪家 provider（D382）：清单里按 `provider/model` 展示，
+	// 用户抄下来的名字能直接喂给 /model。空 = 不挂在任何 provider 上（插件模型）。
+	Provider string
 	// Caps 能力位（D173）；服务端 /models 不报模态，零值 = 未知（调用方按自己的
 	// 配置声明补齐，不要拿零值当「不支持」展示给用户）。
 	Caps ModelCaps
