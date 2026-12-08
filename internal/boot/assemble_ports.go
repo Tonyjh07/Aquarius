@@ -985,8 +985,8 @@ func (p permSettings) SetLevel(level string) (string, error) {
 // modeSettings 实现 uigui.ModeSwitcher（MODE-2）：输入栏 chip 的选档。
 //
 // 与 permSettings 同理走热路径而不是投 `/mode`：命令要等主循环回到取用边界，运行中改
-// 档的用户看到的是「点了不管用」。这里只动会话内状态，**不写配置**——档位是控制旋钮，
-// 写盘会把「改这一次」变成永久默认。
+// 档的用户看到的是「点了不管用」。档位随会话落盘（MODE-4，写会话文件而不是配置），
+// 所以 chip 的每一次选择都会在重启、切回该会话之后仍然生效。
 type modeSettings struct{ w *wiring }
 
 var _ uigui.ModeSwitcher = modeSettings{}
@@ -996,7 +996,9 @@ func (m modeSettings) SetMode(tier string) (string, error) {
 	if sess == nil {
 		return "", errors.New(i18n.T("mode.err.no_session"))
 	}
-	return sess.SetModeTier(tier)
+	// 界面点击没有请求级的 ctx，也不在会话 goroutine 里：只热切 + 攒待写值（MODE-4），
+	// 落盘由会话的排空点与退出收尾完成——UI 线程直接写整棵树会和 Append 抢节点表。
+	return sess.SetModeHot(tier)
 }
 
 // effortSettings 实现 uigui.EffortSwitcher（MODE-2）：输入栏面板里的推理强度刻度。

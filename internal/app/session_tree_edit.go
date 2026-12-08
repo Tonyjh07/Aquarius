@@ -127,7 +127,7 @@ func (s *Session) abortTreeEdit(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", wrapSession("err.restore_tree_edit", err)
 	}
-	s.cur = restored
+	s.adopt(restored)
 	s.treeEdit = nil
 	if t.saved {
 		if err := s.store.Save(ctx, s.cur); err != nil {

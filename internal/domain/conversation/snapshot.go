@@ -31,6 +31,8 @@ type Snapshot struct {
 	Tags []string
 	// Pinned 置顶（D313）：列表把置顶排在最前；false = 未置顶。
 	Pinned bool
+	// Mode 工作档位（MODE-3）：a / b / c；空 = 从未切过，装配时取启动配置的默认档。
+	Mode string
 	// Nodes 全部节点，按 ID 升序（确定性，便于 diff 与人工核对）。
 	Nodes []Message
 	// Edges 结构边，按父 ID 升序；每个父的孩子保持结构插入序（兄弟顺序即图上左→右，D152）。
@@ -74,6 +76,7 @@ func (c *Conversation) Snapshot() Snapshot {
 		Tail:      c.Tail,
 		Tags:      append([]string(nil), c.Tags...),
 		Pinned:    c.Pinned,
+		Mode:      c.Mode,
 		Nodes:     make([]Message, 0, len(c.nodes)),
 		Edges:     make([]SnapshotEdge, 0, len(c.children)),
 		CreatedAt: c.CreatedAt,
@@ -125,6 +128,7 @@ func Restore(s Snapshot) (*Conversation, error) {
 		Tail:        s.Tail,
 		Tags:        append([]string(nil), s.Tags...),
 		Pinned:      s.Pinned,
+		Mode:        s.Mode,
 		nodes:       make(map[MessageID]Message, len(s.Nodes)),
 		children:    make(map[MessageID][]MessageID, len(s.Edges)),
 		revisedFrom: make(map[MessageID]MessageID, len(s.RevisedFrom)),

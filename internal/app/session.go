@@ -323,6 +323,13 @@ type Session struct {
 	// doctor 体检面（§7.14/D306）；nil 时 /doctor 报未接入。
 	doctor HealthProbe
 	cur    *conversation.Conversation
+	// defaultMode 启动配置给的工作档位（prompts.mode，规范化为 A/B/C）。会话里没记过档位
+	// 时回到它；与 agent 的实时档位分开存，否则「切过一次档」会把默认档一起改掉（MODE-4）。
+	defaultMode string
+	// pendingMode 界面热路径切档后的待落盘值（MODE-4）。UI 线程只写这里与 agent 的档位
+	// （都是 atomic/单写者），**不碰 s.cur**：整树落盘必须发生在会话 goroutine 里，否则
+	// 与 Append / 压缩并发写节点表。排空点是 Handle 的 defer 与退出收尾。
+	pendingMode atomic.Pointer[string]
 	// treeEdit 树编辑会话（D258）：非 nil 时改父只改内存、退出时统一写入磁盘；
 	// nil = 不在模式里。状态只在这里存一份，UI 经 TreeEditActive 读。
 	treeEdit *treeEditSession
@@ -482,35 +489,43 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 	}
 	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
 	d.Agent.setPending(s.pendingQ)
+	s.defaultMode = d.Agent.modeState() // prompts.mode 解析后的初值（MODE-4）
 
-	list, err := d.Store.List(ctx)
-	if err != nil {
-		return nil, wrapSession("err.list_conversations", err)
-	}
-	if len(list) > 0 { // List 按 UpdatedAt 降序，首条即最近
-		c, err := d.Store.Load(ctx, list[0].ID)
-		if err != nil {
-			return nil, fmt.Errorf("session: %s: %w",
-				i18n.Tf("session.err.restore", "id", list[0].ID), err)
-		}
-		s.cur = c
-		s.resumed = true
-		s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
-		s.publishFacts(ctx) // D82/§7.6：事实快照同组发布（恢复会话首帧 tooltip 即可用）
-		s.publishSessions(ctx)
-		return s, nil
-	}
-	s.cur, err = s.newConversation(defaultTitle())
-	if err != nil {
+	if err := s.restoreOrCreate(ctx); err != nil {
 		return nil, err
 	}
-	if err := d.Store.Save(ctx, s.cur); err != nil {
-		return nil, wrapSession("session.err.init", err)
-	}
-	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照
-	s.publishFacts(ctx) // D82/§7.6：事实快照同组发布
+	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
+	s.publishFacts(ctx) // D82/§7.6：事实快照同组发布（恢复会话首帧 tooltip 即可用）
 	s.publishSessions(ctx)
 	return s, nil
+}
+
+// restoreOrCreate 恢复最近会话；一条都没有时新建并落盘。单独成方法是为了让 NewSession
+// 守住函数体上限（funcsize），语义上没有别的入口。
+func (s *Session) restoreOrCreate(ctx context.Context) error {
+	list, err := s.store.List(ctx)
+	if err != nil {
+		return wrapSession("err.list_conversations", err)
+	}
+	if len(list) > 0 { // List 按 UpdatedAt 降序，首条即最近
+		c, err := s.store.Load(ctx, list[0].ID)
+		if err != nil {
+			return fmt.Errorf("session: %s: %w",
+				i18n.Tf("session.err.restore", "id", list[0].ID), err)
+		}
+		s.adopt(c)
+		s.resumed = true
+		return nil
+	}
+	c, err := s.newConversation(defaultTitle())
+	if err != nil {
+		return err
+	}
+	s.adopt(c)
+	if err := s.store.Save(ctx, s.cur); err != nil {
+		return wrapSession("session.err.init", err)
+	}
+	return nil
 }
 
 // newConversation 建会话：Root + persona 首节点（system 角色，D20），Head 落在 persona。
@@ -597,6 +612,13 @@ func (s *Session) emitClear(ctx context.Context) error {
 // 普通文本入树 → Turn → 写入磁盘。返回值是命令的文本输出（空 = 无）；Turn 过程输出已由 Presenter 呈现。
 func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error) {
 	s.lastStop.Store(false)
+	// 热路径切档的落盘点（MODE-4）：chip 不在会话 goroutine 里写盘，攒到这里统一写。
+	// 失败不打断输入——档位已经生效，写盘下次再试。
+	defer func() {
+		if err := s.flushPendingMode(ctx); err != nil && s.ui != nil {
+			_ = s.ui.Emit(ctx, port.ErrorEvent{Err: err})
+		}
+	}()
 	// D80/§7.5：树变更只发生在 Handle 内（命令面与 Turn），返回前重发一次只读快照——
 	// UI 侧每帧无锁读，本 defer 是唯一的变更后发布点。D82/§7.6：事实快照同点重发
 	// （签名门控：无变更的命令输入不重算）。

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -191,24 +192,104 @@ func (a *Agent) modeStamp() string {
 	return head + ": " + modeTierShort(tier)
 }
 
-// execMode 实现 /mode：无参显示当前档与三档一句话；有参切换（会话级，不写配置）。
-func (s *Session) execMode(_ context.Context, args []string) (string, error) {
+// execMode 实现 /mode：无参显示当前档与三档一句话；有参切换（档位随会话落盘，MODE-4）。
+func (s *Session) execMode(ctx context.Context, args []string) (string, error) {
 	if len(args) == 0 {
 		cur := s.agent.modeState()
 		return i18n.Tf("mode.show", "tier", cur, "label", i18n.T("mode.tier."+strings.ToLower(cur))), nil
 	}
-	return s.SetModeTier(args[0])
+	return s.SetModeTier(ctx, args[0])
 }
 
-// SetModeTier 会话内切档：`/mode` 与界面 chip 走同一条路径（档位只有一个真源，
-// 两处各写一遍迟早不一致）。词表外的值报用法，不改当前档。
-func (s *Session) SetModeTier(v string) (string, error) {
+// SetModeTier 切档并写进本会话（MODE-4）：`/mode` 走这条同步路径，UI 的 chip 走 SetModeHot
+// 热路径；两者最终写同一个会话字段（档位只有一个真源）。词表外的值报用法，不改当前档。
+//
+// 先写盘再热切，与 /model /permission 同规则：写不进去就不动运行态。反过来的话，当下
+// 看起来切成功了、重启又回到旧档，用户会以为「保存被吞了」。落盘之后 UpdatedAt 跟着
+// 变、会话在列表里前移——与 /tag /pin 同一个代价，切档本来就是用户在动这个会话。
+func (s *Session) SetModeTier(ctx context.Context, v string) (string, error) {
+	tier, ok := normalizeModeTier(v)
+	if !ok {
+		return "", errors.New(i18n.T("usage.mode"))
+	}
+	prev := s.cur.Mode
+	s.cur.Mode = strings.ToLower(tier)
+	if err := s.store.Save(ctx, s.cur); err != nil {
+		s.cur.Mode = prev
+		return "", wrapSession("err.save_mode", err)
+	}
+	s.pendingMode.Store(nil) // 已按这条路径落盘，热路径攒下的待写值作废
+	s.agent.setModeTier(tier)
+	return i18n.Tf("mode.switched", "tier", tier, "label", i18n.T("mode.tier."+strings.ToLower(tier))), nil
+}
+
+// SetModeHot 界面 chip 的热路径（MODE-4）：立即生效，落盘交给会话 goroutine。
+//
+// 为什么不能在这里直接写盘：整树 Save 会遍历节点表，而会话 goroutine 同时可能在 Append
+// 或压缩——跨 goroutine 写同一棵树是数据竞争。UI 线程只碰 agent 的档位（atomic）与这个
+// 待写指针，真正的 `s.cur.Mode = ...` 与 Save 由 flushPendingMode 在主循环里做。
+func (s *Session) SetModeHot(v string) (string, error) {
 	tier, ok := normalizeModeTier(v)
 	if !ok {
 		return "", errors.New(i18n.T("usage.mode"))
 	}
 	s.agent.setModeTier(tier)
+	s.pendingMode.Store(&tier)
 	return i18n.Tf("mode.switched", "tier", tier, "label", i18n.T("mode.tier."+strings.ToLower(tier))), nil
+}
+
+// FlushMode 退出收尾：把热路径攒下的档位写进会话（装配根在进程退出前调用）。
+func (s *Session) FlushMode(ctx context.Context) error { return s.flushPendingMode(ctx) }
+
+// flushPendingMode 把待写档位落进当前会话；只在会话 goroutine 与退出收尾调用。
+//
+// 失败时把值放回待写指针并返回错误：下一次排空点或退出收尾还有机会再写一次。
+func (s *Session) flushPendingMode(ctx context.Context) error {
+	p := s.pendingMode.Swap(nil)
+	if p == nil {
+		return nil
+	}
+	tier := strings.ToLower(*p)
+	if tier == s.cur.Mode {
+		return nil
+	}
+	prev := s.cur.Mode
+	s.cur.Mode = tier
+	if ctx == nil || ctx.Err() != nil {
+		// 本轮被停止时 ctx 已取消：落盘不随轮次取消，否则「切了档、按了停止」就丢。
+		ctx = context.Background()
+	}
+	if err := s.store.Save(ctx, s.cur); err != nil {
+		s.cur.Mode = prev
+		s.pendingMode.Store(p)
+		return wrapSession("err.save_mode", err)
+	}
+	return nil
+}
+
+// adopt 把 c 设为当前会话，并把会话级旋钮一起带过来（MODE-4）。
+//
+// 为什么放在这里：`s.cur = c` 散在十二处（恢复、新建、角色卡、分叉、导入、树切换…），
+// 每处各写一遍「顺手设档位」迟早漏一处，漏掉的表现就是「切回某个会话，档位还是上一个
+// 会话的」。统一走 adopt 之后，新增切换路径只要用这个函数就自动正确。
+func (s *Session) adopt(c *conversation.Conversation) {
+	s.cur = c
+	s.applyMode(c.Mode)
+}
+
+// applyMode 用会话里记下的档位覆盖当前档；空 = 该会话从未切过，回到启动配置的默认档
+// （s.defaultMode 在构造时取自 Agent 初值，之后不随 /mode 变）。
+func (s *Session) applyMode(m string) {
+	if strings.TrimSpace(m) == "" {
+		s.agent.setModeTier(s.defaultMode)
+		return
+	}
+	tier, ok := normalizeModeTier(m)
+	if !ok {
+		s.agent.setModeTier(s.defaultMode)
+		return
+	}
+	s.agent.setModeTier(tier)
 }
 
 // ModeTier 当前工作档位（界面 chip 与状态快照读它）。

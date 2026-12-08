@@ -56,7 +56,7 @@ func (s *Session) execReparent(ctx context.Context, cmd port.Command) (string, e
 	if err := s.persist(ctx); err != nil {
 		// 与 /rm 同规则：写入磁盘失败不留在内存里半生效——回到最近一次成功保存的状态。
 		if c, lerr := s.store.Load(ctx, s.cur.ID); lerr == nil {
-			s.cur = c
+			s.adopt(c)
 			return "", wrapSession("err.reparent_persist_rollback", err)
 		}
 		return "", wrapSession("err.reparent_persist_stuck", err)
@@ -95,7 +95,7 @@ func (s *Session) undoReparent(ctx context.Context) (string, error) {
 	}
 	if err := s.persist(ctx); err != nil {
 		if c, lerr := s.store.Load(ctx, s.cur.ID); lerr == nil {
-			s.cur = c
+			s.adopt(c)
 			return "", wrapSession("err.undo_persist_rollback", err)
 		}
 		return "", wrapSession("err.undo_persist_stuck", err)

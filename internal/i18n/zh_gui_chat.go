@@ -87,7 +87,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.knob.title_mode":        "工作模式",
 	"ui.knob.title_effort":      "推理强度",
 	"ui.knob.effort_default":    "恢复默认",
-	"ui.knob.note":              "模式本会话 · 强度与权限写全局",
+	"ui.knob.note":              "模式随会话保存 · 强度与权限写全局",
 	"ui.knob.title_perm":        "权限",
 	"ui.perm.short.read-only":   "只读",
 	"ui.perm.short.strict":      "严格",

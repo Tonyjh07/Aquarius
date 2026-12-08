@@ -398,7 +398,7 @@ var zhCmdTexts = map[string]string{
 	"cmd.clock.usage":    "[档位]",
 	"cmd.clock.p1.name":  "档位",
 	"cmd.clock.p1.desc":  "off = 不注入；live = 请求末尾一条时间戳；tree = 再给历史用户消息补各自时刻",
-	"cmd.mode.desc":      "工作档位 a|b|c（会话内切换，不写配置）",
+	"cmd.mode.desc":      "工作档位 a|b|c（随会话保存；新会话用设置里的默认档）",
 	"cmd.mode.usage":     "[档位]",
 	"cmd.mode.p1.name":   "档位",
 	"cmd.mode.p1.desc":   "a = 只做：只做字面点明的那件事，字面模糊时先问一句澄清；b = 做完：先判断你真正想要什么再完成它（默认档）；c = 全做：先完成要求，再补值得做的加分项并分开报。三者权限一致",

@@ -645,6 +645,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 	w.sessPtr.Store(w.sess) // D80/§7.5：会话就绪后发布只读树视图（UI 侧分叉条数据面）
+	// 退出前把热路径切档落盘（MODE-4）：chip 只攒待写值，这里是最后一道保险。
+	// 写失败也照常退出——收尾不该拦住进程结束。
+	defer func() { _ = w.sess.FlushMode(context.Background()) }()
 
 	// 插件宿主启动（发现 + 授权 + 连接，软启动：单插件失败只记状态）；
 	// 退出时优雅关闭（§6.4 #4）。OnChange 已在 Start 内把工具/动态命令同步到位。

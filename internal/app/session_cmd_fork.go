@@ -42,7 +42,7 @@ func (s *Session) execFork(ctx context.Context, cmd port.Command) (string, error
 	if err := s.store.Save(ctx, c); err != nil {
 		return "", wrapSession("err.save_fork", err)
 	}
-	s.cur = c
+	s.adopt(c)
 	// 会话已写入磁盘并切过来了：往下是「界面刷新」，失败不能把已完成的事实报成失败。
 	if err := s.emitClear(ctx); err != nil {
 		return "", wrapSession("exchange.refresh_failed", err)
@@ -94,6 +94,10 @@ func (s *Session) forkConversation(point conversation.MessageID, title string) (
 		Tail:      src.Tail,
 		// Tags/Pinned 不带（D313）：标签与置顶是源会话的组织属性，子树搬走不等于组织关系搬走；
 		// 新会话从零值起步。
+		//
+		// Mode 带过去（MODE-3）：档位是「这段历史接下来做多深」的行为设定，分叉本来就是
+		// 接着它继续做；空值也照搬（= 跟随启动默认），与源会话保持一致。
+		Mode:      src.Mode,
 		Nodes:     make([]conversation.Message, 0, len(sub)+1),
 		Edges:     make([]conversation.SnapshotEdge, 0, len(sub)+1),
 		CreatedAt: now,

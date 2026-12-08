@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -221,5 +222,104 @@ func TestContextReportsMode(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("sections = %+v", rep.Sections)
+	}
+}
+
+// TestModePersistsWithSession 切档写进会话文件（MODE-3）：不是只改内存。
+// 为什么必须落盘：用户把「工作模式」当成会话的一部分——重启或切回这个会话，
+// 它该还是那一档；只改内存的话表现就是「设置了没保存」。
+func TestModePersistsWithSession(t *testing.T) {
+	store := newMemStore()
+	s, _, _ := newTestSession(t, store)
+	ctx := context.Background()
+	if _, err := s.execMode(ctx, []string{"c"}); err != nil {
+		t.Fatalf("switch: %v", err)
+	}
+	saved, err := store.Load(ctx, s.cur.ID)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if saved.Mode != "c" {
+		t.Fatalf("落盘档位 = %q, want c（切档没有写进会话文件）", saved.Mode)
+	}
+	// 模拟重启：从磁盘拿回会话再 adopt，档位必须跟着回来。
+	s.adopt(saved)
+	if s.ModeTier() != modeProactive {
+		t.Fatalf("恢复后状态 = %q, want C", s.ModeTier())
+	}
+}
+
+// TestModePerSession 两个会话各记各的档：切走再切回，不会被上一个会话带跑。
+func TestModePerSession(t *testing.T) {
+	store := newMemStore()
+	s, _, _ := newTestSession(t, store)
+	ctx := context.Background()
+	first := s.cur
+	second, err := s.newConversation("second")
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	if err := store.Save(ctx, second); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if _, err := s.SetModeTier(ctx, "a"); err != nil { // 会话一：A
+		t.Fatalf("switch: %v", err)
+	}
+	s.adopt(second) // 会话二没记过档 → 回启动默认 B
+	if s.ModeTier() != modeStandard {
+		t.Fatalf("切到未设档的会话 = %q, want B", s.ModeTier())
+	}
+	if _, err := s.SetModeTier(ctx, "c"); err != nil { // 会话二：C
+		t.Fatalf("switch: %v", err)
+	}
+	back, err := store.Load(ctx, first.ID)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	s.adopt(back)
+	if s.ModeTier() != modeStrict {
+		t.Fatalf("切回会话一 = %q, want A（档位跟着会话走）", s.ModeTier())
+	}
+}
+
+// TestModeSaveFailureKeepsTier 写盘失败不动运行态：报错、档位和 Mode 都回滚。
+// 与 /model /permission 同规则——先持久化再热切，否则「当下生效、重启失效」最难查。
+func TestModeSaveFailureKeepsTier(t *testing.T) {
+	store := newMemStore()
+	s, _, _ := newTestSession(t, store)
+	store.err = errors.New("disk full")
+	before := s.ModeTier()
+	if _, err := s.SetModeTier(context.Background(), "c"); err == nil {
+		t.Fatal("写盘失败必须报错")
+	}
+	if s.ModeTier() != before {
+		t.Fatalf("档位 = %q, want 保持 %q", s.ModeTier(), before)
+	}
+	if s.cur.Mode != "" {
+		t.Fatalf("内存里的 Mode = %q, want 回滚为空", s.cur.Mode)
+	}
+}
+
+// TestModeEmptyFallsBackToConfiguredDefault 空档位回到配置默认（prompts.mode），
+// 不能回到「这个进程里上一次切到的档」——那是两个会话串味的来源。
+func TestModeEmptyFallsBackToConfiguredDefault(t *testing.T) {
+	rec := &recorder{}
+	agent := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{ModeTier: "a"})
+	s, err := NewSession(context.Background(), SessionDeps{
+		Store: newMemStore(),
+		Agent: agent,
+		IDs:   &seqIDs{},
+		Clock: fixedClock{testTime},
+		UI:    rec,
+	})
+	if err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	if _, err := s.SetModeTier(context.Background(), "c"); err != nil {
+		t.Fatalf("switch: %v", err)
+	}
+	s.applyMode("") // 模拟切到一个从未记过档的会话
+	if s.ModeTier() != modeStrict {
+		t.Fatalf("空档位 = %q, want 配置默认 A", s.ModeTier())
 	}
 }

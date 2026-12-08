@@ -36,7 +36,7 @@ func (s *Session) startCharacter(ctx context.Context, slug string, n int) (strin
 	if err := s.store.Save(ctx, c); err != nil {
 		return "", wrapSession("char.new_conversation", err)
 	}
-	s.cur = c
+	s.adopt(c)
 	if err := s.emitClear(ctx); err != nil { // 新会话从空白开始（D75）
 		return "", err
 	}

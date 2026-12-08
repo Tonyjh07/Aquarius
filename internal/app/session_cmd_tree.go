@@ -30,7 +30,7 @@ func (s *Session) execNew(ctx context.Context, cmd port.Command) (string, error)
 	if err := s.store.Save(ctx, c); err != nil {
 		return "", wrapSession("err.new_conversation", err)
 	}
-	s.cur = c
+	s.adopt(c)
 	if err := s.emitClear(ctx); err != nil { // 新会话从空白开始（D75，修订 D72 后果④）
 		return "", err
 	}
@@ -139,7 +139,7 @@ func (s *Session) execSwitch(ctx context.Context, cmd port.Command) (string, err
 		if err != nil {
 			return "", fmt.Errorf("session: %s: %w", i18n.Tf("err.load_conversation", "id", id), err)
 		}
-		s.cur = next
+		s.adopt(next)
 	}
 	// 清屏后回放目标会话可见历史（目标即当前时等价重载，D75）。
 	if err := s.emitClear(ctx); err != nil {
@@ -269,7 +269,7 @@ func (s *Session) execRmconv(ctx context.Context, cmd port.Command) (string, err
 	if err != nil {
 		return "", err
 	}
-	s.cur = next
+	s.adopt(next)
 	if err := s.store.Save(ctx, s.cur); err != nil {
 		return "", wrapSession("err.save_successor", err)
 	}
@@ -468,7 +468,7 @@ func (s *Session) execRm(ctx context.Context, cmd port.Command) (string, error) 
 	if err := s.persist(ctx); err != nil {
 		// 删除绝不"半生效"：写入磁盘失败即回滚到最近一次成功保存的状态。
 		if c, lerr := s.store.Load(ctx, s.cur.ID); lerr == nil {
-			s.cur = c
+			s.adopt(c)
 			return "", wrapSession("err.rm_persist_rollback", err)
 		}
 		return "", wrapSession("err.rm_persist_stuck", err)

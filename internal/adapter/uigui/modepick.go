@@ -51,7 +51,7 @@ var modeTiers = []string{"A", "B", "C"}
 // effortTiers 推理强度四档（顺序即刻度顺序；空串 = 未设，不占刻度，见「恢复默认」）。
 var effortTiers = []string{"minimal", "low", "medium", "high"}
 
-// ModeSwitcher 工作模式切换面（装配根实现）：会话内切档，不写配置。
+// ModeSwitcher 工作模式切换面（装配根实现）：切档并写进本会话（MODE-4）。
 type ModeSwitcher interface {
 	// SetMode 切档并返回回执文案；error 非空 = 没切成（词表外的值、未接线）。
 	SetMode(tier string) (string, error)

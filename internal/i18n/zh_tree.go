@@ -20,7 +20,7 @@ var zhTreeTexts = map[string]string{
 	"usage.tag":       "用法: /tag <会话> [名...]（打标签，可多个）｜--rm <名>（删标签，可重复）｜/tag <会话>（显示现有标签）",
 	"usage.pin":       "用法: /pin <会话>（置顶 / 取消置顶，切换）",
 	"usage.clock":     "用法: /clock（查看当前档）｜/clock off|live|tree（会话内切换，不写配置）",
-	"usage.mode":      "用法: /mode（查看当前档）｜/mode a|b|c（会话内切换，不写配置）",
+	"usage.mode":      "用法: /mode（查看当前档）｜/mode a|b|c（切档并记入本会话）",
 	"usage.list":      "用法: /list（列出会话）｜/list --tag <名>（只列同时带这些标签的会话，可重复）",
 	"usage.search":    "用法: /search <关键词>（搜标题与正文，不分大小写）｜/search <正则> --regex（按正则）｜--tag <名>（可重复，只搜带这些标签的会话）",
 
@@ -37,6 +37,7 @@ var zhTreeTexts = map[string]string{
 	"tree.switch.done":   "已切换到会话 {id}",
 	"err.save_tag":       "保存标签改动失败: {err}",
 	"err.save_pin":       "保存置顶改动失败: {err}",
+	"err.save_mode":      "保存工作档位失败: {err}",
 
 	// /tag、/pin 的回执：打标签与置顶的成果一句话说清（D313）
 	"tree.tag.show":    "{id} 的标签: {tags}",

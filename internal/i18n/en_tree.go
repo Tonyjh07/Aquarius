@@ -19,7 +19,7 @@ var enTreeTexts = map[string]string{
 	"usage.tag":       "Usage: /tag <conversation> [name...] (tags it; several allowed) | --rm <name> (removes a tag, repeatable) | /tag <conversation> (shows the current tags)",
 	"usage.pin":       "Usage: /pin <conversation> (pin / unpin, as a toggle)",
 	"usage.clock":     "Usage: /clock (show the current mode) | /clock off|live|tree (session-scoped switch, not persisted)",
-	"usage.mode":      "Usage: /mode (show the current tier) | /mode a|b|c (session-scoped switch, not persisted)",
+	"usage.mode":      "Usage: /mode (show the current tier) | /mode a|b|c (switch; saved with this session)",
 	"usage.list":      "Usage: /list (list conversations) | /list --tag <name> (list only those carrying all the tags, repeatable)",
 	"usage.search":    "Usage: /search <query> (search titles and message text, case-insensitive) | /search <pattern> --regex (regular expression) | --tag <name> (repeatable; only search tagged conversations)",
 
@@ -36,6 +36,7 @@ var enTreeTexts = map[string]string{
 	"tree.switch.done":   "Switched to conversation {id}",
 	"err.save_tag":       "saving the tag change failed: {err}",
 	"err.save_pin":       "saving the pin change failed: {err}",
+	"err.save_mode":      "saving the work mode failed: {err}",
 
 	// /tag、/pin receipts: say what tagging and pinning did (D313)
 	"tree.tag.show":    "{id} tags: {tags}",

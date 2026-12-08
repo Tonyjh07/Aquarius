@@ -39,6 +39,7 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	src := mustConv(t)
 	src.Character = "aria"
 	src.Tail = "After history, stay Aria."
+	src.Mode = "c" // MODE-3：工作档位随会话落盘
 
 	if err := s.Save(ctx, src); err != nil {
 		t.Fatalf("save: %v", err)
@@ -55,6 +56,9 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	}
 	if got.Character != "aria" || got.Tail != "After history, stay Aria." {
 		t.Fatalf("metadata mismatch: character=%q tail=%q", got.Character, got.Tail)
+	}
+	if got.Mode != "c" {
+		t.Fatalf("mode = %q, want c", got.Mode)
 	}
 	if got.NodeCount() != src.NodeCount() {
 		t.Fatalf("nodes = %d, want %d", got.NodeCount(), src.NodeCount())

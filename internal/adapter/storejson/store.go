@@ -490,8 +490,11 @@ type wireTree struct {
 	Character string                 `json:"character,omitempty"`
 	Tail      string                 `json:"tail,omitempty"`
 	// Tags/Pinned 会话标签与置顶（D313）。缺键即零值：旧文件天然兼容，不升 wire 版本。
-	Tags        []string                                            `json:"tags,omitempty"`
-	Pinned      bool                                                `json:"pinned,omitempty"`
+	Tags   []string `json:"tags,omitempty"`
+	Pinned bool     `json:"pinned,omitempty"`
+	// Mode 本会话的工作档位（MODE-3，a/b/c）。缺键 = 从未切过，装配时用启动默认档；
+	// 同样是元数据，旧文件读进来天然兼容。
+	Mode        string                                              `json:"mode,omitempty"`
 	Nodes       map[conversation.MessageID]wireNode                 `json:"nodes"`
 	Children    map[conversation.MessageID][]conversation.MessageID `json:"children"`
 	RevisedFrom map[conversation.MessageID]conversation.MessageID   `json:"revised_from"`
@@ -533,6 +536,7 @@ func encode(c *conversation.Conversation) wireTree {
 		Tail:        s.Tail,
 		Tags:        s.Tags,
 		Pinned:      s.Pinned,
+		Mode:        s.Mode,
 		Nodes:       make(map[conversation.MessageID]wireNode, len(s.Nodes)),
 		Children:    make(map[conversation.MessageID][]conversation.MessageID, len(s.Edges)),
 		RevisedFrom: make(map[conversation.MessageID]conversation.MessageID, len(s.RevisedFrom)),
@@ -598,6 +602,7 @@ func decodeTree(w wireTree) (*conversation.Conversation, error) {
 		Tail:        w.Tail,
 		Tags:        w.Tags,
 		Pinned:      w.Pinned,
+		Mode:        w.Mode,
 		Nodes:       make([]conversation.Message, 0, len(w.Nodes)),
 		Edges:       make([]conversation.SnapshotEdge, 0, len(w.Children)),
 		RevisedFrom: make([]conversation.SnapshotEdition, 0, len(w.RevisedFrom)),

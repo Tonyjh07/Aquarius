@@ -152,7 +152,7 @@ func (s *Session) execImportDeepSeek(ctx context.Context, path string, format po
 	if len(imported) == 0 {
 		return "", errors.New(i18n.T("exchange.empty_import"))
 	}
-	s.cur = imported[0]
+	s.adopt(imported[0])
 	// 会话已写入磁盘并切过来：从这里往下失败不能把已完成的事实报成失败（与主路径同一口径）。
 	if err := s.emitClear(ctx); err != nil {
 		return "", wrapSession("exchange.refresh_failed", err)

@@ -397,7 +397,7 @@ var enCmdTexts = map[string]string{
 	"cmd.clock.usage":    "[mode]",
 	"cmd.clock.p1.name":  "mode",
 	"cmd.clock.p1.desc":  "off = inject nothing; live = one timestamp at the end of each request; tree = also annotate historical user messages",
-	"cmd.mode.desc":      "Work mode a|b|c (session-scoped switch, not persisted)",
+	"cmd.mode.desc":      "Work mode a|b|c (saved with this session; new sessions start at the configured default)",
 	"cmd.mode.usage":     "[tier]",
 	"cmd.mode.p1.name":   "tier",
 	"cmd.mode.p1.desc":   "a = literal: only the change named, and one clarifying question when the words are ambiguous; b = intent: work out what the user wants, then deliver it (default); c = extra: finish the request, then add worthwhile additions, reported separately. Permissions are identical in all three",

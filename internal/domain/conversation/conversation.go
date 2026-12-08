@@ -108,6 +108,11 @@ type Conversation struct {
 	Tags []string
 	// Pinned 置顶（D313，/pin 切换）：列表把置顶排在最前。元数据，同上不参与装配。
 	Pinned bool
+	// Mode 工作档位（MODE-3）：a / b / c，空 = 从未切过（跟随启动配置的默认档）。
+	// 与 `prompts.mode` 的分工：那是新会话的初值，这是本会话记下来的当前档。
+	// 元数据不是节点——不进水位、不被压缩吸收、不随分支/回滚变化；切档不产生消息，
+	// 也不改 UpdatedAt 以外的东西（保存走整树写盘，与 /tag /pin 同规则）。
+	Mode string
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

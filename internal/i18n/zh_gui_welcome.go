@@ -78,7 +78,7 @@ var zhGuiWelcomeTexts = map[string]string{
 	// 人格 / 提示词编辑区（设置窗「系统提示词」页与遮罩模板页签共用）
 	// 工作档位（MODE-2）：默认档与判据落位
 	"ui.prompt.sec.mode":           "工作模式",
-	"ui.prompt.mode_default":       "默认档",
+	"ui.prompt.mode_default":       "默认档（只影响新会话）",
 	"ui.prompt.mode_form":          "判据落位",
 	"ui.prompt.mode_form.resident": "常驻人格",
 	"ui.prompt.mode_form.inline":   "每轮注入",

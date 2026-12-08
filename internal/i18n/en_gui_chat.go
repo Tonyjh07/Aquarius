@@ -85,7 +85,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.knob.title_mode":        "Work mode",
 	"ui.knob.title_effort":      "Reasoning effort",
 	"ui.knob.effort_default":    "Reset to default",
-	"ui.knob.note":              "Mode is session-only · effort and permissions are global",
+	"ui.knob.note":              "Mode is saved with the session · effort and permissions are global",
 	"ui.knob.title_perm":        "Permissions",
 	"ui.perm.short.read-only":   "Read",
 	"ui.perm.short.strict":      "Strict",

@@ -78,7 +78,7 @@ var enGuiWelcomeTexts = map[string]string{
 	// 人格 / 提示词编辑区
 	// 工作档位（MODE-2）：默认档与判据落位
 	"ui.prompt.sec.mode":           "Work mode",
-	"ui.prompt.mode_default":       "Default tier",
+	"ui.prompt.mode_default":       "Default tier (new sessions only)",
 	"ui.prompt.mode_form":          "Tier rules",
 	"ui.prompt.mode_form.resident": "In the persona",
 	"ui.prompt.mode_form.inline":   "Per request",
