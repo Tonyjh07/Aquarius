@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-08 @ f4b39a0 -->
+<!-- docs-sync: 2026-12-08 @ ae33556 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -31,8 +31,8 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 
 | 来源 | 项 |
 |---|---|
-| flag | `-data`（数据目录）、`-profile`（profile 选择）、`-model`（覆盖 model.name）、`-base-url`（覆盖 **primary provider** 的 base_url——调试逃生口）、`-log-level`（覆盖 `ui.log_level`）、`-log-format`（`text` / `json`，只影响本次运行） |
-| 环境变量 | `AQUARIUS_MODEL`（覆盖 model.name）、`AQUARIUS_BASE_URL`（同 `-base-url`）、`AQUARIUS_UI_LANG`（覆盖 `ui.lang`，测试与便携安装用）、`AQUARIUS_LOG_LEVEL`（覆盖 `ui.log_level`）；以及各把密钥引用（`secret:<名>`）指向的同名环境变量 |
+| flag | `-data`（数据目录）、`-profile`（profile 选择）、`-model`（覆盖 model.name，可写 `provider/model` 顺带换主 provider）、`-base-url`（覆盖 **primary provider** 的 base_url——调试逃生口）、`-log-level`（覆盖 `ui.log_level`）、`-log-format`（`text` / `json`，只影响本次运行） |
+| 环境变量 | `AQUARIUS_MODEL`（覆盖 model.name，同上）、`AQUARIUS_BASE_URL`（同 `-base-url`）、`AQUARIUS_UI_LANG`（覆盖 `ui.lang`，测试与便携安装用）、`AQUARIUS_LOG_LEVEL`（覆盖 `ui.log_level`）；以及各把密钥引用（`secret:<名>`）指向的同名环境变量 |
 | config | 下表全部字段 |
 
 另有 `-version`（打印版本后退出）与 `-doctor`（跑一遍体检后退出，见 [usage.md](usage.md)
@@ -59,7 +59,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 | `model.providers[].models` | []object | — | 模型条目 `{ "name": "…", "caps": ["tools","reasoning","vision"], "context_window": 128000, "enabled": false, "cost_in": 0.15, "cost_out": 0.6 }`。`name` 唯一非空；`caps` 三项能力的集合，**省略 = 按协议给缺省，写了（含 `[]`）就以声明为准**（见下表）；`context_window` = 该模型的上下文窗口 tokens，**省略/0 = 不声明**（预算只看全局）；`enabled` 省略 = 启用，**只有 `false` 才参与落键**。未启用的条目保留声明但不参与选型（不进降级链候选、不进 `/model` 清单、不作为该 provider 的缺省模型）；每家的模型**至少要有一个启用**，否则启动与设置窗应用都明确报错；`cost_in`/`cost_out` = 单价（**每百万 token**，与厂商报价同一套规则），省略 = 未声明（界面不显示费用，不当免费）；`sampling` = 该模型的采样覆盖，见下「采样参数」 |
 | `model.primary` | string | 首个 provider | 当前生效 provider；不在列表内启动报错 |
 | `model.fallback` | []object | `[]` | 有序降级链：`{ "provider": "mimo", "model": "mimo-v2.6-flash" }`；`model` 省略 = 该 provider 首个**启用**的模型。同一 provider 可重复出现（同家不同型号兜底），但 `{provider, model}` 二元组不得重复。**仅网络类错误**（429/408/5xx/连接/超时）在内层同 provider 重试耗尽后触发（重试在内、降级在外）；401/400 等配置错误不降级直接暴露；无粘态（每次调用仍从 primary 起试）；流中途断连既不重试也不降级 |
-| `model.name` | string | primary 首个**启用**的模型 | 当前模型名；`/model` 热切换并写回本字段（provider/base_url 重启生效）。切到**没在 `models` 里声明**的名字也允许——按协议缺省给能力 |
+| `model.name` | string | primary 首个**启用**的模型 | 当前模型名。**可以写 `provider/model`**（如 `anthropic/claude-sonnet-4`）：斜杠前那段正好是已声明的 provider 时就表示「换到那一家、用这个模型」，`/model` 与 `-model` 同样接受这种写法，切换时一次写回 `primary` 与 `name` 两个键。前缀不是已声明的 provider 时整串按模型名处理（模型名本身带斜杠的老配置照常可用）。本字段落盘永远是**裸名**，provider 在 `model.primary` 里。切到**没在 `models` 里声明**的名字也允许——按协议缺省给能力 |
 | `model.think` | bool | `true`（键缺失） | 原生思考**总开关**：关闭时 `reasoning_effort` 与 `enable_thinking` 一律不发；`/think` 切换写回本字段。当前链的模型没有 `reasoning` 能力时同样不发 |
 | `model.reasoning_effort` | string | `""` | 推理档位：`minimal` / `low` / `medium` / `high`，空 = 不发送；`/effort` 切换写回（`off` 即清除）；非法值启动报错 |
 | `model.think_tool` | bool | `false` | `think` 草稿工具是否列给模型——默认隐藏，改后重启生效 |

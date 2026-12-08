@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-08 @ f4b39a0 -->
+<!-- docs-sync: 2026-12-08 @ ae33556 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -386,6 +386,9 @@ port 以接口与 DTO 为主，允许无状态纯函数助手（如 `ResolveJobI
 > - 流式增量、思考签名与服务端块：`Delta` / `Stream` / `ServerBlock`（D34/D42/D175）；
 >   原始响应留档：`port/wire.go`（D297）；
 > - 三级 token 计数链：`TokenCounter`（②）与 app 装配处的注释（D26）。
+> - 模型引用的命名空间（`provider/model`，D382）：`ModelRef` 头注（解析规则只有一条——
+>   前缀是已声明的 provider 才算）；装配根侧在 `boot/modelref.go`（解析）与
+>   `boot/modelroute.go`（按前缀选链、链头热切）。
 ### 5.2 `tool.go` —— 工具端口
 
 **两层**：`Tool` 是被调用的那一件（声明 `Spec()` + 执行）；`ToolRunner` 是包在外面那层，
