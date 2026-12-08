@@ -159,6 +159,8 @@ var enGuiChatTexts = map[string]string{
 	"ui.cmd.no_args_label":   "(no arguments)",
 	"ui.cmd.no_args_tail":    "This command takes no arguments; press Enter to run it",
 	"ui.cmd.repeatable":      "may be given more than once",
+	"ui.cmd.model_group":     "{n} models",
+	"ui.cmd.model_more":      "{n} more — keep typing to narrow",
 	"ui.cmd.tail_sep":        "; ",
 
 	// ── 会话历史窗

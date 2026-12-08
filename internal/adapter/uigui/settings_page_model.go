@@ -8,6 +8,8 @@ package uigui
 // 尾部「＋ 添加」。链改动随「保存并应用」全量写回 config（重启生效，与 provider 变更同规则）。
 
 import (
+	"strconv"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -46,7 +48,7 @@ func (modelPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	switch r.kind {
 	case rowModelName: // S4d：当前模型名（D110② 起在 UI 上失位，本次补回）
 		return fieldRow(gtx, th, i18n.T("ui.page.model.model_name_label"),
-			editorBox(th, &f.model, i18n.T("ui.page.model.model_name_hint"))), true
+			f.editorPick(th, &f.model, i18n.T("ui.page.model.model_name_hint"), "model")), true
 	case rowThink:
 		return paperCheckBox(th, &f.think, i18n.T("ui.page.model.think_check"))(gtx), true
 	case rowEffort:
@@ -83,6 +85,10 @@ func (modelPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	}
 	for i, ff := range f.chain {
 		f.openPicker(gtx, i18n.T("ui.page.model.prov_picker"), &ff.prov) // 选项即 chainChoices
+		// 模型名候选限定在这一环自己的 provider 上（D383）：链项是「这家 + 这个模型」，
+		// 从别家挑一个名字填进来只会在启动校验或第一次请求时炸掉。
+		f.modelPickClicked(gtx, chainPickKey(i), i18n.T("ui.page.model.model_label"),
+			&ff.model, ff.prov.value(), false)
 		for ff.up.Clicked(gtx) {
 			f.moveFallback(i, -1)
 		}
@@ -94,7 +100,12 @@ func (modelPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 		}
 	}
 	f.openPicker(gtx, i18n.T("ui.page.model.effort_label"), &f.effort)
+	// 当前模型名那一栏认 `provider/model`（D382）：选中带前缀的名字会顺带换主家。
+	f.modelPickClicked(gtx, "model", i18n.T("ui.page.model.model_name_label"), &f.model, "", true)
 }
+
+// chainPickKey 降级链第 i 环的「选」按钮 key（控件按 key 常驻表单）。
+func chainPickKey(i int) string { return "chain:" + strconv.Itoa(i) }
 
 func (modelPage) FirstEditor(f *settingsForm) *widget.Editor { return &f.model }
 
@@ -156,7 +167,7 @@ func (f *settingsForm) chainItemRow(gtx layout.Context, th *material.Theme, i in
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return fieldRow(gtx, th, i18n.T("ui.page.model.model_label"),
-					editorBox(th, &ff.model, i18n.T("ui.page.model.model_hint")))
+					f.editorPick(th, &ff.model, i18n.T("ui.page.model.model_hint"), chainPickKey(i)))
 			})
 		}),
 	)

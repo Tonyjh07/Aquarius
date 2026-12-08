@@ -288,7 +288,7 @@ func (f *settingsForm) decideRow(gtx layout.Context, th *material.Theme, k rowKi
 			editorBox(th, &f.decideKey, i18n.T("ui.page.tools.decide_key_hint"))), true
 	case rowDecideModel:
 		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_model_label"),
-			editorBox(th, &f.decideModel, i18n.T("ui.page.tools.decide_model_hint"))), true
+			f.editorPick(th, &f.decideModel, i18n.T("ui.page.tools.decide_model_hint"), "decide")), true
 	case rowDecideTimeout:
 		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_timeout_label"),
 			editorBox(th, &f.decideTimeout, i18n.T("ui.page.tools.decide_timeout_hint"))), true
@@ -340,6 +340,8 @@ func (toolsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	// 呈现模式与 decide 模式两台选择器：弹层是全窗唯一模态，必须在页的 Events 里
 	// 注册点击（与常规页 perm/uiLang 同一模式）。
 	f.openPicker(gtx, i18n.T("ui.page.tools.mode_label"), &f.toolsMode)
+	// decide 模型填裸名（它自带端点，不参与 provider 路由），候选只做参考。
+	f.modelPickClicked(gtx, "decide", i18n.T("ui.page.tools.decide_model_label"), &f.decideModel, "", false)
 	f.openPicker(gtx, i18n.T("ui.page.tools.decide_mode_label"), &f.decideMode)
 	// MCP 区的选择器（每条展开的传输方式 / 风险档，以及新增区的传输方式）：模态全窗唯一，
 	// 谁的按钮被点谁就得在这里注册。

@@ -375,11 +375,9 @@ var enCmdTexts = map[string]string{
 	"cmd.model.desc":    "Show available models / switch and write back to config / probe capabilities",
 	"cmd.model.usage":   "[name] | probe [name]",
 	"cmd.model.p1.name": "name",
-	"cmd.model.p1.desc": "model name; writing it plain switches to that model",
-	"cmd.model.p2.name": "probe",
-	"cmd.model.p2.desc": "probe capabilities: tool calling, image input and thinking once each; only clear verdicts are written back",
-	"cmd.model.p3.name": "<name>",
-	"cmd.model.p3.desc": "model to probe; omitted = the current one",
+	"cmd.model.p1.desc": "model name, optionally prefixed with its provider; writing it plain switches to that model",
+	"cmd.model.p2.name": "<name>",
+	"cmd.model.p2.desc": "model to probe; omitted = the current one",
 
 	// /think
 	"cmd.think.desc":  "Master switch for native thinking (writes back to config; off wins over /effort)",

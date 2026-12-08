@@ -344,11 +344,12 @@ func configCommands() []commandEntry {
 			},
 			Run: argsOnly((*Session).execPlugin)},
 		{Names: []string{"model"}, Usage: "cmd.model.usage", Desc: "cmd.model.desc",
+			// 两个位置都是模型名（D383：补全浮层按 provider 分组列候选）。第一个位置
+			// 还吃 `probe` 子命令——两类候选并列出现，Tab 填的是 `provider/model`。
 			Params: []port.CommandParam{
-				{Name: "cmd.model.p1.name", Kind: port.ParamText, Desc: "cmd.model.p1.desc"},
-				{Name: "cmd.model.p2.name", Kind: port.ParamChoice, Values: []string{"probe"},
-					Desc: "cmd.model.p2.desc"},
-				{Name: "cmd.model.p3.name", Kind: port.ParamText, Desc: "cmd.model.p3.desc"},
+				{Name: "cmd.model.p1.name", Kind: port.ParamModel, Values: []string{"probe"},
+					Desc: "cmd.model.p1.desc"},
+				{Name: "cmd.model.p2.name", Kind: port.ParamModel, Desc: "cmd.model.p2.desc"},
 			},
 			Run: argsOnly((*Session).execModel)},
 		{Names: []string{"think"}, Usage: "cmd.think.usage", Desc: "cmd.think.desc",

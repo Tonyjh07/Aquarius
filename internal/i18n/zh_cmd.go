@@ -376,11 +376,9 @@ var zhCmdTexts = map[string]string{
 	"cmd.model.desc":    "查看可用模型 / 切换并写回配置 / 实测能力（probe）",
 	"cmd.model.usage":   "[name] | probe [name]",
 	"cmd.model.p1.name": "name",
-	"cmd.model.p1.desc": "模型名；直接写 = 切换到这个模型",
-	"cmd.model.p2.name": "probe",
-	"cmd.model.p2.desc": "实测能力：工具调用 / 图片输入 / 思考各试一次，只写回判定明确的位",
-	"cmd.model.p3.name": "<name>",
-	"cmd.model.p3.desc": "probe 要试哪个模型；省略 = 当前模型",
+	"cmd.model.p1.desc": "模型名（可带 provider 前缀）；直接写 = 切换到这个模型",
+	"cmd.model.p2.name": "<name>",
+	"cmd.model.p2.desc": "probe 要试哪个模型；省略 = 当前模型",
 
 	// /think
 	"cmd.think.desc":  "原生思考总开关（写回配置；off 优先于 /effort）",

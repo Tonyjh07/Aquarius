@@ -105,7 +105,7 @@ func (r *providerRouter) CountTokens(ctx context.Context, text string) (int, err
 	return c.CountTokens(ctx, text)
 }
 
-// providerTag 给清单里的模型打上 provider 标（D382）：`/model` 与设置窗要按// `provider/model` 展示，用户抄下来的名字能直接喂回命令。只改 Models 的返回，
+// providerTag 给清单里的模型打上 provider 标（D382）：`/model` 与设置窗要按 `provider/model` 展示，用户抄下来的名字能直接喂回命令。只改 Models 的返回，
 // 生成路径原样透传。
 type providerTag struct {
 	name  string

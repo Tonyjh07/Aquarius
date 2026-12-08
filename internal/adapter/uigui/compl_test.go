@@ -161,24 +161,24 @@ func TestComplArgItems(t *testing.T) {
 	effort, edit := all[1], all[0]
 
 	// 枚举：前缀过滤。
-	got := complArgItems(effort, nil, "m")
+	got := complArgItems(effort, nil, "m", nil)
 	if len(got) != 2 || got[0].insert != "minimal" || got[1].insert != "medium" {
 		t.Fatalf("effort m = %+v", got)
 	}
 	// 空 token：没有开关可列，只给这一位参数的选项。
-	got = complArgItems(effort, nil, "")
+	got = complArgItems(effort, nil, "", nil)
 	if len(got) != 5 || got[0].insert != "minimal" {
 		t.Fatalf("effort 空 = %+v", got)
 	}
 
 	// 自由文本：只提示不填（insert 为空）。
-	got = complArgItems(edit, nil, "u")
+	got = complArgItems(edit, nil, "u", nil)
 	if len(got) != 1 || got[0].label != "<id>" || got[0].insert != "" {
 		t.Fatalf("edit 首位 = %+v", got)
 	}
 
 	// 已给过 --keep：开关清单里不再出现，--attach（可重复）仍在。
-	got = complArgItems(edit, []string{"u1", "--keep"}, "")
+	got = complArgItems(edit, []string{"u1", "--keep"}, "", nil)
 	var hasKeep, hasAttach bool
 	for _, it := range got {
 		if it.insert == "--keep" {
@@ -193,13 +193,13 @@ func TestComplArgItems(t *testing.T) {
 	}
 
 	// 正在敲 --：只列开关，位置参数的提示不出现。
-	got = complArgItems(edit, []string{"u1"}, "--a")
+	got = complArgItems(edit, []string{"u1"}, "--a", nil)
 	if len(got) != 1 || got[0].insert != "--attach" || got[0].label != "--attach <路径>" {
 		t.Fatalf("--a = %+v", got)
 	}
 
 	// --attach 吃值：这一位是路径，声明没有 Values → 提示行（ValueName）。
-	got = complArgItems(edit, []string{"u1", "--attach"}, "")
+	got = complArgItems(edit, []string{"u1", "--attach"}, "", nil)
 	if len(got) != 1 || got[0].label != "<路径>" || got[0].insert != "" {
 		t.Fatalf("--attach 值位 = %+v", got)
 	}
@@ -213,7 +213,7 @@ func TestComplArgItemsValueFromValues(t *testing.T) {
 		Params: []port.CommandParam{
 			{Name: "--format", Kind: port.ParamFlag, ValueName: "<名字>", Values: []string{"aqx", "chatgpt"}},
 		}}
-	got := complArgItems(ci, []string{"--format"}, "")
+	got := complArgItems(ci, []string{"--format"}, "", nil)
 	if len(got) != 2 || got[0].insert != "aqx" || got[1].insert != "chatgpt" {
 		t.Fatalf("--format 值位 = %+v", got)
 	}
@@ -223,7 +223,7 @@ func TestComplArgItemsValueFromValues(t *testing.T) {
 // 在用户敲完空格后无来由地消失。
 func TestComplArgItemsNoParams(t *testing.T) {
 	t.Parallel()
-	got := complArgItems(port.CommandInfo{Names: []string{"list"}}, nil, "")
+	got := complArgItems(port.CommandInfo{Names: []string{"list"}}, nil, "", nil)
 	if len(got) != 1 || got[0].insert != "" {
 		t.Fatalf("无参数命令 = %+v", got)
 	}

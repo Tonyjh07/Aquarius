@@ -265,6 +265,13 @@ type settingsForm struct {
 	// 枚举选择器弹层（S4e）：全窗唯一的模态，画在 settingsFrame 最后一层。
 	pick pickerState
 
+	// 模型候选与分组选择器（D383）：候选面由装配根实现（Options.ModelCands），弹层
+	// 与枚举选择器并列画在最后一层。mpBtns 是各行「选」按钮（按用途 key 常驻）。
+	cand   port.ModelCandidateSource
+	mp     modelPickState
+	mpBtns map[string]*widget.Clickable
+	pickCh chan []port.ModelGroup
+
 	// 语音页（D179/D222）：识别/合成各是一份完整配置——服务可借（选择器，选项同
 	// chainChoices），端点与密钥也能自己填；音色与风格是自由文本；试听在后台合成一句，
 	// 结果经 voiceRes 回灌行内状态。
@@ -409,6 +416,7 @@ func newSettingsFormState() *settingsForm {
 		// 技能页快照同理：起点 −1 让首帧必采纳（空安装面 Revision 常为 0）。
 		skillsRev: -1,
 		polSegs:   map[string]*segmented{},
+		mpBtns:    map[string]*widget.Clickable{},
 		// 角色页头像异步解码的结果通道与记账（§5.17）。
 		charBtns: map[string]*widget.Clickable{},
 	}
@@ -468,6 +476,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.syncSecretsSnapshot()    // 开窗即取一次（帧首同款；动作后再取）
 	f.dataDir = u.opts.DataDir // 数据目录删除入口（nil = 按钮禁用；动作面见 settings_datadir.go）
 	f.skills = u.opts.Skills   // D202/D203：技能管理面（nil = 只读占位）
+	f.cand = u.opts.ModelCands // D383：模型候选面（nil = 不出现「选」按钮）
 	f.syncSkillsSnapshot()     // 开窗即取一次（帧首同款；动作后再取）
 	f.skillSource.SingleLine = true
 	f.skillDirInput.SingleLine = true

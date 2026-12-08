@@ -83,8 +83,8 @@ func (audioPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	case rowAudioASRKey:
 		return f.audioKeyRow(gtx, th, &f.asrKey, "asr"), true
 	case rowAudioASRModel:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.asr_model_label"),
-			editorBox(th, &f.asrModel, i18n.T("ui.page.audio.asr_model_hint"))), true
+		return f.audioModelRow(gtx, th, i18n.T("ui.page.audio.asr_model_label"),
+			&f.asrModel, i18n.T("ui.page.audio.asr_model_hint"), "asr", &f.asrProv, &f.asrBaseURL), true
 	case rowAudioASRPath:
 		return f.audioModelPathRow(gtx, th), true
 	case rowAudioLang:
@@ -99,8 +99,8 @@ func (audioPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	case rowAudioTTSKey:
 		return f.audioKeyRow(gtx, th, &f.ttsKey, "tts"), true
 	case rowAudioTTSModel:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.tts_model_label"),
-			editorBox(th, &f.ttsModel, i18n.T("ui.page.audio.tts_model_hint"))), true
+		return f.audioModelRow(gtx, th, i18n.T("ui.page.audio.tts_model_label"),
+			&f.ttsModel, i18n.T("ui.page.audio.tts_model_hint"), "tts", &f.ttsProv, &f.ttsBaseURL), true
 	case rowAudioVoice:
 		return fieldRow(gtx, th, i18n.T("ui.page.audio.voice_label"),
 			editorBox(th, &f.ttsVoice, i18n.T("ui.page.audio.voice_hint"))), true
@@ -227,6 +227,18 @@ func (f *settingsForm) fillAudioFromService(prov *selectField, baseURL, key *wid
 	}
 }
 
+// audioModelRow 语音页的模型名行：借 provider 的端点时才给「选」，候选限定在那一家的
+// 模型上（D383）。独立端点（填了 base_url）那份清单来自另一个服务，把我们这边的模型名
+// 列出来只会把人引到错的名字上，故那一档只留手填。
+func (f *settingsForm) audioModelRow(gtx layout.Context, th *material.Theme, label string,
+	ed *widget.Editor, hint, key string, prov *selectField, base *widget.Editor) layout.Dimensions {
+	ctrl := editorBox(th, ed, hint)
+	if f.cand != nil && strings.TrimSpace(base.Text()) == "" && prov.value() != "" {
+		ctrl = f.editorPick(th, ed, hint, key)
+	}
+	return fieldRow(gtx, th, label, ctrl)
+}
+
 func (audioPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	f.openPicker(gtx, i18n.T("ui.page.audio.asr_kind_label"), &f.asrKind)
 	f.openPicker(gtx, i18n.T("ui.page.audio.asr_service_picker"), &f.asrProv)
@@ -242,6 +254,8 @@ func (audioPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	for f.voiceTry.Clicked(gtx) {
 		u.previewVoice(f)
 	}
+	f.modelPickClicked(gtx, "asr", i18n.T("ui.page.audio.asr_model_label"), &f.asrModel, f.asrProv.value(), false)
+	f.modelPickClicked(gtx, "tts", i18n.T("ui.page.audio.tts_model_label"), &f.ttsModel, f.ttsProv.value(), false)
 	// 试听结果回灌（后台合成 → 本页状态行）。
 	select {
 	case err := <-f.voiceRes:

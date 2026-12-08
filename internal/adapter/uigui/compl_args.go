@@ -163,8 +163,11 @@ func complDisplayName(names []string, lowerPrefix string) (string, bool) {
 }
 
 // complArgItems 参数相候选：末尾 token 是开关就列开关，否则按已消费的位置数取该位置的
-// 参数声明（枚举给可选值、自由文本给一句提示）。
-func complArgItems(ci port.CommandInfo, args []string, tok string) []complItem {
+// 参数声明（枚举给可选值、自由文本给一句提示、模型名给分组候选）。
+//
+// models 是模型名参数的候选来源（D383），只在 Parameter 声明成 ParamModel 时被调用：
+// 传 nil 表示这一路不可用（只给提示行），测试与未接线的路径都走得通。
+func complArgItems(ci port.CommandInfo, args []string, tok string, models func(prefix string) []complItem) []complItem {
 	// 1) 正在敲开关：只列还没用过（或可重复）的那些。
 	if strings.HasPrefix(tok, "--") {
 		return complFlagItems(ci, args, tok)
@@ -209,6 +212,16 @@ func complArgItems(ci port.CommandInfo, args []string, tok string) []complItem {
 		out = append(out, complValueItems(p.Values, tok, p.Desc)...)
 	case port.ParamText:
 		out = append(out, complItem{label: p.Name, tail: p.Desc})
+	case port.ParamModel:
+		// 模型名参数：关键字（`probe` 这类子命令）排在前面，随后才是分组候选。
+		// 两类都不为空时也要各自独立可用——`/model probe` 与 `/model gpt-4o` 都是合法用法。
+		out = append(out, complValueItems(p.Values, tok, p.Desc)...)
+		if models != nil {
+			out = append(out, models(tok)...)
+		}
+		if len(out) == 0 {
+			out = append(out, complItem{label: p.Name, tail: p.Desc})
+		}
 	}
 	if tok == "" { // 新参数的开头：还能用的开关缀在后面（必填项排在前，Tab 先撞到的是必填项）
 		out = append(out, complFlagItems(ci, args, "")...)

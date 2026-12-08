@@ -125,6 +125,7 @@ func (f *settingsForm) openPicker(gtx layout.Context, label string, c *selectFie
 		return
 	}
 	for c.click.Clicked(gtx) {
+		f.closeModelPick() // 两张模态不并存（同 openModelPick）
 		f.pick.open = true
 		f.pick.title = label
 		f.pick.field = c

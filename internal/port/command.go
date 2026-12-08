@@ -10,6 +10,10 @@ const (
 	ParamChoice ParamKind = "choice"
 	// ParamFlag 选项开关（`--keep` 这类字面量）：Name 即字面量，可选中填入。
 	ParamFlag ParamKind = "flag"
+	// ParamModel 模型名参数（D383）：候选来自 ModelCandidateSource，按 provider 分组，
+	// Tab 填入的是 `provider/model`。Values 里的字面量（如 `probe` 子命令）与模型候选
+	// 并列出现、排在前面——同一个位置既吃关键字又吃模型名时，两类都得能选。
+	ParamModel ParamKind = "model"
 )
 
 // CommandParam 一个参数的声明（D250）：参数相浮层的唯一数据源。

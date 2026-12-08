@@ -141,6 +141,11 @@ type Options struct {
 	// （port.CommandCatalog 反向端口，实现方 app.Session）；nil = 无补全。
 	// 实现方须线程安全（UI 事件循环 goroutine 调用）。
 	Commands port.CommandCatalog
+	// ModelCands 模型候选只读数据面（D383）：补全浮层 `/model` 的参数位与设置窗的
+	// 「选」共用这一份按 provider 分组的清单。nil = 没有候选（补全只给提示行，
+	// 设置窗的「选」按钮不出现）。
+	// 实现方须线程安全（主窗与设置窗两个 goroutine 都会调）。
+	ModelCands port.ModelCandidateSource
 	// Lister 会话列表只读数据面（D120⑥，S3 左栏）：会话历史窗左栏数据源
 	// （port.SessionLister 反向端口，实现方 app.Session）；nil = 左栏空列表。
 	// 实现方须线程安全（历史窗 goroutine 调用——快照读，无锁）。
@@ -386,6 +391,7 @@ type UI struct {
 	complRows      []complRowRect  // 可填行的命中矩形（窗口系，随帧重登记）
 	complTag       struct{}        // 行点击手势 tag
 	cycle          complCycle      // Tab 轮换状态（readOnly 之外的唯一可变处）
+	cands          modelCandState  // 模型候选缓存（D383：`/model` 参数位的数据源）
 	ihist          ihist           // 输入历史（↑↓ 只在收起态单行编辑时翻）
 	hwnd           platform.Handle // 主窗句柄（非 Windows 恒 0）
 	// revealPending 启动防闪（D78）：挂接即隐藏、首帧 ULW 提交成功才揭示（激活前台）。
@@ -661,6 +667,7 @@ func newUI(opts Options, window bool) *UI {
 		done:   make(chan struct{}),
 	}
 	u.m = newModel(u)
+	u.cands.src = opts.ModelCands // D383：模型候选（补全浮层用；nil = 没有候选）
 	u.pendingFn = opts.Pending
 	u.keys = opts.Keys
 	setLogSink(opts.Log) // D288：包级诊断（图标 / 羽化）的出口

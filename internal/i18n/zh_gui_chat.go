@@ -161,6 +161,8 @@ var zhGuiChatTexts = map[string]string{
 	"ui.cmd.no_args_label":   "（无参数）",
 	"ui.cmd.no_args_tail":    "这个命令不带参数，回车直接执行",
 	"ui.cmd.repeatable":      "可给多次",
+	"ui.cmd.model_group":     "{n} 个模型",
+	"ui.cmd.model_more":      "还有 {n} 个，继续输入以收窄",
 	"ui.cmd.tail_sep":        "；",
 
 	// ── 会话历史窗（history*.go）

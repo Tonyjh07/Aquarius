@@ -28,6 +28,7 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 				// 选择器弹层属于某一页的控件：换页即收起（不跟着跨页留着，
 				// 否则新页上会悬着一个指向旧页控件的弹层）。
 				f.closePicker()
+				f.closeModelPick()
 			}
 			f.page = p
 		}
@@ -45,6 +46,7 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 	if f.consumeDelegateProbes() && f.win != nil {
 		f.win.Invalidate()
 	}
+	f.drainModelPick()   // 模型候选的远端结果（D383：弹层开着就顺带刷新行）
 	f.drainSkillPicks(u) // 技能导入选择框结果（只填来源框，不直接写入磁盘）
 	f.drainCharPicks(u)  // 角色卡选择框结果（只填来源框，不直接写入磁盘）
 	f.syncPageSnapshots()
@@ -123,7 +125,13 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 // 遮罩（背景被压暗两次，比主窗那张深一截）。
 func (f *settingsForm) overlayLayers(gtx layout.Context, th *material.Theme) {
 	if !f.risk.open {
-		f.pickerFrame(gtx, th)
+		// 两张弹层不会同时开：打开模型选择器时先收起枚举选择器（两者都想抢整窗输入区，
+		// 叠在一起谁都点不准）。
+		if f.modelPickOpen() {
+			f.modelPickFrame(gtx, th)
+		} else {
+			f.pickerFrame(gtx, th)
+		}
 	}
 	f.risk.frame(gtx, th, nil) // 次窗不走整窗合成，没有要登记的形状
 }

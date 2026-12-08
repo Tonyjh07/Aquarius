@@ -77,7 +77,7 @@ func (u *UI) updateCompl(gtx layout.Context) {
 		case !t.known:
 			u.complList = nil
 		default:
-			u.complList = complArgItems(t.ci, t.args, t.tok)
+			u.complList = complArgItems(t.ci, t.args, t.tok, u.modelComplItems)
 		}
 	}
 	if len(u.complList) == 0 {

@@ -68,6 +68,11 @@ func TestCommandTableSelfCheck(t *testing.T) {
 					if len(p.Values) == 0 {
 						t.Fatalf("命令 %v 的参数 %q 是枚举却没给 Values（浮层将一行都列不出）", ci.Names, p.Name)
 					}
+				case port.ParamModel:
+					// 模型名参数：候选来自 ModelCandidateSource，Desc 是「这一位填什么」的唯一说明。
+					if p.Desc == "" {
+						t.Fatalf("命令 %v 的参数 %q 是模型名，必须有一句提示", ci.Names, p.Name)
+					}
 				case port.ParamText:
 					if p.Desc == "" {
 						t.Fatalf("命令 %v 的参数 %q 是自由文本，必须有一句提示（无候选可填，提示是唯一信息）", ci.Names, p.Name)

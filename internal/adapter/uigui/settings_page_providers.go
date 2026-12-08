@@ -13,6 +13,7 @@ package uigui
 
 import (
 	"image"
+	"strconv"
 	"strings"
 
 	"gioui.org/font"
@@ -142,6 +143,9 @@ func (providersPage) Body(gtx layout.Context, th *material.Theme, f *settingsFor
 	return layout.Dimensions{}, false
 }
 
+// provPickKey provider 卡片里第 prov 家第 idx 个模型行的「选」按钮 key。
+func provPickKey(prov, idx int) string { return "prov:" + strconv.Itoa(prov) + ":" + strconv.Itoa(idx) }
+
 func (providersPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	for f.provAdd.Clicked(gtx) {
 		f.addProviderForm()
@@ -189,6 +193,9 @@ func (providersPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 			pf.modelPage = pf.modelPageCount() - 1 // 新行在末页：跳过去，免得以为没加上
 		}
 		for m, mf := range pf.modelForms {
+			// 模型名的候选限定在这一家（D383）：这一行声明的就是「这家的某个模型」。
+			f.modelPickClicked(gtx, provPickKey(i, m), i18n.T("ui.page.providers.model_name_hint"),
+				&mf.name, pf.name.Text(), false)
 			for mf.probe.Clicked(gtx) {
 				u.runProbeModel(f, pf, mf)
 			}
@@ -459,6 +466,10 @@ func (f *settingsForm) providerModelRow(gtx layout.Context, th *material.Theme, 
 						return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, capCheck(th, &mf.capsVision, capLabels()[2]))
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx,
+							f.modelPickTrigger(th, provPickKey(prov, idx)))
+					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return paperButton(th, &mf.probe, i18n.T("ui.page.providers.probe"), paperBtnSecondary, true)(gtx)
 					}),
