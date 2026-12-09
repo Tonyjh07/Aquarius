@@ -455,6 +455,8 @@ func TestReviewShotsP4(t *testing.T) {
 	shotModelPage(t, filepath.Join(dir, "p4-model-page.png"), false)
 	shotModelPage(t, filepath.Join(dir, "p4-model-page-dark.png"), true)
 	shotModelPick(t, filepath.Join(dir, "p4-model-pick.png"))
+	shotModelPickFolded(t, filepath.Join(dir, "p4-model-pick-folded.png"))
+	shotModelPickSearch(t, filepath.Join(dir, "p4-model-pick-search.png"))
 	shotProvidersPage(t, filepath.Join(dir, "p4-providers.png"))
 	shotSearchList(t, filepath.Join(dir, "p4-search-list.png"))
 	shotSearchJump(t, filepath.Join(dir, "p4-search-jump.png"))
@@ -565,6 +567,35 @@ func shotModelPick(t *testing.T, path string) {
 	renderForm(t, path, u, f, 860, 760, 3, func(i int) {
 		if i == 1 {
 			f.openModelPick(i18n.T("ui.page.model.model_name_label"), &f.model, "", true)
+		}
+	})
+}
+
+// shotModelPickFolded 收起一组：标题带箭头与模型数，组内模型不占高度。
+func shotModelPickFolded(t *testing.T, path string) {
+	t.Helper()
+	u, f := p4Form(t, false, "model")
+	renderForm(t, path, u, f, 860, 760, 3, func(i int) {
+		switch i {
+		case 1:
+			f.openModelPick(i18n.T("ui.page.model.model_name_label"), &f.model, "", true)
+		case 2:
+			f.toggleModelPickGroup("openai-compatible")
+		}
+	})
+}
+
+// shotModelPickSearch 查询态：只留命中的组并忽略折叠（用户在找某一条，不是逛清单）。
+func shotModelPickSearch(t *testing.T, path string) {
+	t.Helper()
+	u, f := p4Form(t, false, "model")
+	renderForm(t, path, u, f, 860, 760, 3, func(i int) {
+		switch i {
+		case 1:
+			f.openModelPick(i18n.T("ui.page.model.model_name_label"), &f.model, "", true)
+			f.toggleModelPickGroup("openai-compatible") // 先收着，搜索必须重新摊开
+		case 2:
+			f.mp.query.SetText("gpt")
 		}
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"strings"
 
 	"gioui.org/font"
 	"gioui.org/io/event"
@@ -30,11 +31,19 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// modelPickRow 弹层里的一行：provider 非空 = 组标题（不可选），否则是一个模型。
+// modelPickRow 弹层里的一行：provider 非空 = 组标题（可折叠，不可选），否则是一个模型。
 type modelPickRow struct {
 	provider string
 	model    string
 	label    string // 展示名（`provider/model` 或裸名，按 scope 定）
+	// 组标题行专用：本组（按当前查询过滤后）的模型数与是否收起。收起时只留标题，
+	// 模型行不占高度——五家 provider 各十几条时，全展开一屏只能看两家。
+	//
+	// foldable 只在无查询时为真：查询态折叠被忽略（见 rebuild），画个箭头点了没反应
+	// 会让人以为界面坏了，所以那时连箭头一起收掉。
+	count    int
+	folded   bool
+	foldable bool
 }
 
 // modelPickState 分组选择器的帧状态（全窗唯一；零值可用）。
@@ -48,7 +57,20 @@ type modelPickState struct {
 	// （降级链与 provider 模型行都挂在各自的 provider 上，再带前缀就成了另一个名字）。
 	full bool
 	ed   *widget.Editor // 选中后回填的编辑档
-	rows []modelPickRow
+	// groups 是 scope 过滤后的原始分组；rows 是它按「查询 + 折叠」摊平后的结果。
+	// 两者分开存：查询每帧都可能变，而重建 rows 时不能把远端清单丢掉。
+	groups []port.ModelGroup
+	rows   []modelPickRow
+	// query 弹层内的过滤框。焦点在它身上（打开即可打字），Esc 由弹层接（见 frame）。
+	query widget.Editor
+	// qText 上一次重建 rows 时的查询串：变了才重建。
+	qText string
+	// collapsed 按 provider 记收起状态。**跨次打开保留**：对某一家不感兴趣就让它一直收着，
+	// 比每次打开都全展开再点一遍省事。查询非空时一律展开（用户在找某一条，不是逛清单）。
+	collapsed map[string]bool
+	// hdBtns 组标题的点击件（按 provider 名常驻）。不跟 rows 下标走：折叠/搜索都会让
+	// 同一行换内容，按下标复用会让点击落到另一个组上。
+	hdBtns map[string]*widget.Clickable
 	// buttons 按行下标常驻（组标题那几行也占一个，点它不做事——比维护一张下标映射
 	// 更不容易错位）。
 	buttons []widget.Clickable
@@ -74,8 +96,13 @@ func (f *settingsForm) openModelPick(title string, ed *widget.Editor, scope stri
 	// 其余全被排到卡片右侧外面（离屏出图时一眼就能看见：卡片里只剩组标题）。
 	p.list.Axis = layout.Vertical
 	p.list.Position = layout.Position{}
+	// 查询每次打开都清空（上一次搜的词留着，会让人以为清单只剩这几条）；折叠状态相反，
+	// 跨次保留（见 collapsed 的注释）。
+	p.query.SingleLine = true
+	p.query.SetText("")
+	p.qText = ""
 	p.focus = true
-	f.loadModelPickRows(f.cand.Local())
+	f.setModelPickGroups(f.cand.Local())
 	f.kickModelPick()
 }
 
@@ -88,10 +115,10 @@ func (f *settingsForm) closeModelPick() {
 // modelPickOpen 弹层是否开着（帧首收事件时用）。
 func (f *settingsForm) modelPickOpen() bool { return f.mp.open }
 
-// loadModelPickRows 把分组清单摊成扁平行：组标题一行 + 组内每个模型一行。
-func (f *settingsForm) loadModelPickRows(groups []port.ModelGroup) {
+// setModelPickGroups 换一份分组清单（本地或远端）：先按 scope 收窄，再摊成行。
+func (f *settingsForm) setModelPickGroups(groups []port.ModelGroup) {
 	p := &f.mp
-	p.rows = p.rows[:0]
+	kept := make([]port.ModelGroup, 0, len(groups))
 	for _, g := range groups {
 		if p.scope != "" && g.Provider != p.scope {
 			continue
@@ -99,8 +126,44 @@ func (f *settingsForm) loadModelPickRows(groups []port.ModelGroup) {
 		if len(g.Models) == 0 {
 			continue
 		}
-		p.rows = append(p.rows, modelPickRow{provider: g.Provider})
-		for _, m := range g.Models {
+		kept = append(kept, g)
+	}
+	p.groups = kept
+	f.rebuildModelPickRows()
+}
+
+// rebuildModelPickRows 按「查询 + 折叠」把 groups 摊成扁平行：组标题一行，展开的组再逐条
+// 跟一行模型。
+//
+// 查询命中 provider 名时整组通过；否则只留命中的模型。查询非空时**忽略折叠**——收起状态
+// 是逛清单时的选择，搜索时用户明确要找某一条，替他收着只会让人以为没这条。
+func (f *settingsForm) rebuildModelPickRows() {
+	p := &f.mp
+	p.qText = p.query.Text()
+	q := normSearch(p.qText)
+	p.rows = p.rows[:0]
+	for _, g := range p.groups {
+		all := g.Models
+		models := all
+		if q != "" && !strings.Contains(normSearch(g.Provider), q) {
+			models = nil
+			for _, m := range all {
+				if strings.Contains(normSearch(m), q) {
+					models = append(models, m)
+				}
+			}
+		}
+		if len(models) == 0 {
+			continue
+		}
+		show := q != "" || !p.collapsed[g.Provider]
+		p.rows = append(p.rows, modelPickRow{
+			provider: g.Provider, count: len(models), folded: !show, foldable: q == "",
+		})
+		if !show {
+			continue
+		}
+		for _, m := range models {
 			label := m
 			if p.full && p.scope == "" {
 				label = g.Provider + "/" + m
@@ -108,6 +171,34 @@ func (f *settingsForm) loadModelPickRows(groups []port.ModelGroup) {
 			p.rows = append(p.rows, modelPickRow{model: m, label: label})
 		}
 	}
+}
+
+// hdBtn 某 provider 组标题的点击件（get-or-create）。
+func (f *settingsForm) hdBtn(provider string) *widget.Clickable {
+	p := &f.mp
+	if p.hdBtns == nil {
+		p.hdBtns = map[string]*widget.Clickable{}
+	}
+	btn := p.hdBtns[provider]
+	if btn == nil {
+		btn = new(widget.Clickable)
+		p.hdBtns[provider] = btn
+	}
+	return btn
+}
+
+// toggleModelPickGroup 收起/展开一个 provider 组。
+func (f *settingsForm) toggleModelPickGroup(provider string) {
+	p := &f.mp
+	if p.collapsed == nil {
+		p.collapsed = map[string]bool{}
+	}
+	if p.collapsed[provider] {
+		delete(p.collapsed, provider)
+	} else {
+		p.collapsed[provider] = true
+	}
+	f.rebuildModelPickRows()
 }
 
 // modelPickResult 一次远端拉取的结果。失败也要回投：只有成功才投的话，那一次的 waiting
@@ -149,9 +240,19 @@ func (f *settingsForm) drainModelPick() {
 	case r := <-f.pickCh:
 		f.mp.waiting = false // 失败也是这一轮跑完了：收起提示，下次打开可以再试
 		if f.mp.open && r.err == nil {
-			f.loadModelPickRows(r.groups)
+			f.setModelPickGroups(r.groups)
 		}
 	default:
+	}
+}
+
+// syncModelPickQuery 查询框这帧收到输入就重建行。放在查询框排版之后、列表之前：
+// 同一帧内完成过滤，不要等下一帧（否则打字时列表一行一行地掉）。
+func (f *settingsForm) syncModelPickQuery() {
+	p := &f.mp
+	if p.query.Text() != p.qText {
+		f.rebuildModelPickRows()
+		p.list.Position = layout.Position{} // 换了查询：结果回到顶部
 	}
 }
 
@@ -182,14 +283,22 @@ func (f *settingsForm) modelPickFrame(gtx layout.Context, th *material.Theme) (l
 	area.Pop()
 	if p.focus {
 		p.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &p.tag})
+		// 焦点给查询框：打开就能打字过滤，比「先点一下搜索框」少一步。
+		gtx.Execute(key.FocusCmd{Tag: &p.query})
 	}
 	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &p.tag, Name: key.NameEscape})
+		// Focus 留空：焦点在查询框上（不是 p.tag），带 Focus 的过滤器一个也收不到 Esc。
+		// Esc 分两级——有查询先清空（用户只是在收窄清单），清空后再关弹层。
+		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
 		if !ok {
 			break
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
+			if p.query.Text() != "" {
+				p.query.SetText("")
+				f.rebuildModelPickRows()
+				continue
+			}
 			f.closeModelPick()
 			return layout.Dimensions{}, false
 		}
@@ -200,7 +309,16 @@ func (f *settingsForm) modelPickFrame(gtx layout.Context, th *material.Theme) (l
 		p.buttons = append(p.buttons, make([]widget.Clickable, n-len(p.buttons))...)
 	}
 	for i := 0; i < n; i++ {
-		if p.rows[i].provider != "" { // 组标题：可点但不做事
+		if r := p.rows[i]; r.provider != "" {
+			// 组标题：点一下收起/展开。查询态不接（那时折叠被忽略，见 rebuild）——
+			// 箭头也已经收掉了，再收点击等于给一个看不见的开关。
+			if !r.foldable {
+				continue
+			}
+			if f.hdBtn(r.provider).Clicked(gtx) {
+				f.toggleModelPickGroup(r.provider)
+				return layout.Dimensions{}, false
+			}
 			continue
 		}
 		if p.buttons[i].Clicked(gtx) {
@@ -246,6 +364,10 @@ func (f *settingsForm) modelPickFrame(gtx layout.Context, th *material.Theme) (l
 	return layout.Dimensions{Size: card.Size()}, true
 }
 
+// modelPickChromeDp 卡片固定部分的高度：上下内边距 + 标题 + 提示 + 查询框 + 底行按钮。
+// 估少了会把列表的最后一行压到卡片外面（离屏出图里就是半截行贴着卡片下沿）。
+const modelPickChromeDp = 172
+
 // modelPickCardBox 卡片盒（居中、限宽、按行数定高并在视口内夹取）。
 func modelPickCardBox(gtx layout.Context, rows int) image.Rectangle {
 	margin := gtx.Dp(overlayCardMargindp)
@@ -257,7 +379,7 @@ func modelPickCardBox(gtx layout.Context, rows int) image.Rectangle {
 	if w < gtx.Dp(240) {
 		w = avail.X
 	}
-	h := gtx.Dp(96) + rows*gtx.Dp(34)
+	h := gtx.Dp(modelPickChromeDp) + rows*gtx.Dp(34)
 	if maxH := int(float64(avail.Y) * 0.7); h > maxH {
 		h = maxH
 	}
@@ -300,11 +422,22 @@ func (f *settingsForm) modelPickCard(gtx layout.Context, th *material.Theme) lay
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				l := material.Label(th, paperMicroSp(th), i18n.T("ui.settings.form.model_pick_hint"))
 				l.Color = pp.text3
-				return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(6)}.Layout(gtx, l.Layout)
+				return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(8)}.Layout(gtx, l.Layout)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Bottom: unit.Dp(8)}.Layout(gtx, editorBox(th, &p.query,
+					i18n.T("ui.settings.form.model_pick_search")))
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				// 查询框刚在这帧里收过输入：先按新词重建，本帧的列表就是过滤后的
+				// （等下一帧再建会让列表慢半拍，打字时一行一行地掉）。
+				f.syncModelPickQuery()
 				if len(p.rows) == 0 {
-					l := material.Label(th, paperMicroSp(th), i18n.T("ui.settings.form.model_pick_empty"))
+					msg := i18n.T("ui.settings.form.model_pick_empty")
+					if p.qText != "" {
+						msg = i18n.T("ui.settings.form.model_pick_nomatch")
+					}
+					l := material.Label(th, paperMicroSp(th), msg)
 					l.Color = pp.text3
 					return l.Layout(gtx)
 				}
@@ -312,7 +445,7 @@ func (f *settingsForm) modelPickCard(gtx layout.Context, th *material.Theme) lay
 				return p.list.Layout(gtx, len(p.rows), func(gtx layout.Context, i int) layout.Dimensions {
 					r := p.rows[i]
 					if r.provider != "" {
-						return modelPickHeader(gtx, th, r.provider)
+						return modelPickHeader(gtx, th, r, f.hdBtn(r.provider))
 					}
 					return modelPickOption(gtx, th, &p.buttons[i], r.label, modelPickSelected(r, cur))
 				})
@@ -329,27 +462,48 @@ func (f *settingsForm) modelPickCard(gtx layout.Context, th *material.Theme) lay
 	})
 }
 
-// modelPickHeader 组标题行：provider 名 + 一条分隔线，不可选（没有底色、没有勾号）。
-func modelPickHeader(gtx layout.Context, th *material.Theme, provider string) layout.Dimensions {
+// modelPickHeader 组标题行：折叠箭头 + provider 名 + 模型数，整行可点（收起/展开）。
+//
+// 箭头与数量都要给：只靠名字颜色变淡看不出「这一组还能点」，也看不出收起了几条。
+func modelPickHeader(gtx layout.Context, th *material.Theme, r modelPickRow, btn *widget.Clickable) layout.Dimensions {
 	pp := paperOf()
 	h := gtx.Dp(34)
-	return layout.Stack{Alignment: layout.W}.Layout(gtx,
-		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-			size := image.Pt(gtx.Constraints.Max.X, h)
-			paint.FillShape(gtx.Ops, pp.hairline,
-				clip.Rect(image.Rect(gtx.Dp(4), h-gtx.Dp(1), size.X-gtx.Dp(4), h)).Op())
-			return layout.Dimensions{Size: size}
-		}),
-		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Max.Y = h
-			return layout.Inset{Left: unit.Dp(4), Bottom: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l := material.Label(th, paperMicroSp(th), provider)
-				l.Font.Weight = font.Bold
-				l.Color = pp.text3
-				return l.Layout(gtx)
-			})
-		}),
-	)
+	arrow := "▾ "
+	if r.folded {
+		arrow = "▸ "
+	}
+	if !r.foldable {
+		arrow = "" // 查询态：折叠没意义，箭头也不画
+	}
+	return btn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Stack{Alignment: layout.W}.Layout(gtx,
+			layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+				size := image.Pt(gtx.Constraints.Max.X, h)
+				paint.FillShape(gtx.Ops, pp.hairline,
+					clip.Rect(image.Rect(gtx.Dp(4), h-gtx.Dp(1), size.X-gtx.Dp(4), h)).Op())
+				return layout.Dimensions{Size: size}
+			}),
+			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.Y = h
+				return layout.Inset{Left: unit.Dp(4), Bottom: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							l := material.Label(th, paperMicroSp(th), arrow+r.provider)
+							l.Font.Weight = font.Bold
+							l.Color = pp.text3
+							return l.Layout(gtx)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							l := material.Label(th, paperMicroSp(th),
+								i18n.Tf("ui.settings.form.model_pick_count", "n", r.count))
+							l.Color = pp.text3
+							return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, l.Layout)
+						}),
+					)
+				})
+			}),
+		)
+	})
 }
 
 // modelPickSelected 该行是不是当前值。
