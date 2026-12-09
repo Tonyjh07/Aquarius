@@ -44,7 +44,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.form.height_px":          "高 px",
 	"ui.settings.form.save_apply":         "保存并应用",
 	"ui.settings.form.save_hint":          "保存后立即生效；provider 列表在「模型服务」页应用（重启生效）。",
-	"ui.settings.search.hint":             "搜索设置项（回车跳首个，Esc 清空）",
+	"ui.settings.search.hint":             "搜索设置项",
 	"ui.settings.search.empty":            "没有找到匹配的设置项。",
 	"ui.settings.form.picker_hint":        "点一项即选中；点卡片外或按 Esc 取消。",
 	"ui.settings.form.model_pick":         "选…",

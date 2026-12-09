@@ -77,7 +77,7 @@ var zhGuiPageCoreTexts = map[string]string{
 
 	// 模型页：采样参数（top_p 是 config 键名，不搬）
 	"ui.page.model.temp_label":    "温度",
-	"ui.page.model.temp_hint":     "{min}–{max}；越低越稳，越高越发散。留空 = 服务端默认，写 0 = 每次都取最可能的词",
+	"ui.page.model.temp_hint":     "{min}–{max}；越低越稳，越高越散。留空 = 服务端默认（0 = 每次取最可能）",
 	"ui.page.model.topp_hint":     "{min}–{max}；只从概率累计到该比例的候选里挑。留空 = 服务端默认",
 	"ui.page.model.max_label":     "输出上限",
 	"ui.page.model.max_hint":      "tokens；单轮最多生成多少。留空 = 不发送（仍受本轮预算约束）",
@@ -128,7 +128,7 @@ var zhGuiPageCoreTexts = map[string]string{
 	"ui.page.providers.pager_prev":          "‹ 上一页",
 	"ui.page.providers.pager_next":          "下一页 ›",
 	"ui.page.providers.model_name_hint":     "模型名（服务端标识）",
-	"ui.page.providers.model_ctx_hint":      "窗口 tokens",
+	"ui.page.providers.model_ctx_hint":      "上下文",
 	"ui.page.providers.model_cost_in_hint":  "输入 $/M",
 	"ui.page.providers.model_cost_out_hint": "输出 $/M",
 	"ui.page.providers.model_add":           "＋ 添加模型",

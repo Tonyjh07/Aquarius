@@ -43,7 +43,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.form.height_px":          "H px",
 	"ui.settings.form.save_apply":         "Save and apply",
 	"ui.settings.form.save_hint":          "Changes apply immediately; the provider list is applied on the Providers page (takes effect after restart).",
-	"ui.settings.search.hint":             "Search settings (Enter jumps to the first hit, Esc clears)",
+	"ui.settings.search.hint":             "Search settings",
 	"ui.settings.search.empty":            "No matching setting found.",
 	"ui.settings.form.picker_hint":        "Click an option to select it; click outside the card or press Esc to cancel.",
 	"ui.settings.form.model_pick":         "Pick…",

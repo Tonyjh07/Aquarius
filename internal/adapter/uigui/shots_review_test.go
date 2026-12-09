@@ -23,6 +23,7 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -434,6 +435,214 @@ func snapOps(t *testing.T, path string, w, h int, ops *op.Ops) {
 		t.Fatalf("encode: %v", err)
 	}
 	t.Log("wrote", path)
+}
+
+// TestReviewShotsP4 1.4 前三件的离屏走查（默认跳过，AQ_SHOT=<目录> 时出图）：
+//
+//	AQ_SHOT=/c/Users/me/AppData/Local/Temp/shots go test ./internal/adapter/uigui -run TestReviewShotsP4
+//
+// 三件都是纯界面改动，验收依据只有断言——排版塌了测试照样绿。走查点：模型页与 provider
+// 行上「选…」的落位、分组选择器的组标题与行宽、左栏搜索态两种形态（结果列表 / 跳转后
+// 高亮）、`/model` 浮层的分组标题在窄窗里折不折。
+func TestReviewShotsP4(t *testing.T) {
+	dir := os.Getenv("AQ_SHOT")
+	if dir == "" {
+		t.Skip("设 AQ_SHOT=<目录> 才出图")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shotModelPage(t, filepath.Join(dir, "p4-model-page.png"), false)
+	shotModelPage(t, filepath.Join(dir, "p4-model-page-dark.png"), true)
+	shotModelPick(t, filepath.Join(dir, "p4-model-pick.png"))
+	shotProvidersPage(t, filepath.Join(dir, "p4-providers.png"))
+	shotSearchList(t, filepath.Join(dir, "p4-search-list.png"))
+	shotSearchJump(t, filepath.Join(dir, "p4-search-jump.png"))
+	shotComplP4(t, filepath.Join(dir, "p4-compl.png"), 760, 460, "/model ")
+	shotComplP4(t, filepath.Join(dir, "p4-compl-filter.png"), 760, 460, "/model gpt")
+	shotComplP4(t, filepath.Join(dir, "p4-compl-narrow.png"), 460, 460, "/model ")
+}
+
+// shotScale 出图倍率：1x 的中文正文在走查时偏细，放大到 2x 才看得清字距与描边。
+const shotScale = 2
+
+// shotGtx 出图用的布局上下文：像素尺寸 = dp × shotScale，与窗口同一套度量。
+func shotGtx(src input.Source, wDp, hDp int) (layout.Context, *op.Ops) {
+	ops := new(op.Ops)
+	return layout.Context{
+		Ops:         ops,
+		Metric:      unit.Metric{PxPerDp: shotScale, PxPerSp: shotScale},
+		Constraints: layout.Exact(image.Pt(wDp*shotScale, hDp*shotScale)),
+		Source:      src,
+		Now:         time.Now(),
+	}, ops
+}
+
+// p4Cands 走查用的候选：两家真名，其中一家四个模型（看组内换行与卡片高度）。
+func p4Cands() *fakeCands {
+	return &fakeCands{groups: []port.ModelGroup{
+		{Provider: "deepseek", Models: []string{"deepseek-chat", "deepseek-reasoner"}},
+		{Provider: "openai-compatible", Models: []string{"gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"}},
+	}}
+}
+
+// p4Snapshot 模型页与搜索页共用的快照：当前模型 + 两项降级链。
+func p4Snapshot() SettingsSnapshot {
+	s := fillSnapshot()
+	s.Model = "deepseek-chat"
+	s.Fallback = []FallbackLink{
+		{Provider: "deepseek", Model: "deepseek-reasoner"},
+		{Provider: "openai-compatible", Model: "gpt-4o"},
+	}
+	return s
+}
+
+// p4Providers 两家 provider（主家 + 网关）：provider 卡片展开后模型行才有「选…」。
+func p4Providers() []ProviderSnapshot {
+	return []ProviderSnapshot{
+		{Name: "deepseek", Kind: "openai-chat", BaseURL: "https://api.deepseek.com/v1", Primary: true,
+			Models: []ProviderModelSnapshot{
+				{Name: "deepseek-chat", Enabled: true},
+				{Name: "deepseek-reasoner", Enabled: true, Caps: []string{"tools", "reasoning"}},
+			}},
+		{Name: "openai-compatible", Kind: "openai-chat", BaseURL: "https://gw.example.com/v1",
+			Models: []ProviderModelSnapshot{{Name: "gpt-4o", Enabled: true}}},
+	}
+}
+
+// p4Form 出图夹具：设置窗表单，页面由 key 选（找不到就留在首页）。
+func p4Form(t *testing.T, dark bool, page string) (*UI, *settingsForm) {
+	t.Helper()
+	u := newHeadless(t, Options{
+		Settings:      func() SettingsSnapshot { return p4Snapshot() },
+		ApplySettings: func(SettingsPatch) ([]port.Command, error) { return nil, nil },
+		ProviderMgr:   &fakeProviderMgr{snap: p4Providers(), models: []string{"deepseek-chat", "deepseek-reasoner"}},
+		ModelCands:    p4Cands(),
+	})
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		restoreLight(t)
+		u.applyTheme("light")
+	}
+	f := newSettingsForm(u)
+	for i, p := range settingsPages {
+		if p.Key() == page {
+			f.page = i
+		}
+	}
+	return u, f
+}
+
+// renderForm 连渲 frames 帧设置窗并落一张 PNG（each 在第 i 帧排版前调用）。
+func renderForm(t *testing.T, path string, u *UI, f *settingsForm, wDp, hDp, frames int, each func(i int)) {
+	t.Helper()
+	q := new(input.Router)
+	var ops *op.Ops
+	for i := 0; i < frames; i++ {
+		if each != nil {
+			each(i)
+		}
+		gtx, o := shotGtx(q.Source(), wDp, hDp)
+		settingsFrame(gtx, testTheme(), u, f)
+		q.Frame(o)
+		ops = o
+	}
+	snapOps(t, path, wDp*shotScale, hDp*shotScale, ops)
+}
+
+// shotModelPage 模型页：当前模型名与降级链每项都带「选…」，看它有没有挤压编辑档。
+func shotModelPage(t *testing.T, path string, dark bool) {
+	t.Helper()
+	u, f := p4Form(t, dark, "model")
+	renderForm(t, path, u, f, 860, 760, 3, nil)
+}
+
+// shotModelPick 模型页点开分组选择器：当前模型名那一栏（full 形态，填 provider/model）。
+func shotModelPick(t *testing.T, path string) {
+	t.Helper()
+	u, f := p4Form(t, false, "model")
+	renderForm(t, path, u, f, 860, 760, 3, func(i int) {
+		if i == 1 {
+			f.openModelPick(i18n.T("ui.page.model.model_name_label"), &f.model, "", true)
+		}
+	})
+}
+
+// shotProvidersPage provider 卡片展开：模型行第二行的「选…」是本页最容易挤坏的地方。
+func shotProvidersPage(t *testing.T, path string) {
+	t.Helper()
+	u, f := p4Form(t, false, "providers")
+	renderForm(t, path, u, f, 860, 980, 3, func(i int) {
+		if i == 0 {
+			f.provOpen = 0
+		}
+	})
+}
+
+// shotSearchList 左栏搜索态：查询非空时导航项换成「页名 + 设置项」结果列表。
+func shotSearchList(t *testing.T, path string) {
+	t.Helper()
+	u, f := p4Form(t, false, "model")
+	renderForm(t, path, u, f, 860, 720, 3, func(i int) {
+		if i == 0 {
+			f.search.ed.SetText("接口")
+		}
+	})
+}
+
+// shotSearchJump 跳转后：页已切到 provider 卡、卡片展开、目标行软底高亮、查询已清空。
+func shotSearchJump(t *testing.T, path string) {
+	t.Helper()
+	u, f := p4Form(t, false, "model")
+	renderForm(t, path, u, f, 860, 720, 4, func(i int) {
+		switch i {
+		case 0:
+			f.search.ed.SetText("接口")
+		case 2:
+			f.searchJump(0)
+		}
+	})
+}
+
+// shotComplP4 主窗 `/model` 补全浮层：分组标题不可填，条目是 provider/model。
+func shotComplP4(t *testing.T, path string, wDp, hDp int, text string) {
+	t.Helper()
+	u := newFrameUI()
+	u.wins = newWinHost(nil)
+	restoreLight(t)
+	u.applyTheme("light")
+	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "permissive"} }
+	u.pillAlpha = 1 // 无帧循环推进淡入时间线，直接给终值
+	u.followTail = true
+	u.m.addMsg(blockUser, "换个便宜点的模型试试", "u1")
+	u.m.addMsg(blockAssistant, "现在是 deepseek-chat；要挑别的，打 `/model` 空格就有清单。", "a1")
+	src := p4Cands()
+	u.opts.ModelCands = src
+	u.cands.src = src
+	u.opts.Commands = fakeCatalog{list: []port.CommandInfo{{
+		Names: []string{"model"}, Usage: "[name] | probe [name]", Desc: "切换或试模型",
+		Params: []port.CommandParam{
+			{Name: "模型名", Kind: port.ParamModel, Values: []string{"probe"}, Desc: "可带 provider 前缀"},
+			{Name: "模型名", Kind: port.ParamModel, Desc: "probe 要试的模型"},
+		},
+	}}}
+	u.focusPending = true
+	q := new(input.Router)
+	for i := 0; i < 3; i++ {
+		gtx, ops := shotGtx(q.Source(), wDp, hDp)
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	u.editor.SetText(text)
+	var ops *op.Ops
+	for i := 0; i < 2; i++ {
+		gtx, o := shotGtx(q.Source(), wDp, hDp)
+		u.layout(gtx)
+		q.Frame(o)
+		ops = o
+	}
+	snapOps(t, path, wDp*shotScale, hDp*shotScale, ops)
 }
 
 // shotModeChipExpanded 展开态：chip 落在工具行首（附件槽左边），列表锚点跟着走。

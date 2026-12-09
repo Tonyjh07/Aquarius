@@ -49,7 +49,8 @@ type searchHit struct {
 	row   int     // 行下标（索引趟那一刻的行表；跳转时会按 desc 重新定位）
 	desc  rowDesc // 命中行的描述：展开折叠容器后靠它在新行表里找回这一行
 	label string  // 展示名（屏幕上那一行叫什么）
-	text  string  // 小写归一的检索串（页名 + 展示名）
+	scope string  // 所属实体名（provider / 工具 / 密钥…）：显示在页名那一行，不并进 label
+	text  string  // 小写归一的检索串（页名 + 分区名 + label + scope）
 }
 
 // searchState 搜索框与索引（设置窗独占）。
@@ -200,12 +201,11 @@ func (st *searchState) buildIndex(gtx layout.Context, th *material.Theme, f *set
 			if label == "" {
 				continue
 			}
-			if scope != "" && !strings.Contains(label, scope) {
-				label += " · " + scope
-			}
+			// 实体名放进检索串，但**不并进展示名**：并进去之后「接口地址 · openai-compatible」
+			// 在 210dp 里要折成两行，结果列表高一行矮一行，扫起来反而更慢。
+			text := normSearch(page + " " + sectionBefore(rows, i) + " " + label + " " + scope)
 			st.all = append(st.all, searchHit{
-				page: p, row: i, desc: r, label: label,
-				text: normSearch(page + " " + sectionBefore(rows, i) + " " + label),
+				page: p, row: i, desc: r, label: label, scope: scope, text: text,
 			})
 		}
 	}
@@ -385,13 +385,21 @@ func (f *settingsForm) searchHitItem(gtx layout.Context, th *material.Theme, i i
 		}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					l := material.Label(th, paperMicroSp(th), pageName(h.page))
+					// 页名 + 所属实体名：五家 provider 都有「接口地址」，不标出是哪家，
+					// 结果行看起来一模一样。实体名窄了会截断，页名与设置项都得读全。
+					txt := pageName(h.page)
+					if h.scope != "" {
+						txt += " · " + h.scope
+					}
+					l := material.Label(th, paperMicroSp(th), txt)
 					l.Color = paperOf().text3
+					l.MaxLines = 1
 					return l.Layout(gtx)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					l := material.Body2(th, h.label)
 					l.Color = paperOf().text
+					l.MaxLines = 2
 					return l.Layout(gtx)
 				}),
 			)

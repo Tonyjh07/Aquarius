@@ -3,7 +3,9 @@ package uigui
 // 设置窗的分组模型选择器（D383）：组标题不可选、按 scope 收窄、选中回填的形态。
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	"gioui.org/io/input"
 
@@ -70,12 +72,12 @@ func TestModelPickRemoteRefresh(t *testing.T) {
 	t.Parallel()
 	f := newSettingsFormState()
 	f.cand = &fakeCands{groups: candGroups()}
-	f.pickCh = make(chan []port.ModelGroup, 1)
+	f.pickCh = make(chan modelPickResult, 1)
 	f.openModelPick("选择模型", &f.model, "alpha", false)
 	if len(f.mp.rows) != 3 {
 		t.Fatalf("本地行数 = %d, want 3", len(f.mp.rows))
 	}
-	f.pickCh <- []port.ModelGroup{{Provider: "alpha", Models: []string{"a-1", "a-9"}}}
+	f.pickCh <- modelPickResult{groups: []port.ModelGroup{{Provider: "alpha", Models: []string{"a-1", "a-9"}}}}
 	f.drainModelPick()
 	if len(f.mp.rows) != 3 || f.mp.rows[2].label != "a-9" {
 		t.Fatalf("远端结果没刷进行里: %+v", f.mp.rows)
@@ -127,5 +129,67 @@ func TestModelPickFrameClick(t *testing.T) {
 	frame()
 	if f.mp.open || f.model.Text() != "alpha/a-2" {
 		t.Fatalf("点击回填 = (%v, %q), want (false, alpha/a-2)", f.mp.open, f.model.Text())
+	}
+}
+
+// TestModelPickFetchFailureClearsWaiting 拉取失败也要收掉「正在拉取」：只等成功结果的话，
+// 那一次之后提示常挂、下一次打开也不再重试（waiting 一直是 true）。
+func TestModelPickFetchFailureClearsWaiting(t *testing.T) {
+	t.Parallel()
+	f := newSettingsFormState()
+	src := &fakeCands{groups: candGroups(), err: errors.New("no provider answered")}
+	f.cand = src
+	f.openModelPick("选择模型", &f.model, "", true)
+	local := len(f.mp.rows) // 本地候选先摆上（失败也不该动它）
+	if !f.mp.waiting {
+		t.Fatal("打开后应标着「正在拉取」")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for f.mp.waiting && time.Now().Before(deadline) {
+		f.drainModelPick()
+		time.Sleep(5 * time.Millisecond)
+	}
+	if f.mp.waiting {
+		t.Fatal("失败后 waiting 必须复位")
+	}
+	if len(f.mp.rows) != local {
+		t.Fatalf("失败不该动本地行: %d 行, want %d", len(f.mp.rows), local)
+	}
+	f.closeModelPick()
+	f.openModelPick("选择模型", &f.model, "", true)
+	if !f.mp.waiting {
+		t.Fatal("下一次打开应重新拉取（waiting 没被卡在 true）")
+	}
+	deadline = time.Now().Add(2 * time.Second)
+	for src.fetched.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := src.fetched.Load(); got != 2 {
+		t.Fatalf("拉取次数 = %d, want 2", got)
+	}
+}
+
+// TestModelPickSelected 当前值两种形态都认；空字段不认。
+func TestModelPickSelected(t *testing.T) {
+	t.Parallel()
+	full := modelPickRow{model: "a-1", label: "alpha/a-1"}
+	bare := modelPickRow{model: "a-1", label: "a-1"}
+	header := modelPickRow{provider: "alpha"}
+	for _, c := range []struct {
+		name string
+		row  modelPickRow
+		cur  string
+		want bool
+	}{
+		{"全串命中", full, "alpha/a-1", true},
+		{"裸名对全串行", full, "a-1", true},
+		{"全串对裸名行", bare, "alpha/a-1", false},
+		{"不同模型", full, "a-2", false},
+		{"空字段", full, "", false},
+		{"组标题", header, "", false},
+	} {
+		if got := modelPickSelected(c.row, c.cur); got != c.want {
+			t.Fatalf("%s: (%+v, %q) = %v, want %v", c.name, c.row, c.cur, got, c.want)
+		}
 	}
 }

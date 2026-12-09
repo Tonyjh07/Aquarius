@@ -437,8 +437,12 @@ func (f *settingsForm) providerModelRow(gtx layout.Context, th *material.Theme, 
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return capCheck(th, &mf.enabled, i18n.T("ui.common.enable"))(gtx)
 				}),
+				// 名字与「选…」共用一份弹性宽度：按钮挑的就是这一栏的名字，紧挨着才读得
+				// 通；单独再占一份宽度会把右边三列挤窄——那三列的占位（窗口 / 输入 / 输出）
+				// 本来就只有几十 dp，一挤就变成「窗口 to…」。
 				layout.Flexed(2, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, editorBox(th, &mf.name, i18n.T("ui.page.providers.model_name_hint")))
+					return layout.Inset{Left: unit.Dp(10)}.Layout(gtx,
+						f.editorPick(th, &mf.name, i18n.T("ui.page.providers.model_name_hint"), provPickKey(prov, idx)))
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.contextWin, i18n.T("ui.page.providers.model_ctx_hint")))
@@ -467,10 +471,6 @@ func (f *settingsForm) providerModelRow(gtx layout.Context, th *material.Theme, 
 						return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, capCheck(th, &mf.capsVision, capLabels()[2]))
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx,
-							f.modelPickTrigger(th, provPickKey(prov, idx)))
-					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return paperButton(th, &mf.probe, i18n.T("ui.page.providers.probe"), paperBtnSecondary, true)(gtx)
 					}),

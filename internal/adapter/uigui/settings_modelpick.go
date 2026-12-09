@@ -70,6 +70,9 @@ func (f *settingsForm) openModelPick(title string, ed *widget.Editor, scope stri
 	p := &f.mp
 	p.open, p.title, p.scope, p.full, p.ed = true, title, scope, full, ed
 	p.card = image.Rectangle{}
+	// 轴向必须显式给：widget.List 零值是横向，按视口宽迭代——一组候选只画得下第一行，
+	// 其余全被排到卡片右侧外面（离屏出图时一眼就能看见：卡片里只剩组标题）。
+	p.list.Axis = layout.Vertical
 	p.list.Position = layout.Position{}
 	p.focus = true
 	f.loadModelPickRows(f.cand.Local())
@@ -107,6 +110,13 @@ func (f *settingsForm) loadModelPickRows(groups []port.ModelGroup) {
 	}
 }
 
+// modelPickResult 一次远端拉取的结果。失败也要回投：只有成功才投的话，那一次的 waiting
+// 就永远挂着——标题右侧的「正在拉取」不下线，下一次打开也不再重试。
+type modelPickResult struct {
+	groups []port.ModelGroup
+	err    error
+}
+
 // kickModelPick 异步拉一次服务端清单；结果到达后经旁路通道回灌（drainModelPick）。
 // 失败静默：本地候选已经够用，弹层里挂一条错误提示只会让人以为整个选择器坏了。
 func (f *settingsForm) kickModelPick() {
@@ -114,17 +124,15 @@ func (f *settingsForm) kickModelPick() {
 		return
 	}
 	if f.pickCh == nil {
-		f.pickCh = make(chan []port.ModelGroup, 1)
+		f.pickCh = make(chan modelPickResult, 1)
 	}
 	f.mp.waiting = true
 	src, ch, win := f.cand, f.pickCh, f.win
 	go func() {
 		groups, err := src.Fetch(context.Background())
-		if err == nil {
-			select {
-			case ch <- groups:
-			default:
-			}
+		select {
+		case ch <- modelPickResult{groups: groups, err: err}:
+		default:
 		}
 		if win != nil {
 			win.Invalidate()
@@ -138,10 +146,10 @@ func (f *settingsForm) drainModelPick() {
 		return
 	}
 	select {
-	case groups := <-f.pickCh:
-		f.mp.waiting = false
-		if f.mp.open {
-			f.loadModelPickRows(groups)
+	case r := <-f.pickCh:
+		f.mp.waiting = false // 失败也是这一轮跑完了：收起提示，下次打开可以再试
+		if f.mp.open && r.err == nil {
+			f.loadModelPickRows(r.groups)
 		}
 	default:
 	}
@@ -306,7 +314,7 @@ func (f *settingsForm) modelPickCard(gtx layout.Context, th *material.Theme) lay
 					if r.provider != "" {
 						return modelPickHeader(gtx, th, r.provider)
 					}
-					return modelPickOption(gtx, th, &p.buttons[i], r.label, r.label == cur)
+					return modelPickOption(gtx, th, &p.buttons[i], r.label, modelPickSelected(r, cur))
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -344,26 +352,49 @@ func modelPickHeader(gtx layout.Context, th *material.Theme, provider string) la
 	)
 }
 
+// modelPickSelected 该行是不是当前值。
+//
+// 字段里存的可能是全串（模型页写 `provider/model`），也可能是裸名（降级链 / provider 行 /
+// 语音页，以及从落盘配置读出来的形态）。两种都认——只认全串的话，打开选择器看不出自己
+// 现在选的是哪一个。裸名恰好两家都声明时两边都打勾：那正是名字不带前缀的歧义本身，藏
+// 起来不如照实说。
+func modelPickSelected(r modelPickRow, cur string) bool {
+	if cur == "" { // 空字段不该让「名字为空」的行（组标题）看着像选中
+		return false
+	}
+	return r.label == cur || r.model == cur
+}
+
 // modelPickOption 一个模型选项：整行可点，当前值用勾号标出。
 func modelPickOption(gtx layout.Context, th *material.Theme, btn *widget.Clickable, label string, selected bool) layout.Dimensions {
 	pp := paperOf()
 	h := gtx.Dp(34)
 	return btn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		sz := image.Pt(gtx.Constraints.Max.X, h)
-		if selected {
-			r := image.Rectangle{Max: sz}.Inset(gtx.Dp(2))
-			paint.FillShape(gtx.Ops, pp.brandSoft,
-				clip.UniformRRect(r, gtx.Dp(unit.Dp(pp.rChip))).Op(gtx.Ops))
-		}
 		mark := "   "
 		if selected {
 			mark = "✓ "
 		}
 		l := material.Label(th, paperBodySp(th), mark+label)
 		l.Color = pp.text
-		return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(l.Layout))
-		})
+		// 行高由这一行自己报，不跟着字号走：只让文字报尺寸的话，34dp 的间距会塌成一个
+		// 正文行高——相邻选项贴在一起，可点范围也只有字那么高（离屏出图一眼可见）。
+		return layout.Stack{Alignment: layout.W}.Layout(gtx,
+			layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+				if selected {
+					r := image.Rectangle{Max: sz}.Inset(gtx.Dp(2))
+					paint.FillShape(gtx.Ops, pp.brandSoft,
+						clip.UniformRRect(r, gtx.Dp(unit.Dp(pp.rChip))).Op(gtx.Ops))
+				}
+				return layout.Dimensions{Size: sz}
+			}),
+			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.Y = h // 文字在整行高度里居中
+				return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(l.Layout))
+				})
+			}),
+		)
 	})
 }
 

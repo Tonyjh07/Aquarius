@@ -20,6 +20,7 @@ import (
 // 故计数是原子的）。
 type fakeCands struct {
 	groups  []port.ModelGroup
+	err     error // 非 nil = 这次拉取失败（走「全失败」那条路）
 	fetched atomic.Int32
 }
 
@@ -27,6 +28,9 @@ func (f *fakeCands) Local() []port.ModelGroup { return f.groups }
 
 func (f *fakeCands) Fetch(context.Context) ([]port.ModelGroup, error) {
 	f.fetched.Add(1)
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.groups, nil
 }
 

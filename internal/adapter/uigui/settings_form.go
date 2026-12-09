@@ -278,7 +278,7 @@ type settingsForm struct {
 	cand   port.ModelCandidateSource
 	mp     modelPickState
 	mpBtns map[string]*widget.Clickable
-	pickCh chan []port.ModelGroup
+	pickCh chan modelPickResult
 
 	// 语音页（D179/D222）：识别/合成各是一份完整配置——服务可借（选择器，选项同
 	// chainChoices），端点与密钥也能自己填；音色与风格是自由文本；试听在后台合成一句，

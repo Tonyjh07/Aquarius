@@ -96,9 +96,13 @@ func TestSettingsSearchIndexExpandsCollapsedCards(t *testing.T) {
 	if want := i18n.T("ui.page.providers.base_label"); !strings.Contains(h.label, want) {
 		t.Fatalf("标签 = %q, want 含 %q", h.label, want)
 	}
-	// 同类行会成组出现（每家一行），标签必须带上所属 provider，否则几条一模一样。
-	if !strings.Contains(h.label, "deepseek") {
-		t.Fatalf("标签 = %q, want 带 provider 名", h.label)
+	// 同类行会成组出现（每家一行），必须带上所属 provider，否则几条一模一样。实体名单列
+	// 在 scope（显示在页名那一行），同时也并进检索串——按 provider 名照样搜得到。
+	if !strings.Contains(h.scope, "deepseek") {
+		t.Fatalf("scope = %q, want 带 provider 名", h.scope)
+	}
+	if !strings.Contains(h.text, "deepseek") {
+		t.Fatalf("检索串 = %q, want 含 provider 名（否则按 provider 搜不到这一行）", h.text)
 	}
 	if f.searchAll {
 		t.Fatal("索引趟结束后 searchAll 必须复位（否则界面一直按全展开出行）")

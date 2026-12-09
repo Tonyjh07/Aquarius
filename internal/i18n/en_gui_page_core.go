@@ -72,7 +72,7 @@ var enGuiPageCoreTexts = map[string]string{
 
 	// Model page: sampling (top_p is a config key, left in code)
 	"ui.page.model.temp_label":    "Temperature",
-	"ui.page.model.temp_hint":     "{min}–{max}; lower is steadier, higher is more varied. Empty = server default, 0 = always take the most likely token",
+	"ui.page.model.temp_hint":     "{min}–{max}; lower is steadier, higher is more varied. Empty = server default (0 = most likely token)",
 	"ui.page.model.topp_hint":     "{min}–{max}; only pick from candidates whose cumulative probability reaches this share. Empty = server default",
 	"ui.page.model.max_label":     "Output limit",
 	"ui.page.model.max_hint":      "tokens; the most to generate in one turn. Empty = not sent (still bounded by this turn's budget)",
@@ -123,7 +123,7 @@ var enGuiPageCoreTexts = map[string]string{
 	"ui.page.providers.pager_prev":          "‹ Prev",
 	"ui.page.providers.pager_next":          "Next ›",
 	"ui.page.providers.model_name_hint":     "model name (server-side id)",
-	"ui.page.providers.model_ctx_hint":      "context tokens",
+	"ui.page.providers.model_ctx_hint":      "context",
 	"ui.page.providers.model_cost_in_hint":  "input $/M",
 	"ui.page.providers.model_cost_out_hint": "output $/M",
 	"ui.page.providers.model_add":           "+ Add model",
