@@ -48,7 +48,7 @@ func overlayTemplateBody(gtx layout.Context, th *material.Theme, ov *overlayStat
 						return layout.Dimensions{}
 					}
 					return dims
-				})
+				}, false)
 			})
 		}),
 		// 模块编辑弹窗：画在卡片内容之上（此时 gtx 就是卡片盒，遮罩自然只盖卡片）。

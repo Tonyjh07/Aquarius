@@ -40,7 +40,7 @@ func (generalPage) Rows(f *settingsForm) []rowDesc {
 func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	switch rows[i].kind {
 	case rowProfCurrent:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.prof_current_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.prof_current_label"), func(gtx layout.Context) layout.Dimensions {
 			txt := f.profiles.Current
 			if len(f.profiles.Items) > 0 {
 				txt += i18n.Tf("ui.page.general.prof_current_avail", "names", strings.Join(f.profiles.Items, ", "))
@@ -50,14 +50,14 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 			return l.Layout(gtx)
 		}), true
 	case rowProfName:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.prof_name_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.prof_name_label"),
 			editorBox(th, &f.profName, i18n.T("ui.page.general.prof_name_hint"))), true
 	case rowProfBtns:
 		return f.profileButtonsRow(gtx, th), true
 	case rowWelcome:
 		return f.welcomeRow(gtx, th), true
 	case rowPerm:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.perm_label"), selectBtn(th, &f.perm)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.perm_label"), selectBtn(th, &f.perm)), true
 	case rowUnattended:
 		return f.unattendedRow(gtx, th), true
 	case rowLang:
@@ -65,22 +65,22 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 	case rowPlaceholder:
 		return f.placeholderRow(gtx, th), true
 	case rowHotkey:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.hotkey_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.hotkey_label"),
 			editorBox(th, &f.hotkey, i18n.T("ui.page.general.hotkey_hint"))), true
 	case rowKeySend, rowKeySteer, rowKeyNewline:
 		return f.keyBindingRow(gtx, th, rows[i].kind), true
 	case rowTheme:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.theme_label"), selectBtn(th, &f.theme)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.theme_label"), selectBtn(th, &f.theme)), true
 	case rowScale:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.scale_label"), selectBtn(th, &f.scale)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.scale_label"), selectBtn(th, &f.scale)), true
 	case rowFontSize:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.font_size_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.font_size_label"),
 			editorBox(th, &f.fontSize, i18n.Tf("ui.page.general.font_size_hint",
 				"min", port.SettingsFontSizeMin, "max", port.SettingsFontSizeMax))), true
 	case rowWinSize:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.win_size_label"), sizeRow(gtx, th, &f.winW, &f.winH)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.win_size_label"), sizeRow(gtx, th, &f.winW, &f.winH)), true
 	case rowDiagramRepair:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.diagram_repair_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.diagram_repair_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.diagramRepair, i18n.T("ui.page.general.diagram_repair_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.general.diagram_repair_hint"))),
@@ -91,7 +91,7 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 	case rowTTS:
 		return paperCheckBox(th, &f.tts, i18n.T("ui.page.general.tts_check"))(gtx), true
 	case rowBackupKeep:
-		return fieldRow(gtx, th, i18n.T("ui.page.general.backup_keep_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.backup_keep_label"),
 			editorBox(th, &f.backupKeep, i18n.Tf("ui.page.general.backup_keep_hint",
 				"min", port.SettingsBackupKeepMin, "max", port.SettingsBackupKeepMax))), true
 	case rowDataWipe:
@@ -154,7 +154,7 @@ func (f *settingsForm) profileButtonsRow(gtx layout.Context, th *material.Theme)
 // 不带此项；另有「首跑 / `ui.welcomed` 缺失」时自动打开一次（装配根接线）。按钮开次窗，
 // 单实例防重开由注册表保证（§15.7）。
 func (f *settingsForm) welcomeRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
-	return fieldRow(gtx, th, i18n.T("ui.page.general.welcome_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.general.welcome_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return paperButton(th, &f.welcomeOpen, i18n.T("ui.page.general.welcome_open"), paperBtnSecondary, true)(gtx)
@@ -178,7 +178,7 @@ func (f *settingsForm) welcomeRow(gtx layout.Context, th *material.Theme) layout
 // en 文案长 1.4 倍，前一格吃满后提示被压成一列一个字（实测 849×700 窗口下就是一列竖排）。
 // 夹到 60% 后，左格在该上限内按自然宽排，右格拿剩下的全部。
 func (f *settingsForm) unattendedRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
-	return fieldRow(gtx, th, i18n.T("ui.page.general.unattended_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.general.unattended_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if max := gtx.Constraints.Max.X * 3 / 5; gtx.Constraints.Max.X > max {
@@ -201,7 +201,7 @@ func (f *settingsForm) unattendedRow(gtx layout.Context, th *material.Theme) lay
 // 测量）。这行因此只写 config，旁边必须写明「重启后生效」——否则用户点完发现没变，
 // 会以为控件坏了，接着去翻高级页手改。
 func (f *settingsForm) langRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
-	return fieldRow(gtx, th, i18n.T("ui.page.general.lang_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.general.lang_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(selectBtn(th, &f.uiLang)),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -221,7 +221,7 @@ func (f *settingsForm) langRow(gtx layout.Context, th *material.Theme) layout.Di
 // 说明**不放进输入框的占位**：填了值之后占位就不显示了，而那正是用户最需要知道「怎么
 // 清掉」的时候。所以另起一行灰字挂在框下面（框里留空串），行高跟着长一点。
 func (f *settingsForm) placeholderRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
-	return fieldRow(gtx, th, i18n.T("ui.page.general.placeholder_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.general.placeholder_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X // 底衬与点击区都要铺满行宽
@@ -251,5 +251,5 @@ func (f *settingsForm) keyBindingRow(gtx layout.Context, th *material.Theme, kin
 	default:
 		label, hint, ed = i18n.T("ui.page.general.key_newline_label"), i18n.T("ui.page.general.key_newline_hint"), &f.keyNewline
 	}
-	return fieldRow(gtx, th, label, editorBox(th, ed, hint))
+	return f.fieldRow(gtx, th, label, editorBox(th, ed, hint))
 }

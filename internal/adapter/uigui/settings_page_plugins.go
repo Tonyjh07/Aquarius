@@ -364,7 +364,7 @@ func (f *settingsForm) pluginRow(gtx layout.Context, th *material.Theme, i int) 
 	default:
 		control = editorBox(th, &st.editors[i], "")
 	}
-	return fieldRow(gtx, th, row.Label, func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, row.Label, func(gtx layout.Context) layout.Dimensions {
 		return withPlugHelp(gtx, th, row.Help, control)
 	})
 }

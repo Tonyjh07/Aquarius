@@ -38,8 +38,8 @@ func (delegatePage) Rows(f *settingsForm) []rowDesc {
 	}
 	for i := range f.delegateSnap.Agents {
 		rows = append(rows, rowDesc{kind: rowDlgItem, field: i})
-		if f.delegateOpen != f.delegateSnap.Agents[i].Name {
-			continue
+		if f.delegateOpen != f.delegateSnap.Agents[i].Name && !f.searchAll {
+			continue // 收起态只剩条目行；索引趟里全展开（D384）
 		}
 		rows = append(rows,
 			rowDesc{kind: rowDlgCmd, field: i},
@@ -147,7 +147,7 @@ func (f *settingsForm) delegateAddRow(gtx layout.Context, th *material.Theme) la
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return fieldRow(gtx, th, i18n.T("ui.settings.dlg.name_label"),
+					return f.fieldRow(gtx, th, i18n.T("ui.settings.dlg.name_label"),
 						editorBox(th, &f.delegateAddN, i18n.T("ui.settings.dlg.name_hint")))
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -158,7 +158,7 @@ func (f *settingsForm) delegateAddRow(gtx layout.Context, th *material.Theme) la
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return fieldRow(gtx, th, i18n.T("ui.settings.dlg.cmd_label"),
+				return f.fieldRow(gtx, th, i18n.T("ui.settings.dlg.cmd_label"),
 					editorBox(th, &f.delegateAddC, i18n.T("ui.settings.dlg.cmd_hint")))
 			})
 		}),

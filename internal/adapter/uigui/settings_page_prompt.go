@@ -39,13 +39,13 @@ func (promptPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, 
 	switch rows[i].kind {
 	case rowPromptMode:
 		labels := modeTierLabels()
-		return fieldRow(gtx, th, i18n.T("ui.prompt.mode_default"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.prompt.mode_default"), func(gtx layout.Context) layout.Dimensions {
 			return f.promptModeSeg.layout(gtx, th, labels, promptModeIndex(f.promptMode))
 		}), true
 	case rowPromptModeForm:
 		labels := promptModeFormLabels()
 		// 说明跟控件同列、居其下：这一项的取舍只看 token 计费方式，标签列放不下。
-		return fieldRow(gtx, th, i18n.T("ui.prompt.mode_form"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.prompt.mode_form"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return f.promptModeFSeg.layout(gtx, th, labels, promptModeFormIndex(f.promptModeForm))

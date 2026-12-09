@@ -34,7 +34,8 @@ func (providersPage) Rows(f *settingsForm) []rowDesc {
 	rows := []rowDesc{sec(i18n.T("ui.page.providers.section.list"))}
 	for i := range f.provs {
 		rows = append(rows, rowDesc{kind: rowProvSummary, prov: i})
-		if f.provOpen != i { // 同一时刻只展开一张（D176 规则二）
+		// 同一时刻只展开一张（D176 规则二）；索引趟例外——收起态下搜不到卡里的字段。
+		if f.provOpen != i && !f.searchAll {
 			continue
 		}
 		pf := f.provs[i]
@@ -89,11 +90,11 @@ func (providersPage) Body(gtx layout.Context, th *material.Theme, f *settingsFor
 		return f.providerSummaryRow(gtx, th, r.prov), true
 	case rowProvName:
 		pf := f.provs[r.prov]
-		return fieldRow(gtx, th, i18n.T("ui.page.providers.name_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.providers.name_label"),
 			editorBox(th, &pf.name, i18n.T("ui.page.providers.name_hint"))), true
 	case rowProvKind:
 		pf := f.provs[r.prov]
-		return fieldRow(gtx, th, i18n.T("ui.page.providers.kind_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.providers.kind_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &pf.kind)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -107,17 +108,17 @@ func (providersPage) Body(gtx layout.Context, th *material.Theme, f *settingsFor
 		}), true
 	case rowProvBase:
 		pf := f.provs[r.prov]
-		return fieldRow(gtx, th, i18n.T("ui.page.providers.base_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.providers.base_label"),
 			editorBox(th, &pf.baseURL, i18n.T("ui.page.providers.base_hint"))), true
 	case rowProvModels:
 		return f.providerModelsHead(gtx, th, r.prov), true
 	case rowProvTok:
 		pf := f.provs[r.prov]
-		return fieldRow(gtx, th, "Tokenizer",
+		return f.fieldRow(gtx, th, "Tokenizer",
 			editorBox(th, &pf.tokenizer, i18n.T("ui.page.providers.tokenizer_hint"))), true
 	case rowProvUnsup:
 		pf := f.provs[r.prov]
-		return fieldRow(gtx, th, i18n.T("ui.page.providers.unsupported_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.providers.unsupported_label"),
 			editorBox(th, &pf.unsupported, i18n.T("ui.page.providers.unsupported_hint"))), true
 	case rowProvHead:
 		return provHeadRow(gtx, th, r.text), true

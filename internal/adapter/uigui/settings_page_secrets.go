@@ -72,10 +72,10 @@ func (secretsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 	case rowSecretImport:
 		return f.secretImportRow(gtx, th), true
 	case rowSecretName:
-		return fieldRow(gtx, th, i18n.T("ui.page.secrets.name_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.secrets.name_label"),
 			editorBox(th, &f.secretName, i18n.T("ui.page.secrets.name_hint"))), true
 	case rowSecretValue:
-		return fieldRow(gtx, th, i18n.T("ui.page.secrets.value_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.secrets.value_label"),
 			editorBox(th, &f.secretValue, i18n.T("ui.page.secrets.value_hint"))), true
 	case rowSecretAdd:
 		return f.secretAddRow(gtx, th), true

@@ -69,46 +69,46 @@ func (charactersPage) Body(gtx layout.Context, th *material.Theme, f *settingsFo
 	r := rows[i]
 	switch r.kind {
 	case rowCharPrefer:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.prefer_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.prefer_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.charPrefer, i18n.T("ui.page.characters.prefer_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.prefer_hint"))),
 			)
 		}), true
 	case rowCharPost:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.post_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.post_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.charPost, i18n.T("ui.page.characters.post_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.post_hint"))),
 			)
 		}), true
 	case rowCharConst:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.const_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.const_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.charConst, i18n.T("ui.page.characters.const_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.const_hint"))),
 			)
 		}), true
 	case rowCharExample:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.example_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.example_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.charExample, i18n.T("ui.page.characters.example_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.example_hint"))),
 			)
 		}), true
 	case rowLoreOn:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.lore_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.lore_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.loreOn, i18n.T("ui.page.characters.lore_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.characters.lore_hint"))),
 			)
 		}), true
 	case rowLoreScan:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.lore_scan"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.lore_scan"),
 			editorBox(th, &f.loreScan, i18n.Tf("ui.page.characters.lore_scan_hint",
 				"max", port.SettingsLoreScanMax))), true
 	case rowLoreBudget:
-		return fieldRow(gtx, th, i18n.T("ui.page.characters.lore_budget"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.characters.lore_budget"),
 			editorBox(th, &f.loreBudget, i18n.T("ui.page.characters.lore_budget_hint"))), true
 	case rowCharItem:
 		if r.field < 0 || r.field >= len(f.charactersSnap.Items) {
@@ -130,7 +130,7 @@ func (charactersPage) Body(gtx layout.Context, th *material.Theme, f *settingsFo
 	case rowCharSource:
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return fieldRow(gtx, th, i18n.T("ui.page.characters.source_label"), editorBox(th, &f.charSource,
+				return f.fieldRow(gtx, th, i18n.T("ui.page.characters.source_label"), editorBox(th, &f.charSource,
 					i18n.T("ui.page.characters.source_hint")))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

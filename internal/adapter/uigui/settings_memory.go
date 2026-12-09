@@ -53,7 +53,7 @@ func (memoryPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, 
 				sel = k
 			}
 		}
-		return fieldRow(gtx, th, i18n.T("ui.page.memory.section_source"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.memory.section_source"),
 			func(gtx layout.Context) layout.Dimensions {
 				return f.memSeg.layout(gtx, th, labels, sel)
 			}), true

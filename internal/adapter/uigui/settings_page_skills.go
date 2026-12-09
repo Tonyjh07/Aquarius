@@ -83,7 +83,7 @@ func (skillsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, 
 	case rowSkillSource:
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return fieldRow(gtx, th, i18n.T("ui.page.skills.source_label"), editorBox(th, &f.skillSource,
+				return f.fieldRow(gtx, th, i18n.T("ui.page.skills.source_label"), editorBox(th, &f.skillSource,
 					i18n.T("ui.page.skills.source_hint")))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -118,7 +118,7 @@ func (skillsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, 
 	case rowSkillDirAdd:
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return fieldRow(gtx, th, i18n.T("ui.page.skills.dir_add_label"), editorBox(th, &f.skillDirInput, i18n.T("ui.page.skills.dir_add_hint")))
+				return f.fieldRow(gtx, th, i18n.T("ui.page.skills.dir_add_label"), editorBox(th, &f.skillDirInput, i18n.T("ui.page.skills.dir_add_hint")))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

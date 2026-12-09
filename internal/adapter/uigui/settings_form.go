@@ -265,6 +265,14 @@ type settingsForm struct {
 	// 枚举选择器弹层（S4e）：全窗唯一的模态，画在 settingsFrame 最后一层。
 	pick pickerState
 
+	// 搜索具体设置项（D384）：左栏顶部一个过滤框，结果按「页 · 设置项」列出。
+	// searchAll 只在索引趟里置位——让各页把折叠容器按展开出行（见 settings_search.go）。
+	// searchAll / capLabel 只在索引趟里置位——前者让各页把折叠容器按展开出行，后者让
+	// 字段行只交出标签（见 settings_search.go）。
+	search    searchState
+	searchAll bool
+	capLabel  *string
+
 	// 模型候选与分组选择器（D383）：候选面由装配根实现（Options.ModelCands），弹层
 	// 与枚举选择器并列画在最后一层。mpBtns 是各行「选」按钮（按用途 key 常驻）。
 	cand   port.ModelCandidateSource
@@ -435,7 +443,8 @@ func newSettingsFormState() *settingsForm {
 	for i := range f.pages {
 		f.pages[i].Axis = layout.Vertical
 	}
-	f.navList.Axis = layout.Vertical // 左栏同款：未设轴向会按视口宽迭代，只画第一项
+	f.navList.Axis = layout.Vertical     // 左栏同款：未设轴向会按视口宽迭代，只画第一项
+	f.search.list.Axis = layout.Vertical // 搜索结果列表同款（D384）
 	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder} {
 		ed.SingleLine = true // 表单单行档（Enter 无提交语义，保存走按钮）
 	}

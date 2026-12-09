@@ -74,11 +74,11 @@ func (audioPage) Rows(f *settingsForm) []rowDesc {
 func (audioPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	switch rows[i].kind {
 	case rowAudioASRKind:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.asr_kind_label"), selectBtn(th, &f.asrKind)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.asr_kind_label"), selectBtn(th, &f.asrKind)), true
 	case rowAudioASRProvider:
 		return f.audioServiceRow(gtx, th, &f.asrProv, &f.asrKeyUse), true
 	case rowAudioASREndpoint:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.endpoint_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.endpoint_label"),
 			editorBox(th, &f.asrBaseURL, i18n.T("ui.page.audio.endpoint_hint"))), true
 	case rowAudioASRKey:
 		return f.audioKeyRow(gtx, th, &f.asrKey, "asr"), true
@@ -88,13 +88,13 @@ func (audioPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	case rowAudioASRPath:
 		return f.audioModelPathRow(gtx, th), true
 	case rowAudioLang:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.asr_lang_label"), selectBtn(th, &f.asrLang)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.asr_lang_label"), selectBtn(th, &f.asrLang)), true
 	case rowAudioTTSProvider:
 		return f.audioServiceRow(gtx, th, &f.ttsProv, &f.ttsKeyUse), true
 	case rowAudioTTSKind:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.tts_kind_label"), selectBtn(th, &f.ttsKind)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.tts_kind_label"), selectBtn(th, &f.ttsKind)), true
 	case rowAudioTTSEndpoint:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.endpoint_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.endpoint_label"),
 			editorBox(th, &f.ttsBaseURL, i18n.T("ui.page.audio.endpoint_hint"))), true
 	case rowAudioTTSKey:
 		return f.audioKeyRow(gtx, th, &f.ttsKey, "tts"), true
@@ -102,19 +102,19 @@ func (audioPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		return f.audioModelRow(gtx, th, i18n.T("ui.page.audio.tts_model_label"),
 			&f.ttsModel, i18n.T("ui.page.audio.tts_model_hint"), "tts", &f.ttsProv, &f.ttsBaseURL), true
 	case rowAudioVoice:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.voice_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.voice_label"),
 			editorBox(th, &f.ttsVoice, i18n.T("ui.page.audio.voice_hint"))), true
 	case rowAudioDesign:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.design_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.design_label"),
 			editorBox(th, &f.ttsDesign, i18n.T("ui.page.audio.design_hint"))), true
 	case rowAudioStyle:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.style_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.style_label"),
 			editorBox(th, &f.ttsStyle, i18n.T("ui.page.audio.style_hint"))), true
 	case rowAudioTags:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.tags_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.tags_label"),
 			editorBox(th, &f.ttsTags, i18n.T("ui.page.audio.tags_hint"))), true
 	case rowAudioVAD:
-		return fieldRow(gtx, th, i18n.T("ui.page.audio.vad_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.audio.vad_label"),
 			capCheck(th, &f.vadOn, i18n.T("ui.page.audio.vad_hint"))), true
 	case rowAudioPreview:
 		return f.audioPreviewRow(gtx, th), true
@@ -133,7 +133,7 @@ func (audioPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 func (f *settingsForm) audioModelPathRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.audio.model_path_label"),
+			return f.fieldRow(gtx, th, i18n.T("ui.page.audio.model_path_label"),
 				editorBox(th, &f.asrPath, i18n.T("ui.page.audio.model_path_hint")))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -149,7 +149,7 @@ func (f *settingsForm) audioModelPathRow(gtx layout.Context, th *material.Theme)
 // audioServiceRow 「服务」一行：从 model.providers 里选一个条目 + 「填入」按钮（D222）。
 // 「未配置」= 不借任何条目（端点与密钥全靠自己填）。
 func (f *settingsForm) audioServiceRow(gtx layout.Context, th *material.Theme, prov *selectField, use *widget.Clickable) layout.Dimensions {
-	return fieldRow(gtx, th, i18n.T("ui.page.audio.service_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.audio.service_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(selectBtn(th, prov)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -170,7 +170,7 @@ func (f *settingsForm) audioServiceRow(gtx layout.Context, th *material.Theme, p
 func (f *settingsForm) audioKeyRow(gtx layout.Context, th *material.Theme, ed *widget.Editor, which string) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.audio.key_label"),
+			return f.fieldRow(gtx, th, i18n.T("ui.page.audio.key_label"),
 				editorBox(th, ed, i18n.T("ui.page.audio.key_hint")))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -236,7 +236,7 @@ func (f *settingsForm) audioModelRow(gtx layout.Context, th *material.Theme, lab
 	if f.cand != nil && strings.TrimSpace(base.Text()) == "" && prov.value() != "" {
 		ctrl = f.editorPick(th, ed, hint, key)
 	}
-	return fieldRow(gtx, th, label, ctrl)
+	return f.fieldRow(gtx, th, label, ctrl)
 }
 
 func (audioPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
@@ -279,7 +279,7 @@ func (f *settingsForm) audioPreviewRow(gtx layout.Context, th *material.Theme) l
 	if f.voiceBusy {
 		label = i18n.T("ui.page.audio.preview_busy")
 	}
-	return fieldRow(gtx, th, i18n.T("ui.page.audio.preview_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.audio.preview_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return paperButton(th, &f.voiceTry, label, paperBtnSecondary, !f.voiceBusy)(gtx)

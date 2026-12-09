@@ -350,7 +350,7 @@ func (f *settingsForm) delegateFieldRow(gtx layout.Context, th *material.Theme, 
 			return editorBoxH(th, ed, hint, h)(gtx)
 		}
 	}
-	return fieldRow(gtx, th, label, box)
+	return f.fieldRow(gtx, th, label, box)
 }
 
 // delegateSaveRow 展开区的动作行：保存 + 测试连接。

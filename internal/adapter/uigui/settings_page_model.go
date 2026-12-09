@@ -47,25 +47,25 @@ func (modelPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	r := rows[i]
 	switch r.kind {
 	case rowModelName: // S4d：当前模型名（D110② 起在 UI 上失位，本次补回）
-		return fieldRow(gtx, th, i18n.T("ui.page.model.model_name_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.model_name_label"),
 			f.editorPick(th, &f.model, i18n.T("ui.page.model.model_name_hint"), "model")), true
 	case rowThink:
 		return paperCheckBox(th, &f.think, i18n.T("ui.page.model.think_check"))(gtx), true
 	case rowEffort:
-		return fieldRow(gtx, th, i18n.T("ui.page.model.effort_label"), selectBtn(th, &f.effort)), true
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.effort_label"), selectBtn(th, &f.effort)), true
 	case rowSamplingTemp:
-		return fieldRow(gtx, th, i18n.T("ui.page.model.temp_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.temp_label"),
 			editorBox(th, &f.samplingTemp, i18n.Tf("ui.page.model.temp_hint",
 				"min", port.SettingsTemperatureMin, "max", port.SettingsTemperatureMax))), true
 	case rowSamplingTopP:
-		return fieldRow(gtx, th, "top_p",
+		return f.fieldRow(gtx, th, "top_p",
 			editorBox(th, &f.samplingTopP, i18n.Tf("ui.page.model.topp_hint",
 				"min", port.SettingsTopPMin, "max", port.SettingsTopPMax))), true
 	case rowSamplingMax:
-		return fieldRow(gtx, th, i18n.T("ui.page.model.max_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.max_label"),
 			editorBox(th, &f.samplingMax, i18n.T("ui.page.model.max_hint"))), true
 	case rowSamplingStop:
-		return fieldRow(gtx, th, i18n.T("ui.page.model.stop_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.stop_label"),
 			editorBox(th, &f.samplingStop, i18n.T("ui.page.model.stop_hint"))), true
 	case rowSamplingNote:
 		return samplingNoteRow(gtx, th), true
@@ -147,7 +147,7 @@ func (f *settingsForm) chainItemRow(gtx layout.Context, th *material.Theme, i in
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return fieldRow(gtx, th, i18n.T("ui.page.model.prov_label"), selectBtn(th, &ff.prov))
+					return f.fieldRow(gtx, th, i18n.T("ui.page.model.prov_label"), selectBtn(th, &ff.prov))
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -166,7 +166,7 @@ func (f *settingsForm) chainItemRow(gtx layout.Context, th *material.Theme, i in
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return fieldRow(gtx, th, i18n.T("ui.page.model.model_label"),
+				return f.fieldRow(gtx, th, i18n.T("ui.page.model.model_label"),
 					f.editorPick(th, &ff.model, i18n.T("ui.page.model.model_hint"), chainPickKey(i)))
 			})
 		}),

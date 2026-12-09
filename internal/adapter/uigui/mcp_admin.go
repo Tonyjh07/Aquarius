@@ -162,12 +162,12 @@ func (f *settingsForm) mcpRow(gtx layout.Context, th *material.Theme, r rowDesc)
 		return f.mcpConfirmRow(gtx, th, r.name), true
 	case rowMCPTransport:
 		fm := f.mcpFormFor(r.name)
-		return fieldRow(gtx, th, i18n.T("ui.page.mcp.transport_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.transport_label"), func(gtx layout.Context) layout.Dimensions {
 			return selectBtn(th, &fm.transport)(gtx)
 		}), true
 	case rowMCPCommand:
 		fm := f.mcpFormFor(r.name)
-		return fieldRow(gtx, th, i18n.T("ui.page.mcp.command_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.command_label"),
 			editorBox(th, &fm.command, i18n.T("ui.page.mcp.command_hint"))), true
 	case rowMCPArgs:
 		fm := f.mcpFormFor(r.name)
@@ -179,7 +179,7 @@ func (f *settingsForm) mcpRow(gtx layout.Context, th *material.Theme, r rowDesc)
 			&fm.env, i18n.T("ui.page.mcp.env_hint")), true
 	case rowMCPURL:
 		fm := f.mcpFormFor(r.name)
-		return fieldRow(gtx, th, i18n.T("ui.page.mcp.url_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.url_label"),
 			editorBox(th, &fm.url, i18n.T("ui.page.mcp.url_hint"))), true
 	case rowMCPHeaders:
 		fm := f.mcpFormFor(r.name)
@@ -187,7 +187,7 @@ func (f *settingsForm) mcpRow(gtx layout.Context, th *material.Theme, r rowDesc)
 			&fm.headers, i18n.T("ui.page.mcp.headers_hint")), true
 	case rowMCPRisk:
 		fm := f.mcpFormFor(r.name)
-		return fieldRow(gtx, th, i18n.T("ui.page.mcp.risk_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.risk_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &fm.risk)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -201,7 +201,7 @@ func (f *settingsForm) mcpRow(gtx layout.Context, th *material.Theme, r rowDesc)
 		}), true
 	case rowMCPCaps:
 		fm := f.mcpFormFor(r.name)
-		return fieldRow(gtx, th, i18n.T("ui.page.mcp.caps_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.caps_label"),
 			editorBox(th, &fm.caps, i18n.T("ui.page.mcp.caps_hint"))), true
 	case rowMCPSave:
 		if r.field < 0 || r.field >= len(f.toolsSnap.Plugins) {
@@ -234,7 +234,7 @@ func (f *settingsForm) mcpRow(gtx layout.Context, th *material.Theme, r rowDesc)
 
 // mcpFieldRow 多行档的标签 + 编辑框（参数 / 环境变量 / 请求头）。
 func (f *settingsForm) mcpFieldRow(gtx layout.Context, th *material.Theme, label string, ed *widget.Editor, hint string) layout.Dimensions {
-	return fieldRow(gtx, th, label, editorBoxH(th, ed, hint, delegateMultilineH))
+	return f.fieldRow(gtx, th, label, editorBoxH(th, ed, hint, delegateMultilineH))
 }
 
 // mcpToolsRow 一条 server 的动作行：编辑/收起、测试连接、删除（只有 config 来源有这一行）。
@@ -299,7 +299,7 @@ func (f *settingsForm) mcpAddRow(gtx layout.Context, th *material.Theme) layout.
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return fieldRow(gtx, th, i18n.T("ui.page.mcp.name_label"),
+					return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.name_label"),
 						editorBox(th, &f.mcpAddN, i18n.T("ui.page.mcp.name_hint")))
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -316,7 +316,7 @@ func (f *settingsForm) mcpAddRow(gtx layout.Context, th *material.Theme) layout.
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return fieldRow(gtx, th, i18n.T("ui.page.mcp.launch_label"),
+				return f.fieldRow(gtx, th, i18n.T("ui.page.mcp.launch_label"),
 					editorBox(th, &f.mcpAddC, i18n.T("ui.page.mcp.launch_hint")))
 			})
 		}),

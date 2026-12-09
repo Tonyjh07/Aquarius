@@ -46,7 +46,7 @@ func (f *settingsForm) dataWipeRow(gtx layout.Context, th *material.Theme) layou
 		return l.Layout(gtx)
 	}
 	if !f.wipeArmed {
-		return fieldRow(gtx, th, i18n.T("ui.page.general.data_wipe_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.data_wipe_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return paperButton(th, &f.wipeArm, i18n.T("ui.page.general.data_wipe_btn"),
@@ -60,7 +60,7 @@ func (f *settingsForm) dataWipeRow(gtx layout.Context, th *material.Theme) layou
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.general.data_wipe_label"),
+			return f.fieldRow(gtx, th, i18n.T("ui.page.general.data_wipe_label"),
 				func(gtx layout.Context) layout.Dimensions {
 					// 夹宽：确认词只有几个字符，框太宽读起来像「这里该填很多字」；
 					// editorBox 满宽铺底衬，宽度由这里的 Max.X 决定。

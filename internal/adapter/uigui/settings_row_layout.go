@@ -24,7 +24,7 @@ func (f *settingsForm) fillRows(gtx layout.Context, th *material.Theme, rows []r
 	children := make([]layout.FlexChild, 0, len(rows))
 	for i := range rows {
 		w := func(gtx layout.Context) layout.Dimensions {
-			return rowLayout(gtx, rows, i, f.rowBodyFn(th, rows, i))
+			return rowLayout(gtx, rows, i, f.rowBodyFn(th, rows, i), f.highlightBg(gtx, i))
 		}
 		if i == fill {
 			children = append(children, layout.Flexed(1, w))
@@ -37,17 +37,15 @@ func (f *settingsForm) fillRows(gtx layout.Context, th *material.Theme, rows []r
 
 // rowLayout 单行版面（卡片分组 + 留白），行内容由 body 给（D154 起抽成自由函数：
 // 设置页与遮罩「默认模板」页签的行表不同，版面必须同一份，否则两处卡片粗细不一样）。
-func rowLayout(gtx layout.Context, rows []rowDesc, i int, body layout.Widget) layout.Dimensions {
+//
+// hl = 本行要高亮（搜索跳转的落点，D384）：软底画在卡片面色之上、行内容之下——只染
+// 这一行，且不压在文字上（覆盖式半透明会把字染脏）。
+func rowLayout(gtx layout.Context, rows []rowDesc, i int, body layout.Widget, hl bool) layout.Dimensions {
 	r := rows[i]
 	g := rowCardGroup(r)
 	if g < 0 {
-		// 分区标题按「间距有亲疏」单独给不对称留白（见 rowInset）；其余非卡行（说明段、
-		// 网格、整组按钮行）上下对称——其余非卡行不领起一个组，贴谁都不对。
 		top, bottom := rowInset(rows, i)
-		return layout.Inset{
-			Left: unit.Dp(rowInsetDp), Right: unit.Dp(rowInsetDp),
-			Top: unit.Dp(top), Bottom: unit.Dp(bottom),
-		}.Layout(gtx, body)
+		return plainRow(gtx, top, bottom, hl, body)
 	}
 	first := i == 0 || rowCardGroup(rows[i-1]) != g
 	last := i == len(rows)-1 || rowCardGroup(rows[i+1]) != g
@@ -59,68 +57,111 @@ func rowLayout(gtx layout.Context, rows []rowDesc, i int, body layout.Widget) la
 		Left: unit.Dp(rowInsetDp), Right: unit.Dp(rowInsetDp),
 		Top: unit.Dp(padT), Bottom: unit.Dp(padB),
 	}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		pp := paperOf()
-		rad := gtx.Dp(unit.Dp(pp.rCard))
-		bd := gtx.Dp(1)
+		return cardRow(gtx, first, last, hl, body)
+	})
+}
+
+// plainRow 非卡行的版面：分区标题按「间距有亲疏」给不对称留白（见 rowInset），其余非卡行
+// （说明段、网格、整组按钮行）上下对称——它们不领起一个组，贴谁都不对。
+func plainRow(gtx layout.Context, top, bottom int, hl bool, body layout.Widget) layout.Dimensions {
+	return layout.Inset{
+		Left: unit.Dp(rowInsetDp), Right: unit.Dp(rowInsetDp),
+		Top: unit.Dp(top), Bottom: unit.Dp(bottom),
+	}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		if !hl {
+			return body(gtx)
+		}
+		// 非卡行没有卡底可垫，高亮自己铺一层软底（内容落在它上面）。
 		return layout.Stack{}.Layout(gtx,
-			// 卡底 + 外沿：Expanded 拿到 Stacked 子项的最大尺寸，即「本行高度」。
 			layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-				// 卡宽取**可用宽**而不是内容宽：layout.Stack 会把 Stacked 子项的
-				// Min 归零，只报自身尺寸的内容（复选框、单个按钮）会让卡缩成一条
-				// ——同一页出现两种卡宽，读起来像排版塌了。
-				w, h := gtx.Constraints.Min.X, gtx.Constraints.Min.Y
-				if m := gtx.Constraints.Max.X; m > w {
-					w = m
-				}
-				// 上下圆角只在组界生效：中间行直角，与相邻行拼成一张连续的卡。
-				topR, botR := 0, 0
-				if first {
-					topR = rad
-				}
-				if last {
-					botR = rad
-				}
-				// **整圈画环**：先铺描边色的圆角矩形，再内缩 bd 铺面色。逐条边画直线
-				// 会在四个角留缺口（实测：框线断成四截，读起来像渲染坏了）。
-				outer := clip.RRect{Rect: image.Rect(0, 0, w, h), NE: topR, NW: topR, SE: botR, SW: botR}
-				paint.FillShape(gtx.Ops, pp.hairline, outer.Op(gtx.Ops))
-				ir := func(v int) int {
-					if v <= bd {
-						return 0
-					}
-					return v - bd
-				}
-				inner := clip.RRect{
-					Rect: image.Rect(bd, bd, w-bd, h-bd),
-					NE:   ir(topR), NW: ir(topR), SE: ir(botR), SW: ir(botR),
-				}
-				paint.FillShape(gtx.Ops, pp.card, inner.Op(gtx.Ops))
-				// 组内：把「不该出现的那条横边」用面色抹掉，再补一条让开内边距的分隔线。
-				// **抹边必须让开左右 bd**：抹整宽会把两条竖边一起凿掉，卡在每行交界
-				// 处断成一段（实测：放大后左右各缺一块，整张卡看着像没画完）。
-				// 抹边只碰本行自己的边界像素（相邻行各有各的边界行），不会伤到邻行。
-				erase := func(rr image.Rectangle) {
-					paint.FillShape(gtx.Ops, pp.card, clip.Rect(rr).Op())
-				}
-				if !first {
-					erase(image.Rect(bd, 0, w-bd, bd))
-					paint.FillShape(gtx.Ops, pp.hairline,
-						clip.Rect(image.Rect(gtx.Dp(14), 0, w-gtx.Dp(14), bd)).Op())
-				}
-				if !last {
-					erase(image.Rect(bd, h-bd, w-bd, h))
-				}
-				return layout.Dimensions{Size: image.Pt(w, h)}
+				sz := gtx.Constraints.Min
+				paint.FillShape(gtx.Ops, paperOf().brandSoft,
+					clip.UniformRRect(image.Rectangle{Max: sz}, gtx.Dp(unit.Dp(paperOf().rCtl))).Op(gtx.Ops))
+				return layout.Dimensions{Size: sz}
 			}),
-			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-				// 卡内边距：上下 14 与左右一致，字段才不会贴着卡的描边。
-				return layout.Inset{
-					Top: unit.Dp(cardInnerDp), Bottom: unit.Dp(cardInnerDp),
-					Left: unit.Dp(cardInnerDp), Right: unit.Dp(cardInnerDp),
-				}.Layout(gtx, body)
-			}),
+			layout.Stacked(body),
 		)
 	})
+}
+
+// cardRow 一张卡的一行：卡底 → 可选高亮底 → 行内容。
+//
+// first/last = 组首/组尾：圆角只在组界生效，组内直角才能与相邻行拼成一张连续的卡。
+func cardRow(gtx layout.Context, first, last, hl bool, body layout.Widget) layout.Dimensions {
+	pp := paperOf()
+	rad := gtx.Dp(unit.Dp(pp.rCard))
+	bd := gtx.Dp(1)
+	topR, botR := 0, 0
+	if first {
+		topR = rad
+	}
+	if last {
+		botR = rad
+	}
+	// 内缩 bd：描边环占掉最外一格，内层面（卡片 / 高亮底）从里面起算。
+	ir := func(v int) int {
+		if v <= bd {
+			return 0
+		}
+		return v - bd
+	}
+	children := []layout.StackChild{
+		// 卡底 + 外沿：Expanded 拿到 Stacked 子项的最大尺寸，即「本行高度」。
+		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+			// 卡宽取**可用宽**而不是内容宽：layout.Stack 会把 Stacked 子项的 Min 归零，
+			// 只报自身尺寸的内容（复选框、单个按钮）会让卡缩成一条——同一页出现两种卡宽，
+			// 读起来像排版塌了。
+			w, h := gtx.Constraints.Min.X, gtx.Constraints.Min.Y
+			if m := gtx.Constraints.Max.X; m > w {
+				w = m
+			}
+			// **整圈画环**：先铺描边色的圆角矩形，再内缩 bd 铺面色。逐条边画直线会在四个角
+			// 留缺口（实测：框线断成四截，读起来像渲染坏了）。
+			outer := clip.RRect{Rect: image.Rect(0, 0, w, h), NE: topR, NW: topR, SE: botR, SW: botR}
+			paint.FillShape(gtx.Ops, pp.hairline, outer.Op(gtx.Ops))
+			inner := clip.RRect{
+				Rect: image.Rect(bd, bd, w-bd, h-bd),
+				NE:   ir(topR), NW: ir(topR), SE: ir(botR), SW: ir(botR),
+			}
+			paint.FillShape(gtx.Ops, pp.card, inner.Op(gtx.Ops))
+			// 组内：把「不该出现的那条横边」用面色抹掉，再补一条让开内边距的分隔线。
+			// **抹边必须让开左右 bd**：抹整宽会把两条竖边一起凿掉，卡在每行交界处断成
+			// 一段（实测：放大后左右各缺一块，整张卡看着像没画完）。抹边只碰本行自己的
+			// 边界像素（相邻行各有各的边界行），不会伤到邻行。
+			erase := func(rr image.Rectangle) {
+				paint.FillShape(gtx.Ops, pp.card, clip.Rect(rr).Op())
+			}
+			if !first {
+				erase(image.Rect(bd, 0, w-bd, bd))
+				paint.FillShape(gtx.Ops, pp.hairline,
+					clip.Rect(image.Rect(gtx.Dp(14), 0, w-gtx.Dp(14), bd)).Op())
+			}
+			if !last {
+				erase(image.Rect(bd, h-bd, w-bd, h))
+			}
+			return layout.Dimensions{Size: image.Pt(w, h)}
+		}),
+	}
+	if hl {
+		// 高亮底衬：卡片面色之上、行内容之下。读起来像「这一行刚被点亮」，而不是蒙在字
+		// 上的一层膜。
+		children = append(children, layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+			w, h := gtx.Constraints.Min.X, gtx.Constraints.Min.Y
+			paint.FillShape(gtx.Ops, pp.brandSoft, clip.RRect{
+				Rect: image.Rect(bd, bd, w-bd, h-bd),
+				NE:   ir(topR), NW: ir(topR), SE: ir(botR), SW: ir(botR),
+			}.Op(gtx.Ops))
+			return layout.Dimensions{Size: image.Pt(w, h)}
+		}))
+	}
+	children = append(children, layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+		// 卡内边距：上下 14 与左右一致，字段才不会贴着卡的描边。
+		return layout.Inset{
+			Top: unit.Dp(cardInnerDp), Bottom: unit.Dp(cardInnerDp),
+			Left: unit.Dp(cardInnerDp), Right: unit.Dp(cardInnerDp),
+		}.Layout(gtx, body)
+	}))
+	return layout.Stack{}.Layout(gtx, children...)
 }
 
 // cardPad 卡在组首/组尾的上下外边距（dp）：只在组界留，组内为 0。

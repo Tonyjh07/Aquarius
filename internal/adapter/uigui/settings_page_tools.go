@@ -35,7 +35,7 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 	for _, g := range builtinGroups(f.toolsSnap.Builtins) {
 		rows = append(rows, rowDesc{kind: rowBuiltinGroup, name: g.key,
 			text: i18n.Tf("ui.page.tools.group_fmt", "label", i18n.T(g.labelKey), "n", len(g.idxs))})
-		if !f.toolsFold[g.key] {
+		if !f.toolsFold[g.key] && !f.searchAll {
 			continue // 缺省收起；toolsFold[g.key] = true 才铺成员
 		}
 		for _, idx := range g.idxs {
@@ -62,8 +62,8 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 		if f.mcpConfirm == p.Name {
 			rows = append(rows, rowDesc{kind: rowMCPConfirm, name: p.Name})
 		}
-		if f.mcpOpen != p.Name {
-			continue
+		if f.mcpOpen != p.Name && !f.searchAll {
+			continue // 收起态只剩动作行；索引趟里全展开（D384）
 		}
 		rows = append(rows,
 			rowDesc{kind: rowMCPTransport, name: p.Name},
@@ -216,7 +216,7 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		}
 		return l.Layout(gtx), true
 	case rowToolsMode:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.mode_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.mode_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.toolsMode)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -229,11 +229,11 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 			)
 		}), true
 	case rowCatalogTokens:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.catalog_tokens"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.catalog_tokens"),
 			editorBox(th, &f.catalogTokens, i18n.Tf("ui.page.tools.catalog_tokens_hint",
 				"max", port.SettingsCatalogTokensMax))), true
 	case rowPinnedTools:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.pinned_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.pinned_label"),
 			editorBox(th, &f.pinnedTools, i18n.T("ui.page.tools.pinned_hint"))), true
 	case rowBuiltinGroup:
 		btn := f.toolBtns["g:"+r.name]
@@ -247,7 +247,7 @@ func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		l.Color = paperOf().text3
 		return l.Layout(gtx), true
 	case rowDeferUnfold:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.defer_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.defer_label"),
 			editorBoxH(th, &f.deferUnfold, i18n.T("ui.page.tools.defer_hint"), 90)), true
 	default:
 		if d, ok := f.mcpRow(gtx, th, r); ok {
@@ -268,7 +268,7 @@ func (f *settingsForm) decideRow(gtx layout.Context, th *material.Theme, k rowKi
 		l.Color = paperOf().text3
 		return l.Layout(gtx), true
 	case rowDecideMode:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_mode_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_mode_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.decideMode)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -281,34 +281,34 @@ func (f *settingsForm) decideRow(gtx layout.Context, th *material.Theme, k rowKi
 			)
 		}), true
 	case rowDecideBase:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_base_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_base_label"),
 			editorBox(th, &f.decideBase, i18n.T("ui.page.tools.decide_base_hint"))), true
 	case rowDecideKey:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_key_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_key_label"),
 			editorBox(th, &f.decideKey, i18n.T("ui.page.tools.decide_key_hint"))), true
 	case rowDecideModel:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_model_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_model_label"),
 			f.editorPick(th, &f.decideModel, i18n.T("ui.page.tools.decide_model_hint"), "decide")), true
 	case rowDecideTimeout:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_timeout_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_timeout_label"),
 			editorBox(th, &f.decideTimeout, i18n.T("ui.page.tools.decide_timeout_hint"))), true
 	case rowDecideWarmup:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_warmup_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_warmup_label"),
 			capCheck(th, &f.decideWarmup, i18n.T("ui.page.tools.decide_warmup_hint"))), true
 	case rowDecideTaskChars:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_taskchars_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_taskchars_label"),
 			editorBox(th, &f.decideTaskChars, i18n.T("ui.page.tools.decide_taskchars_hint"))), true
 	case rowDecideRisk:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_risk_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_risk_label"),
 			editorBox(th, &f.decideRisk, i18n.T("ui.page.tools.decide_risk_hint"))), true
 	case rowDecideHuman:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.decide_human_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.decide_human_label"),
 			editorBox(th, &f.decideHuman, i18n.T("ui.page.tools.decide_human_hint"))), true
 	case rowDecideDeny:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.deny_enabled_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.deny_enabled_label"),
 			capCheck(th, &f.decideDeny, i18n.T("ui.page.tools.deny_enabled_hint"))), true
 	case rowDecideDenyAbove:
-		return fieldRow(gtx, th, i18n.T("ui.page.tools.deny_above_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.tools.deny_above_label"),
 			editorBox(th, &f.decideDenyAbove, i18n.T("ui.page.tools.deny_above_hint"))), true
 	}
 	return layout.Dimensions{}, false

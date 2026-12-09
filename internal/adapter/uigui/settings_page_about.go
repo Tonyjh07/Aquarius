@@ -82,21 +82,21 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	case rowAboutHero:
 		return aboutHeroRow(gtx, th, f), true
 	case rowAboutVersion:
-		return fieldRow(gtx, th, i18n.T("ui.page.about.version_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.about.version_label"), func(gtx layout.Context) layout.Dimensions {
 			return aboutValue(gtx, th, aboutVersionText(f.aboutVersion))
 		}), true
 	case rowAboutRuntime:
-		return fieldRow(gtx, th, i18n.T("ui.page.about.runtime_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.about.runtime_label"), func(gtx layout.Context) layout.Dimensions {
 			return aboutValue(gtx, th, aboutRuntimeText())
 		}), true
 	case rowAboutProject:
 		return aboutProjectRow(gtx, th, f), true
 	case rowAboutCopyright:
-		return fieldRow(gtx, th, i18n.T("ui.page.about.copyright_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.about.copyright_label"), func(gtx layout.Context) layout.Dimensions {
 			return aboutValue(gtx, th, aboutCopyright)
 		}), true
 	case rowAboutLicense:
-		return fieldRow(gtx, th, i18n.T("ui.page.about.license_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.about.license_label"), func(gtx layout.Context) layout.Dimensions {
 			return aboutValue(gtx, th, aboutLicense)
 		}), true
 	case rowAboutNote:
@@ -167,7 +167,7 @@ func aboutValue(gtx layout.Context, th *material.Theme, text string) layout.Dime
 //
 // 链接同时显示全文：浏览器打不开（无默认浏览器 / 被策略拦住）时，用户还能抄走。
 func aboutProjectRow(gtx layout.Context, th *material.Theme, f *settingsForm) layout.Dimensions {
-	return fieldRow(gtx, th, i18n.T("ui.page.about.project_label"), func(gtx layout.Context) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.about.project_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				l := material.Body1(th, aboutProjectURL)

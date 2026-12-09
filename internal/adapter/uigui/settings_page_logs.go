@@ -60,7 +60,7 @@ func (logsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 	r := rows[i]
 	switch r.kind {
 	case rowLogLevel:
-		return fieldRow(gtx, th, i18n.T("ui.page.logs.level_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.logs.level_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.logLevel)),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.logs.level_hint"))),

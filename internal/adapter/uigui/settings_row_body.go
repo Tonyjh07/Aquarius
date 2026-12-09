@@ -48,6 +48,22 @@ func trimRunes(s string, n int) string {
 
 // fieldRow 一行：定宽标签列 + 控件（基线对齐，各行控件起点一致）。标签列宽随
 // 度量缩放（Dp）——裸 px 常量在高 DPI 下实际变窄，「接口地址」等四字标签折行。
+// fieldRow 设置页的字段行。与下面的自由函数只差一件事：**索引趟**（见 settings_search.go）
+// 只把标签交出去、不排版。标签是已经解析好的文案，所以搜出来的名字与用户在屏幕上读到的
+// 那一行永远同一个——不需要在行表里再抄一份 i18n 键。
+//
+// 做成方法而不是包级开关：欢迎窗与历史窗遮罩用的是同一个自由函数，全局开关会让它们在某
+// 次索引期间一起哑掉（并行测试里立刻现形）。
+func (f *settingsForm) fieldRow(gtx layout.Context, th *material.Theme, label string, control layout.Widget) layout.Dimensions {
+	if f.capLabel != nil {
+		if *f.capLabel == "" {
+			*f.capLabel = label
+		}
+		return layout.Dimensions{}
+	}
+	return fieldRow(gtx, th, label, control)
+}
+
 func fieldRow(gtx layout.Context, th *material.Theme, label string, control layout.Widget) layout.Dimensions {
 	// **不能按基线对齐**：基线只对单行文字成立，多行控件（正文区）的基线与控件
 	// 顶边差很远，标签会掉到输入框下方去（离屏渲染实测：标签浮在框底之下）。

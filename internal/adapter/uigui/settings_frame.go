@@ -33,6 +33,9 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 			f.page = p
 		}
 	}
+	// 搜索设置项（D384）：回车 / Esc、索引重建、结果点击。同样放在帧首——点中结果会改
+	// 当前页，本帧内容区就该按新页画。
+	f.searchFrame(gtx, th)
 	// 切页钩子（D181）：进入某页时的一次性动作——「模型服务」页借该钩子在首次进入时自动
 	// 拉一轮各家服务端清单。页面自己用表单标记去重（本窗只拉一次）。
 	if h, ok := settingsPages[f.page].(enterHook); ok {
@@ -79,7 +82,7 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							w := gtx.Dp(navColumnDp)
+							w := gtx.Dp(f.navWidth())
 							gtx.Constraints = layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, gtx.Constraints.Max.Y)}
 							return f.navColumn(gtx, th)
 						}),
@@ -169,10 +172,34 @@ func (f *settingsForm) navColumn(gtx layout.Context, th *material.Theme) layout.
 		}
 	}
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return material.List(th, &f.navList).Layout(gtx, settingsPageCount, func(gtx layout.Context, p int) layout.Dimensions {
-			return f.navItem(gtx, th, p)
-		})
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			// 顶部过滤框（D384）：搜到哪一页哪一项，点一下就跳过去。查询非空时下面换成
+			// 结果列表——两者占同一块竖条，导航项先让位，清空查询即回。
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return f.searchBox(gtx, th)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Spacer{Height: unit.Dp(6)}.Layout(gtx)
+			}),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				if f.search.query() != "" {
+					return f.searchResults(gtx, th)
+				}
+				return material.List(th, &f.navList).Layout(gtx, settingsPageCount, func(gtx layout.Context, p int) layout.Dimensions {
+					return f.navItem(gtx, th, p)
+				})
+			}),
+		)
 	})
+}
+
+// navWidth 左栏宽度：搜索态放宽——结果一行要放下「页名 + 设置项」，140dp 的中文页名加
+// 标签必然折成三行；其余按 navColumnDp。
+func (f *settingsForm) navWidth() unit.Dp {
+	if f.search.query() != "" {
+		return navSearchDp
+	}
+	return navColumnDp
 }
 
 // navItem 单个导航项：整宽高亮底衬（当前页）+ 页名；点击件即整项。
@@ -257,6 +284,6 @@ func (f *settingsForm) bottomBar(gtx layout.Context, th *material.Theme) layout.
 // 卡——这也是 iOS 分组表的画法（被视口切断处是直边，本来就不该有圆角）。
 func (f *settingsForm) row(th *material.Theme, rows []rowDesc) func(layout.Context, int) layout.Dimensions {
 	return func(gtx layout.Context, i int) layout.Dimensions {
-		return rowLayout(gtx, rows, i, f.rowBodyFn(th, rows, i))
+		return rowLayout(gtx, rows, i, f.rowBodyFn(th, rows, i), f.highlightBg(gtx, i))
 	}
 }

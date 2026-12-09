@@ -38,91 +38,91 @@ func (chatPage) Rows(f *settingsForm) []rowDesc {
 func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	switch rows[i].kind {
 	case rowCtxMode:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.mode_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.mode_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.ctxMode)),
 				layout.Flexed(1, hintBeside(th, ctxModeHint(f.ctxMode.value()))),
 			)
 		}), true
 	case rowCtxStrategy:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.strategy_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.strategy_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.ctxStrategy)),
 				layout.Flexed(1, hintBeside(th, ctxStrategyHint(f.ctxMode.value()))),
 			)
 		}), true
 	case rowCtxTurns:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.ctx_turns"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.ctx_turns"),
 			editorBox(th, &f.ctxTurns, ctxTurnsHint(f.ctxMode.value()))), true
 	case rowCtxWarn:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.warn_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.warn_label"),
 			editorBox(th, &f.ctxWarn, warnHint(f.ctxMode.value()))), true
 	case rowCtxTarget:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.target_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.target_label"),
 			editorBox(th, &f.ctxTarget, targetHint(f.ctxMode.value()))), true
 	case rowCompactPr:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.compact_prompt"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.compact_prompt"),
 			editorBox(th, &f.compactPrompt, i18n.T("ui.page.chat.compact_prompt_hint"))), true
 	case rowTitleOn:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.title_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.title_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.titleOn, i18n.T("ui.page.chat.title_check"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.title_hint"))),
 			)
 		}), true
 	case rowClockMode:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.clock_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.clock_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.clock)),
 				layout.Flexed(1, hintBeside(th, clockHint(f.clock.value()))),
 			)
 		}), true
 	case rowFilesPurpose:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.files_purpose"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.files_purpose"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(selectBtn(th, &f.filesPurpose)),
 				layout.Flexed(1, hintBeside(th, filesPurposeHint(f.filesPurpose.value()))),
 			)
 		}), true
 	case rowFilesTTL:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.files_ttl"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.files_ttl"),
 			editorBox(th, &f.filesTTL, i18n.Tf("ui.page.chat.files_ttl_hint",
 				"max", port.SettingsFilesTTLHoursMax))), true
 	case rowCtxAll:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.inject_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.inject_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.ctxAllOn, i18n.T("ui.page.chat.inject_all"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.inject_all_hint"))),
 			)
 		}), true
 	case rowCtxNote:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.inject_note_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.inject_note_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.ctxNoteOn, i18n.T("ui.page.chat.inject_note"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.inject_note_hint"))),
 			)
 		}), true
 	case rowCtxDate:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.inject_date_label"), func(gtx layout.Context) layout.Dimensions {
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.inject_date_label"), func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.ctxDateOn, i18n.T("ui.page.chat.inject_date"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.inject_date_hint"))),
 			)
 		}), true
 	case rowMaxTurns:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.max_turns"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.max_turns"),
 			editorBox(th, &f.maxTurns, i18n.T("ui.page.chat.max_turns_hint"))), true
 	case rowMaxCtx:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.max_ctx"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.max_ctx"),
 			editorBox(th, &f.maxCtx, i18n.T("ui.page.chat.max_ctx_hint"))), true
 	case rowCompact:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.compact"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.compact"),
 			editorBox(th, &f.compact, compactHint(f.ctxMode.value()))), true
 	case rowToolChars:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.tool_chars"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.tool_chars"),
 			editorBox(th, &f.toolChars, i18n.T("ui.page.chat.tool_chars_hint"))), true
 	case rowToolTo:
-		return fieldRow(gtx, th, i18n.T("ui.page.chat.tool_timeout"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.tool_timeout"),
 			editorBox(th, &f.toolTo, i18n.T("ui.page.chat.tool_timeout_hint"))), true
 	}
 	return layout.Dimensions{}, false

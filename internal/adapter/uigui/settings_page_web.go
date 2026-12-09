@@ -65,7 +65,7 @@ func (webPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, row
 	case rowWebSearchAdd:
 		return paperButton(th, &f.webSearchAdd, i18n.T("ui.page.web.search_add"), paperBtnSecondary, true)(gtx), true
 	case rowWebSearchCount:
-		return fieldRow(gtx, th, i18n.T("ui.page.web.count_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.web.count_label"),
 			editorBox(th, &f.webCount, i18n.Tf("ui.page.web.count_hint",
 				"min", port.SettingsSearchCountMin, "max", port.SettingsSearchCountMax))), true
 	case rowWebFetchItem:
@@ -73,20 +73,20 @@ func (webPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, row
 	case rowWebFetchAdd:
 		return paperButton(th, &f.webFetchAdd, i18n.T("ui.page.web.fetch_add"), paperBtnSecondary, true)(gtx), true
 	case rowWebFetchChars:
-		return fieldRow(gtx, th, i18n.T("ui.page.web.chars_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.web.chars_label"),
 			editorBox(th, &f.webMaxChars, i18n.Tf("ui.page.web.chars_hint",
 				"min", port.SettingsFetchCharsMin, "max", port.SettingsFetchCharsMax))), true
 	case rowWebProxy:
-		return fieldRow(gtx, th, i18n.T("ui.page.web.proxy_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.web.proxy_label"),
 			editorBox(th, &f.webProxy, i18n.T("ui.page.web.proxy_hint"))), true
 	case rowWebUA:
-		return fieldRow(gtx, th, "User-Agent", editorBox(th, &f.webUA, i18n.T("ui.page.web.ua_hint"))), true
+		return f.fieldRow(gtx, th, "User-Agent", editorBox(th, &f.webUA, i18n.T("ui.page.web.ua_hint"))), true
 	case rowWebRobots:
 		return paperCheckBox(th, &f.webRobots, i18n.T("ui.page.web.robots_check"))(gtx), true
 	case rowWebPrivate:
 		return paperCheckBox(th, &f.webPrivate, i18n.T("ui.page.web.private_check"))(gtx), true
 	case rowWebTimeout:
-		return fieldRow(gtx, th, i18n.T("ui.page.web.timeout_label"),
+		return f.fieldRow(gtx, th, i18n.T("ui.page.web.timeout_label"),
 			editorBox(th, &f.webTimeout, i18n.T("ui.page.web.timeout_hint"))), true
 	case rowWebNote:
 		l := material.Body2(th, i18n.T("ui.page.web.note"))
@@ -220,7 +220,7 @@ func (f *settingsForm) webProviderRow(gtx layout.Context, th *material.Theme, pf
 	}
 	items := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.web.kind_label"), func(gtx layout.Context) layout.Dimensions {
+			return f.fieldRow(gtx, th, i18n.T("ui.page.web.kind_label"), func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(selectBtn(th, &pf.kind)),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -249,12 +249,12 @@ func (f *settingsForm) webProviderRow(gtx layout.Context, th *material.Theme, pf
 	}
 	if !local {
 		items = append(items, layout.Rigid(line(6, func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.web.endpoint_label"),
+			return f.fieldRow(gtx, th, i18n.T("ui.page.web.endpoint_label"),
 				editorBox(th, &pf.baseURL, i18n.T("ui.page.web.endpoint_hint")))
 		})))
 		// 「借」只对需要鉴权的类型有意义（local 没有端点也没有密钥）。
 		items = append(items, layout.Rigid(line(6, func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.web.from_label"), func(gtx layout.Context) layout.Dimensions {
+			return f.fieldRow(gtx, th, i18n.T("ui.page.web.from_label"), func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(selectBtn(th, &pf.from)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -275,7 +275,7 @@ func (f *settingsForm) webProviderRow(gtx layout.Context, th *material.Theme, pf
 		items = append(items, layout.Rigid(line(6, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return fieldRow(gtx, th, i18n.T("ui.page.web.key_label"),
+					return f.fieldRow(gtx, th, i18n.T("ui.page.web.key_label"),
 						editorBox(th, &pf.key, i18n.T("ui.page.web.key_hint")))
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -290,7 +290,7 @@ func (f *settingsForm) webProviderRow(gtx layout.Context, th *material.Theme, pf
 	}
 	if brave {
 		items = append(items, layout.Rigid(line(6, func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.web.country_lang_label"), func(gtx layout.Context) layout.Dimensions {
+			return f.fieldRow(gtx, th, i18n.T("ui.page.web.country_lang_label"), func(gtx layout.Context) layout.Dimensions {
 				// 两个 Flexed 等分（Rigid 先量、editorBox 铺满 Max.X，会把 Flexed 挤成 0 宽）。
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, editorBox(th, &pf.country, i18n.T("ui.page.web.country_hint"))),
@@ -302,7 +302,7 @@ func (f *settingsForm) webProviderRow(gtx layout.Context, th *material.Theme, pf
 	}
 	if search {
 		items = append(items, layout.Rigid(line(6, func(gtx layout.Context) layout.Dimensions {
-			return fieldRow(gtx, th, i18n.T("ui.page.web.item_count_label"),
+			return f.fieldRow(gtx, th, i18n.T("ui.page.web.item_count_label"),
 				editorBox(th, &pf.count, i18n.T("ui.page.web.item_count_hint")))
 		})))
 	}
