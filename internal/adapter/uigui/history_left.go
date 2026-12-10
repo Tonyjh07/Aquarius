@@ -46,45 +46,57 @@ const histLeftColumnDp unit.Dp = 200
 // 选完就收起把宽度让给关系图（长会话横向本来就不够看）。
 const histLeftRailDp unit.Dp = 30
 
+// histLeftHeader 左栏标题行：「会话」标签 + 导入 / 导出 / ＋ / ◀。列表态与搜索态共用。
+//
+// 会话进出的两个入口（§5.16 的 GUI 出口）：「导入」读外部文件成一个新会话、「导出」把
+// **当前**会话写成一份归档。两者都只负责拿路径，选完投一条内核命令——搬运、防覆盖、回执
+// 全在命令面（铁律 5：壳内不复制内核逻辑）。
+//
+// D160：标题行右端两颗钮——「＋」新建对话（左） + 「◀」收起左栏（右）。新建排在收起
+// **左侧**：收起钮语义是「把这条栏收掉」，贴边最右更顺；两颗钮留 8dp 间隔，加号是细笔画、
+// 三角是实心块，贴在一起会读成一个「＋▶」连字（2026-10-19 取像 4x 复看确认需要分开）。
+func histLeftHeader(gtx layout.Context, th *material.Theme, st *historyState) layout.Dimensions {
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Label(th, paperMicroSp(th), i18n.T("ui.history.sessions"))
+			l.Font.Weight = font.Bold
+			l.Color = paperOf().text3
+			return l.Layout(gtx)
+		}),
+		layout.Flexed(1, layout.Spacer{}.Layout),
+		layout.Rigid(histTextBtn(th, &st.btnImport, i18n.T("ui.history.import"))),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+		layout.Rigid(histTextBtn(th, &st.btnExport, i18n.T("ui.history.export"))),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+		layout.Rigid(histPlusBtn(&st.btnNew)),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+		layout.Rigid(histGlyphBtn(th, &st.btnLeft, "◀")),
+	)
+}
+
 // histLeftColumn 左栏：会话列表（标题 / 时间 / 消息数；当前会话高亮）+ 标题行右端的收起钮。
 //
 // D249 批量选择态（st.selMode）下同一列换三处：每行**左侧**出复选框、行尾「✕」收起
 // （删除这时走底部动作条，两个删除入口同时在场只会点错）、列表底部换成动作条。
+//
+// P4-4：查询非空且接了搜索端口时，同一列换成搜索结果（history_search.go）——标题行与
+// 搜索框是两态共用件，故单独拆出 histLeftHeader。
 func histLeftColumn(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
 	st.applyFilter() // 过滤框每帧生效（sync 也算一次，编辑内容变化只经这里）
+	if st.searchOn(u) {
+		return histSearchColumn(gtx, th, u, st)
+	}
 	rowH := gtx.Dp(44)
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(th, paperMicroSp(th), i18n.T("ui.history.sessions"))
-						l.Font.Weight = font.Bold
-						l.Color = paperOf().text3
-						return l.Layout(gtx)
-					}),
-					layout.Flexed(1, layout.Spacer{}.Layout),
-					// 会话进出的两个入口（§5.16 的 GUI 出口）：「导入」读外部文件成一个
-					// 新会话、「导出」把**当前**会话写成一份归档。两者都只负责拿路径，选完投一条
-					// 内核命令——搬运、防覆盖、回执全在命令面（铁律 5：壳内不复制内核逻辑）。
-					layout.Rigid(histTextBtn(th, &st.btnImport, i18n.T("ui.history.import"))),
-					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					layout.Rigid(histTextBtn(th, &st.btnExport, i18n.T("ui.history.export"))),
-					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					// D160：标题行右端两颗钮——「＋」新建对话（左） + 「◀」收起左栏（右）。
-					// 新建排在收起**左侧**：收起钮语义是「把这条栏收掉」，贴边最右更顺；
-					// 且两颗钮都在这条标题行里，这两颗钮的位置语义与其它行操作一致。
-					layout.Rigid(histPlusBtn(&st.btnNew)),
-					// 两颗钮留 8dp 间隔：加号是细笔画、三角是实心块，贴在一起会读成
-					// 一个「＋▶」连字（2026-10-19 取像 4x 复看确认需要分开）。
-					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					layout.Rigid(histGlyphBtn(th, &st.btnLeft, "◀")),
-				)
+				return histLeftHeader(gtx, th, st)
 			}),
 			// 过滤框（D322）：单行输入，对快照做客户端过滤——空 = 全量。放在标题行
-			// 之下、列表之上：它筛的是下面这一列，不是列表里某一行。
+			// 之下、列表之上：它筛的是下面这一列，不是列表里某一行。P4-4 起它同时是
+			// 搜索入口：非空时由后台扫描把结果填进来。
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return histFilterBox(gtx, th, &st.filt, i18n.T("ui.history.filter_hint"))
+				return histFilterBox(gtx, th, &st.filt, i18n.T("ui.history.search_hint"))
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

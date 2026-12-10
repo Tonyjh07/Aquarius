@@ -153,6 +153,10 @@ type Options struct {
 	// （port.SessionLister 反向端口，实现方 app.Session）；nil = 左栏空列表。
 	// 实现方须线程安全（历史窗 goroutine 调用——快照读，无锁）。
 	Lister port.SessionLister
+	// Search 跨会话搜索只读数据面（P4-4）：历史窗左栏按正文搜旧回答。与 Lister 相反，
+	// 它会读盘——本窗把它放进后台 goroutine，结果经互斥槽回投（帧循环绝不直接调）。
+	// nil = 搜索框只做标题过滤（老行为）。
+	Search port.SessionSearcher
 	// Indexer 归档清单只读面（D249）：导入一个多会话归档时先取清单，弹勾选面板让用户
 	// 决定导哪几个。nil = 不弹面板，选完文件直接投 /import（单会话规则）。
 	// 只有适配器解容器（铁律 5）：界面拿的是「序号 + 标题 + 条数」，不碰 ZIP。

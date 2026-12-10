@@ -199,6 +199,7 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Commands:            sessionCommands{p: &w.sessPtr},                                                                                                                                    // D103/S2b-1：补全浮层命令清单只读数据面
 			ModelCands:          &modelCandidates{w: w, cfgPath: w.cfgPath},                                                                                                                        // D383：模型候选（补全的 `/model` 参数位与设置窗「选」共用一份分组清单）
 			Lister:              sessionList{p: &w.sessPtr},                                                                                                                                        // D120⑥：会话历史窗左栏只读数据面
+			Search:              sessionSearch{p: &w.sessPtr},                                                                                                                                      // P4-4：历史窗跨会话搜索（后台 goroutine 调，读盘）
 			Indexer:             w.exchange,                                                                                                                                                        // D249：导入多会话归档时先取清单（勾选面板）
 			PosFile:             filepath.Join(w.profileDir, "gui_pos.json"),                                                                                                                       // 位置记忆随 profile 走（D110 修订①）
 			Hotkey:              w.cfg.UI.Hotkey,

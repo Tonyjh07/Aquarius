@@ -22,6 +22,7 @@ package uigui
 import (
 	"image"
 	"math"
+	"time"
 
 	"gioui.org/gesture"
 	"gioui.org/io/event"
@@ -48,6 +49,14 @@ const (
 	relZoomMin  = 0.1
 	relZoomMax  = 2.0
 	relZoomStep = 1.1 // 每格滚轮缩放倍率
+
+	// relLocateFor / relLocateFade 搜索定位后的高亮时长与淡出段（P4-4）：环标的是「你要
+	// 找的是这一条」，不是选中态——留两秒足够看见，久挂就成了装饰。最后 600ms 淡出。
+	relLocateFor  = 1800 * time.Millisecond
+	relLocateFade = 600 * time.Millisecond
+	// relLocateZoomMax 定位取景的 zoom 上限：只框节点 + 父，盒很小，不封顶会放大到只剩
+	// 一个徽标；2.0 与滚轮上限同档，读者还能看见它在树里的位置。
+	relLocateZoomMax = 2.0
 	// relFocusZoomMax 显式取景动作（装下整树 / 聚焦当前历史 / 聚焦当前节点）的 zoom 上限
 	// （D140/D3：3~5 倍取中）。滚轮仍受 A9 的 relZoomMax 钳制——取景是「一次到位的构图」，
 	// 用户滚轮是「微调」，两者的合理区间不必相同（取景要能把一跳邻域顶到近前读）。
@@ -213,6 +222,12 @@ type relGraph struct {
 	dropTarget int
 	dragFade   relTween
 	flash      dropFlash
+
+	// hlID/hlUntil 搜索定位后的短暂高亮（P4-4）：按**消息 ID** 记——rebuild 会重排本地
+	// 索引，按下标记会在数据变更后圈到别的节点上。locateIdx = vaLocate 的目标本地索引。
+	hlID      conversation.MessageID
+	hlUntil   time.Time
+	locateIdx int
 }
 
 // relSlot 手动槽位（帧层按消息 ID 记，与 relmap_layout 的 setSlot 对接；D127 横树）。
@@ -228,7 +243,7 @@ type relSlot struct {
 // newRelGraph 构造右图帧态（默认 zoom = 1.0；首帧数据适配整树，见 frame 的 everFit）。
 func newRelGraph() *relGraph {
 	g := &relGraph{zoom: 1.0, z: 1, dpx: 1, spx: 1, hover: -1, pressNode: -1,
-		grabNode: -1, dragNode: -1, dropTarget: -1, tag: 1, relaxLeft: relSettleFrames}
+		grabNode: -1, dragNode: -1, dropTarget: -1, locateIdx: -1, tag: 1, relaxLeft: relSettleFrames}
 	g.dragFade.v = 1 // 未拖时旧父边是实线
 	g.dragFade.from, g.dragFade.to = 1, 1
 	return g
@@ -378,6 +393,8 @@ func (g *relGraph) frame(gtx layout.Context, th *material.Theme, u *UI, st *hist
 			g.focusScope(focusScopeLine)
 		case vaFocusNode:
 			g.focusScope(focusScopeNode)
+		case vaLocate:
+			g.focusIndex(g.locateIdx)
 		}
 	}
 	// 输入区 = 本栏矩形（clip）：本窗是「左栏会话列表 + 右图」两栏（§5.4），右图被
@@ -417,6 +434,14 @@ func (g *relGraph) frame(gtx layout.Context, th *material.Theme, u *UI, st *hist
 	// 树编辑光带（§5.6.2）：进出动画只在过渡期续帧，静止即停（与物理收敛同一纪律）。
 	if g.stepGlow(gtx.Now, st.teOn) {
 		gtx.Execute(op.InvalidateCmd{})
+	}
+	// 搜索定位高亮（P4-4）：到期擦掉并停帧，不逐帧轮询。
+	if g.hlID != "" {
+		if gtx.Now.Before(g.hlUntil) {
+			gtx.Execute(op.InvalidateCmd{})
+		} else {
+			g.hlID = ""
+		}
 	}
 	// 视图跟随（D140）：运动期间相机**缓慢逼近**目标视场（盒在视口内 + Head 落右基准位 +
 	// 纵向盒心居中），同时把 zoom 收到「当前盒装得下」——**不是硬锁**（硬锁会把整树的平移

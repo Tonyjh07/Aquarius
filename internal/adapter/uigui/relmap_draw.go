@@ -77,6 +77,9 @@ func (g *relGraph) draw(gtx layout.Context, th *material.Theme, u *UI, st *histo
 		}
 		g.drawNodeCard(gtx, th, gi, xs, ys)
 	}
+	// 搜索定位的短环（P4-4）：压在卡片之上、编辑叠层之下——它是「带我去看这条」的指示，
+	// 不是选中态（选中/悬停另有通道），故只描边不改填充。
+	g.drawLocateRing(gtx)
 	// 编辑态的拖动叠层（§5.6.3：提环 / 目标环 / 虚线预览）：压在卡片之上、光带之下。
 	if g.editOn {
 		g.drawEditOverlay(gtx, th)
@@ -86,8 +89,33 @@ func (g *relGraph) draw(gtx layout.Context, th *material.Theme, u *UI, st *histo
 	g.drawGlow(gtx)
 }
 
-// relCardTint 节点卡底色 = 节点层色向**窗底色**靠拢（纯函数）。卡片因此「跟着节点走」：
-// 浅色主题下是同色系淡彩，深色主题下自动变深（同一个公式，两版都对）。
+// drawLocateRing 搜索定位后的短环（P4-4）：沿节点卡片外框描一圈品牌色，最后一段淡出。
+// 环只是「你要找的是这一条」的指示，不承担选中语义——只描边不改填充，也不盖住标签。
+func (g *relGraph) drawLocateRing(gtx layout.Context) {
+	if g.hlID == "" || g.model == nil || g.sol == nil {
+		return
+	}
+	li := g.localOf(g.hlID)
+	if li < 0 {
+		return
+	}
+	left := g.hlUntil.Sub(gtx.Now)
+	if left <= 0 {
+		return
+	}
+	a := float64(left) / float64(relLocateFade)
+	if a > 1 {
+		a = 1
+	}
+	xs, ys := g.toScreen(g.sol.Pos[li])
+	box := g.nodeCardBox(g.vis.nodes[li], xs, ys).Inset(-gtx.Dp(unit.Dp(3)))
+	c := paperOf().brand
+	c.A = uint8(float64(c.A) * a)
+	path := clip.UniformRRect(box, gtx.Dp(unit.Dp(8))).Path(gtx.Ops)
+	paint.FillShape(gtx.Ops, c, clip.Stroke{Path: path, Width: float32(gtx.Dp(unit.Dp(2)))}.Op())
+}
+
+// relCardTint 节点卡底色 = 节点层色向**窗底色**靠拢（纯函数）。卡片因此「跟着节点走」：// 浅色主题下是同色系淡彩，深色主题下自动变深（同一个公式，两版都对）。
 func relCardTint(fill, bg color.NRGBA) color.NRGBA {
 	mix := func(f, b uint8) uint8 {
 		return uint8(float64(f)*relCardTintF + float64(b)*(1-relCardTintF))

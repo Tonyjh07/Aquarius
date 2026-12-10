@@ -105,6 +105,9 @@ type historyState struct {
 	btnSelExport, btnSelDel            widget.Clickable
 	// toast 窗内轻提示（复制 ID / 复制会话 ID 等的即时反馈）：帧尾渲染，约 2 秒后自动消失。
 	toast toastState
+	// search 左栏会话搜索（P4-4，history_search.go）：查询非空时结果列表替掉会话列表；
+	// 扫描在后台跑，结果按序号认领。
+	search histSearchState
 }
 
 // newHistoryState 构造 winHistory 帧状态并做首帧数据同步。
@@ -118,6 +121,7 @@ func newHistoryState(u *UI) *historyState {
 	}
 	// 问句区竖向可滚（layout.List 的零值轴是**横向**，不显式设会变成横滚 + 横向滚动条）。
 	st.cfm.promptList.List.Axis = layout.Vertical
+	st.search.list.List.Axis = layout.Vertical
 	st.sync(u)
 	return st
 }
@@ -242,6 +246,13 @@ func (st *historyState) dispatch(u *UI, gtx layout.Context) {
 	}
 	if st.btnExport.Clicked(gtx) {
 		st.requestExport(u)
+		return
+	}
+	// 搜索态（P4-4）：左栏已经换成结果列表，会话行与「选择」都不在屏上——只接搜索自己的
+	// 点击与范围切换，状态栏取景钮照常（画在屏上的钮没有理由失效）。
+	if st.searchOn(u) {
+		st.dispatchSearch(u, gtx)
+		st.dispatchView(u, gtx)
 		return
 	}
 	// 左栏底部「选择」钮：进批量选择态（D249）。

@@ -5,6 +5,7 @@ package uigui
 
 import (
 	"math"
+	"time"
 )
 
 // toScreen 世界（dp） → 屏幕（px）：screen = world × 有效缩放 + 视口平移。
@@ -322,7 +323,41 @@ const (
 	vaFitAll               // 装下整树（仅状态栏按钮；2026-10-19 撤掉图侧菜单项）
 	vaFocusLine            // 聚焦当前历史
 	vaFocusNode            // 聚焦当前节点
+	vaLocate               // 对准搜索命中的节点（P4-4；取景范围 = 节点 + 父）
 )
+
+// locate 对准某节点并记下高亮（P4-4 搜索跳转）：取景走 viewPending——与状态栏按钮同一条
+// 路（视场矩阵只在帧首刷新，当场算出来的平移量是本帧的旧值）；高亮按消息 ID 记，到期自擦。
+func (g *relGraph) locate(li int, now time.Time) {
+	if g.model == nil || li < 0 || li >= len(g.vis.nodes) {
+		return
+	}
+	g.locateIdx = li
+	g.viewPending = vaLocate
+	g.hlID = g.model.nodes[g.vis.nodes[li]].id
+	g.hlUntil = now.Add(relLocateFor)
+}
+
+// focusIndex 对准单个节点（P4-4）：取「节点 + 父」的盒（父给出它挂在哪条来路上），
+// 盒心居中、zoom 适配到 relLocateZoomMax。与三个聚焦域同一套规则，只是域不同。
+func (g *relGraph) focusIndex(li int) {
+	if g.sol == nil || g.lay == nil || li < 0 || li >= len(g.vis.nodes) {
+		return
+	}
+	idx := []int{li}
+	if p := g.geo[li].Parent; p >= 0 && p < len(g.vis.nodes) {
+		idx = append(idx, p)
+	}
+	b, ok := g.boxOf(idx)
+	if !ok {
+		g.focusAnchor()
+		return
+	}
+	g.zoom = g.zoomForBox(b, relLocateZoomMax)
+	g.z = g.zoom * g.dpx
+	g.centerBox(b)
+	g.fitFollow = false // 显式取景 = 用户选定的视场（同 focusScope 的小域分支）
+}
 
 // focusScope 对某片内容取盒并适配视口（D140：**zoom 一起适配**）。indices = 参与取景的
 // 本地索引（空 = 理论不可达，退化为整树）。

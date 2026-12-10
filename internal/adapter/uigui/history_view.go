@@ -20,6 +20,7 @@ import (
 // historyFrame winHistory 单帧：左栏 + 右图 + 状态栏（§15.7 常规窗，主题 Bg 铺底）。
 func historyFrame(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
 	st.sync(u)
+	st.syncSearch(gtx, u)
 	st.drainNodeAction(u, gtx)
 	st.drainFilePicks(u)
 	// Esc 退出选择态：选择态不是模态层（不铺 scrim），所以不夺焦点，只挂一条不限焦点的
@@ -28,6 +29,9 @@ func historyFrame(gtx layout.Context, th *material.Theme, u *UI, st *historyStat
 		st.drainSelKeys(gtx)
 	}
 	st.dispatch(u, gtx)
+	// 搜索跳转的定位在 dispatch 之后：同一会话的命中当帧就取景；跨会话的那条要等 /switch
+	// 的新快照回来（tryLocate 每帧看一次当前会话）。
+	st.tryLocate(gtx)
 	return layout.Stack{}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
 			paint.FillShape(gtx.Ops, paperOf().win,
@@ -46,7 +50,11 @@ func historyFrame(gtx layout.Context, th *material.Theme, u *UI, st *historyStat
 									// D159：左栏可收起——收起态只剩一条窄轨（展开钮），宽度让给关系图。
 									// 两态都读**本帧**的 st.leftCollapsed：钮在同帧 dispatch 里翻转，
 									// 故点一下当帧就换宽度，不等到下一帧。
+									// P4-4：搜索态放宽到 260dp——片段与时间在 200dp 里放不下。
 									w, body := histLeftColumnDp, histLeftColumn
+									if st.searchOn(u) {
+										w = histSearchColumnDp
+									}
 									if st.leftCollapsed {
 										w, body = histLeftRailDp, histLeftRail
 									}
