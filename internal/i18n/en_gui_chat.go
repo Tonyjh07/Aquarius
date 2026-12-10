@@ -198,6 +198,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.history.search_failed":        "{n} conversations could not be read",
 	"ui.history.search_more":          "Showing the first {n} hits",
 	"ui.history.search_hits":          "{n} hits",
+	"ui.history.search_title_hit":     "Title match",
 	"ui.history.time_now":             "just now",
 	"ui.history.time_minutes":         "{n} min ago",
 	"ui.history.time_hours":           "{n} h ago",

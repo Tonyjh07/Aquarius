@@ -391,11 +391,19 @@ func (st *historyState) searchScopeRow(gtx layout.Context, th *material.Theme) l
 	)
 }
 
-// searchResults 结果列表；一条都没有时按状态给空态（扫描中 / 没有匹配）。
+// searchResults 结果列表；一条都没有时结果区换成一句空态（扫描中不说「没有匹配」——
+// 那一趟还没有结论，说了就是提前判负）。
 func (st *historyState) searchResults(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	s := &st.search
 	if len(s.rows) == 0 {
-		return layout.Dimensions{}
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			if s.running {
+				return layout.Dimensions{}
+			}
+			l := material.Label(th, paperNoteSp(th), i18n.T("ui.history.search_empty"))
+			l.Color = paperOf().text3
+			return l.Layout(gtx)
+		})
 	}
 	return material.List(th, &s.list).Layout(gtx, len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
 		return st.searchRowItem(gtx, th, i)
@@ -403,10 +411,17 @@ func (st *historyState) searchResults(gtx layout.Context, th *material.Theme) la
 }
 
 // searchRowItem 一行结果：组头（标题 + 条数）或命中行（片段 + 相对时间）。点整行即跳转。
+//
+// 间距按行型分：组头之上留一档空（组与组之间要断开，否则上一组最后一条命中之后紧贴
+// 下一组标题，读成同一组里多了一条），组内命中之间只留半档。
 func (st *historyState) searchRowItem(gtx layout.Context, th *material.Theme, i int) layout.Dimensions {
 	r := st.search.rows[i]
+	top := unit.Dp(3)
+	if r.head && i > 0 {
+		top = unit.Dp(12)
+	}
 	return st.search.rowClick(i).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: unit.Dp(3), Bottom: unit.Dp(3), Left: unit.Dp(4), Right: unit.Dp(4)}.
+		return layout.Inset{Top: top, Bottom: unit.Dp(3), Left: unit.Dp(4), Right: unit.Dp(4)}.
 			Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				if r.head {
 					return histSearchHead(gtx, th, r)
@@ -438,6 +453,15 @@ func histSearchHead(gtx layout.Context, th *material.Theme, r histSearchRow) lay
 			l.MaxLines = 1
 			return l.Layout(gtx)
 		}))
+	} else {
+		// 只按标题命中的会话没有命中行可挂，在这里说清它凭什么是结果：否则这一行与
+		// 组内命中行同字号同色，读起来像一条没有片段的命中。
+		kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Label(th, paperMicroSp(th), i18n.T("ui.history.search_title_hit"))
+			l.Color = paperOf().text3
+			l.MaxLines = 1
+			return l.Layout(gtx)
+		}))
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, kids...)
 }
@@ -462,14 +486,13 @@ func histSearchHitRow(gtx layout.Context, th *material.Theme, r histSearchRow) l
 	})
 }
 
-// searchStatus 列表底部一行状态：扫描中 / 没有匹配 / 读盘失败 / 命中截断。
+// searchStatus 列表底部一行状态：扫描中 / 读盘失败 / 命中截断（「没有匹配」不在这里，
+// 它是结果区中央那句空态——两处都写就成了同一条消息的两个位置）。
 func (st *historyState) searchStatus(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	s := &st.search
 	var parts []string
 	if s.running {
 		parts = append(parts, i18n.T("ui.history.search_scanning"))
-	} else if len(s.rows) == 0 {
-		parts = append(parts, i18n.T("ui.history.search_empty"))
 	}
 	if s.failed > 0 {
 		parts = append(parts, i18n.Tf("ui.history.search_failed", "n", s.failed))

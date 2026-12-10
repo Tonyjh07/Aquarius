@@ -200,6 +200,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.history.search_failed":        "{n} 个会话读取失败",
 	"ui.history.search_more":          "只显示前 {n} 条命中",
 	"ui.history.search_hits":          "{n} 条",
+	"ui.history.search_title_hit":     "标题命中",
 	"ui.history.time_now":             "刚刚",
 	"ui.history.time_minutes":         "{n} 分钟前",
 	"ui.history.time_hours":           "{n} 小时前",
