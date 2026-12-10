@@ -183,8 +183,9 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 		// 设置窗「角色」页只读数据面（§5.17）：角色卡目录晚于 UI 就绪，故现取。
 		charView := newCharactersView(func() *characterfs.Store { return w.characters })
 		ui := uigui.New(uigui.Options{
-			Log:   w.logFrom,                          // D288：托盘 / 快捷键 / 图标 / 首帧的诊断走运行日志（不再直写 stdout）
-			Views: pluginViews{reg: w.pluginRegistry}, // D346：/plugin view 打开的面板（拉模式取帧）
+			Log:         w.logFrom,                          // D288：托盘 / 快捷键 / 图标 / 首帧的诊断走运行日志（不再直写 stdout）
+			StartupMark: w.markStartup,                      // startup.go：首帧揭示时回填，并在这里收总账
+			Views:       pluginViews{reg: w.pluginRegistry}, // D346：/plugin view 打开的面板（拉模式取帧）
 			// D347：插件自己声明的参数（设置窗「插件」页的分区表与提交）。
 			PluginSettings:      pluginSettings{reg: w.pluginRegistry},
 			PluginAdmin:         tierOneAdmin{w: w},

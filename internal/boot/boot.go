@@ -358,6 +358,11 @@ type wiring struct {
 	// lang 本次启动生效的界面语言（D275/§7.8）：bootstrap 定好后写进取词口，这里留一份
 	// 只读副本，供启动日志与诊断说话（前端取词直接走 i18n.T，不再传参）。
 	lang i18n.Lang
+	// startup 启动耗时观测（startup.go）：逐阶段时刻。UI 首帧那条来自界面 goroutine，
+	// 所以要带锁——它不是装配期单线程的产物。startupDone 保证总账只打一次：首帧与
+	// 无界面的前端各有一条收尾路径。
+	startup     startupMarks
+	startupDone atomic.Bool
 
 	// 本机密钥库（D151/D161）：secrets 装配根读链（库里没有才查同名环境变量）、
 	// secretsBin 库本体（界面明文密钥的写入口）。bootstrap 填（profileDir 一就位就有）。
@@ -479,6 +484,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// 注册为第一个 defer（后进先出 = 最后跑）：设置窗标记的「退出时删数据目录」
 	//（datadiradmin.go）必须等日志句柄、密钥库全部关完才动目录。
 	defer w.runPendingWipe()
+	w.stage("flags")
 	if err := w.bootstrap(f.data, f.profile, f.model, f.baseURL); err != nil {
 		if errors.Is(err, errFirstRun) {
 			return 0 // 首跑已写模板并打印指引（原契约：生成配置后重跑）
@@ -488,12 +494,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	// 运行日志（D276/§7.9）：profile 已定、目录已建，从这里起所有运行期事件都写入运行日志。
 	// 开不出文件不拦启动——Open 自己降级到 stderr 并记一条 warn。
+	w.stage("bootstrap")
 	if err := w.openLog(f.logLevel, f.logFmt); err != nil {
 		return w.abort("%v", err) // 级别/形态写错是用户能改的错，按启动失败报
 	}
 	defer w.log.Close()
 
 	// 端口装配：全部经端口契约注入（内置不享特权，D13）。
+	w.stage("log")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -503,14 +511,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return code
 	}
 
+	w.stage("wizard")
 	if err := w.assembleStores(ctx); err != nil {
 		return w.abort("%v", err)
 	}
+	w.stage("stores")
 	w.assembleAudio(ctx)
 	defer w.closeAudio()
+	w.stage("audio")
 	if err := w.buildLLMs(); err != nil {
 		return w.abort("%v", err)
 	}
+	w.stage("llm")
 	w.newUI(w.stdin, w.stdout) // D114：bootstrap 恢复控制台后可能已重绑（脱离→AllocConsole）
 	defer func() {
 		// 先停前端事件循环再写收尾换行：TUI 渲染器写同一 stdout，直接 Fprintln 会与
@@ -518,15 +530,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		_ = w.ui.Close()
 		fmt.Fprintln(w.stdout)
 	}()
+	w.stage("ui")
 	w.buildPresenter()
 	// 审计要先于确认链就位：决策模型的判定落在同一条 audit.log（D290）。开不出来只降级，
 	// 不拦启动——审计是旁路记录，进不去比少记几行严重得多。
+	w.stage("presenter")
 	w.openAudit()
 	defer w.audit.Close()
 	// 模型辅助决策（D290）：只在模型发起的那条链上，`off` / 没配全时原样透传。
+	w.stage("audit")
 	w.buildDecider()
 	// 逐次确认（§5.11 Confirmer 矩阵）与提问通道（D184）：默认都走前端交互面。
 	tc := toolChannelsFor(w.ui, w.unattended.Get, w.wrapDecide)
+	w.stage("decide")
 	if err := w.assembleTools(ctx, tc.toolConfirmer, tc.toolAsker); err != nil {
 		return w.abort("%v", err)
 	}
@@ -543,38 +559,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// 按自己的判断改文件。
 	defer w.delegateMgr.Close()
 	defer w.delegateWatch.Close()
+	w.stage("tools")
 	gen, err := w.stackDecorators(ctx)
 	if err != nil {
 		return w.abort("%v", err)
 	}
 	auditedRunner := decorate.AuditTool(w.runner, w.audit)
 	ids := systemIDGen{}
-	// D37：运行环境块（随 config 快照进 persona）——平台、终端形态与 TERM、特权沙盒目录。
-	runtimeEnv := w.runtimeEnv()
-	// 人格模块树（D144/S7）：Agent 兜底提示（每请求展开）与会话 persona（创建时展开，@env.date = 当天）。
-	personaSpec := w.cfg.promptSpec()
-	// HOST-1：宿主自述是内置模块 `@host`（默认人格引用它，用户自定义人格可引用或忽略）。
-	// 只写「这条构建里为真」的——写错比不写更糟，模型据此决定用图还是用文字、把结果塞
-	// 气泡还是写文件。渲染能力一栏按界面形态给（公式与图只在 GUI 里出像素）。
-	// HelpTool：host_help 已注册，末行指向它（HOST-2）。
-	personaSpec.Host = w.hostFacts()
-	personaSpec.Host.HelpTool = true
-	// 工作档位（MODE-1）：默认档与判据形态，词表外启动报错。形态在**建会话**时就定下——
-	// `@mode` 组里挂不挂三档判据由它决定（inline 只留共同前言），所以要赶在组合器之前。
-	modeTier, err := w.cfg.promptMode()
+	// 人格与工作档位（D37/D144/MODE-1）：整段抽到 persona_setup.go——run 贴着函数行数上限，
+	// 而这一段自成一体（运行环境块 + 模块树 + 两个组合器 + 档位校验）。
+	ps, err := w.buildPersona()
 	if err != nil {
 		return w.abort("%v", err)
-	}
-	modeForm, err := w.cfg.promptModeForm()
-	if err != nil {
-		return w.abort("%v", err)
-	}
-	personaSpec.ModeForm = modeForm
-	agentPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, nil)
-	sessPersona := app.NewPersonaComposer(personaSpec, runtimeEnv, systemClock{}.Now)
-	if _, missing := agentPersona.Compose(); len(missing) > 0 {
-		w.log.Warn(logging.Boot, "log.boot.persona_missing", "log.act.skip_missing",
-			"missing", missing)
 	}
 	// D204：采样参数快照（整链缺省 + 逐模型覆盖）——Agent 每轮按模型名现取。
 	w.sampling.Store(w.cfg.Model.samplingTables())
@@ -590,6 +586,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return w.abort("%v", err)
 	}
+	w.stage("decorators")
 	agent, err := app.New(
 		app.Deps{
 			LLM: gen, UI: w.presenter, IDs: ids, Clock: systemClock{},
@@ -597,7 +594,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			Characters: w.characters, // D294：世界书条目按会话绑的 slug 现取
 		},
 		app.Config{
-			Model: w.cfg.Model.Name, Persona: agentPersona, MaxTurns: w.cfg.Limits.MaxTurns,
+			Model: w.cfg.Model.Name, Persona: ps.agent, MaxTurns: w.cfg.Limits.MaxTurns,
 			CompactThreshold: manage.Threshold, MaxContextTokens: w.maxContextBudget(), // D177：取小
 			Manage:          manage,                                                          // context.manage：三态与参数（新键优先，旧阈值退为别名）
 			ToolOutputChars: w.cfg.Limits.ToolOutputChars,                                    // tool_first 据此再压一档
@@ -608,8 +605,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			ServerCaps:   w.cfg.Model.chainServerCaps(),
 			TitleEnabled: w.cfg.titleEnabled(),   // D309：标题由模型顺带生成（键缺失 = 开）
 			ClockMode:    clockMode,              // D317：装配根显式传（app 零值 = off）
-			ModeTier:     modeTier,               // MODE-1：默认工作档位（app 零值 = b）
-			ModeForm:     modeForm,               // MODE-1：判据落位（app 零值 = resident）
+			ModeTier:     ps.modeTier,            // MODE-1：默认工作档位（app 零值 = b）
+			ModeForm:     ps.modeForm,            // MODE-1：判据落位（app 零值 = resident）
 			ContextOff:   contextOff,             // context.disabled：键缺失 = 全开
 			ReadURL:      w.cfg.readURLEnabled(), // D310：本地抓不到正文时改由服务端读
 			// §5.17/D247：会话尾部指令（卡的 post_history_instructions）是否随每轮装配发出。
@@ -628,6 +625,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	w.runner.Add(agent.ContextCompactTool()) // 装配期注册（agent 依赖 runner，反向补注册）
 
 	// 插件宿主（M4，§6.4）：面刷新先备好（host 与 session 互依，经闭包后绑定）。
+	w.stage("agent")
 	w.newPluginHost(ctx, tc.confirmer)
 	// 记忆来源（D372）：必须在会话与插件启动之前定下来——/memory 是否隐藏、内置四工具
 	// 是否可见都读它；插件实例稍后由 startTierOne 注册进同一份路由器。
@@ -640,7 +638,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if ferr != nil {
 		return w.abort("%v", ferr)
 	}
-	w.sess, err = app.NewSession(ctx, w.sessionDeps(agent, ids, sessPersona, tc.confirmer,
+	w.sess, err = app.NewSession(ctx, w.sessionDeps(agent, ids, ps.sess, tc.confirmer,
 		filesUp, filesPurpose, filesTTL, w.version))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -658,10 +656,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	// 插件宿主启动（发现 + 授权 + 连接，软启动：单插件失败只记状态）；
 	// 退出时优雅关闭（§6.4 #4）。OnChange 已在 Start 内把工具/动态命令同步到位。
+	w.stage("session")
 	w.host.Start(ctx)
 	defer w.host.Close()
 	// 编译进二进制的插件按 config 恢复启停（键缺失 = 启用）。放在工具源与会话都就绪之后：
 	// 启用即挂工具源，挂不上就等于启用了却没有工具面。
+	w.stage("plugins")
 	w.startTierOne(ctx)
 
 	// 启动提示：GUI 做成 logo 悬浮 tips（§15.1，不入转写区、初始即空）；
@@ -669,8 +669,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if w.cfg.UI.Kind != "gui" {
 		w.ui.Say(i18n.T("cmd.boot.banner"))
 	}
+	w.stage("tier1")
 	w.reconcileAndReplay(ctx)
 	// replay 停止键中断后立刻要发的那句引导（D274）：有这句引导就不等用户再敲一遍。
+	w.stage("loop")
+	if w.cfg.UI.Kind != "gui" {
+		w.finishStartup() // 没有首帧可等：进主循环前就是「能用了」
+	}
 	return w.mainLoop(ctx)
 }
 

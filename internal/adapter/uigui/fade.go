@@ -528,6 +528,9 @@ func (u *UI) fadePresent(composed bool) {
 	if u.plat.Present(x, y, int32(u.frameSize.X), int32(u.frameSize.Y), u.fadeBuf, u.alpha) && u.revealPending.Swap(false) {
 		u.plat.RevealWindow(u.hwnd) // D78：首帧 ULW 已提交 → 揭示（显示 + 激活前台），首个可见帧带内容
 		u.representAfterShow()      // D88：揭示后可见态立即补提交（防 DWM 露 Gio 不透明表面）
+		if u.opts.StartupMark != nil {
+			u.opts.StartupMark("first_frame")
+		}
 	}
 }
 

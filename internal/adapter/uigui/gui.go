@@ -88,6 +88,9 @@ type Options struct {
 	// Log 运行日志出口（D288）：托盘、快捷键、图标、首帧上屏这些界面外的诊断走这里，
 	// 不再直写 stdout。nil = 不记（headless 测试与未注入的旧路径）。
 	Log port.Log
+	// StartupMark 启动耗时打点（startup.go）：窗口**首次揭示**时调一次。首帧是「用户真正能用的时刻」，
+	// 含窗口创建、字体测量与 GPU 首提交——装配根算不到这一段，只能由界面回填。nil = 不记。
+	StartupMark func(string)
 	// Views 插件面板供给面（D346）：`/plugin view` 打开次窗后由本窗拉帧。nil = 面板窗
 	// 打开也只会显示「没有内容」。
 	Views port.PluginViews
