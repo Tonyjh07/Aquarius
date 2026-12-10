@@ -3,7 +3,7 @@
 </p>
 
 # Aquarius
-<!-- docs-sync: 2026-12-08 @ c6c5096 -->
+<!-- docs-sync: 2026-12-10 @ e59f301 -->
 
 面向个人的 AI 助手。对话优先，支持图片、文档与语音输入，长期记忆以 markdown 文档存放，模型与工具均可替换。Go 编写，交付单个二进制。
 
@@ -42,6 +42,7 @@
 go build ./cmd/aquarius     # Windows 上产物为 aquarius.exe
 ./aquarius -version         # 版本、平台与 Go 版本
 ./aquarius                  # 首次运行生成 ~/.aquarius/
+./aquarius replay <会话ID>   # 看这个会话动过哪些文件、从历史里恢复（见开发指南）
 ```
 
 发版构建与质量门禁见[开发指南](docs/development.md)。
