@@ -273,6 +273,9 @@ func classify(modPath, importPath string) layer {
 		{modPath + "/internal/domain", layerDomain},
 		{modPath + "/internal/port", layerPort},
 		{modPath + "/internal/app", layerApp},
+		// replay 是应用层的独立模块（会话重放），与 app 同一套依赖方向：
+		// 只碰 domain / port / i18n，工具实例由装配根注入（不 import adapter）。
+		{modPath + "/internal/replay", layerApp},
 		{modPath + "/internal/adapter", layerAdapter},
 		{modPath + "/internal/plugin", layerPlugin},
 		{modPath + "/internal/i18n", layerI18n},
