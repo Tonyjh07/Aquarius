@@ -464,6 +464,11 @@ type wiring struct {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// `replay` 子命令在 flag 解析与摘控制台之前分流：它的全部输出就是终端上的几行字，
+	// 且只读会话目录——没有模型、没有 GUI、也没有需要装配的端口。
+	if isReplayCmd(args) {
+		return runReplay(args[1:], stdout, stderr)
+	}
 	f, code, done := parseFlags(args, stderr)
 	if done {
 		return code

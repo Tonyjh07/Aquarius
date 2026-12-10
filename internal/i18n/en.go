@@ -29,4 +29,5 @@ var enTexts = mergeTables(
 	enAdapterLLMTexts,
 	enAdapterGateTexts,
 	enGuiPlatformTexts,
+	enReplayTexts,
 )
