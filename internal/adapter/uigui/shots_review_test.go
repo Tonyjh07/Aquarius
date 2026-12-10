@@ -701,3 +701,144 @@ func shotModeChipExpanded(t *testing.T, path string) {
 	q.Frame(ops)
 	snapOps(t, path, w, h, ops)
 }
+
+// TestReviewShotsSearchUI P4-4 走查（默认跳过，AQ_SHOT=<目录> 时出图）：
+//
+//	AQ_SHOT=/c/Users/me/AppData/Local/Temp/shots go test ./internal/adapter/uigui -run TestReviewShotsSearchUI
+//
+// 左栏从「会话列表」整列换成「搜索结果」是本轮唯一的版面新增，断言只管行表与跳转对不对，
+// 排版塌了照样绿。走查点：260dp 里片段折不折、组头与命中行的层级差、范围两颗钮的落位、
+// 扫描中与空态各占一行还是多行、跳转后关系图取景的松紧与 1.8s 软环的可见度（浅色/深色）。
+func TestReviewShotsSearchUI(t *testing.T) {
+	dir := os.Getenv("AQ_SHOT")
+	if dir == "" {
+		t.Skip("设 AQ_SHOT=<目录> 才出图")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shotHistSearch(t, filepath.Join(dir, "p44-search-light.png"), false, p44HitSearcher())
+	shotHistSearch(t, filepath.Join(dir, "p44-search-dark.png"), true, p44HitSearcher())
+	shotHistSearch(t, filepath.Join(dir, "p44-search-none.png"), false, &fakeSearcher{})
+	shotHistScanning(t, filepath.Join(dir, "p44-search-scanning.png"))
+	shotHistJump(t, filepath.Join(dir, "p44-search-jump.png"))
+}
+
+// p44GatedSearcher 永不返回的搜索端口：扫描态（状态行「正在扫描」）只在这一瞬存在，
+// 用即时返回的替身截不到那一帧。
+type p44GatedSearcher struct{ gate chan struct{} }
+
+func (s *p44GatedSearcher) SearchConversations(ctx context.Context, _ port.SearchQuery) (port.SearchReport, error) {
+	select {
+	case <-s.gate:
+	case <-ctx.Done():
+	}
+	return port.SearchReport{}, nil
+}
+
+// p44HitSearcher 走查用的报告：乙组两条正文命中（一条几分钟前、一条昨天），甲只命中标题。
+func p44HitSearcher() port.SessionSearcher {
+	now := time.Now()
+	return &fakeSearcher{rep: port.SearchReport{Hits: []port.SearchHit{
+		{Conversation: "C2", Title: "周末排期", Message: "a1", Role: conversation.RoleAssistant,
+			Snippet: "…那家咖啡店下周涨价，周五之前把会员卡里的额度用完…", At: now.Add(-4 * time.Minute)},
+		{Conversation: "C2", Title: "周末排期", Message: "a2", Role: conversation.RoleAssistant,
+			Snippet: "…咖啡豆换成浅烘那款，水粉比按 1:15 调，别再用深烘…", At: now.Add(-26 * time.Hour)},
+		{Conversation: "C1", Title: "部署脚本的端口占用", Snippet: "部署脚本的端口占用",
+			At: now.Add(-3 * time.Second)},
+	}}}
+}
+
+// p44Hist 出图夹具：两条会话（当前 = 甲），关系图用 7 节点固定快照，搜索端口可替换。
+func p44Hist(t *testing.T, dark bool, search port.SessionSearcher) (*UI, *historyState) {
+	t.Helper()
+	list := fakeLister{
+		{ID: "C1", Title: "部署脚本的端口占用", Messages: 6, Current: true},
+		{ID: "C2", Title: "周末排期", Messages: 9},
+	}
+	u := newHistUI(fakeRelTree{g: relFixtureGraph()}, list)
+	u.wins = newWinHost(nil)
+	if dark {
+		u.applyTheme("dark")
+	} else {
+		restoreLight(t)
+		u.applyTheme("light")
+	}
+	u.opts.Search = search
+	return u, newHistoryState(u)
+}
+
+// shotHistFrames 出图帧循环（900×620dp @2x）：prep 在每帧排版前调用，返回 true 表示
+// 这一帧就是落盘的那张。
+func shotHistFrames(t *testing.T, path string, u *UI, st *historyState, prep func(i int) bool) {
+	t.Helper()
+	q := new(input.Router)
+	var ops *op.Ops
+	for i := 0; ; i++ {
+		last := prep != nil && prep(i)
+		gtx, o := shotGtx(q.Source(), 900, 620)
+		historyFrame(gtx, u.th, u, st)
+		q.Frame(o)
+		ops = o
+		if last {
+			break
+		}
+		if i > 600 {
+			t.Fatal("出图帧循环没有收敛")
+		}
+	}
+	snapOps(t, path, 900*shotScale, 620*shotScale, ops)
+}
+
+// shotHistSearch 搜索结果整列出图：查询「咖啡」→ 后台扫描回投 → 结果按会话分组。
+func shotHistSearch(t *testing.T, path string, dark bool, search port.SessionSearcher) {
+	t.Helper()
+	u, st := p44Hist(t, dark, search)
+	st.filt.SetText("咖啡")
+	shotHistFrames(t, path, u, st, func(int) bool {
+		if !st.search.running && len(st.search.rows) > 0 {
+			return true // 结果已经摊在行表上，这一帧就是要看的样子
+		}
+		if !st.search.running && st.search.seq > 1 {
+			return true // 扫完了、一条没中 → 空态
+		}
+		st.search.editAt = time.Now().Add(-time.Second) // 把去抖拨到已到期
+		return false
+	})
+}
+
+// shotHistScanning 扫描态出图：端口卡住不回，状态行停在「正在扫描」。
+func shotHistScanning(t *testing.T, path string) {
+	t.Helper()
+	gate := make(chan struct{})
+	u, st := p44Hist(t, false, &p44GatedSearcher{gate: gate})
+	st.filt.SetText("咖啡")
+	shotHistFrames(t, path, u, st, func(int) bool {
+		if st.search.running {
+			return true
+		}
+		st.search.editAt = time.Now().Add(-time.Second)
+		return false
+	})
+	close(gate) // 放走卡住的协程
+}
+
+// shotHistJump 跳转后出图：左栏回到会话列表，右图取景到命中节点并带 1.8s 软环。
+func shotHistJump(t *testing.T, path string) {
+	t.Helper()
+	u, st := p44Hist(t, false, p44HitSearcher())
+	st.filt.SetText("咖啡")
+	shotHistFrames(t, path, u, st, func(int) bool {
+		return !st.search.running && len(st.search.rows) > 0
+	})
+	st.search.rowClick(1).Click() // 乙组头之后的第一条命中
+	shotHistFrames(t, path, u, st, func(i int) bool {
+		if i == 1 { // 首帧投 /switch 并清空查询，次帧起按新快照定位
+			u.opts.Lister = fakeLister{
+				{ID: "C1", Title: "部署脚本的端口占用", Messages: 6},
+				{ID: "C2", Title: "周末排期", Messages: 9, Current: true},
+			}
+		}
+		return i >= 3
+	})
+}
