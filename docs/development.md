@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-05 @ 1ccdd33 -->
+<!-- docs-sync: 2026-12-10 @ 7a68020 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -351,6 +351,11 @@ testy 会往会话 `cwd` 写 `testy-write.txt`，用临时目录跑。
   日志包）。事件 key 后面紧跟行动 key（`log.act.*`），五段缺一段 `internal/logging/lock_test.go`
   就失败；`fmt.Fprint*(…stderr…)` 也过不了那把锁（白名单只有 `fatal`、向导取消报因、TUI 崩溃
   兜底与本包自己）。
+- **看资源占用**：`AQ_PERF_LOG=<文件路径>` 启动，每 5 秒往该文件写一行——帧率、单帧耗时、
+  分配率、GC 次数与 CPU 占比、`heapInuse` / `heapLive` / `sys`、goroutine 数（D386）。默认
+  关闭，不开时零开销；只读 runtime 指标，不碰界面状态。现场「挂久了变卡」「内存涨到过 GB」
+  先拿这份曲线定位，别靠任务管理器猜：帧率非零 = 有东西在唤帧，分配率高 = 每帧重建太狠，
+  GC 占比高 = 堆贴着上限，goroutine 只涨不落 = 有循环没退出。
 
 ## 发版构建
 
