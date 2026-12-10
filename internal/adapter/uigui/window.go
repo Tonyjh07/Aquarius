@@ -165,6 +165,7 @@ type drawShape struct {
 // 库内调用会把装配根卡死。
 func (u *UI) runWindow(w *app.Window) {
 	defer close(u.done)
+	startPerfWatch()         // AQ_PERF_LOG：现场性能自省（默认关闭，零开销）
 	u.plat.SetMainRun(w.Run) // 修改性原生调用统一走窗口线程（§15.6 铁律 1）
 	decorated := !u.plat.NativeWindowControl()
 	w.Option(
@@ -220,6 +221,8 @@ func (u *UI) runWindow(w *app.Window) {
 //   - `e.Frame` 保留（事件路由 / IME / vblank 帧节奏，其画面被 ULW 位图覆盖）；
 //   - ULW 殿后提交（主窗 HWND，SourceConstantAlpha = u.alpha）。
 func (u *UI) frame(gtx layout.Context, submit func()) {
+	pt := perfBegin()
+	defer perfEnd(pt)
 	// D90 咽喉点（§15.8）：缩放只在此一处进布局——layout 与 fadeCompose 二次调用都
 	// 消费 frameMetric（已缩放），不会重复缩放；窗口 px 画布与 Constraints 不动。
 	gtx.Metric = u.zoomedMetric(gtx.Metric)
