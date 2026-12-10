@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-08 @ 6b1cc77 -->
+<!-- docs-sync: 2026-12-10 @ 947e90d -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2225,6 +2225,20 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
   的开关与「已改 N 处」读这一对：`active` = 在树编辑会话里、`edits` = 未保存的改挂处数（0 = 不脏）。
   仍只读：**进出只有 `/tree-edit` 一条路径**，UI 不自己记状态（两份状态一分叉，就会出现
   「开关说开着、内核说没有」的界面）。每次打开会话窗都是关闭态——模式不写入磁盘。
+- **跨会话搜索（D385）**：增 `port.SessionSearcher{SearchConversations(ctx, SearchQuery)
+  (SearchReport, error)}` —— 历史窗左栏的搜索数据面，标题与正文一起扫，与 `/search` **同一份
+  扫描口径**（正文 = `text`/`doc` 分片，思考与工具分片不作命中来源；不建索引、不改存储格式、
+  不引全文检索引擎）。`SearchQuery{Text, Only, Limit}`：`Text` 子串匹配、不分大小写（缺省口径）；
+  `Only` 非空 = 只搜这一条会话（界面的「只看当前会话」），空 = 全部；`Limit` 0 = 端口缺省上限
+  100，标题命中与正文命中**合计**计数。`SearchHit{Conversation, Title, Message, Role, Snippet,
+  At}`：`Message` 空 = 整条会话按标题命中（界面只切会话、不定位节点，`Snippet` = 标题、
+  `At` = 会话 `UpdatedAt`），否则 `At` = 该消息 `CreatedAt`、`Snippet` = 命中处前后各留一段的
+  截断片段（两端补省略号）。`SearchReport{Hits, Failed, More}`：`Failed` = 装载失败被跳过的
+  会话数（不中断整次搜索）、`More` = 被上限截掉的命中数（只给「还有」，不保证精确）。
+  **与 `SessionLister` 的「快照读」不是一类**：本端口做 store I/O，**必须由调用方放进后台
+  goroutine**，帧循环里直接调就是让输入跟着扫盘卡顿；实现方一律走存储装载、**不读当前会话的
+  内存态**（那是应用层单一可变字段，后台读即竞态）。只读、无变更入口；回收站里的会话不参与
+  （会话清单本身就不返回）。
 - **实现**：`*app.Session` 实现该端口（**首个 app 侧端口实现**；方向合法 —— adapter 与 app
   同依赖 port，本端口消费方是 UI 适配器、实现方是 app，与 llm/store 反向）。
 - **并发**：Session 内维护**不可变快照**（整树 → `map[MessageID]BranchInfo`），树变更后
