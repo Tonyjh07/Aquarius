@@ -63,6 +63,11 @@ var testDataLiterals = map[string][]string{
 	"internal/boot/decisions_index_test.go": {"- **状态**："},
 	// D351 面板窗：窗标题取插件声明，是被测对象（换界面语言也还是插件给的那串）。
 	"internal/adapter/uigui/winmgr_view_test.go": {"记忆树"},
+	// P4-4 搜索端口：断言的这些串都是会话标题与用户消息正文（searchSeed 夹具写进 memStore
+	// 的用户数据），搜索命中靠它们本身，不随界面语言变。
+	"internal/app/search_port_test.go": {
+		"闲聊", "工作备忘", "量子", "聊到量子隧穿", "楼下咖啡店明天涨价", "咖啡",
+	},
 	// D347 设置页：分区标题、说明与用户提交的正文都是**被测对象**——它们由插件声明或
 	// 由测试当作用户输入写进去，不随宿主界面语言变（插件自己带 zh/en 两套）。
 	"internal/adapter/plugingo/settings_test.go":           {"回忆", "token 数"},

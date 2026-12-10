@@ -103,6 +103,20 @@ func (l sessionList) List() []port.SessionSummary {
 	return s.List()
 }
 
+// sessionSearch 跨会话搜索只读端口的装配侧代理（P4-4）：Session 构造晚于 UI，故经原子槽
+// 间接取用；未就绪返回空结果（界面显示「没有匹配」而不是报错）。
+type sessionSearch struct{ p *atomic.Pointer[app.Session] }
+
+var _ port.SessionSearcher = sessionSearch{}
+
+func (q sessionSearch) SearchConversations(ctx context.Context, query port.SearchQuery) (port.SearchReport, error) {
+	s := q.p.Load()
+	if s == nil {
+		return port.SearchReport{}, nil
+	}
+	return s.SearchConversations(ctx, query)
+}
+
 // sessionCommands 命令清单只读视图的装配侧代理（D103/S2b-1）：Session 构造晚于 UI，
 // 故经原子槽间接取用；未就绪返回空清单（补全浮层不出现）。
 type sessionCommands struct{ p *atomic.Pointer[app.Session] }
