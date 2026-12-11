@@ -221,7 +221,7 @@ func sessionAdminCommands() []commandEntry {
 			Run: (*Session).execFork},
 		{Names: []string{"trash"}, Usage: "cmd.trash.usage", Desc: "cmd.trash.desc",
 			Params: []port.CommandParam{
-				{Name: "cmd.trash.p1.name", Kind: port.ParamChoice, Values: []string{"restore", "empty"}, Desc: "cmd.trash.p1.desc"},
+				{Name: "cmd.trash.p1.name", Kind: port.ParamChoice, Values: []string{"restore", "delete", "empty"}, Desc: "cmd.trash.p1.desc"},
 				{Name: "cmd.trash.p2.name", Kind: port.ParamText, Repeatable: true, Desc: "cmd.trash.p2.desc"},
 			},
 			Run: (*Session).execTrash},

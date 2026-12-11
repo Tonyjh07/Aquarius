@@ -229,7 +229,9 @@ func (s *Session) execRmconv(ctx context.Context, cmd port.Command) (string, err
 	for i, id := range targets {
 		titles[i] = s.conversationTitle(ctx, id)
 	}
-	prompt := rmconvPrompt(targets, titles)
+	// 有没有回收站决定确认句说什么：未接入的存储是硬删，句子不能许诺「可以恢复」。
+	ts := s.trashStore()
+	prompt := rmconvPrompt(targets, titles, ts != nil)
 	ans, err := s.confirmer.Confirm(ctx, port.ConfirmRequest{Origin: port.OriginCommand, Prompt: prompt})
 	if err != nil {
 		return "", wrapSession("err.confirm_delete_conversation", err)
@@ -241,7 +243,6 @@ func (s *Session) execRmconv(ctx context.Context, cmd port.Command) (string, err
 		return i18n.Tf("tree.rmconv.canceled_many", "n", len(targets)), nil
 	}
 	deletingCurrent := false
-	ts := s.trashStore()
 	for _, id := range targets {
 		if id == s.cur.ID {
 			deletingCurrent = true
@@ -288,12 +289,20 @@ func (s *Session) execRmconv(ctx context.Context, cmd port.Command) (string, err
 }
 
 // rmconvPrompt 删除确认句：单个与多批两种说法，多批时列标题让用户确认删的是哪几个。
-func rmconvPrompt(ids []conversation.ID, titles []string) string {
+// intoTrash = 删除真的落进回收站（未接入的存储是硬删，说「可恢复」就是骗人）。
+func rmconvPrompt(ids []conversation.ID, titles []string, intoTrash bool) string {
 	if len(ids) == 1 {
-		return i18n.Tf("tree.rmconv.prompt", "id", ids[0], "title", titles[0])
+		if intoTrash {
+			return i18n.Tf("tree.rmconv.prompt", "id", ids[0], "title", titles[0])
+		}
+		return i18n.Tf("tree.rmconv.prompt_permanent", "id", ids[0], "title", titles[0])
 	}
 	var b strings.Builder
-	b.WriteString(i18n.Tf("tree.rmconv.prompt_many", "n", len(ids)))
+	if intoTrash {
+		b.WriteString(i18n.Tf("tree.rmconv.prompt_many", "n", len(ids)))
+	} else {
+		b.WriteString(i18n.Tf("tree.rmconv.prompt_many_permanent", "n", len(ids)))
+	}
 	for i, id := range ids {
 		fmt.Fprintf(&b, "\n%s", i18n.Tf("tree.rmconv.prompt_item", "id", id, "title", titles[i]))
 	}

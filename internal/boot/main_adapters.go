@@ -117,6 +117,20 @@ func (q sessionSearch) SearchConversations(ctx context.Context, query port.Searc
 	return s.SearchConversations(ctx, query)
 }
 
+// sessionTrash 回收站只读端口的装配侧代理（TRASHUI）：与 sessionList 同款——Session 构造
+// 晚于 UI，经原子槽间接取用；未就绪返回空表（回收站视图显示空态）。
+type sessionTrash struct{ p *atomic.Pointer[app.Session] }
+
+var _ port.TrashLister = sessionTrash{}
+
+func (t sessionTrash) Trash() []port.TrashEntry {
+	s := t.p.Load()
+	if s == nil {
+		return nil
+	}
+	return s.Trash()
+}
+
 // sessionCommands 命令清单只读视图的装配侧代理（D103/S2b-1）：Session 构造晚于 UI，
 // 故经原子槽间接取用；未就绪返回空清单（补全浮层不出现）。
 type sessionCommands struct{ p *atomic.Pointer[app.Session] }

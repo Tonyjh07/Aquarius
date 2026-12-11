@@ -14,6 +14,8 @@ package uigui
 // settings_page.go 的 settingsPages 与本文件。
 
 import (
+	"math"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -229,12 +231,20 @@ func logFileMeta(file port.LogFile) string {
 }
 
 // logFileSize 人类可读大小（与导出回执同一套进位，只到 MB：日志单文件上限 4 MiB）。
+//
+// KB / MB 档保留一位小数：默认的浮点打印会给出 `3.896484375 MB` 这种长度，日志页与
+// 回收站的占用行都在窄栏里，读不动；而写成整数又会把 1.4 MB 显示成 1 MB。
 func logFileSize(n int64) string {
 	switch {
 	case n >= 1<<20:
-		return i18n.Tf("ui.page.logs.size_mb", "n", float64(n)/(1<<20))
+		return i18n.Tf("ui.page.logs.size_mb", "n", round1(float64(n)/(1<<20)))
 	case n >= 1<<10:
-		return i18n.Tf("ui.page.logs.size_kb", "n", float64(n)/(1<<10))
+		return i18n.Tf("ui.page.logs.size_kb", "n", round1(float64(n)/(1<<10)))
 	}
 	return i18n.Tf("ui.page.logs.size_bytes", "n", n)
+}
+
+// round1 保留一位小数（进位档的显示精度）。
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
 }

@@ -66,6 +66,51 @@ func TestReviewShots(t *testing.T) {
 	shotOverlayPartsImages(t, filepath.Join(dir, "overlay-parts-images.png"), false)
 	shotImageViewSave(t, filepath.Join(dir, "image-save-light.png"), false)
 	shotImageViewSave(t, filepath.Join(dir, "image-save-dark.png"), true)
+	// TRASHUI：左栏底部的回收站入口、回收站视图（浅/深）、空态、超过占用阈值时的提示。
+	shotHistTrashEntry(t, filepath.Join(dir, "trash-entry.png"), false)
+	shotHistTrash(t, filepath.Join(dir, "trash-light.png"), false, trashFixture())
+	shotHistTrash(t, filepath.Join(dir, "trash-dark.png"), true, trashFixture())
+	shotHistTrash(t, filepath.Join(dir, "trash-empty.png"), false, nil)
+	shotHistTrash(t, filepath.Join(dir, "trash-full.png"), false, trashManyFixture())
+}
+
+// p45Hist 回收站视图出图用的历史窗：会话列表照常 + 回收站数据面。
+func p45Hist(t *testing.T, dark bool, entries []port.TrashEntry) (*UI, *historyState) {
+	t.Helper()
+	u, st := p44Hist(t, dark, nil)
+	u.opts.Trash = fakeTrash(entries)
+	st.sync(u)
+	return u, st
+}
+
+// shotHistTrashEntry 会话列表态的左栏底部（「选择」在左、「回收站」在右的新入口）。
+func shotHistTrashEntry(t *testing.T, path string, dark bool) {
+	t.Helper()
+	u, st := p45Hist(t, dark, trashFixture())
+	shotHistFrames(t, path, u, st, func(i int) bool { return i >= 2 })
+}
+
+// shotHistTrash 回收站视图整列出图（真实条目 / 空态 / 超过阈值）。
+func shotHistTrash(t *testing.T, path string, dark bool, entries []port.TrashEntry) {
+	t.Helper()
+	u, st := p45Hist(t, dark, entries)
+	st.enterTrash()
+	shotHistFrames(t, path, u, st, func(i int) bool { return i >= 2 })
+}
+
+// trashManyFixture 超过占用阈值的一列（21 条 = 条数阈值之上）：看底部那句清理提示。
+func trashManyFixture() []port.TrashEntry {
+	out := make([]port.TrashEntry, 0, histTrashWarnCount+1)
+	for i := 0; i < histTrashWarnCount+1; i++ {
+		out = append(out, port.TrashEntry{
+			ID:        conversation.ID("T" + string(rune('A'+i%26))),
+			Title:     "第 " + string(rune('1'+i%9)) + " 次试跑的会话",
+			MessageN:  2 + i,
+			Bytes:     int64(180+i) << 10,
+			DeletedAt: time.Date(2026, 12, 11, 15, i%60, 0, 0, time.Local),
+		})
+	}
+	return out
 }
 
 // shotImageViewSave 图片预览窗带「另存为」与结果行的出图（浅色/深色）。
@@ -829,7 +874,13 @@ func shotHistJump(t *testing.T, path string) {
 	u, st := p44Hist(t, false, p44HitSearcher())
 	st.filt.SetText("咖啡")
 	shotHistFrames(t, path, u, st, func(int) bool {
-		return !st.search.running && len(st.search.rows) > 0
+		if !st.search.running && len(st.search.rows) > 0 {
+			return true
+		}
+		// 与 shotHistSearch 同一手法：把去抖拨到已到期。不靠「帧耗时累积刚好过 280ms」
+		// ——那件事在快机器上不成立（每帧几毫秒、600 帧也到不了 280ms），出图会随机不收敛。
+		st.search.editAt = time.Now().Add(-time.Second)
+		return false
 	})
 	st.search.rowClick(1).Click() // 乙组头之后的第一条命中
 	shotHistFrames(t, path, u, st, func(i int) bool {

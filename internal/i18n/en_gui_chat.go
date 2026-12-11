@@ -183,6 +183,17 @@ var enGuiChatTexts = map[string]string{
 	"ui.history.new_session": "New session",
 	"ui.history.row_meta":    "{time} · {n} messages",
 
+	// Trash view (TRASHUI)
+	"ui.history.trash":           "Trash",
+	"ui.history.trash_back":      "Back",
+	"ui.history.trash_empty_btn": "Empty",
+	"ui.history.trash_blank":     "The trash is empty",
+	"ui.history.trash_meta":      "{n} messages · deleted {when}",
+	"ui.history.trash_restore":   "Restore",
+	"ui.history.trash_purge":     "Delete forever",
+	"ui.history.trash_size":      "{n} entries · {size}",
+	"ui.history.trash_warn":      "The trash takes up a lot of space; consider cleaning it up",
+
 	"ui.history.export_selected_title": "Export selected sessions",
 	"ui.history.select_empty":          "No sessions to select (create or import one first)",
 	"ui.history.select_all":            "Select all",

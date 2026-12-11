@@ -175,12 +175,12 @@ var zhCmdTexts = map[string]string{
 	"cmd.fork.p2.desc": "新会话的标题；不给就沿用原会话标题",
 
 	// /trash
-	"cmd.trash.desc":    "会话回收站：无参列出；restore 还原回原 ID；empty 清空（二次确认）",
-	"cmd.trash.usage":   "[restore <id 前缀>… | empty]",
+	"cmd.trash.desc":    "会话回收站：无参列出；restore 还原回原 ID；delete 彻底删除；empty 清空（后两者二次确认）",
+	"cmd.trash.usage":   "[restore <id 前缀>… | delete <id 前缀>… | empty]",
 	"cmd.trash.p1.name": "<动作>",
-	"cmd.trash.p1.desc": "restore 还原（后跟会话 id，可多个）；empty 清空整个回收站（二次确认）；缺省只列出",
+	"cmd.trash.p1.desc": "restore 还原（后跟会话 id，可多个）；delete 彻底删除（二次确认，删除后不可恢复）；empty 清空整个回收站（二次确认）；缺省只列出",
 	"cmd.trash.p2.name": "<id 前缀>",
-	"cmd.trash.p2.desc": "要还原的会话 id 唯一前缀；可给多个（仅 restore 用）",
+	"cmd.trash.p2.desc": "要还原或彻底删除的会话 id 唯一前缀；可给多个（restore / delete 用）",
 
 	// /compact
 	"cmd.compact.desc": "触发上下文压缩（把较早的往来压成一条摘要）",

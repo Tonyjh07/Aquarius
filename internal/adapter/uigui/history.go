@@ -108,6 +108,16 @@ type historyState struct {
 	// search 左栏会话搜索（P4-4，history_search.go）：查询非空时结果列表替掉会话列表；
 	// 扫描在后台跑，结果按序号认领。
 	search histSearchState
+	// trash 回收站视图（TRASHUI，history_trash.go）：trashOn = 左栏此刻显示回收站而不是
+	// 会话列表；trashRows = 上帧读到的回收站快照；trashList 是它自己的滚动位（两态各自的
+	// 滚动位置不互相污染）。帧态、不落盘——回收站是一次查看，不是配置。
+	trashOn   bool
+	trashRows []port.TrashEntry
+	trashList widget.List
+	trashActs []trashRowBtns
+	// btnTrash 左栏底部「回收站」入口；btnTrashBack / btnTrashEmpty 是视图内的「返回」与
+	// 「清空」（清空只投命令，确认在内核）。
+	btnTrash, btnTrashBack, btnTrashEmpty widget.Clickable
 }
 
 // newHistoryState 构造 winHistory 帧状态并做首帧数据同步。
@@ -122,6 +132,7 @@ func newHistoryState(u *UI) *historyState {
 	// 问句区竖向可滚（layout.List 的零值轴是**横向**，不显式设会变成横滚 + 横向滚动条）。
 	st.cfm.promptList.List.Axis = layout.Vertical
 	st.search.list.List.Axis = layout.Vertical
+	st.trashList.List.Axis = layout.Vertical
 	st.sync(u)
 	return st
 }
@@ -180,6 +191,11 @@ func (st *historyState) sync(u *UI) {
 	}
 	if u.opts.Lister != nil {
 		st.sessions = u.opts.Lister.List()
+	}
+	// 回收站快照每帧取（与会话列表同款：快照读、无锁）。恢复 / 彻底删除 / 清空都由内核
+	// 在 Handle 末尾重发快照，本窗下一帧自然看到新条目——界面不自己维护这一列。
+	if u.opts.Trash != nil {
+		st.trashRows = u.opts.Trash.Trash()
 	}
 	st.applyFilter()
 }
@@ -253,6 +269,17 @@ func (st *historyState) dispatch(u *UI, gtx layout.Context) {
 	if st.searchOn(u) {
 		st.dispatchSearch(u, gtx)
 		st.dispatchView(u, gtx)
+		return
+	}
+	// 回收站视图（TRASHUI）：左栏换成一列可恢复的会话，只接它自己的三处动作与取景钮。
+	if st.trashOn {
+		st.dispatchTrash(u, gtx)
+		st.dispatchView(u, gtx)
+		return
+	}
+	// 左栏底部「回收站」入口（TRASHUI）：没有回收站端口时这颗钮不画（见 histLeftColumn）。
+	if st.btnTrash.Clicked(gtx) {
+		st.enterTrash()
 		return
 	}
 	// 左栏底部「选择」钮：进批量选择态（D249）。

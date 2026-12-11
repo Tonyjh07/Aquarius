@@ -95,7 +95,9 @@ func TestRmconvDeletesSeveralInOneConfirm(t *testing.T) {
 	if len(conf.asked) != 1 {
 		t.Fatalf("确认次数 = %d, want 1（一次确认删一批）", len(conf.asked))
 	}
-	wantPrompt := i18n.Tf("tree.rmconv.prompt_many", "n", 2)
+	// 这个夹具用内存替身（没接回收站），所以确认句走「删除不可恢复」那一套；
+	// 接了回收站的说法由 session_cmd_trash_test.go 的用例锁。
+	wantPrompt := i18n.Tf("tree.rmconv.prompt_many_permanent", "n", 2)
 	for i, id := range del {
 		wantPrompt += "\n" + i18n.Tf("tree.rmconv.prompt_item", "id", id, "title", delTitles[i])
 	}
@@ -186,7 +188,8 @@ func TestRmconvCurrentWithBatchSkipsDeleted(t *testing.T) {
 	}
 }
 
-// TestRmconvSingleKeepsOldWording 单个 ID 的用法与回执与今天逐字相同。
+// TestRmconvSingleKeepsOldWording 单个 ID 的用法与回执与今天逐字相同；确认句按「有没有
+// 回收站」分两套说法——这个夹具没接回收站，说的是「删除不可恢复」。
 func TestRmconvSingleKeepsOldWording(t *testing.T) {
 	s, store, conf := newBatchSession(t, "甲")
 	other := conversation.ID("conv-other")
@@ -203,8 +206,8 @@ func TestRmconvSingleKeepsOldWording(t *testing.T) {
 	if len(conf.asked) != 1 {
 		t.Fatalf("确认次数 = %d, want 1", len(conf.asked))
 	}
-	if want := i18n.Tf("tree.rmconv.prompt", "id", string(other), "title", "别的"); !strings.Contains(conf.asked[0].prompt, want) {
-		t.Fatalf("确认句 = %+v, want %q（单个会话的老说法）", conf.asked, want)
+	if want := i18n.Tf("tree.rmconv.prompt_permanent", "id", string(other), "title", "别的"); !strings.Contains(conf.asked[0].prompt, want) {
+		t.Fatalf("确认句 = %+v, want %q（未接入回收站）", conf.asked, want)
 	}
 }
 

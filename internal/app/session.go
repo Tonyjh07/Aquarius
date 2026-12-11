@@ -345,6 +345,9 @@ type Session struct {
 	// sessions 会话列表只读快照（D120⑥，S3 左栏）：与 tree/facts 同组发布点原子发布，
 	// UI 经 List 无锁读（见 sessionlist.go）。
 	sessions atomic.Pointer[sessionSnapshot]
+	// trashSnap 回收站只读快照（TRASHUI/D389）：同组发布点原子发布，历史窗回收站视图
+	// 经 Trash 无锁读（见 trashlist.go）。
+	trashSnap atomic.Pointer[trashSnapshot]
 	// resumed 本次启动是否恢复了既有会话（NewSession 走 Load 分支）；
 	// ReplayHistory 仅在恢复时回放（新建会话无历史可回放，D40/§7.4）。
 	resumed bool
@@ -497,6 +500,7 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
 	s.publishFacts(ctx) // D82/§7.6：事实快照同组发布（恢复会话首帧 tooltip 即可用）
 	s.publishSessions(ctx)
+	s.publishTrash(ctx)
 	return s, nil
 }
 
@@ -625,6 +629,7 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 	defer s.publishTree()
 	defer s.publishFacts(ctx)
 	defer s.publishSessions(ctx)
+	defer s.publishTrash(ctx)
 	// D167 排空点③：空闲唤醒不是用户输入——先做驱动式排空（触发型注入自己跑一轮），
 	// 不追加 user 节点。必须排在下面的普通排空之前，否则报告会先被实现成未触发。
 	if in.Wake {

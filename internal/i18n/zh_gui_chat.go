@@ -185,6 +185,17 @@ var zhGuiChatTexts = map[string]string{
 	"ui.history.new_session": "新会话",
 	"ui.history.row_meta":    "{time} · {n} 条",
 
+	// 回收站视图（TRASHUI）
+	"ui.history.trash":           "回收站",
+	"ui.history.trash_back":      "返回",
+	"ui.history.trash_empty_btn": "清空",
+	"ui.history.trash_blank":     "回收站是空的",
+	"ui.history.trash_meta":      "{n} 条 · 删除于 {when}",
+	"ui.history.trash_restore":   "恢复",
+	"ui.history.trash_purge":     "彻底删除",
+	"ui.history.trash_size":      "{n} 条 · 占用 {size}",
+	"ui.history.trash_warn":      "回收站占用偏大，建议清理",
+
 	"ui.history.export_selected_title": "导出选中的会话",
 	"ui.history.select_empty":          "没有会话可选（先新建或导入一个）",
 	"ui.history.select_all":            "全选",

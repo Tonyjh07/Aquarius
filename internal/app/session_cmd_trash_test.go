@@ -13,6 +13,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/storejson"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // newTrashSession 会话存储用真 storejson（回收站动作都是目录改名，内存替身做不出来）：
@@ -199,6 +200,141 @@ func TestTrashEmptyNeedsConfirm(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(trash, "甲.memory.md")); !os.IsNotExist(err) {
 		t.Fatalf("memory file must go with the entry: %v", err)
+	}
+}
+
+// TestRmconvPromptPromisesRestore 接了回收站时，删除确认句要写清「可以从回收站恢复」——
+// 用户最需要这句话的地方就是按下删除前的那一屏。
+func TestRmconvPromptPromisesRestore(t *testing.T) {
+	s, _, _, _, conf := newTrashSession(t, "甲", "乙")
+	conf.asked = nil
+	if _, err := handleCmd(s, "rmconv", "甲"); err != nil {
+		t.Fatalf("rmconv: %v", err)
+	}
+	if len(conf.asked) != 1 {
+		t.Fatalf("确认次数 = %d, want 1", len(conf.asked))
+	}
+	if want := i18n.Tf("tree.rmconv.prompt", "id", "甲", "title", "甲"); !strings.Contains(conf.asked[0].prompt, want) {
+		t.Fatalf("确认句 = %q, want %q", conf.asked[0].prompt, want)
+	}
+}
+
+// TestTrashDeleteNeedsConfirm 彻底删除要二次确认：拒绝则原样，同意才真删（主文件与会话
+// 记忆都不剩，回收站列表随之清空）。
+func TestTrashDeleteNeedsConfirm(t *testing.T) {
+	s, _, convDir, trash, conf := newTrashSession(t, "甲", "乙")
+	if err := os.WriteFile(filepath.Join(convDir, "甲.memory.md"), []byte("# 记忆"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handleCmd(s, "rmconv", "甲"); err != nil {
+		t.Fatalf("rmconv: %v", err)
+	}
+	conf.answers = []bool{false, true}
+	conf.asked = nil
+	out, err := handleCmd(s, "trash", "delete", "甲")
+	if err != nil {
+		t.Fatalf("delete (declined): %v", err)
+	}
+	if len(conf.asked) != 1 {
+		t.Fatalf("确认次数 = %d, want 1", len(conf.asked))
+	}
+	if want := i18n.Tf("tree.trash.purge_prompt", "id", "甲", "title", "甲"); !strings.Contains(conf.asked[0].prompt, want) {
+		t.Fatalf("确认句 = %q, want %q", conf.asked[0].prompt, want)
+	}
+	if want := i18n.T("tree.trash.purge_canceled"); !strings.Contains(out, want) {
+		t.Fatalf("回执 = %q, want %q", out, want)
+	}
+	if _, err := os.Stat(trashConvPath(trash, "甲")); err != nil {
+		t.Fatalf("拒绝后条目必须还在：%v", err)
+	}
+	out, err = handleCmd(s, "trash", "delete", "甲")
+	if err != nil {
+		t.Fatalf("delete (allowed): %v", err)
+	}
+	if want := i18n.Tf("tree.trash.purged", "id", "甲", "title", "甲"); !strings.Contains(out, want) {
+		t.Fatalf("回执 = %q, want %q", out, want)
+	}
+	if _, err := os.Stat(trashConvPath(trash, "甲")); !os.IsNotExist(err) {
+		t.Fatalf("同意后条目必须删掉：err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(trash, "甲.memory.md")); !os.IsNotExist(err) {
+		t.Fatalf("会话记忆必须跟着删：err=%v", err)
+	}
+}
+
+// TestTrashDeleteIsAllOrNothing 批量里有一个认不出就一条都不删——半截删除比不删更坏。
+func TestTrashDeleteIsAllOrNothing(t *testing.T) {
+	s, _, _, trash, conf := newTrashSession(t, "甲", "乙")
+	if _, err := handleCmd(s, "rmconv", "甲"); err != nil {
+		t.Fatalf("rmconv: %v", err)
+	}
+	conf.asked = nil
+	if _, err := handleCmd(s, "trash", "delete", "甲", "zz"); err == nil ||
+		!strings.Contains(err.Error(), i18n.Tf("tree.trash.not_found", "raw", "zz")) {
+		t.Fatalf("err = %v, want 没有匹配条目", err)
+	}
+	if len(conf.asked) != 0 {
+		t.Fatalf("解析失败不该发确认，确认次数 = %d", len(conf.asked))
+	}
+	if _, err := os.Stat(trashConvPath(trash, "甲")); err != nil {
+		t.Fatalf("一条都没删才是对的：%v", err)
+	}
+}
+
+// TestTrashSnapshotFeedsView 回收站只读快照（TRASHUI）：删除后有条目并带占用，恢复后清空。
+// 界面每帧读的就是这一份——它必须与命令面同一个事实来源。
+func TestTrashSnapshotFeedsView(t *testing.T) {
+	s, _, _, _, _ := newTrashSession(t, "甲", "乙")
+	if got := s.Trash(); len(got) != 0 {
+		t.Fatalf("初始快照 = %v, want 空", got)
+	}
+	if _, err := handleCmd(s, "rmconv", "甲"); err != nil {
+		t.Fatalf("rmconv: %v", err)
+	}
+	got := s.Trash()
+	if len(got) != 1 || got[0].ID != "甲" {
+		t.Fatalf("快照 = %v, want 一条（甲）", got)
+	}
+	if got[0].Bytes <= 0 {
+		t.Fatalf("条目占用 = %d，want > 0（界面要报数）", got[0].Bytes)
+	}
+	if _, err := handleCmd(s, "trash", "restore", "甲"); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if got := s.Trash(); len(got) != 0 {
+		t.Fatalf("恢复后快照 = %v, want 空", got)
+	}
+}
+
+// TestTrashedConversationInvisibleToListAndSearch 回收站里的会话不进 /list，也不进跨会话
+// 搜索——它已经删了，出现在「我的会话」或「找旧回答」里就是把已删的东西再端出来。
+func TestTrashedConversationInvisibleToListAndSearch(t *testing.T) {
+	s, _, _, _, _ := newTrashSession(t, "甲", "乙")
+	out, err := handleCmd(s, "list")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if !strings.Contains(out, "甲") {
+		t.Fatalf("/list = %q，setup 里 甲 该在", out)
+	}
+	if _, err := handleCmd(s, "rmconv", "甲"); err != nil {
+		t.Fatalf("rmconv: %v", err)
+	}
+	out, err = handleCmd(s, "list")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if strings.Contains(out, "甲") {
+		t.Fatalf("/list = %q，删掉的会话不该在", out)
+	}
+	rep, err := s.SearchConversations(context.Background(), port.SearchQuery{Text: "hi 甲"})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	for _, h := range rep.Hits {
+		if h.Conversation == "甲" {
+			t.Fatalf("搜索结果里出现了已删会话：%+v", h)
+		}
 	}
 }
 

@@ -195,6 +195,7 @@ var enAdapterExchangeTexts = map[string]string{
 	"store.err.remove":           "storejson: delete {path}",
 	"store.err.trash_exists":     "storejson: the trash already holds conversation {id}; refusing to overwrite",
 	"store.err.trash_move":       "storejson: move {id} into the trash",
+	"store.err.trash_remove":     "storejson: purge trashed conversation {id}",
 	"store.err.restore_exists":   "storejson: conversation {id} already exists; restore refused (no overwrite)",
 	"store.err.restore_move":     "storejson: restore {id} into the conversation directory",
 	"store.err.sweep_failed":     "storejson: these trash entries could not be removed: {ids}",

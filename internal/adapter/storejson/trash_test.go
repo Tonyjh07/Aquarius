@@ -191,6 +191,72 @@ func TestListTrashSortedByDeletedAt(t *testing.T) {
 	}
 }
 
+// TestRemoveTrashDeletesWholeFileSet 彻底删除（/trash delete）：整份文件集一起消失，
+// 备份代与会话记忆都不留——留着就等于「删了但还能捞回来一半」。
+func TestRemoveTrashDeletesWholeFileSet(t *testing.T) {
+	s, trash := newTrashFixture(t)
+	ctx := context.Background()
+	c := mustConv(t)
+	if err := s.Save(ctx, c); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	mem := filepath.Join(s.dir, string(c.ID)+".memory.md")
+	if err := os.WriteFile(mem, []byte("# 记忆"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveToTrash(ctx, trash, c.ID); err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	if err := s.RemoveTrash(ctx, trash, c.ID); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	for _, name := range []string{string(c.ID) + ".json", string(c.ID) + ".memory.md"} {
+		if _, err := os.Stat(filepath.Join(trash, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s 仍在回收站里（err=%v）", name, err)
+		}
+	}
+	if entries, err := s.ListTrash(ctx, trash); err != nil || len(entries) != 0 {
+		t.Fatalf("删除后列表 = %v, err=%v; want 空", entries, err)
+	}
+}
+
+// TestRemoveTrashMissing 回收站里没有这个 ID：报 ErrNotFound（调用方据此区分「已被别的动作
+// 删掉了」与真故障）。
+func TestRemoveTrashMissing(t *testing.T) {
+	s, trash := newTrashFixture(t)
+	if err := s.RemoveTrash(context.Background(), trash, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+// TestListTrashReportsBytes 占用按整份文件集算：只报主文件会让人以为清一条没多少。
+func TestListTrashReportsBytes(t *testing.T) {
+	s, trash := newTrashFixture(t)
+	ctx := context.Background()
+	c := mustConv(t)
+	if err := s.Save(ctx, c); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	mem := []byte("# 会话记忆：这一段不进主文件，但要算进占用\n")
+	if err := os.WriteFile(filepath.Join(s.dir, string(c.ID)+".memory.md"), mem, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveToTrash(ctx, trash, c.ID); err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	entries, err := s.ListTrash(ctx, trash)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("entries=%v err=%v", entries, err)
+	}
+	main, err := os.Stat(filepath.Join(trash, string(c.ID)+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := main.Size() + int64(len(mem)); entries[0].Bytes != want {
+		t.Fatalf("Bytes = %d, want %d（主文件 + 会话记忆）", entries[0].Bytes, want)
+	}
+}
+
 func TestSweepTrashRemovesOnlyAgedEntries(t *testing.T) {
 	s, trash := newTrashFixture(t)
 	ctx := context.Background()

@@ -195,6 +195,7 @@ var zhAdapterExchangeTexts = map[string]string{
 	"store.err.remove":           "storejson: 删除 {path}",
 	"store.err.trash_exists":     "storejson: 回收站里已有同名会话 {id}，不覆盖",
 	"store.err.trash_move":       "storejson: 把 {id} 移进回收站",
+	"store.err.trash_remove":     "storejson: 彻底删除回收站条目 {id}",
 	"store.err.restore_exists":   "storejson: 会话目录已有 {id}，还原被拒（不覆盖）",
 	"store.err.restore_move":     "storejson: 把 {id} 还原回会话目录",
 	"store.err.sweep_failed":     "storejson: 这些回收站条目清不掉：{ids}",

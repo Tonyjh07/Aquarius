@@ -55,6 +55,10 @@ func historyFrame(gtx layout.Context, th *material.Theme, u *UI, st *historyStat
 									if st.searchOn(u) {
 										w = histSearchColumnDp
 									}
+									if st.trashOn {
+										// TRASHUI：删除时间与两颗行内动作钮在 200dp 里放不下。
+										w = histTrashColumnDp
+									}
 									if st.leftCollapsed {
 										w, body = histLeftRailDp, histLeftRail
 									}

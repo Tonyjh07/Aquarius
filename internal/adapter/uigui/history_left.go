@@ -86,6 +86,9 @@ func histLeftColumn(gtx layout.Context, th *material.Theme, u *UI, st *historySt
 	if st.searchOn(u) {
 		return histSearchColumn(gtx, th, u, st)
 	}
+	if st.trashOn {
+		return histTrashColumn(gtx, th, u, st)
+	}
 	rowH := gtx.Dp(44)
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -156,28 +159,40 @@ func histLeftColumn(gtx layout.Context, th *material.Theme, u *UI, st *historySt
 					)
 				})
 			}),
-			// 底部：常态一颗「选择」（进批量选择态），选择态换成动作条（D249）。
+			// 底部：常态「选择」在左、「回收站」在右；选择态换成动作条。
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if !st.selMode {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(histTextBtn(th, &st.btnSelect, i18n.T("ui.history.select"))),
-						layout.Flexed(1, layout.Spacer{}.Layout),
-					)
-				}
-				return layout.Stack{}.Layout(gtx,
-					layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-						return selBarPaint(gtx)
-					}),
-					layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Top: unit.Dp(6), Bottom: unit.Dp(6), Left: unit.Dp(2), Right: unit.Dp(2)}.
-							Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return st.selActionBar(gtx, th)
-							})
-					}),
-				)
+				return histLeftFooter(gtx, th, u, st)
 			}),
 		)
 	})
+}
+
+// histLeftFooter 左栏底部（单拉出来是为了让 histLeftColumn 守住函数体量闸门）：
+// 常态「选择」在左、「回收站」在右——没有回收站端口就不画那颗钮（本存储未接入回收站时
+// 点开只会是一列空条目）；选择态照旧换成动作条（D249）。
+func histLeftFooter(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
+	if !st.selMode {
+		kids := []layout.FlexChild{
+			layout.Rigid(histTextBtn(th, &st.btnSelect, i18n.T("ui.history.select"))),
+			layout.Flexed(1, layout.Spacer{}.Layout),
+		}
+		if u.opts.Trash != nil {
+			kids = append(kids,
+				layout.Rigid(histTextBtn(th, &st.btnTrash, i18n.T("ui.history.trash"))))
+		}
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, kids...)
+	}
+	return layout.Stack{}.Layout(gtx,
+		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+			return selBarPaint(gtx)
+		}),
+		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: unit.Dp(6), Bottom: unit.Dp(6), Left: unit.Dp(2), Right: unit.Dp(2)}.
+				Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return st.selActionBar(gtx, th)
+				})
+		}),
+	)
 }
 
 // histLeftRail 左栏收起态（D159）：整条铺 sunken 底色 + 顶部展开钮，钮外整条不取事件

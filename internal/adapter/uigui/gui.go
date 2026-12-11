@@ -157,6 +157,9 @@ type Options struct {
 	// 它会读盘——本窗把它放进后台 goroutine，结果经互斥槽回投（帧循环绝不直接调）。
 	// nil = 搜索框只做标题过滤（老行为）。
 	Search port.SessionSearcher
+	// Trash 回收站只读数据面（TRASHUI）：历史窗左栏的回收站视图列出可恢复的会话。
+	// 与 Lister 同款快照读（无锁、不读盘）；nil = 不显示回收站入口（本存储未接入回收站）。
+	Trash port.TrashLister
 	// Indexer 归档清单只读面（D249）：导入一个多会话归档时先取清单，弹勾选面板让用户
 	// 决定导哪几个。nil = 不弹面板，选完文件直接投 /import（单会话规则）。
 	// 只有适配器解容器（铁律 5）：界面拿的是「序号 + 标题 + 条数」，不碰 ZIP。

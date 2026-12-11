@@ -14,6 +14,7 @@ const (
 	uiCmdNew        = "new"
 	uiCmdSwitch     = "switch"
 	uiCmdRmconv     = "rmconv"
+	uiCmdTrash      = "trash"
 	uiCmdGoto       = "goto"
 	uiCmdImport     = "import"
 	uiCmdExport     = "export"
@@ -46,6 +47,7 @@ var uiCommandTable = []uiCommand{
 	{Name: uiCmdNew, From: "history.newButton, menu.newConversation"},
 	{Name: uiCmdSwitch, From: "history.switchRow"},
 	{Name: uiCmdRmconv, From: "history.rowDelete, history.batchDelete"},
+	{Name: uiCmdTrash, From: "history.trashRestore, history.trashPurge, history.trashEmpty"},
 	{Name: uiCmdGoto, From: "branch.goto, history.gotoNode, relmap.gotoNode"},
 	{Name: uiCmdImport, From: "history.importFile, history.importPick"},
 	{Name: uiCmdExport, From: "history.exportFile, history.batchExport"},

@@ -119,6 +119,39 @@ func (s *Store) RestoreFromTrash(ctx context.Context, trashDir string, id conver
 	return nil
 }
 
+// RemoveTrash 彻底删掉回收站里的一条（`/trash delete`，D389）：删掉整份文件集，此后再无
+// 还原的可能。回收站里没有这个会话返回 ErrNotFound。
+//
+// 取会话目录那把锁：同一 ID 的恢复要把文件移回会话目录，删除若与它并发就会删到「刚被移回
+// 一半的那份」。彻底删除与恢复互斥是本条唯一的安全要求（EmptyTrash 没取锁是因为它清的是
+// 整站，用户点了清空就是全删，不需要与单条恢复串行）。
+func (s *Store) RemoveTrash(ctx context.Context, trashDir string, id conversation.ID) error {
+	if err := checkCtx(ctx); err != nil {
+		return err
+	}
+	if id == "" {
+		return errors.New(i18n.T("store.err.empty_id"))
+	}
+	if _, err := os.Stat(filepath.Join(trashDir, string(id)+".json")); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("storejson: %w: %s", ErrNotFound, id)
+		}
+		return fmt.Errorf("%s: %w", i18n.Tf("store.err.read", "id", id), err)
+	}
+	unlock := s.lockSave(s.path(id))
+	defer unlock()
+	paths, ok := convFileSet(trashDir, id)
+	if !ok { // 与上面的 Stat 之间被别处清掉了：同报 ErrNotFound
+		return fmt.Errorf("storejson: %w: %s", ErrNotFound, id)
+	}
+	for _, p := range paths {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s: %w", i18n.Tf("store.err.trash_remove", "id", id), err)
+		}
+	}
+	return nil
+}
+
 // ListTrash 列出 trashDir 里的回收站条目，按删除时间降序（最近删的在前）。
 // 解不开的文件跳过不致命（与 List 同一姿态）；目录不存在 = 回收站为空，返回空表。
 func (s *Store) ListTrash(ctx context.Context, trashDir string) ([]port.TrashEntry, error) {
@@ -151,12 +184,22 @@ func (s *Store) ListTrash(ctx context.Context, trashDir string) ([]port.TrashEnt
 		if err != nil {
 			continue
 		}
+		// 占用按整份文件集算（备份代与会话记忆也算）：删一条到底能腾出多少，是这一项
+		// 唯一的用处，只报主文件会让人以为清一条没多少。
+		paths, _ := convFileSet(trashDir, id)
+		var bytes int64
+		for _, p := range paths {
+			if fi, serr := os.Stat(p); serr == nil {
+				bytes += fi.Size()
+			}
+		}
 		out = append(out, port.TrashEntry{
 			ID:        c.ID,
 			Title:     c.Title,
 			MessageN:  c.NodeCount() - 1, // 不含 Root 节点
 			UpdatedAt: c.UpdatedAt,
 			DeletedAt: info.ModTime(),
+			Bytes:     bytes,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

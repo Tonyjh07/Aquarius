@@ -173,12 +173,12 @@ var enCmdTexts = map[string]string{
 	"cmd.fork.p2.desc": "title of the new conversation; omitted means the source title carries over",
 
 	// /trash
-	"cmd.trash.desc":    "Conversation trash: no args lists it; restore puts conversations back; empty clears it (asks for confirmation)",
-	"cmd.trash.usage":   "[restore <id prefix>… | empty]",
+	"cmd.trash.desc":    "Conversation trash: no args lists it; restore puts conversations back; delete purges them; empty clears it (the last two ask for confirmation)",
+	"cmd.trash.usage":   "[restore <id prefix>… | delete <id prefix>… | empty]",
 	"cmd.trash.p1.name": "<action>",
-	"cmd.trash.p1.desc": "restore puts conversations back (followed by ids, several allowed); empty clears the whole trash (asks for confirmation); no action just lists",
+	"cmd.trash.p1.desc": "restore puts conversations back (followed by ids, several allowed); delete purges them for good (asks for confirmation); empty clears the whole trash (asks for confirmation); no action just lists",
 	"cmd.trash.p2.name": "<id prefix>",
-	"cmd.trash.p2.desc": "unique prefix of each conversation to restore; several are allowed (restore only)",
+	"cmd.trash.p2.desc": "unique prefix of each conversation to restore or purge; several are allowed (restore / delete)",
 
 	// /compact
 	"cmd.compact.desc": "Compact the context (fold the earlier exchange into one summary)",
