@@ -176,6 +176,13 @@ func histLeftFooter(gtx layout.Context, th *material.Theme, u *UI, st *historySt
 			layout.Rigid(histTextBtn(th, &st.btnSelect, i18n.T("ui.history.select"))),
 			layout.Flexed(1, layout.Spacer{}.Layout),
 		}
+		// 「用量」按用量端口在不在画：没有数据面时点开只会是一列零（USAGEUI）。
+		// 它换的是**右栏**，所以与左栏的「回收站」并存不冲突。
+		if u.opts.Usage != nil {
+			kids = append(kids,
+				layout.Rigid(histTextBtn(th, &st.btnUsage, i18n.T("ui.usage.title"))),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
+		}
 		if u.opts.Trash != nil {
 			kids = append(kids,
 				layout.Rigid(histTextBtn(th, &st.btnTrash, i18n.T("ui.history.trash"))))

@@ -110,6 +110,36 @@ func (s samplingConfig) toSampling() port.Sampling {
 	}
 }
 
+// modelOwners 模型 → provider 名的只读表（USAGEUI/P4-7；实现 app.ModelOwners）。
+type modelOwners map[string]string
+
+func (o modelOwners) Owner(model string) (string, bool) {
+	name, ok := o[model]
+	return name, ok
+}
+
+// modelOwnersOf 把 `providers[].models[]` 摊平成模型 → provider 的映射：用量视图按商家
+// 分项就靠这张表。
+//
+// 同名模型在多家下都声明时**按声明顺序先到先得**：节点里只记了裸模型名，配置给不出
+// 「这一笔来自哪家」的更多信息，猜不了也不该猜。表在装配期建一次——运行中新写的 provider
+// 要到下次启动才认得出（认不出的归「未归属」）；分项只是把已经记下的钱归堆，不值得为它
+// 在请求路径上加锁读配置。
+func modelOwnersOf(m modelConfig) app.ModelOwners {
+	table := modelOwners{}
+	for _, p := range m.Providers {
+		for _, e := range p.Models {
+			if e.Name == "" {
+				continue
+			}
+			if _, seen := table[e.Name]; !seen {
+				table[e.Name] = p.Name
+			}
+		}
+	}
+	return table
+}
+
 // modelConfig 模型接入配置（D173 v2：能力位下沉到模型、密钥池、逐项降级链）。
 type modelConfig struct {
 	// Providers provider 列表，至少一条。

@@ -160,6 +160,10 @@ type Options struct {
 	// Trash 回收站只读数据面（TRASHUI）：历史窗左栏的回收站视图列出可恢复的会话。
 	// 与 Lister 同款快照读（无锁、不读盘）；nil = 不显示回收站入口（本存储未接入回收站）。
 	Trash port.TrashLister
+	// Usage 用量统计只读数据面（USAGEUI）：历史窗右栏的用量视图（本会话 / 本月累计 /
+	// 按 provider 分项）。与 Search 同类——它会逐会话读盘，本窗把它放进后台 goroutine，
+	// 结果按序号认领（帧循环绝不直接调）。nil = 不显示用量入口。
+	Usage port.UsageReader
 	// Jobs 后台任务面板数据面（JOBUI）：任务表只读 + 日志尾 + 停止 + 变更订阅。
 	// nil = 状态行不出现任务入口（本构建没有任务管理器）。
 	Jobs JobsPanel

@@ -757,6 +757,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 			t1:  tierOneAdmin{w: w},
 		},
 		Models:           modelCatalog{w: w},
+		ModelOwners:      modelOwnersOf(w.cfg.Model), // USAGEUI：模型 → provider 的离线映射
 		ModelSwitch:      modelCatalog{w: w},
 		Thinking:         thinkSettings{w: w},
 		Exporter:         w.exchange,

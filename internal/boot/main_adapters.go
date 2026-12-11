@@ -133,6 +133,22 @@ func (t sessionTrash) Trash() []port.TrashEntry {
 	return s.Trash()
 }
 
+// sessionUsage 用量统计只读端口的装配侧代理（USAGEUI/P4-7）：Session 构造晚于 UI，经原子
+// 槽间接取用。与回收站代理的区别是**这个调用会读盘**——界面把调用放在后台 goroutine 里
+// （与 sessionSearch 同一条规矩），代理本身只负责转发，不缓存、不合并（缓存是界面的 seq
+// 认领那件事）。
+type sessionUsage struct{ p *atomic.Pointer[app.Session] }
+
+var _ port.UsageReader = sessionUsage{}
+
+func (u sessionUsage) Usage(ctx context.Context, session conversation.ID) (port.UsageSnapshot, error) {
+	s := u.p.Load()
+	if s == nil {
+		return port.UsageSnapshot{}, nil
+	}
+	return s.Usage(ctx, session)
+}
+
 // sessionCommands 命令清单只读视图的装配侧代理（D103/S2b-1）：Session 构造晚于 UI，
 // 故经原子槽间接取用；未就绪返回空清单（补全浮层不出现）。
 type sessionCommands struct{ p *atomic.Pointer[app.Session] }

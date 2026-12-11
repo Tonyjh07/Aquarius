@@ -118,6 +118,11 @@ type historyState struct {
 	// btnTrash 左栏底部「回收站」入口；btnTrashBack / btnTrashEmpty 是视图内的「返回」与
 	// 「清空」（清空只投命令，确认在内核）。
 	btnTrash, btnTrashBack, btnTrashEmpty widget.Clickable
+	// usage 用量视图（USAGEUI，history_usage.go）：右栏换成账目的那一态。
+	// 与回收站不同，它不动左栏——左栏仍是会话列表，点另一条会话账目就跟着换。
+	usage histUsageState
+	// btnUsage 左栏底部「用量」入口；btnUsageReload 是视图标题行的「刷新」。
+	btnUsage, btnUsageReload widget.Clickable
 }
 
 // newHistoryState 构造 winHistory 帧状态并做首帧数据同步。
@@ -133,6 +138,7 @@ func newHistoryState(u *UI) *historyState {
 	st.cfm.promptList.List.Axis = layout.Vertical
 	st.search.list.List.Axis = layout.Vertical
 	st.trashList.List.Axis = layout.Vertical
+	st.usage.list.List.Axis = layout.Vertical
 	st.sync(u)
 	return st
 }
@@ -280,6 +286,20 @@ func (st *historyState) dispatch(u *UI, gtx layout.Context) {
 	// 左栏底部「回收站」入口（TRASHUI）：没有回收站端口时这颗钮不画（见 histLeftColumn）。
 	if st.btnTrash.Clicked(gtx) {
 		st.enterTrash()
+		return
+	}
+	// 左栏底部「用量」入口（USAGEUI）：换的是右栏，左栏仍是会话列表——点另一条会话账目
+	// 就跟着换，所以这里不必退搜索态（搜索结果行本身就是切会话的入口）。
+	if st.btnUsage.Clicked(gtx) {
+		st.usage.on = !st.usage.on
+		if st.usage.on {
+			st.reloadUsage() // 每次打开都取一次：上次数可能已是好久以前
+		}
+		return
+	}
+	// 用量视图标题行的「刷新」：清掉发起键，下一帧重取（多开窗口改了别的会话时用）。
+	if st.usage.on && st.btnUsageReload.Clicked(gtx) {
+		st.reloadUsage()
 		return
 	}
 	// 左栏底部「选择」钮：进批量选择态（D249）。

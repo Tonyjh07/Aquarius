@@ -207,6 +207,9 @@ type SessionDeps struct {
 	Plugins PluginAdmin
 	// Models 模型服务读侧（/model 无参展示，D32）；nil 时报"未配置模型服务"。
 	Models ModelCatalog
+	// ModelOwners 模型 → provider 名的离线映射（USAGEUI/P4-7）：用量视图按商家分项用。
+	// nil = 分项全归「未归属」（界面仍给合计，只是不分家）。
+	ModelOwners ModelOwners
 	// PersistModel 把切换后的模型写回 config（D32，同 /permission 模式）；
 	// nil 时 /model 有参报"未配置持久化"。
 	ModelSwitch ModelSwitcher
@@ -270,29 +273,31 @@ type CommandHandler func(ctx context.Context, args []string) (string, error)
 // M4 启用 /plugin 与动态 /mcp: 命令、/model，思考控制 /think /effort 随 D34 启用）。
 // 命令的文本输出经返回值交给装配根渲染，轮次过程输出走 Presenter——app 不直接接触 IO。
 type Session struct {
-	store            port.ConversationStore
-	agent            *Agent
-	ids              port.IDGen
-	clock            port.Clock
-	persona          *PersonaComposer
-	levelFn          func() perm.Level
-	sandboxPath      string
-	perms            PermissionSettings
-	confirmer        port.Confirmer
-	jobs             jobAdmin
-	delegates        delegateAdmin
-	watches          port.WatchManager
-	skills           port.SkillCatalog
-	skillAdmin       SkillAdmin
-	watchCancel      WatcherCanceller
-	log              port.Log
-	ingestors        []port.Ingestor
-	ui               port.Presenter
-	wake             func()
-	memories         MemoryOpener
-	memState         MemoryStateFunc
-	plugins          PluginAdmin
-	models           ModelCatalog
+	store       port.ConversationStore
+	agent       *Agent
+	ids         port.IDGen
+	clock       port.Clock
+	persona     *PersonaComposer
+	levelFn     func() perm.Level
+	sandboxPath string
+	perms       PermissionSettings
+	confirmer   port.Confirmer
+	jobs        jobAdmin
+	delegates   delegateAdmin
+	watches     port.WatchManager
+	skills      port.SkillCatalog
+	skillAdmin  SkillAdmin
+	watchCancel WatcherCanceller
+	log         port.Log
+	ingestors   []port.Ingestor
+	ui          port.Presenter
+	wake        func()
+	memories    MemoryOpener
+	memState    MemoryStateFunc
+	plugins     PluginAdmin
+	models      ModelCatalog
+	// owners 模型 → provider 的离线映射（USAGEUI/P4-7）：只读，装配期建一次。
+	owners           ModelOwners
 	modelSwitch      ModelSwitcher
 	prober           ModelProbe
 	thinking         ThinkingSettings
@@ -466,6 +471,7 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 		memState:         d.MemoryState,
 		plugins:          d.Plugins,
 		models:           d.Models,
+		owners:           d.ModelOwners,
 		modelSwitch:      d.ModelSwitch,
 		prober:           d.Prober,
 		thinking:         d.Thinking,

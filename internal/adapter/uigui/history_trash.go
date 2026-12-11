@@ -48,6 +48,7 @@ type trashRowBtns struct {
 // enterTrash 进回收站视图：左栏一列只有一种语义，故先退出选择态、清掉搜索查询。
 func (st *historyState) enterTrash() {
 	st.trashOn = true
+	st.usage.on = false // 右栏回关系图：回收站里的条目还没被选中，谈不上「它的用量」
 	st.exitSelMode()
 	if st.searchActive() {
 		st.clearSearch()

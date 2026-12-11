@@ -201,6 +201,7 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Lister:              sessionList{p: &w.sessPtr},                                                                                                                                        // D120⑥：会话历史窗左栏只读数据面
 			Search:              sessionSearch{p: &w.sessPtr},                                                                                                                                      // P4-4：历史窗跨会话搜索（后台 goroutine 调，读盘）
 			Trash:               sessionTrash{p: &w.sessPtr},                                                                                                                                       // TRASHUI：历史窗回收站视图只读数据面
+			Usage:               sessionUsage{p: &w.sessPtr},                                                                                                                                       // USAGEUI：历史窗用量视图（后台 goroutine 调，读盘）
 			Jobs:                jobsPanel{p: &w.jobPanels},
 			DelegateRuns:        delegatePanel{p: &w.jobPanels},
 			Indexer:             w.exchange,                                  // D249：导入多会话归档时先取清单（勾选面板）

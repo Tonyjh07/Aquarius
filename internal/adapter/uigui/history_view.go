@@ -21,6 +21,7 @@ import (
 func historyFrame(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
 	st.sync(u)
 	st.syncSearch(gtx, u)
+	st.syncUsage(gtx, u)
 	st.drainNodeAction(u, gtx)
 	st.drainFilePicks(u)
 	// Esc 退出选择态：选择态不是模态层（不铺 scrim），所以不夺焦点，只挂一条不限焦点的
@@ -109,8 +110,12 @@ func historyFrame(gtx layout.Context, th *material.Theme, u *UI, st *historyStat
 	)
 }
 
-// histGraphArea 右栏：关系图帧（第 7 步；数据未就绪时居中占位）。
+// histGraphArea 右栏：关系图帧（第 7 步；数据未就绪时居中占位）。用量视图打开时同一位置
+// 换成账目（USAGEUI）：两者是「这一条会话」的两种读法，同位置切换比叠层清楚。
 func histGraphArea(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
+	if st.usage.on {
+		return histUsageView(gtx, th, u, st)
+	}
 	if st.graph != nil && st.model != nil {
 		return st.graph.frame(gtx, th, u, st)
 	}
@@ -163,6 +168,11 @@ func (st *historyState) histStatusCtlItems() []histCtlItem {
 // 这里**不写会话标题**（2026-10-31 用户批注）：左栏已经点着当前会话，标题在这里只是重复；
 // 而标题长度不受控，一长就把右边的控件与树编辑开关挤出可视区（开关直接消失）。
 func histStatusBar(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
+	// 用量态：关系图的取景钮、预算与图例都不再对应屏上的东西，换成一行口径标记
+	// （USAGEUI：画在屏上的钮才该是可点的，反过来也一样）。
+	if st.usage.on {
+		return histUsageStatus(gtx, th, st)
+	}
 	N, M := 0, 0
 	if st.model != nil {
 		N = st.model.total
@@ -223,6 +233,29 @@ func histStatusBar(gtx layout.Context, th *material.Theme, u *UI, st *historySta
 // histCtl 状态栏一个小控件（click 空 = 只读文字）。悬停/按下靠 Clickable 自带的 ripple
 // 投影到 Paper 的次级面上——状态栏底色已是 sunken，故只给文字色，不再叠第二层底。
 // 每个控件左侧留 8dp 间距（否则「＋ 缩放 98%」会连成一句，见 D158）。
+// histUsageStatus 用量态的状态栏：一行「用量 · 本月 2026-01」（读数来自最近一次汇总，
+// 还没回来时只写「用量」）。不列控件、不画图例——它们属于关系图那一态。
+func histUsageStatus(gtx layout.Context, th *material.Theme, st *historyState) layout.Dimensions {
+	text := i18n.T("ui.usage.title")
+	if m := st.usage.snap.MonthLabel; m != "" {
+		text = i18n.Tf("ui.usage.status", "month", m)
+	}
+	return layout.Stack{}.Layout(gtx,
+		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+			paint.FillShape(gtx.Ops, paperOf().sunken,
+				clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Op())
+			return layout.Dimensions{}
+		}),
+		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(unit.Dp(6)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				l := material.Label(th, paperMicroSp(th), text)
+				l.Color = paperOf().text2
+				return l.Layout(gtx)
+			})
+		}),
+	)
+}
+
 func histCtl(gtx layout.Context, th *material.Theme, it histCtlItem) layout.Dimensions {
 	return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		mk := func(gtx layout.Context) layout.Dimensions {

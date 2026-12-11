@@ -37,9 +37,15 @@ type costTally struct {
 	uncosted  int // 有 token 但 cost_usd 为 0 的调用数（未声明单价，未折算）
 }
 
+// hasUsage 这个节点是否是一次真生成：没有 token 的节点（root/system/user/inject）不算
+// 一次调用，也不该让分组表长出一个 0 行。判据只此一处——`add` 与分组的建桶都在用它。
+func hasUsage(m conversation.Message) bool {
+	return m.Usage.InputTokens != 0 || m.Usage.OutputTokens != 0
+}
+
 // add 累计一次生成；没有 token 的节点（root/system/user）不算一次调用。
 func (t *costTally) add(m conversation.Message) {
-	if m.Usage.InputTokens == 0 && m.Usage.OutputTokens == 0 {
+	if !hasUsage(m) {
 		return
 	}
 	t.in += m.Usage.InputTokens
