@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-10 @ 947e90d -->
+<!-- docs-sync: 2026-12-11 @ e0f5099 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -322,11 +322,11 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 | ~~P4-2~~ | ~~模型候选源、GUI 分组选择器、`/model` 补全~~（已交付：D383 / `v1.4.0-MODELCAND`） | P4-1 ✓ |
 | ~~P4-3~~ | ~~SETSEARCH 设置窗搜索~~（已交付：D384 / `v1.4.0-SETSEARCH`） | — |
 | ~~P4-4~~ | ~~SEARCHUI 会话搜索的界面面~~（已交付：D385 / `v1.4.0-SEARCHUI`） | P4-3 ✓ |
-| P4-5 | TRASHUI | — |
+| ~~P4-5~~ | ~~TRASHUI~~（已交付：D389 / `v1.4.0-TRASHUI`） | — |
 | P4-6 | JOBUI | — |
 | P4-7 | USAGEUI | — |
 
-P4-1 至 P4-4 已交付，剩下三项互相独立、可并行。收口判据是各条验收全过，且「换模型、
+P4-1 至 P4-5 已交付，剩下两项互相独立、可并行。收口判据是各条验收全过，且「换模型、
 删会话、搜旧回答、看任务、看花费」五件事都能只看界面完成。
 
 ---
