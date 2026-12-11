@@ -35,6 +35,7 @@ type replayArgs struct {
 	last    bool
 	run     bool
 	live    bool
+	repro   bool
 	into    string
 	restore bool
 	deleted bool
@@ -68,6 +69,7 @@ func parseReplayArgs(args []string, stderr io.Writer) (replayArgs, error) {
 	fs.BoolVar(&a.last, "last", false, i18n.T("cmd.replay.flag.last"))
 	fs.BoolVar(&a.run, "run", false, i18n.T("cmd.replay.flag.run"))
 	fs.BoolVar(&a.live, "live", false, i18n.T("cmd.replay.flag.live"))
+	fs.BoolVar(&a.repro, "repro", false, i18n.T("cmd.replay.flag.repro"))
 	fs.StringVar(&a.into, "into", "", i18n.T("cmd.replay.flag.into"))
 	fs.BoolVar(&a.restore, "restore", false, i18n.T("cmd.replay.flag.restore"))
 	fs.BoolVar(&a.deleted, "deleted", false, i18n.T("cmd.replay.flag.deleted"))
@@ -168,6 +170,17 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, i18n.T("cmd.replay.nothing"))
 		return 0
 	}
+	// 执行器要在 JSON 分支之前装好：--json --run --live/--repro 同样真执行，
+	// 否则 replayJSON 拿到一个 Exec=nil 的 Options 会直接崩在真执行那一步。
+	if a.run && (opts.Live || opts.Repro) {
+		exec, cleanup, err := newReplayExec()
+		if err != nil {
+			fmt.Fprintln(stderr, i18n.Tf("cmd.replay.err.live_no_exec", "err", err))
+			return 1
+		}
+		defer cleanup()
+		opts.Exec = exec
+	}
 	if a.jsonOut {
 		return replayJSON(conv, sum, ops, skips, opts, a, stdout)
 	}
@@ -181,13 +194,8 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, i18n.T("cmd.replay.plan_only"))
 		return 0
 	}
-	if opts.Live {
-		exec, err := newReplayExec()
-		if err != nil {
-			fmt.Fprintln(stderr, i18n.Tf("cmd.replay.err.live_no_exec", "err", err))
-			return 1
-		}
-		opts.Exec = exec
+	if opts.Repro && !a.jsonOut {
+		fmt.Fprintln(stdout, i18n.T("cmd.replay.repro_warning"))
 	}
 	printRunHead(stdout, len(ops), opts)
 	if !a.jsonOut {
@@ -198,7 +206,8 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	printRunTail(stdout, rep, opts)
 	// 有失败就以非零退出：这条命令的常见用法是接在脚本里跑一遍看结果，
 	// 让 shell 能直接判"这次重放有没有问题"，比让人去读输出可靠。
-	if _, failed, _ := rep.Counts(); failed > 0 {
+	// 真复现的失败按约定打成警告（StepWarn），不进 failed，所以不会走到这里。
+	if _, failed, _, _ := rep.Counts(); failed > 0 {
 		return 1
 	}
 	return 0
@@ -207,7 +216,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 // options 把参数翻成重放边界；任何「不安全但没说清」的组合都在这里拦下。
 func (a replayArgs) options(stderr io.Writer) (replay.Options, int) {
 	o := replay.Options{
-		Live: a.live, Into: strings.TrimSpace(a.into), Restore: a.restore,
+		Live: a.live, Repro: a.repro, Into: strings.TrimSpace(a.into), Restore: a.restore,
 		IncludeDeleted: a.deleted, Delete: a.del, Timeout: a.timeout,
 	}
 	switch {
@@ -216,6 +225,17 @@ func (a replayArgs) options(stderr io.Writer) (replay.Options, int) {
 		return o, 2
 	case o.Live && o.Restore:
 		fmt.Fprintln(stderr, i18n.T("cmd.replay.err.mutex_live_restore"))
+		return o, 2
+	case o.Repro && o.Live:
+		fmt.Fprintln(stderr, i18n.T("cmd.replay.err.mutex_repro_live"))
+		return o, 2
+	case o.Repro && o.Restore:
+		fmt.Fprintln(stderr, i18n.T("cmd.replay.err.mutex_repro_restore"))
+		return o, 2
+	case o.Repro && o.Into != "":
+		// Repro 按原路径执行，Into 的映射在这里毫无意义——两个目标根目录并存只会让人
+		// 以为真执行写进了 Into，实际写回原路径。整批拒绝比静默忽略安全。
+		fmt.Fprintln(stderr, i18n.T("cmd.replay.err.mutex_repro_into"))
 		return o, 2
 	case o.Live && o.Into == "":
 		// 真执行只在影子面之外多跑一遍工具：写类调用在 liveArgs 里逐条被拦（要求 --into），

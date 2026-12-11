@@ -257,7 +257,7 @@ func TestRunShadowWritesIntoAndRestoresDeleted(t *testing.T) {
 
 	out := filepath.Join(dir, "out")
 	rep := Run(context.Background(), ops, Options{Into: out})
-	if _, failed, _ := rep.Counts(); failed != 0 {
+	if _, failed, _, _ := rep.Counts(); failed != 0 {
 		t.Fatalf("failed steps: %+v", rep.Steps)
 	}
 	if len(rep.Dumped) != 1 {
@@ -347,7 +347,7 @@ func TestRunLiveMapsPathsAndRefusesBareWrites(t *testing.T) {
 	if strings.Contains(gotPath, filepath.Join("src", "a.txt")) && !strings.HasPrefix(gotPath, out) {
 		t.Fatalf("write escaped --into: %q", gotPath)
 	}
-	if _, failed, _ := rep.Counts(); failed != 0 {
+	if _, failed, _, _ := rep.Counts(); failed != 0 {
 		t.Fatalf("failed = %+v", rep.Steps)
 	}
 
@@ -391,6 +391,71 @@ func TestRunLiveReplaysFailedRead(t *testing.T) {
 	}
 	if rep.Steps[0].Kind != StepFailed || rep.Steps[0].Err != "boom" {
 		t.Fatalf("step = %+v; want the live failure", rep.Steps[0])
+	}
+}
+
+// TestRunReproUsesOriginalArgsAndAllTools 真复现与 --live 的三条分界：路径不映射、
+// 工具不筛选（含 term_exec 这类账外工具）、失败记 WARN 而不是中止后面步骤。
+func TestRunReproUsesOriginalArgsAndAllTools(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "scripts", "build.py")
+	b := newBld(t)
+	b.node(
+		toolPart("file_write", "c1", map[string]any{"path": src, "content": "print(1)"}, okRes("c1", "wrote")),
+		toolPart("term_exec", "c2", map[string]any{"command": "python " + src}, okRes("c2", "1")),
+		toolPart("file_read", "c3", map[string]any{"path": src}, okRes("c3", "print(1)")),
+	)
+	ops, _ := Extract(b.c, Filter{})
+
+	ex := &recordingExec{fail: map[string]bool{"term_exec": true}}
+	rep := Run(context.Background(), ops, Options{Repro: true, Exec: ex})
+
+	// 三条调用全都真跑了，包括非文件的 term_exec。
+	if len(ex.calls) != 3 {
+		t.Fatalf("repro calls = %d, want all 3: %+v", len(ex.calls), ex.calls)
+	}
+	// 写类参数是原路径，没被映射进任何目录。
+	var gotPath string
+	var a struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(ex.calls[0].Args, &a)
+	gotPath = a.Path
+	if gotPath != src {
+		t.Fatalf("repro write path = %q, want original %q", gotPath, src)
+	}
+	// 命令工具的参数也原样透传。
+	var cmd struct {
+		Command string `json:"command"`
+	}
+	_ = json.Unmarshal(ex.calls[1].Args, &cmd)
+	if cmd.Command != "python "+src {
+		t.Fatalf("repro command = %q", cmd.Command)
+	}
+	// term_exec 失败记 WARN，但后面的 file_read 照跑；failed 计数为 0。
+	if rep.Steps[1].Kind != StepWarn || !strings.Contains(rep.Steps[1].Err, "boom") {
+		t.Fatalf("term_exec step = %+v; want WARN", rep.Steps[1])
+	}
+	ok, failed, skipped, warn := rep.Counts()
+	if ok != 2 || failed != 0 || skipped != 0 || warn != 1 {
+		t.Fatalf("counts = ok %d failed %d skipped %d warn %d", ok, failed, skipped, warn)
+	}
+	// Repro 不落盘：影子树只作账本，不能把真执行的副作用覆盖掉。
+	if len(rep.Dumped) != 0 {
+		t.Fatalf("repro dumped shadow files: %+v", rep.Dumped)
+	}
+}
+
+// TestRunReproFlagsShadowDivergence 影子推演不下去、真执行却过了：这正是"文件与改动前
+// 不一致"的信号，必须报出来而不是当成一次干净的成功。
+func TestRunReproFlagsShadowDivergence(t *testing.T) {
+	// 只有 edit、没有 write：影子面没有基线 → StepFailed；真执行替身却返回成功。
+	op := Op{Name: "file_edit", N: 1, Args: mustJSON(map[string]any{
+		"path": "/a.txt", "old_string": "one", "new_string": "two",
+	})}
+	rep := Run(context.Background(), []Op{op}, Options{Repro: true, Exec: &recordingExec{}})
+	if rep.Steps[0].Kind != StepWarn || !strings.Contains(rep.Steps[0].Err, "shadow") {
+		t.Fatalf("step = %+v; want a WARN pointing at the shadow divergence", rep.Steps[0])
 	}
 }
 

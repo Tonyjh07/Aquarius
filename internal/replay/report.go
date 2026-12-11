@@ -118,10 +118,13 @@ func PlanLine(op Op, prevAt time.Time) string {
 // StepLine 一步步重放的结果。
 func StepLine(st Step) string {
 	mark := "ok  "
-	if st.Kind == StepFailed {
+	switch st.Kind {
+	case StepFailed:
 		mark = "FAIL"
-	} else if st.Kind == StepSkipped {
+	case StepSkipped:
 		mark = "skip"
+	case StepWarn:
+		mark = "WARN"
 	}
 	s := fmt.Sprintf("%s #%-4d %-12s %s", mark, st.Op.N, st.Op.Name, pad(ArgSummary(st.Op), summaryWidth))
 	if st.Kind == StepOK && st.Bytes > 0 {

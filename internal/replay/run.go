@@ -32,6 +32,9 @@ const (
 	StepFailed
 	// StepSkipped 这一步被有意跳过（不满足安全边界、不在白名单）。
 	StepSkipped
+	// StepWarn 真复现里执行出了问题，但按"问题打成警告"的约定继续往后跑。
+	// 复现的价值在于看到整条链跑完之后的状态，一条失败就中断等于看不到后面。
+	StepWarn
 )
 
 // String 实现 fmt.Stringer（报告与 JSON 共用）。
@@ -41,6 +44,8 @@ func (k StepKind) String() string {
 		return "failed"
 	case StepSkipped:
 		return "skipped"
+	case StepWarn:
+		return "warn"
 	default:
 		return "ok"
 	}
@@ -69,10 +74,22 @@ type Step struct {
 //   - 删除缺省不执行：恢复只写不删，要真删得单独打开 Delete。
 type Options struct {
 	// Live 走真执行面。false = 只推演（默认）。
+	//
+	// Live 是"安全复现"：写类必须给 Into，路径映射到空目录，原路径一个字节不动；
+	// 只放行文件工具。要"照原样再跑一遍"用 Repro，不是这个开关。
 	Live bool
-	// Exec 真执行面；Live=true 时必填。
+	// Repro 走真复现面：按会话里的原始参数、**原路径**、全部工具、原顺序真执行。
+	// 写脚本再 term_exec 跑它、命令里的 rm、job_* 起的长任务——这些"账外动作"只有
+	// 这条路能真的重演。默认关闭（危险操作必须显式点名）。与 Into/Restore 互斥。
+	//
+	// 与 Live 的区别正是用户要的那条线：Live 把写映射到 Into、且不放行命令工具；
+	// Repro 不映射、不筛工具，代价是**会碰原路径**，所以要求文件与 AI 改动前一致。
+	// 两者共用 Exec，但走不同的参数处理与结局口径（失败→警告，不中断）。
+	Repro bool
+	// Exec 真执行面；Live=true 或 Repro=true 时必填。
 	Exec Executor
 	// Into 目标根目录：文件路径映射到它下面（见 MapPath）。Live=true 的写类必填。
+	// Repro=true 时忽略（Repro 按原路径执行）。
 	Into string
 	// Restore 把推演出的产物写回**原路径**（恢复误删产物的场景）。
 	//
@@ -149,16 +166,19 @@ type Report struct {
 	Started, Ended time.Time
 }
 
-// Counts 按结局计数。
-func (r Report) Counts() (ok, failed, skipped int) {
+// Counts 按结局计数。warn 单列：真复现里"出了问题但继续跑"不算失败，
+// 否则一次复现里有一条 edit 找不到原文就会让整批判失败，掩盖了后面真正的结果。
+func (r Report) Counts() (ok, failed, skipped, warn int) {
 	for _, s := range r.Steps {
 		switch s.Kind {
 		case StepOK:
 			ok++
 		case StepFailed:
 			failed++
-		default:
+		case StepSkipped:
 			skipped++
+		case StepWarn:
+			warn++
 		}
 	}
 	return
@@ -180,7 +200,9 @@ func Run(ctx context.Context, ops []Op, opts Options) Report {
 			opts.OnStep(step)
 		}
 	}
-	if opts.Restore || opts.Into != "" {
+	// Repro 真执行已经按原路径写过一遍，绝不能再用影子 dump 覆盖它（那会把真执行的
+	// 副作用抹掉，变成影子推演的结果）。影子树在 Repro 下只作账本与对照。
+	if !opts.Repro && (opts.Restore || opts.Into != "") {
 		dumped, err := rep.Shadow.Dump(dumpRoot(opts), DumpOpt{
 			IncludeDeleted: opts.Restore || opts.IncludeDeleted,
 		})
@@ -203,9 +225,12 @@ func dumpRoot(o Options) string {
 	return o.Into
 }
 
-// replayOne 一条调用的重放：先推演影子树，Live 时再真执行。
+// replayOne 一条调用的重放：先推演影子树，Live/Repro 时再真执行。
 func replayOne(ctx context.Context, op Op, opts Options, sh *Shadow) Step {
 	step, isFile := sh.Apply(op)
+	if opts.Repro {
+		return execRepro(ctx, op, opts, step)
+	}
 	if opts.Live {
 		return execLive(ctx, op, opts, step, isFile)
 	}
@@ -270,6 +295,43 @@ func execLive(ctx context.Context, op Op, opts Options, shadow Step, isFile bool
 		}
 	default:
 		step.Kind = StepOK
+	}
+	return step
+}
+
+// execRepro 真复现一条调用：原参数、原路径、原顺序，不看白名单、不做路径映射。
+//
+// 结局口径与 execLive 不同——失败记 StepWarn 而不是 StepFailed：复现的目的是看整条链
+// 跑完之后磁盘/任务是什么样，中间一条 edit 没匹配上不该让后面的步骤不跑。失败原因
+// 照样逐条打出来（原文就是故障复现要的证据），只是不进"失败"计数、不改退出码。
+func execRepro(ctx context.Context, op Op, opts Options, shadow Step) Step {
+	step := Step{Op: op, Bytes: shadow.Bytes}
+	cctx, cancel := context.WithTimeout(ctx, opts.timeout())
+	defer cancel()
+	t0 := time.Now()
+	res, execErr := opts.Exec.Execute(cctx, tool.Call{
+		ID: tool.CallID(op.CallID), Name: op.Name, Args: op.Args,
+	})
+	step.Took = time.Since(t0)
+	step.Text = res.Output
+	switch {
+	case execErr != nil:
+		step.Kind = StepWarn
+		step.Err = execErr.Error()
+	case !res.OK:
+		step.Kind = StepWarn
+		step.Err = res.Err
+		if step.Err == "" {
+			step.Err = "tool reported failure"
+		}
+	default:
+		step.Kind = StepOK
+	}
+	// 影子面推演不下去（编辑找不到原文）而真执行却"成功"：说明文件状态已经和
+	// 当时不同，这条警告正是"需要文件与 AI 改动前一致"的落点——把两条线的分歧说出来。
+	if step.Kind == StepOK && shadow.Kind == StepFailed {
+		step.Kind = StepWarn
+		step.Err = "the live tool passed but the shadow could not: " + shadow.Err
 	}
 	return step
 }

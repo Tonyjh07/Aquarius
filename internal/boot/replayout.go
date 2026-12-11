@@ -89,6 +89,9 @@ func printRunHead(w io.Writer, n int, opts replay.Options) {
 	if opts.Live {
 		mode = i18n.T("cmd.replay.mode_live")
 	}
+	if opts.Repro {
+		mode = i18n.T("cmd.replay.mode_repro")
+	}
 	fmt.Fprintf(w, "\n%s\n", i18n.Tf("cmd.replay.run_head", "mode", mode, "n", n))
 }
 
@@ -106,9 +109,9 @@ func printRunTail(w io.Writer, rep replay.Report, opts replay.Options) {
 	} else if opts.Restore || opts.Into != "" {
 		fmt.Fprintln(w, i18n.T("cmd.replay.dump_none"))
 	}
-	ok, failed, skipped := rep.Counts()
+	ok, failed, skipped, warn := rep.Counts()
 	fmt.Fprintln(w, i18n.Tf("cmd.replay.done", "ok", ok, "failed", failed, "skipped", skipped,
-		"took", took(rep.Ended.Sub(rep.Started))))
+		"warn", warn, "took", took(rep.Ended.Sub(rep.Started))))
 }
 
 // took 耗时的可读写法（不到一秒也显示毫秒，重放一次小会话就是这么快）。
@@ -179,6 +182,7 @@ type wireCounts struct {
 	OK      int `json:"ok"`
 	Failed  int `json:"failed"`
 	Skipped int `json:"skipped"`
+	Warn    int `json:"warn"`
 }
 
 // replayJSON 打一份完整 JSON。
@@ -212,8 +216,8 @@ func replayJSON(conv *conversation.Conversation, sum port.ConversationSummary, o
 		out.Steps = append(out.Steps, wireStep{N: st.Op.N, Kind: st.Kind.String(), Err: st.Err,
 			Text: st.Text, Ms: st.Took.Milliseconds()})
 	}
-	ok, failed, skipped := rep.Counts()
-	out.Counts = wireCounts{OK: ok, Failed: failed, Skipped: skipped}
+	ok, failed, skipped, warn := rep.Counts()
+	out.Counts = wireCounts{OK: ok, Failed: failed, Skipped: skipped, Warn: warn}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(out); err != nil {
