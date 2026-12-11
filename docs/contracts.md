@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-11 @ 5312134 -->
+<!-- docs-sync: 2026-12-11 @ b25182e -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2264,6 +2264,21 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
   一次输入内的中间态对 UI 不可见（分支形状本就不会在 Turn 中途变化）。
 - **不扇出**：只读视图不经 Presenter 事件面（同级数会随后续 Revise 变化，事件无法自我
   更新），也不给任何变更入口 —— 一切变更仍经内核命令（§6/§7.3）。
+- **用量统计（D391，USAGEUI）**：增 `port.UsageReader{Usage(ctx, session conversation.ID)
+  (UsageSnapshot, error)}` —— 历史窗右栏用量视图的数据面：本会话 / 本月累计 / 按 provider 分项。
+  `UsageGroup{Key, In, Out, CacheRead, Calls, USD, Uncosted}`，`UsageSnapshot{Session, Month,
+  Providers, MonthLabel}`。**两条口径各是谁**：`Session` = 当前路径（`/cost` 缺省视角与
+  `/usage` 的累计，不含放弃分支）；`Month` 与 `Providers` = **全部节点含放弃分支**、只取
+  落在本地时区当月的节点（`/cost model|day` 的算法）。`Providers` 合计恒等于 `Month` ——
+  同一批节点分两路求和，不相等就是漏了一类模型。**金额只读**节点上已记的 `Usage.CostUSD`
+  （D205 在写节点时按当时单价折算过），本端口不再乘 `CostIn`/`CostOut`：换价后重算必然与
+  `/cost` 分家，而验收要求两处数字一致。`USD == 0 && Uncosted > 0` = 一次都没折算（单价
+  未配置），展示侧写「未折算」而不是 `$0.0000`（D205：没填不等于免费）。provider 归属来自
+  装配根的 `app.ModelOwners` 离线表（`model.providers[].models[]` 摊平、同名按声明顺序先到
+  先得），表里没有的模型归「未归属」；**不请求服务端 `/models`**。**与 `SessionSearcher`
+  同一类**：本端口做 store I/O，必须由调用方放进后台 goroutine；`session` 由调用方传 ID、
+  实现方**不读**当前会话的内存态（后台读 `s.cur` 与 `/switch` 换指针即竞态）。只读、无变更
+  入口。
 
 ### 7.6 会话展示事实快照（D82，前置 B）
 

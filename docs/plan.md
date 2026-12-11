@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-11 @ 5312134 -->
+<!-- docs-sync: 2026-12-11 @ b25182e -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -298,10 +298,11 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 验收：发起一个后台任务与一次委派，面板都能看到并在结束后更新状态；停止按钮生效；无任务时
 入口不显示；面板关掉不影响任务继续跑。
 
-### 用量与成本视图（USAGEUI，M，1.4，P4-7）
+### ~~用量与成本视图（USAGEUI，M，1.4，P4-7）~~（已交付：D391 / `v1.4.0-USAGEUI`）
 
 来源：`/cost`、`/usage` 有，GUI 只有 provider 页的单价输入框，不显示花了多少。数据现成：
-每个节点的 `conversation.Usage`，乘各 provider 的单价（设置页已能填）即可折算。
+每个节点的 `conversation.Usage` 里就有 in/out 与按当时单价折算过的 `cost_usd`（D205），
+界面只做呈现、不再乘一遍单价（换价之后重算会与 `/cost` 分家）。
 
 做法：
 
@@ -314,6 +315,12 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 验收：同一会话里 GUI 的 token 数与 `/cost` 一致；换 provider 后分项正确；单价为空时金额列
 显示「未配置单价」。
 
+交付：历史窗右栏的一页账目（左栏底部「用量」开关；关系图与账目同位置切换），三段分别是
+本会话、本月累计、按 provider 分项。「未配置单价」的落点是「未折算」而不是 `$0.0000`——
+与 `/cost` 的用词一致（D205：没填不等于免费）。数据面是新增的只读端口
+`port.UsageReader`（读盘，界面走后台 goroutine + 序号认领）；provider 归属用启动期配置
+的离线表，不请求服务端 `/models`。
+
 ### 1.4 的顺序与收口判据
 
 | 批次 | 项 | 依赖 |
@@ -324,10 +331,10 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 | ~~P4-4~~ | ~~SEARCHUI 会话搜索的界面面~~（已交付：D385 / `v1.4.0-SEARCHUI`） | P4-3 ✓ |
 | ~~P4-5~~ | ~~TRASHUI~~（已交付：D389 / `v1.4.0-TRASHUI`） | — |
 | ~~P4-6~~ | ~~JOBUI~~（已交付：D390 / `v1.4.0-JOBUI`） | — |
-| P4-7 | USAGEUI | — |
+| ~~P4-7~~ | ~~USAGEUI~~（已交付：D391 / `v1.4.0-USAGEUI`） | — |
 
-P4-1 至 P4-6 已交付，只剩 USAGEUI。收口判据是各条验收全过，且「换模型、
-删会话、搜旧回答、看任务、看花费」五件事都能只看界面完成。
+P4-1 至 P4-7 已全部交付，1.4 收口。判据是各条验收全过，且「换模型、删会话（并恢复）、
+搜旧回答、看任务、看花费」这五件事都能只看界面完成。
 
 ---
 
