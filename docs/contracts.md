@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-11 @ b25182e -->
+<!-- docs-sync: 2026-12-11 @ 819f886 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -383,6 +383,13 @@ port 以接口与 DTO 为主，允许无状态纯函数助手（如 `ResolveJobI
 > - 会话标题开关（`GenerateRequest.Title`，D309）与服务端读链接的形态切换
 >   （`ServerTools` 与 `app/agent.go` 装配处注释，D310）；
 > - 用量分项、零值语义与「总输入」折算：`domain/conversation/message.go` 的 `Usage` 头注（D308）；
+> - **费率形状与币种**（D392）：`ModelRate` 的五格（in / cache_read / cache_write /
+>   cache_write_1h / out）与 `Amount` 的减法口径（未命中输入 = 总输入 − 命中 − 三种写入，
+>   下溢夹 0）、`Currency` 空 = USD；回落链「1h → 通用写价 → in」「命中读 → in」在装配根
+>   解析完（`boot/config_model.go` 的 `modelEntry.rate`），装饰器只做乘法
+>   （`adapter/decorate/cost.go` 的 `PriceFunc`）。`ModelInfo.Cost` 是同一份结果，
+>   `/model` 展示与折算取同一个来源。插件协议 v1 **不动**（只有 in/out 两格，按美元、
+>   缓存全价解释）；
 > - 流式增量、思考签名与服务端块：`Delta` / `Stream` / `ServerBlock`（D34/D42/D175）；
 >   原始响应留档：`port/wire.go`（D297）；
 > - 三级 token 计数链：`TokenCounter`（②）与 app 装配处的注释（D26）。
@@ -2266,16 +2273,19 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
   更新），也不给任何变更入口 —— 一切变更仍经内核命令（§6/§7.3）。
 - **用量统计（D391，USAGEUI）**：增 `port.UsageReader{Usage(ctx, session conversation.ID)
   (UsageSnapshot, error)}` —— 历史窗右栏用量视图的数据面：本会话 / 本月累计 / 按 provider 分项。
-  `UsageGroup{Key, In, Out, CacheRead, Calls, USD, Uncosted}`，`UsageSnapshot{Session, Month,
-  Providers, MonthLabel}`。**两条口径各是谁**：`Session` = 当前路径（`/cost` 缺省视角与
-  `/usage` 的累计，不含放弃分支）；`Month` 与 `Providers` = **全部节点含放弃分支**、只取
-  落在本地时区当月的节点（`/cost model|day` 的算法）。`Providers` 合计恒等于 `Month` ——
-  同一批节点分两路求和，不相等就是漏了一类模型。**金额只读**节点上已记的 `Usage.CostUSD`
-  （D205 在写节点时按当时单价折算过），本端口不再乘 `CostIn`/`CostOut`：换价后重算必然与
-  `/cost` 分家，而验收要求两处数字一致。`USD == 0 && Uncosted > 0` = 一次都没折算（单价
-  未配置），展示侧写「未折算」而不是 `$0.0000`（D205：没填不等于免费）。provider 归属来自
-  装配根的 `app.ModelOwners` 离线表（`model.providers[].models[]` 摊平、同名按声明顺序先到
-  先得），表里没有的模型归「未归属」；**不请求服务端 `/models`**。**与 `SessionSearcher`
+  `UsageGroup{Key, In, Out, CacheRead, CacheWrite, CacheWrite5m, CacheWrite1h, Calls,
+  Money []UsageMoney, Uncosted}`，`UsageSnapshot{Session, Month, Providers, MonthLabel}`。
+  **金额是币种桶的切片**（D392）：`UsageMoney{Currency, Amount}`，同组里混了两种币就两项，
+  展示侧各写各的、用 `+` 连，**不合成一个数、不乘汇率**；token 与次数不按币种拆（币种只
+  影响钱）。`Money` 空 = 一次都没折算；`Uncosted > 0` 且 `Money` 空 = 单价未配置，展示侧写
+  「未折算」而不是 `$0.0000`（D205：没填不等于免费）。**两条口径各是谁**：`Session` = 当前
+  路径（`/cost` 缺省视角与 `/usage` 的累计，不含放弃分支）；`Month` 与 `Providers` = **全部
+  节点含放弃分支**、只取落在本地时区当月的节点（`/cost model|day` 的算法）。`Providers`
+  合计恒等于 `Month` —— 同一批节点分两路求和，不相等就是漏了一类模型。**金额只读**节点上
+  已记的 `Usage.CostUSD` 与 `Usage.CostCurrency`（D205/D392 在写节点时按当时单价与币种折算
+  过），本端口不再乘费率：换价后重算必然与 `/cost` 分家，而验收要求两处数字一致。provider
+  归属来自装配根的 `app.ModelOwners` 离线表（`model.providers[].models[]` 摊平、同名按声明
+  顺序先到先得），表里没有的模型归「未归属」；**不请求服务端 `/models`**。**与 `SessionSearcher`
   同一类**：本端口做 store I/O，必须由调用方放进后台 goroutine；`session` 由调用方传 ID、
   实现方**不读**当前会话的内存态（后台读 `s.cur` 与 `/switch` 换指针即竞态）。只读、无变更
   入口。

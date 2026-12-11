@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-08 @ ae33556 -->
+<!-- docs-sync: 2026-12-11 @ 819f886 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -56,7 +56,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 | `model.providers[].unsupported_server_caps` | []string | `[]` | **实测不认的服务端能力**，自动记录：某项发出去收到 400，就记进这里，此后不再发。与 `unsupported_params` 同一套机制，只是记的东西不同（那边记请求参数，这边记服务端能力）。中转网关做了字段白名单时，这项自己会收敛，不需要用户知道网关透传了什么 |
 | `model.providers[].headers` | object | 无 | 附加到每次请求的自定义请求头，如 `{ "X-Gateway": "route-a", "X-Tenant": "t1" }`。**只对 `openai-chat` 生效**（与 `unsupported_params` 同一套规则——`openai-responses` / `anthropic` 是各家自己的规范，乱加头会破坏鉴权）。在默认头与鉴权头之后设置，**同名时以这里为准**。空键名忽略。改后重启生效 |
 | `model.providers[].keys` | []object | `[{ "api_key": "" }]` | **密钥池**：`{ "label": "主账号", "api_key": "secret:…" }`。`label` 只用于界面展示；`api_key` 规则同下「密钥规则」。按序轮换：某把被限流（429/配额）即换成下一把，被拒的钥匙冷却一段时间（读 `Retry-After`，缺省 60s）。空数组 = 一条空引用（回落默认引用） |
-| `model.providers[].models` | []object | — | 模型条目 `{ "name": "…", "caps": ["tools","reasoning","vision"], "context_window": 128000, "enabled": false, "cost_in": 0.15, "cost_out": 0.6 }`。`name` 唯一非空；`caps` 三项能力的集合，**省略 = 按协议给缺省，写了（含 `[]`）就以声明为准**（见下表）；`context_window` = 该模型的上下文窗口 tokens，**省略/0 = 不声明**（预算只看全局）；`enabled` 省略 = 启用，**只有 `false` 才参与落键**。未启用的条目保留声明但不参与选型（不进降级链候选、不进 `/model` 清单、不作为该 provider 的缺省模型）；每家的模型**至少要有一个启用**，否则启动与设置窗应用都明确报错；`cost_in`/`cost_out` = 单价（**每百万 token**，与厂商报价同一套规则），省略 = 未声明（界面不显示费用，不当免费）；`sampling` = 该模型的采样覆盖，见下「采样参数」 |
+| `model.providers[].models` | []object | — | 模型条目 `{ "name": "…", "caps": ["tools","reasoning","vision"], "context_window": 128000, "enabled": false, "cost_in": 0.15, "cost_out": 0.6 }`。`name` 唯一非空；`caps` 三项能力的集合，**省略 = 按协议给缺省，写了（含 `[]`）就以声明为准**（见下表）；`context_window` = 该模型的上下文窗口 tokens，**省略/0 = 不声明**（预算只看全局）；`enabled` 省略 = 启用，**只有 `false` 才参与落键**。未启用的条目保留声明但不参与选型（不进降级链候选、不进 `/model` 清单、不作为该 provider 的缺省模型）；每家的模型**至少要有一个启用**，否则启动与设置窗应用都明确报错；`cost_in`/`cost_out` = 单价（**每百万 token**，与厂商报价同一套规则），省略 = 未声明（界面不显示费用，不当免费）；`cost_cache_read` / `cost_cache_write` / `cost_cache_write_1h` = 缓存命中读、5m 写入、1h 写入三档单价（同一单位，见下「单价与费用」），**省略 = 回落 `cost_in`（全价）**，显式 `0` = 该项免费；`currency` = 这几格单价的币种（ISO-4217 三字母，省略 = `USD`），逐模型声明、不同 provider 可以不同；`sampling` = 该模型的采样覆盖，见下「采样参数」 |
 | `model.primary` | string | 首个 provider | 当前生效 provider；不在列表内启动报错 |
 | `model.fallback` | []object | `[]` | 有序降级链：`{ "provider": "mimo", "model": "mimo-v2.6-flash" }`；`model` 省略 = 该 provider 首个**启用**的模型。同一 provider 可重复出现（同家不同型号兜底），但 `{provider, model}` 二元组不得重复。**仅网络类错误**（429/408/5xx/连接/超时）在内层同 provider 重试耗尽后触发（重试在内、降级在外）；401/400 等配置错误不降级直接暴露；无粘态（每次调用仍从 primary 起试）；流中途断连既不重试也不降级 |
 | `model.name` | string | primary 首个**启用**的模型 | 当前模型名。**可以写 `provider/model`**（如 `anthropic/claude-sonnet-4`）：斜杠前那段正好是已声明的 provider 时就表示「换到那一家、用这个模型」，`/model` 与 `-model` 同样接受这种写法，切换时一次写回 `primary` 与 `name` 两个键。前缀不是已声明的 provider 时整串按模型名处理（模型名本身带斜杠的老配置照常可用）。本字段落盘永远是**裸名**，provider 在 `model.primary` 里。切到**没在 `models` 里声明**的名字也允许——按协议缺省给能力 |
@@ -132,10 +132,29 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 - 改完**保存即生效**（设置窗「模型」页保存就换这份快照），不必重启；降级目标那份随重启装配。
   入口只有设置窗「模型」页与 config 两处。
 
-**单价与费用**（`models[].cost_in` / `cost_out`）：单位是**每百万 token**（与厂商报价同一套规则），
-填的是美元。两个都填了才折算：每轮结束后 `Usage.CostUSD` 按当轮用量累加，`/usage` 汇总显示；
-缺任意一项就不给数（宁可没有，也不给一个猜的）。`/model` 列表里带单价的模型会标注 `$入/$出 每百万token`。
-设置窗「模型服务」页的模型行可直接填这两格，留空 = 未声明。
+**单价与费用**（`models[].cost_in` / `cost_out` 与三格缓存价）：单位是**每百万 token**（与厂商报价
+同一套规则）。**币种由每条模型自己声明**（`currency`，省略 = 美元）：国内厂商的官方报价多是人民币，
+照抄进 `cost_in` 就必须同时写 `"currency": "CNY"`，否则那笔钱会被当成美元显示，差七倍多。
+**不做汇率换算**：折扣发生在写节点那一刻（按当时的单价与币种），历史账不按今天的汇率重算——
+换算过的数再也解释不清，而且会与 `/cost` 分家。
+
+五个分量各乘各的价：未命中输入 × `cost_in`、命中读 × `cost_cache_read`、5m 写入 ×
+`cost_cache_write`、1h 写入 × `cost_cache_write_1h`、输出 × `cost_out`。**未命中输入 = 总输入 −
+命中 − 三种写入**（总输入已含缓存那部分，直接拿它乘全价会把缓存重新收一遍）。
+
+回落链是逐档的：`cost_cache_write_1h` → `cost_cache_write` → `cost_in`；`cost_cache_read` →
+`cost_in`。所以**只填 in/out 的配置一个字都不用改**，缓存按全价算，与加这三格之前逐字节一致；
+填了才变精确。显式填 `0` 表示"这项免费"，与"没填"不是一回事。
+
+两个必填价（`cost_in` / `cost_out`）都填了才折算：每轮结束后 `Usage.CostUSD` 按当轮用量算出来，
+币种一并记进节点（`Usage.CostCurrency`），`/usage` 与 `/cost` 汇总显示；缺任意一项就不给数
+（宁可没有，也不给一个猜的）。`/model` 列表里带单价的模型标注 `符号入/符号出 每百万token`，
+符号跟着该模型自己的币种。设置窗「模型服务」页的模型行可直接填 in/out 两格（留空 = 未声明），
+**币种与缓存三格目前只能手写 config**——设置窗保存时那几个键原样保留，不会丢。
+
+汇总时**不跨币种相加**：同一段账里混了两家的不同币种，`/cost` 与用量视图各写各的
+（`$0.0321 + ¥0.4100`），不合成一个数。分项表在多币种下也无法排"谁更贵"（那取决于汇率），
+排序退回输入 token。
 
 ### ui
 

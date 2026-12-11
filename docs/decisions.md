@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-11 @ b25182e -->
+<!-- docs-sync: 2026-12-11 @ 819f886 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -412,6 +412,7 @@
 | [D389](#d389) | 历史窗回收站界面（TRASHUI）：回收站做成左栏第三态（会话列表 / 搜索结果 / 回收站），不另开窗；条目显示标题、条数、删除时间与占用，逐条「恢复」「彻底删除」、底部「清空」，三个动作都只投命令、确认全在内核（走 D157 的跨窗确认投影）。补 `/trash delete <id>…`（原命令面只有 restore/empty，单条彻底删只能整站清空），批量先全解析、一次确认；新增 `port.TrashLister` 与 app 原子快照（帧循环不读盘），`port.TrashEntry` 加 `Bytes`（整份文件集）。占用超阈值只在底部提示「建议清理」，**不自动删** | 生效（1.4 开发中） |
 | [D390](#d390) | 后台任务面板（JOBUI）：主窗状态行左端一枚入口 chip（有在跑的任务/委派才出现，写条数与最久一条的已运行时长），点开是一块浮层——逐条列名字、状态、开始时刻，点一行展开日志尾部，在跑的行右侧「停止」。状态由 jobproc / acpgate **推送**（新增 `port.JobWatcher` / `port.DelegateRunReader` / `port.DelegateWatch`，只加不改），面板不轮询；日志只取尾部 5 行、读盘在后台 goroutine 并按序号丢弃过期回投；停止走**带收尾观察者**的那一份面，避免模型再收到一条「任务已结束」；面板收起不影响任务继续跑 | 生效（1.4 开发中） |
 | [D391](#d391) | 用量与成本视图（USAGEUI）：历史窗右栏的一块账目——本会话、本月累计、按 provider 分项。口径照抄存量：会话行 = 当前路径（`/cost` 缺省视角），本月与分项 = 全部节点含放弃分支（`/cost model|day`），分项合计恒等于本月；金额只读节点上已记的 `CostUSD`（D205 折算过一次，再乘一遍就是第二套算法），单价没填的行写「未折算」而不是 $0.0000。新增只读端口 `port.UsageReader`（会读盘，走后台 goroutine + 序号认领），provider 归属用启动期配置的离线表、不请求 `/models`；打开 / 切会话 / 这条会话用量变化 / 跨月才重取，不轮询 | 生效（1.4 开发中） |
+| [D392](#d392) | 单价带币种、缓存价分五格：`models[].currency`（ISO-4217，省略 = USD）让每条单价自己声明币种，节点记下折算时用的那一种（`Usage.CostCurrency`）；汇总按币种分桶、**不跨币种相加、不乘汇率**，单标量场景置 `CostMixed` 明说混了。费率从两格变五格（in / cache_read / cache_write / cache_write_1h / out），未命中输入 = 总输入 − 命中 − 三种写入（下溢夹 0）；缓存价**没填回落 `cost_in`（全价，旧配置逐字节不变）**、显式 0 = 免费。缓存写入按 TTL 分三个不重叠分区。插件协议 v1 不动；不引第三方计价库（形状不同、依赖带运行期成本） | 生效（1.4 开发中） |
 
 ## 记录
 
@@ -5455,3 +5456,93 @@
 
 ---
 
+<a id="d392"></a>
+
+### D392 · 单价带币种、缓存价分五格：一笔钱只在写节点那一刻算清
+
+- **背景**：三件互相关联的事攒在一起爆出来。
+
+  1. **界面一直写死 `$`**，而配置根本没有币种这一项。`docs/configuration.md` 只说"与厂商报价同一
+     套规则"——DeepSeek、通义、智谱的官方报价是**人民币**/百万 token。照着填进去，算出来的数
+     是人民币，界面标 `$`，差七倍多。这不是"少了个符号"，是把一种钱当成另一种钱显示。
+  2. **缓存一律按全价算**（D308 只记数、不计费）。Anthropic 的缓存读是 0.1×、5m 写 1.25×、
+     1h 写 2×；OpenAI 的 cached 档也便宜。按全价算等于把一个用得起缓存的人的账算贵了两三倍，
+     而他明明填了厂商报价。
+  3. **不能靠汇率补救**：`cost_usd` 是写节点那一刻按当时单价折算的，历史行如果按今天的汇率
+     乘一遍，那个数就再也解释不清了；而且会与 `/cost` 分家——P4-7 的验收就是两处必须一致。
+
+  顺带查了一遍现成轮子（见"否决 3"）：**五分量这个形状**已有三家独立实现收敛到同一套
+  （`pi-llm-go` 的 `Pricing`、`costcalc`、`afm` 的 accounting 文档），**币种这一维没有一家有**。
+  原因不难理解：genai-prices、LiteLLM、OpenRouter 的价目表全是美元，国内厂商的人民币报价
+  要么被换算进去、要么不收录——所以多币种只能落在"用户自己填的单价"上，这恰好就是我们的形状。
+
+- **决策**：
+  1. **币种是单价的属性，不是全局设置**：`models[].currency`（ISO-4217 三字母，省略 = `USD`）。
+     同一份配置里可以既有按美元报价的、也有按人民币报价的；币种跟着单价走。空串读作 USD 是
+     为了**旧配置与旧节点**——加币种之前的每一个数都是这个口径，改缺省就是改历史账。
+  2. **不做汇率换算**。折扣发生在写节点那一刻，币种一并记进节点（`Usage.CostCurrency`，
+     空 = USD，非美元才落键）。汇总按币种分桶、**不跨币种相加**；展示各写各的
+     （`$0.0321 + ¥0.4100`）。一个标量说不清两笔不同币种的钱时，就明说混了（`CostMixed`）。
+  3. **费率分五格**：in / cache_read / cache_write / cache_write_1h / out，各乘各的量。
+     不分五格就只能给"平均单价"，缓存折扣一进来就再也算不清。
+  4. **未命中输入是减出来的**：`总输入 − 命中读 − 三种写入`，下溢夹 0。总输入（D308 已把
+     缓存那部分折进去）直接乘 in 会把缓存按全价再收一遍——填了缓存价反而更贵。
+  5. **回落链逐档，默认零行为变化**：`cost_cache_write_1h` → `cost_cache_write` → `cost_in`；
+     `cost_cache_read` → `cost_in`。只填 in/out 的配置一个字不改，缓存按全价算——与加这三格
+     之前**逐字节一致**。填了才变精确。1h 单独一格是必要的：Anthropic 的 2× 与 1.25× 差了
+     60%，并成一格必然有一档错。
+  6. **显式 0 ≠ 没填**（D205 那条的延伸）：缓存三格用指针区分——`nil` = 没填 → 回落；`0` =
+     这项免费。`float64` 做不到这件事，所以指针不是风格问题。
+  7. **缓存写入按 TTL 分三个不重叠的分区**：`CacheWrite`（分不出 TTL 的写入，非 Anthropic 的
+     家都落这里）、`CacheWrite5m`、`CacheWrite1h`（Anthropic 的 ephemeral 明细）。三者之和
+     才是总写入。给了明细时通用那格是 0，不是重复计数。
+  8. **插件协议 v1 不动**：`pluginapi.ModelInfo` 仍只有 in/out 两格。插件不是计价方，金额由内核
+     折算；它报上来的价按"美元 + 缓存全价"解释，正好是零值语义，不写判断也不会变味。
+  9. **不引第三方计价库**：见否决 3 的四问。
+
+- **否决**：
+  1. **只换符号**（加一个全局 `cost.currency`，数字不动）：前提是"所有单价按同一币种填"。
+     一旦有人混填就无从纠正——而混填恰恰是多家报价混用时的常态。而且它治不了缓存价。
+  2. **按汇率把历史行换算成人民币**：见背景 3。历史账的解释力比"统一显示"重要。
+  3. **引入计价库**（`costcalc` / `genai-prices` / OpenRouter 客户端）：按四问判定——
+     ①数据或算法规模是否大几个数量级？否；②正确性是否靠大量边界用例累积？还差一点；
+     ③**我们要的形状与它不同、改完就成了自己的**？是（加币种、加 TTL 分区、加"没填 vs 显式 0"）；
+     ④**依赖带运行期成本而我们只要一小块**？是（`costcalc` 要拖 models.dev 目录与 backoff，
+     且自述 pre-release、API 不保证）。后两项都命中 → 自己写。`pi-llm-go` 的 `cost.go` 零依赖、
+     40 行量级，照着重写的边际成本接近零，而改完的形状也不再跟上游同步——那时它不是依赖，
+     是一份可审计的参考。**借语义要写出处，借代码进 vendor，借数据可直接引入**：这次是第一种。
+  4. **把缓存价并成一格**（不管 TTL）：1h 的 2× 与 5m 的 1.25× 会被抹平，Anthropic 用户的账
+     必然错一档。
+  5. **在本轮给设置窗加币种与缓存三格的输入框**：设置窗的模型行只管 in/out，写回时以原条目
+     为底色、只改它管的那几个键——`currency` 与 `cost_cache_*` 原样保留，不会因为一次保存
+     被抹掉。加输入框是下一轮的事，先把数据面与折算做对。
+  6. **让 `budget.max_cost_usd` 也币种化**：这个字段目前只透传、没有任何比较逻辑（全仓搜不到
+     比较点）。改它的名字与口径等于为一个未生效的旋钮做迁移，留在文档里标注"未生效、口径为
+     美元"更诚实。
+
+- **做法与落点**：领域 `internal/domain/conversation/message.go`（`Usage` 加
+  `CacheWrite5m` / `CacheWrite1h` / `CostCurrency` / `CostMixed`，`Currency()` /
+  `CacheWriteTotal()`，`Add` 的同币种相加规则）；端口 `internal/port/currency.go`
+  （`CurrencyUSD` / `NormalizeCurrency` / `CurrencySymbol` / `UsageMoney`）、
+  `port/llm.go`（`ModelRate` + `Amount` + `Declared`，`ModelInfo.Cost` 收成一处）、
+  `port/usage.go`（`UsageGroup` 的缓存三格与 `Money`）；装饰器
+  `internal/adapter/decorate/cost.go`（`PriceFunc` 返回 `ModelRate`，折算走 `Amount`，
+  币种非美元才落键）；配置 `internal/boot/config_model.go`（`modelEntry` 四格 + `rate()` 的
+  回落链 + 负值与币种格式校验），装配 `assemble_ports.go`（`rateFor`）；插件转换
+  `internal/adapter/plugingo/convert_llm.go`（按旧口径补齐）；app `costview.go`（`costTally`
+  按币种建桶、`moneyOf` / `fmtMoney` / `fmtMoneyList`、排序在多币种下退回输入 token）、
+  `agent.go`（`UsageReport.Money` + `Mixed`）、`usageview.go`、`session_cmd_misc.go`、
+  `model.go`（单价标签按各自币种）；界面 `internal/adapter/uigui/history_usage.go`（金额位
+  多币种、缓存写入明细与窄窗阈值）；文案 `zh_session.go` / `en_session.go` /
+  `zh_gui_chat.go` / `en_gui_chat.go` / `zh_cmd_config.go` / `en_cmd_config.go` /
+  `zh_gui_page_core.go` / `en_gui_page_core.go`。配置说明见 `configuration.md`
+  「单价与费用」。
+
+- **验证**：折算 4 条（五分量各乘各的、下溢夹 0、币种落键与大写规范化、TTL 同价等额）；
+  领域 3 条（币种落盘与旧节点兼容、写入总量不重叠、`Add` 同币种相加/跨币种置 `CostMixed`）；
+  配置 4 条（回落链逐档、币种规范化与 `enrichModels` 同源、币种格式被拒、负缓存价被拒）；
+  app 5 条（两币种各归各桶且 token 不拆、`CostMixed` 传到账上、金额符号跟着币种、
+  「未折算」不写成 `$0.0000`、缓存三分区原样带出）；界面 1 条（多币种与缓存明细、窄窗
+  只给写入总量）。离屏出图两图（常规宽 / 窄窗，多币种 + TTL 明细）。
+
+---
