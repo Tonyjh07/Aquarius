@@ -19,7 +19,11 @@ import (
 
 // UsageGroup 一组用量（同一口径下的合计）。
 //
-// 没有 Usd 而有 Uncosted：**两者是两件事**。「未配置单价」不是「免费」（D205），
+// **token 与次数不按币种拆**：币种只影响金额，把输入 token 按币种分成两行是拿币种去
+// 解释一件与它无关的事。所以金额是 Money 切片（单币种就一项，多币种各一项、降序），
+// 其余各格是这一组的合计。
+//
+// 没有金额而有 Uncosted：**两者是两件事**。「未配置单价」不是「免费」（D205），
 // 展示侧据此在金额位写「未折算」而不是 $0.0000。
 type UsageGroup struct {
 	// Key 分组键：会话行与本月行为空；分项行为 provider 名（空串 = 未归属）。
@@ -28,10 +32,15 @@ type UsageGroup struct {
 	Out int
 	// CacheRead 命中缓存的输入 tokens（已含在 In 里，D308）。
 	CacheRead int
+	// CacheWrite / CacheWrite5m / CacheWrite1h 缓存写入（D392，三格不重叠，已含在 In 里）。
+	CacheWrite   int
+	CacheWrite5m int
+	CacheWrite1h int
 	// Calls 带用量的生成次数（没有 token 的节点不算一次调用）。
 	Calls int
-	// USD 已折算的金额（D205：写节点时按当时的单价折算过，这里只是求和）。
-	USD float64
+	// Money 已折算的金额，**按币种分开**（D392：不跨币种相加、不乘汇率）。只读节点上
+	// 已记的 CostUSD（D205 在写节点时折过），这里只是求和。空 = 一次都没折算。
+	Money []UsageMoney
 	// Uncosted 有 token 但没折算成金额的次数（该次生成时单价未声明）。
 	Uncosted int
 }

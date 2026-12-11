@@ -59,7 +59,7 @@ var enSessionTexts = map[string]string{
 	"session.usage.counter":       "Counting: {mode}",
 	"session.usage.last":          "Latest measured: in={in} out={out} tokens (reported by the server)",
 	"session.usage.total":         "Conversation total (Path): in={in} out={out} tokens ({gen} generations)",
-	"session.usage.cost":          ", about ${usd}",
+	"session.usage.cost":          ", about {amount}",
 	"session.usage.cache":         "Cache: read {read} · write {write} tokens ({pct}% of input hit)",
 	"session.usage.split":         "Breakdown: thinking {thinking} · safety {safety} tokens",
 	"session.usage.lore":          "Lorebook: {on} active · {tok} tokens",
@@ -191,14 +191,15 @@ var enSessionTexts = map[string]string{
 	// /cost: three views over usage and spend (every number comes from Usage on the tree)
 	"usage.cost":                "Usage: /cost [session | model | day]",
 	"session.cost.head_session": "Usage and spend · this conversation",
-	"session.cost.row_session":  "{n} rounds · in {in} · out {out} · {usd}",
+	"session.cost.row_session":  "{n} rounds · in {in} · out {out} · {amount}",
 	"session.cost.cache":        " · cache hit {pct}%",
 	"session.cost.head_model":   "Usage and spend · by model (all conversations)",
 	"session.cost.head_day":     "Usage and spend · by day (all conversations updated in the last {days} days)",
-	"session.cost.row":          "{key}  in {in} · out {out} · {usd} · {n} calls",
+	"session.cost.row":          "{key}  in {in} · out {out} · {amount} · {n} calls",
 	"session.cost.uncosted":     " ({n} calls had no declared price and are not converted)",
 	"session.cost.empty":        "No usage recorded yet",
 	"session.cost.no_price":     "no price",
+	"session.cost.mixed":        " ({n} calls mixed currencies, so only one side is counted)",
 
 	// /diag: three facts about one request bundled together
 	"session.diag.usage_err":  "Usage: /diag (no arguments; it bundles the latest request)",

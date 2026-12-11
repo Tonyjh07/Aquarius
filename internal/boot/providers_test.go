@@ -372,11 +372,15 @@ func TestProviderManagerApplyCost(t *testing.T) {
 	if e := out.Model.Providers[0].modelByName("m1"); e == nil || e.CostIn != 0.15 || e.CostOut != 0.6 {
 		t.Fatalf("m1 单价 = %+v", e)
 	}
-	if in, o := out.Model.costFor("a", "m1"); in != 0.15 || o != 0.6 {
-		t.Fatalf("costFor = (%v, %v)", in, o)
+	if r := out.Model.rateFor("a", "m1"); r.In != 0.15 || r.Out != 0.6 {
+		t.Fatalf("rateFor = %+v", r)
 	}
-	if in, o := out.Model.costFor("a", "m2"); in != 0 || o != 0 {
-		t.Fatalf("未声明应为零值: (%v, %v)", in, o)
+	// 缓存价没填 → 回落成 In 全价（D392：与加缓存价之前逐字节一致）。
+	if r := out.Model.rateFor("a", "m1"); r.CacheRead != 0.15 || r.CacheWrite != 0.15 || r.CacheWrite1h != 0.15 {
+		t.Fatalf("缓存价应回落成 cost_in: %+v", r)
+	}
+	if r := out.Model.rateFor("a", "m2"); r.Declared() {
+		t.Fatalf("未声明应为零值: %+v", r)
 	}
 	if snap := m.Snapshot(); snap[0].Models[0].CostIn != 0.15 || snap[0].Models[1].CostOut != 0 {
 		t.Fatalf("快照单价 = %+v", snap[0].Models)

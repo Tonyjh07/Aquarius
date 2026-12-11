@@ -167,9 +167,13 @@ func (s *Session) execUsage(ctx context.Context, cmd port.Command) (string, erro
 	b.WriteString(i18n.Tf("session.usage.last", "in", rep.LastIn, "out", rep.LastOut))
 	b.WriteByte('\n')
 	b.WriteString(i18n.Tf("session.usage.total", "in", rep.SumIn, "out", rep.SumOut, "gen", rep.Gen))
-	// D205：费用只在单价声明过时才有意义；未声明就整段不出现（写「$0.0000」会被读成免费）。
-	if rep.CostUSD > 0 {
-		b.WriteString(i18n.Tf("session.usage.cost", "usd", fmt.Sprintf("%.4f", rep.CostUSD)))
+	// D205/D392：费用只在单价声明过时才有意义；未声明就整段不出现（写「$0.0000」会被
+	// 读成免费）。多币种各写各的（`$0.0321 + ¥0.4100`），不合成一个数。
+	if amt := fmtMoneyList(rep.Money); amt != "" {
+		b.WriteString(i18n.Tf("session.usage.cost", "amount", amt))
+	}
+	if rep.Mixed > 0 {
+		b.WriteString(i18n.Tf("session.cost.mixed", "n", fmt.Sprint(rep.Mixed)))
 	}
 	// D308：缓存分项只在端点报过时出现。命中率的分母是总输入（四家协议已由适配器归一）。
 	if rep.SumCacheRead > 0 || rep.SumCacheWrite > 0 {

@@ -27,7 +27,7 @@ var enAgentTexts = map[string]string{
 	"model.chain":                    "Degradation chain:",
 	"model.no_list":                  " (the model service returned no list; switch directly with /model <name>)",
 	"model.list_head":                "Available models ({n}):",
-	"model.cost":                     "${in}/${out} per million tokens",
+	"model.cost":                     "{in}/{out} per million tokens",
 	"model.caps_none":                "(all three undeclared)",
 	"model.list_sep":                 ", ",
 

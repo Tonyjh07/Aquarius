@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // costview.go `/cost` 的聚合与渲染（D302）：把**已经记在会话树上**的用量读成账。
@@ -29,12 +30,18 @@ const costSince = 30 * 24 * time.Hour
 const costDays = 14
 
 // costTally 一组用量。
+//
+// 金额按币种分桶（D392）：不同 provider 可以按不同币种报价，那些钱不能相加，也不换算
+// 汇率。token 与次数不分桶——币种只影响钱。
 type costTally struct {
 	in, out   int
 	cacheRead int // 命中缓存的输入 tokens（D308；含在 in 里）
-	usd       float64
-	calls     int
-	uncosted  int // 有 token 但 cost_usd 为 0 的调用数（未声明单价，未折算）
+	// 缓存写入三格（D392，不重叠；都含在 in 里）。
+	cacheWrite, cacheWrite5m, cacheWrite1h int
+	money                                  map[string]float64 // 币种 → 金额（空 = 一次都没折算）
+	calls                                  int
+	uncosted                               int // 有 token 但 cost_usd 为 0 的调用数（未声明单价，未折算）
+	mixed                                  int // 金额跨了币种的调用数（另一种钱不在本组任一桶里）
 }
 
 // hasUsage 这个节点是否是一次真生成：没有 token 的节点（root/system/user/inject）不算
@@ -51,10 +58,20 @@ func (t *costTally) add(m conversation.Message) {
 	t.in += m.Usage.InputTokens
 	t.out += m.Usage.OutputTokens
 	t.cacheRead += m.Usage.CacheRead
-	t.usd += m.Usage.CostUSD
+	t.cacheWrite += m.Usage.CacheWrite
+	t.cacheWrite5m += m.Usage.CacheWrite5m
+	t.cacheWrite1h += m.Usage.CacheWrite1h
 	t.calls++
 	if m.Usage.CostUSD == 0 {
 		t.uncosted++
+		return
+	}
+	if t.money == nil {
+		t.money = map[string]float64{}
+	}
+	t.money[m.Usage.Currency()] += m.Usage.CostUSD
+	if m.Usage.CostMixed {
+		t.mixed++
 	}
 }
 
@@ -113,14 +130,27 @@ func costByModel(msgs []conversation.Message) ([]string, map[string]*costTally) 
 		keys = append(keys, k)
 	}
 	// 花费降序：第一行就是最费钱的那家；同额按输入 token 降序，避免顺序随 map 迭代抖动。
+	// 多币种时没有可比的总额（见 sortCost），顺序退到输入 token，但仍然确定。
 	sort.Slice(keys, func(i, j int) bool {
 		a, b := tallies[keys[i]], tallies[keys[j]]
-		if a.usd != b.usd {
-			return a.usd > b.usd
+		if sa, sb := sortCost(a), sortCost(b); sa != sb {
+			return sa > sb
 		}
 		return a.in > b.in
 	})
 	return keys, tallies
+}
+
+// sortCost 排序键：单币种时就是金额（「最费钱的在最上面」是用户读这张表的习惯）；
+// 多币种没有可比的总额——$0.02 与 ¥0.30 谁更贵取决于今天的汇率，而本项目不乘汇率——
+// 于是退回 0，让排序落到输入 token 上。**只用于排序，不进任何展示**。
+func sortCost(t *costTally) float64 {
+	if len(t.money) == 1 {
+		for _, v := range t.money {
+			return v
+		}
+	}
+	return 0
 }
 
 // costByDay 按节点创建时间的本地日期分组，返回日期降序（最近的一天在最上面）。
@@ -156,11 +186,26 @@ func renderCostSession(rep UsageReport) string {
 	b.WriteByte('\n')
 	b.WriteString(i18n.Tf("session.cost.row_session",
 		"n", fmt.Sprint(rep.Gen), "in", fmtTokens(rep.SumIn), "out", fmtTokens(rep.SumOut),
-		"usd", fmtUSD(rep.CostUSD)))
+		"amount", sessionAmount(rep)))
 	if pct := rep.CachePct(); pct > 0 {
 		b.WriteString(i18n.Tf("session.cost.cache", "pct", fmt.Sprint(pct)))
 	}
+	if rep.Mixed > 0 {
+		b.WriteString(i18n.Tf("session.cost.mixed", "n", fmt.Sprint(rep.Mixed)))
+	}
 	return b.String()
+}
+
+// sessionAmount 会话行的金额位：一次都没生成过就写 $0.0000（那是真的 0），生成过但
+// 一次都没折算就写「未折算」——两者不是一回事（D205）。
+func sessionAmount(rep UsageReport) string {
+	if amt := fmtMoneyList(rep.Money); amt != "" {
+		return amt
+	}
+	if rep.Gen == 0 {
+		return fmtMoney(0, port.CurrencyUSD)
+	}
+	return i18n.T("session.cost.no_price")
 }
 
 // renderCostRows 分组账：每组一行，末尾补「未折算」说明（只在真有未折算调用时）。
@@ -177,14 +222,17 @@ func renderCostRows(head string, keys []string, tallies map[string]*costTally) s
 		b.WriteByte('\n')
 		b.WriteString(i18n.Tf("session.cost.row", "key", k,
 			"in", fmtTokens(t.in), "out", fmtTokens(t.out),
-			"usd", costPrice(t), "n", fmt.Sprint(t.calls)))
+			"amount", costPrice(t), "n", fmt.Sprint(t.calls)))
 		// 命中率只在真有过命中时补：一行账里多两个「0%」不会让人更明白。
 		if pct := t.cachePct(); pct > 0 {
 			b.WriteString(i18n.Tf("session.cost.cache", "pct", fmt.Sprint(pct)))
 		}
 		// 部分未折算才补注脚：整组都没有单价时金额位已经写着「未折算」了。
-		if t.uncosted > 0 && t.usd > 0 {
+		if t.uncosted > 0 && len(t.money) > 0 {
 			b.WriteString(i18n.Tf("session.cost.uncosted", "n", fmt.Sprint(t.uncosted)))
+		}
+		if t.mixed > 0 {
+			b.WriteString(i18n.Tf("session.cost.mixed", "n", fmt.Sprint(t.mixed)))
 		}
 	}
 	return b.String()
@@ -201,13 +249,30 @@ func fmtTokens(n int) string {
 // costPrice 金额位：整组没有一个单价时写「未折算」而不是 $0.0000——后者会被读成免费
 // （与 D205「未声明单价就整段不出现」同一个理由）。
 func costPrice(t *costTally) string {
-	if t.usd == 0 && t.uncosted > 0 {
-		return i18n.T("session.cost.no_price")
+	if len(t.money) == 0 {
+		if t.uncosted > 0 {
+			return i18n.T("session.cost.no_price")
+		}
+		return fmtMoney(0, port.CurrencyUSD)
 	}
-	return fmtUSD(t.usd)
+	return fmtMoneyList(moneyOf(t.money))
 }
 
-// fmtUSD 金额：四位小数（一次调用的花费通常是这个量级）。
-func fmtUSD(v float64) string {
-	return fmt.Sprintf("$%.4f", v)
+// fmtMoney 金额：符号 + 四位小数（一次调用的花费通常是这个量级）。符号按币种取
+// （D392），所以人民币配置显示 ¥、美元显示 $，同一个数不会顶着错的符号。
+func fmtMoney(v float64, cur string) string {
+	return port.CurrencySymbol(cur) + fmt.Sprintf("%.4f", v)
+}
+
+// fmtMoneyList 多币种金额：逐项连接，**不相加**。空列表给空串（金额位另有「未折算」
+// 或 0 的处理，见 costPrice）。
+func fmtMoneyList(ms []port.UsageMoney) string {
+	if len(ms) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(ms))
+	for _, m := range ms {
+		parts = append(parts, fmtMoney(m.Amount, m.Currency))
+	}
+	return strings.Join(parts, " + ")
 }

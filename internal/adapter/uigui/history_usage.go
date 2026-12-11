@@ -21,6 +21,7 @@ import (
 	"context"
 	"image/color"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,6 +42,9 @@ const (
 	usageRowLine         // 一行账（name 空 = 小节自己的合计；非空 = 一个 provider）
 	usageRowBlank        // 分项表为空时的说明
 )
+
+// usageTTLDp 明细行给 TTL 括号的最小宽度（见 usageDetail）：再窄就只写总量。
+const usageTTLDp unit.Dp = 360
 
 // histUsageReply 后台汇总的回投（seq = 发起时的序号，用来丢弃过期结果）。
 type histUsageReply struct {
@@ -167,19 +171,30 @@ func (st *historyState) usageRows() []usageRow {
 }
 
 // usageMoney 金额位：一次都没折算过就写「未折算」（D205：没填不等于免费）。
+//
+// 多币种各写各的、用 `+` 连（D392）：同一段账里混着两家不同币种的报价时，合计成一
+// 个数就是错的，而汇率不在这层算。单币种时视觉与原来完全一致（`$0.0321`）。
 func usageMoney(g port.UsageGroup) string {
 	if g.Calls == 0 {
-		return "$0.0000"
+		return fmtMoney(0, port.CurrencyUSD)
 	}
-	if g.USD == 0 && g.Uncosted > 0 {
-		return i18n.T("ui.usage.uncosted")
+	if len(g.Money) == 0 {
+		if g.Uncosted > 0 {
+			return i18n.T("ui.usage.uncosted")
+		}
+		return fmtMoney(0, port.CurrencyUSD) // 有调用、有金额口径但确实一分未花
 	}
-	return usageUSD(g.USD)
+	parts := make([]string, 0, len(g.Money))
+	for _, m := range g.Money {
+		parts = append(parts, fmtMoney(m.Amount, m.Currency))
+	}
+	return strings.Join(parts, " + ")
 }
 
-// usageUSD 金额格式与 `/cost` 同一个（四位小数：一次调用的花费通常是这个量级）。
-func usageUSD(v float64) string {
-	return "$" + strconv.FormatFloat(v, 'f', 4, 64)
+// fmtMoney 金额格式与 `/cost` 同一个（符号按币种 + 四位小数：一次调用的花费通常是这个
+// 量级）。两处必须一致，否则同一个数在两个地方长得不一样。
+func fmtMoney(v float64, cur string) string {
+	return port.CurrencySymbol(cur) + strconv.FormatFloat(v, 'f', 4, 64)
 }
 
 // usageTokens token 数：与 `/cost` 同一条折叠规则（五位数以上折成 k），比较两处数字时
@@ -307,7 +322,9 @@ func histUsageRow(gtx layout.Context, th *material.Theme, r usageRow) layout.Dim
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline}.Layout(gtx, kids...)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					l := material.Label(th, paperMicroSp(th), usageDetail(r.g))
+					// TTL 括号够宽才给：窄窗里它会被截成残句（见 usageDetail）。
+					withTTL := gtx.Constraints.Max.X >= gtx.Dp(usageTTLDp)
+					l := material.Label(th, paperMicroSp(th), usageDetail(r.g, withTTL))
 					l.Color = pp.text3
 					l.MaxLines = 1
 					return l.Layout(gtx)
@@ -316,11 +333,23 @@ func histUsageRow(gtx layout.Context, th *material.Theme, r usageRow) layout.Dim
 		})
 }
 
-// usageDetail 下行那几个数：输入 / 输出 / 命中率（有过命中才出）/ 次数。
-func usageDetail(g port.UsageGroup) string {
+// usageDetail 下行那几个数：输入 / 输出 / 命中率（有过命中才出）/ 缓存写入 / 次数。
+//
+// 缓存写入按总量给一格；有 TTL 明细（Anthropic）时才在后面补括号——非 Anthropic 的家
+// 只有一个写价概念，永远用不上那半句。**括号只在够宽时给**：窄窗里那半句会被截成
+// 「5m 8...」，与其给一个残缺的括号不如只给总量（总量才是更常看的那一个数）。
+func usageDetail(g port.UsageGroup, withTTL bool) string {
 	s := i18n.Tf("ui.usage.tokens", "in", usageTokens(g.In), "out", usageTokens(g.Out))
 	if pct := usageCachePct(g); pct > 0 {
 		s += i18n.Tf("ui.usage.cache", "pct", strconv.Itoa(pct))
+	}
+	if w := g.CacheWrite + g.CacheWrite5m + g.CacheWrite1h; w > 0 {
+		ttl := ""
+		if withTTL && (g.CacheWrite5m > 0 || g.CacheWrite1h > 0) {
+			ttl = i18n.Tf("ui.usage.cache_write_ttl",
+				"a", usageTokens(g.CacheWrite5m), "b", usageTokens(g.CacheWrite1h))
+		}
+		s += i18n.Tf("ui.usage.cache_write", "n", usageTokens(w), "ttl", ttl)
 	}
 	return s + i18n.Tf("ui.usage.calls", "n", strconv.Itoa(g.Calls))
 }

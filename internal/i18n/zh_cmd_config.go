@@ -106,7 +106,9 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.config.err.context_window_neg": `model.providers[{i}] ({provider}) 的模型 "{name}" 的 ` +
 		`context_window 不可为负数（{n}）；不声明就留空`,
 	"cmd.config.err.cost_neg": `model.providers[{i}] ({provider}) 的模型 "{name}" 的 ` +
-		`cost_in / cost_out 不可为负数`,
+		`cost_in / cost_out / cost_cache_* 不可为负数`,
+	"cmd.config.err.cost_currency": `model.providers[{i}] ({provider}) 的模型 "{name}" 的 ` +
+		`currency "{cur}" 不是三字母币种代码（如 USD / CNY）`,
 	"cmd.config.err.no_model_enabled": `model.providers[{i}] ({provider}) 的模型全部未启用；` +
 		`至少启用一个（enabled: false 只是清单占位，不参与选型）`,
 	"cmd.config.err.primary_missing":      `model.primary "{name}" 不在 model.providers 内`,

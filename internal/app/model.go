@@ -216,9 +216,13 @@ func formatModels(current string, st ModelStatus, models []port.ModelInfo) strin
 		if marks := capsMarks(m.Caps); len(marks) > 0 {
 			fmt.Fprintf(&b, " [%s]", strings.Join(marks, "/"))
 		}
-		if m.CostIn > 0 || m.CostOutUSD > 0 {
+		// 单价（D205/D392）：符号按**这条模型自己的币种**取——同一份清单里可以既有按
+		// 美元报价的、也有按人民币报价的，写死一个 $ 就把后者的数读大了七倍多。
+		if m.Cost.Declared() {
+			sym := port.CurrencySymbol(m.Cost.Currency)
 			b.WriteString(" " + i18n.Tf("model.cost",
-				"in", fmt.Sprintf("%g", m.CostIn), "out", fmt.Sprintf("%g", m.CostOutUSD)))
+				"in", sym+fmt.Sprintf("%g", m.Cost.In),
+				"out", sym+fmt.Sprintf("%g", m.Cost.Out)))
 		}
 		b.WriteByte('\n')
 	}

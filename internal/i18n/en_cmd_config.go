@@ -105,7 +105,9 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.config.err.context_window_neg": `model.providers[{i}] ({provider}): model "{name}" has a ` +
 		`negative context_window ({n}); leave it empty to omit it`,
 	"cmd.config.err.cost_neg": `model.providers[{i}] ({provider}): model "{name}" has a ` +
-		`negative cost_in / cost_out`,
+		`negative cost_in / cost_out / cost_cache_*`,
+	"cmd.config.err.cost_currency": `model.providers[{i}] ({provider}): model "{name}" has a ` +
+		`currency "{cur}" that is not a three-letter code (e.g. USD / CNY)`,
 	"cmd.config.err.no_model_enabled": `model.providers[{i}] ({provider}): no model is enabled; ` +
 		`enable at least one (enabled: false only keeps the entry, it is not selectable)`,
 	"cmd.config.err.primary_missing":      `model.primary "{name}" is not in model.providers`,

@@ -35,11 +35,12 @@ func TestCostFillsUsage(t *testing.T) {
 		{d: port.Delta{Text: "hi"}},
 		{d: port.Delta{Usage: &conversation.Usage{InputTokens: 1000, OutputTokens: 500}}},
 	}}}
-	c := NewCost(inner, func(model string) (float64, float64) {
+	c := NewCost(inner, func(model string) port.ModelRate {
 		if model != "m1" {
 			t.Fatalf("单价查询的模型名 = %q", model)
 		}
-		return 3, 15 // 每百万 token
+		// 缓存两格显式写成与 In 同价：装配根会把「没填」回落到 In，这里也照那个口径给。
+		return port.ModelRate{In: 3, Out: 15, CacheRead: 3, CacheWrite: 3, CacheWrite1h: 3}
 	})
 	s, err := c.Generate(context.Background(), port.GenerateRequest{Model: "m1"})
 	if err != nil {
@@ -85,7 +86,9 @@ func TestCostSkippedWhenPriceMissing(t *testing.T) {
 			var price PriceFunc
 			if !tc.priceNil {
 				in, out := tc.in, tc.out
-				price = func(string) (float64, float64) { return in, out }
+				price = func(string) port.ModelRate {
+					return port.ModelRate{In: in, Out: out, CacheRead: in, CacheWrite: in, CacheWrite1h: in}
+				}
 			}
 			s, err := NewCost(inner, price).Generate(context.Background(), port.GenerateRequest{Model: "m1"})
 			if err != nil {
@@ -107,7 +110,9 @@ func TestCostSkippedWhenPriceMissing(t *testing.T) {
 func TestCostDoesNotMutateUpstreamUsage(t *testing.T) {
 	shared := &conversation.Usage{InputTokens: 10, OutputTokens: 20}
 	inner := &pricedLLM{stream: &fakeStream{steps: []fakeStep{{d: port.Delta{Usage: shared}}}}}
-	s, err := NewCost(inner, func(string) (float64, float64) { return 1, 2 }).
+	s, err := NewCost(inner, func(string) port.ModelRate {
+		return port.ModelRate{In: 1, Out: 2, CacheRead: 1, CacheWrite: 1, CacheWrite1h: 1}
+	}).
 		Generate(context.Background(), port.GenerateRequest{Model: "m1"})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)

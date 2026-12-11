@@ -107,13 +107,19 @@ const (
 
 // Usage 一次生成的用量与成本；port 的流式 Delta 直接引用本类型（D17）。
 //
-// 三个分项（D308）零值 = 端点没报，不当成 0 参与任何计算。四条口径：
+// 分项（D308/D392）零值 = 端点没报，不当成 0 参与任何计算。五条口径：
 //   - CacheRead / CacheWrite 是**输入侧**的缓存命中与写入。InputTokens 一律表示总输入，
 //     OpenAI 系的 prompt_tokens 本来就含命中量；Anthropic 的 input_tokens 不含，由适配器
 //     把三项相加折进去，于是「命中率 = CacheRead / InputTokens」对四家协议同一套算法。
+//   - 缓存**写入**按 TTL 分三格且**不重叠**（D392）：CacheWrite = 分不出 TTL 的写入（非
+//     Anthropic 的家都落这里），CacheWrite5m / CacheWrite1h = Anthropic 的
+//     ephemeral_5m/1h 明细（给了明细时 CacheWrite 是 0）。总写入见 CacheWriteTotal()。
+//     TTL 两档的价不同（1.25× / 2×），所以不能在折算时混作一谈。
 //   - Thinking 是输出里的推理 token，**已含在 OutputTokens 里**，只作展示，不再相加。
 //   - Safety 是服务端审核消耗的 token，各家单独计费、也不并进 OutputTokens。
-//   - 金额仍按全价折算：缓存读入的折扣价要另加价格字段，不在这里改（D308 只记数、不计费）。
+//   - 金额是**写节点那一刻**按当时单价折算的结果（D205），并把计价用的币种记在
+//     CostCurrency（D392）：空 = USD（加币种之前的每一个数都是这个口径）。字段名里的
+//     「USD」是历史包袱，**不要按名字理解**——真实币种只看 CostCurrency。
 type Usage struct {
 	InputTokens  int     `json:"input_tokens"`
 	OutputTokens int     `json:"output_tokens"`
@@ -122,6 +128,28 @@ type Usage struct {
 	CacheWrite   int     `json:"cache_write,omitempty"`
 	Thinking     int     `json:"thinking,omitempty"`
 	Safety       int     `json:"safety,omitempty"`
+	// CacheWrite5m / CacheWrite1h 按 TTL 分开的缓存写入（D392，与 CacheWrite 不重叠）。
+	CacheWrite5m int `json:"cache_write_5m,omitempty"`
+	CacheWrite1h int `json:"cache_write_1h,omitempty"`
+	// CostCurrency 折算 CostUSD 时用的币种（ISO-4217 大写三字母）；空 = USD。
+	CostCurrency string `json:"cost_currency,omitempty"`
+	// CostMixed 这份合计里混了不止一种币：CostUSD 只代表 CostCurrency 那一种，另一种
+	// 没有被折算进这个标量。汇总是按币种分组做的（不走 Add），所以它只在「本轮合计」
+	// 这类单标量场景出现；展示侧见它就说「多币种」，不写一个错的总额。
+	CostMixed bool `json:"cost_mixed,omitempty"`
+}
+
+// Currency 计价币种；空 = USD（旧节点没有这一格，那批数就是按美元折的）。
+func (u Usage) Currency() string {
+	if u.CostCurrency == "" {
+		return "USD"
+	}
+	return u.CostCurrency
+}
+
+// CacheWriteTotal 缓存写入总量（三格之和：不分 TTL 的 + 5m + 1h）。
+func (u Usage) CacheWriteTotal() int {
+	return u.CacheWrite + u.CacheWrite5m + u.CacheWrite1h
 }
 
 // CacheHitRatio 输入侧命中缓存的占比（0–1）；总输入为 0 时返回 0。
@@ -133,14 +161,28 @@ func (u Usage) CacheHitRatio() float64 {
 }
 
 // Add 累加另一份用量（分项一起加；Thinking 累加后仍是 OutputTokens 的子集）。
+//
+// **金额只在同一币种内相加**（D392）：不同币种的钱没有可加性，那时保留 u 的金额、
+// 置 CostMixed——一个标量说不清两笔钱，就别假装说得清。按币种分组的合计不走这里
+// （app 的账目按币种建桶），所以这条路只影响「本轮合计」这类单标量展示。
 func (u Usage) Add(o Usage) Usage {
 	u.InputTokens += o.InputTokens
 	u.OutputTokens += o.OutputTokens
-	u.CostUSD += o.CostUSD
 	u.CacheRead += o.CacheRead
 	u.CacheWrite += o.CacheWrite
+	u.CacheWrite5m += o.CacheWrite5m
+	u.CacheWrite1h += o.CacheWrite1h
 	u.Thinking += o.Thinking
 	u.Safety += o.Safety
+	if u.Currency() == o.Currency() {
+		u.CostUSD += o.CostUSD
+		if o.CostMixed {
+			u.CostMixed = true
+		}
+		return u
+	}
+	// 币种不同：o 的金额不进这个标量（它留在自己那个节点上，汇总时各归各的桶）。
+	u.CostMixed = true
 	return u
 }
 

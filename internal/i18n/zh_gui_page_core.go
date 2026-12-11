@@ -129,8 +129,8 @@ var zhGuiPageCoreTexts = map[string]string{
 	"ui.page.providers.pager_next":          "下一页 ›",
 	"ui.page.providers.model_name_hint":     "模型名（服务端标识）",
 	"ui.page.providers.model_ctx_hint":      "上下文",
-	"ui.page.providers.model_cost_in_hint":  "输入 $/M",
-	"ui.page.providers.model_cost_out_hint": "输出 $/M",
+	"ui.page.providers.model_cost_in_hint":  "输入单价 /M",
+	"ui.page.providers.model_cost_out_hint": "输出单价 /M",
 	"ui.page.providers.model_add":           "＋ 添加模型",
 	"ui.page.providers.probe":               "探测能力",
 

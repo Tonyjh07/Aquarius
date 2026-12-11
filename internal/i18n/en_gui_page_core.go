@@ -124,8 +124,8 @@ var enGuiPageCoreTexts = map[string]string{
 	"ui.page.providers.pager_next":          "Next ›",
 	"ui.page.providers.model_name_hint":     "model name (server-side id)",
 	"ui.page.providers.model_ctx_hint":      "context",
-	"ui.page.providers.model_cost_in_hint":  "input $/M",
-	"ui.page.providers.model_cost_out_hint": "output $/M",
+	"ui.page.providers.model_cost_in_hint":  "input /M",
+	"ui.page.providers.model_cost_out_hint": "output /M",
 	"ui.page.providers.model_add":           "+ Add model",
 	"ui.page.providers.probe":               "Probe capabilities",
 

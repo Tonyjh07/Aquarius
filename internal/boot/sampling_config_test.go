@@ -180,11 +180,11 @@ func TestModelCostEnrich(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("enrich = %+v", got)
 	}
-	if got[0].CostIn != 2.5 || got[0].CostOutUSD != 10 {
+	if c := got[0].Cost; c.In != 2.5 || c.Out != 10 {
 		t.Fatalf("单价未补齐: %+v", got[0])
 	}
-	if got[1].CostIn != 0 || got[1].CostOutUSD != 0 || got[2].CostIn != 0 {
-		t.Fatalf("未声明单价应保持 0: %+v", got)
+	if c := got[1].Cost; c.Declared() || got[2].Cost.Declared() {
+		t.Fatalf("未声明单价应保持零值: %+v", got)
 	}
 	// 负数单价是写错了，不是「未声明」。
 	m.Providers[0].Models[1].CostIn = -1

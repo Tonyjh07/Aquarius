@@ -153,6 +153,54 @@ func (r ModelRef) String() string {
 	return r.Provider + "/" + r.Model
 }
 
+// ModelRate 一条模型的费率与币种（D392），全部是**每百万 token**。
+//
+// 五格不是「五个可选旋钮」，而是**五个分量各自的价格**：一次调用真正付的是
+// `未命中输入 × In + 命中输入 × CacheRead + 5m 写入 × CacheWrite + 1h 写入 ×
+// CacheWrite1h + 输出 × Out`。厂商按分量分别报价，混成一个「平均单价」就再也算不
+// 清缓存折扣。
+//
+// **回落链在装配根解析完**（配置层 `rateFor`），到了这里每一格都是可直接乘的数：
+// 缓存价没填 → 等于 In（全价，与加缓存价之前逐字节一致）；1h 没填 → 等于 CacheWrite；
+// CacheWrite 没填 → 等于 In。显式填 0 = 这项免费，与「没填」不是一回事（D205）。
+//
+// Currency 空 = USD（旧配置没有币种字段，那批单价就是按美元填的）。
+type ModelRate struct {
+	In           float64
+	CacheRead    float64
+	CacheWrite   float64
+	CacheWrite1h float64
+	Out          float64
+	Currency     string
+}
+
+// Declared 报价是否可用：输入与输出两格都声明了才有意义（缺一侧不拿单侧价格猜另一侧，
+// D205）。缓存两格恒有值——已有回落。
+func (r ModelRate) Declared() bool { return r.In > 0 && r.Out > 0 }
+
+// Amount 按这份费率折算一次生成的金额（D392）。
+//
+// 五个分量各乘各的价：命中读、5m 写、1h 写、未命中输入、输出。**未命中输入是减出来的**
+// ——InputTokens 是总输入（D308 已把缓存命中和写入折进去），减去它们才是真正按全价付的
+// 那部分。减成负数就夹到 0：那说明适配器把总输入报小了（或 TTL 明细与总量对不上），
+// 这时「按 0 个未命中输入算」低估一点，但比让负数去抵消别的分量强——后者会把总额算得
+// 比免费的缓存还便宜。
+//
+// 金额单位是**费率自己的币种**（r.Currency），本函数不做任何换算。
+func (r ModelRate) Amount(u conversation.Usage) float64 {
+	uncached := u.InputTokens - u.CacheRead - u.CacheWriteTotal()
+	if uncached < 0 {
+		uncached = 0
+	}
+	total := float64(uncached)*r.In +
+		float64(u.CacheRead)*r.CacheRead +
+		float64(u.CacheWrite)*r.CacheWrite +
+		float64(u.CacheWrite5m)*r.CacheWrite +
+		float64(u.CacheWrite1h)*r.CacheWrite1h +
+		float64(u.OutputTokens)*r.Out
+	return total / 1e6
+}
+
 // ModelInfo 模型能力与单价声明；不支持的模态遇之明确报因（§4.2）。
 type ModelInfo struct {
 	Name string
@@ -165,9 +213,9 @@ type ModelInfo struct {
 	// ContextWindow 上下文窗口 tokens（D177）；0 = 未声明/未知。服务端 /models 不返回
 	// 窗口，只能来自 config；0 表示「按全局预算」，不是「窗口为零」。
 	ContextWindow int
-	// CostIn, CostOutUSD 单价，**每百万 token**（D205，与厂商报价同规则）；0 = 未声明
-	// （「没填」不等于「免费」，故不显示费用）。按一次调用的用量折算时除以 1e6。
-	CostIn, CostOutUSD float64
+	// Cost 费率与币种（D205/D392，每百万 token），来自 config 声明（服务端 /models 不
+	// 报价格）。In/Out 为 0 = 未声明（「没填」不等于「免费」，故不显示费用）。
+	Cost ModelRate
 }
 
 // ModelCaps 模型能力位（D173）：三项独立声明，缺省按协议给（§8）。

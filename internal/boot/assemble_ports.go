@@ -1189,8 +1189,8 @@ func (w *wiring) stackDecorators(ctx context.Context) (port.LLM, error) {
 		// 降级之内，改写后的模型名才能取到正确单价。单价按**本条链自己那家 provider**
 		// 查：不同 provider 可能给同名模型标不同价。
 		provider := name
-		price := func(model string) (float64, float64) {
-			return w.cfg.Model.costFor(provider, model)
+		price := func(model string) port.ModelRate {
+			return w.cfg.Model.rateFor(provider, model)
 		}
 		var inner port.LLM = decorate.NewCost(client, price)
 		inner = decorate.NewTruncate(inner, fitFor(w.providerCounters[name]), truncateNotice)

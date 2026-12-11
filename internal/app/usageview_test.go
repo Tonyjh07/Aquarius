@@ -64,7 +64,8 @@ func TestUsageSessionMatchesCostSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cost: %v", err)
 	}
-	for _, want := range []string{fmtTokens(snap.Session.In), fmtTokens(snap.Session.Out), fmtUSD(snap.Session.USD)} {
+	for _, want := range []string{fmtTokens(snap.Session.In), fmtTokens(snap.Session.Out),
+		fmtMoney(moneyOfCur(snap.Session.Money, port.CurrencyUSD), port.CurrencyUSD)} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("会话行 %+v 与 /cost 输出对不上（要 %q）:\n%s", snap.Session, want, out)
 		}
@@ -125,13 +126,13 @@ func TestUsageProvidersSumToMonth(t *testing.T) {
 		in += g.In
 		out += g.Out
 		calls += g.Calls
-		usd += g.USD
+		usd += moneyOfCur(g.Money, port.CurrencyUSD)
 	}
 	if in != snap.Month.In || out != snap.Month.Out || calls != snap.Month.Calls {
 		t.Fatalf("分项合计 (%d/%d/%d) != 本月 (%+v)", in, out, calls, snap.Month)
 	}
-	if usd < snap.Month.USD-1e-9 || usd > snap.Month.USD+1e-9 {
-		t.Fatalf("分项金额 %v != 本月 %v", usd, snap.Month.USD)
+	if month := moneyOfCur(snap.Month.Money, port.CurrencyUSD); usd < month-1e-9 || usd > month+1e-9 {
+		t.Fatalf("分项金额 %v != 本月 %v", usd, month)
 	}
 	if len(snap.Providers) != 3 {
 		t.Fatalf("providers = %+v, want three buckets (没有被用到的模型不该出一个 0 行)", snap.Providers)
@@ -195,9 +196,19 @@ func TestUsageUncosted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("usage: %v", err)
 	}
-	if snap.Month.Uncosted != 1 || snap.Month.USD != 0.5 {
+	if snap.Month.Uncosted != 1 || moneyOfCur(snap.Month.Money, port.CurrencyUSD) != 0.5 {
 		t.Fatalf("month = %+v, want 1 uncosted out of 2 calls and $0.5", snap.Month)
 	}
+}
+
+// moneyOfCur 单币种场景下取某个币种的金额（多币种的分组由专门的用例验）。
+func moneyOfCur(ms []port.UsageMoney, cur string) float64 {
+	for _, m := range ms {
+		if m.Currency == cur {
+			return m.Amount
+		}
+	}
+	return 0
 }
 
 // TestUsageNoOwnersMap 没有映射表 = 全部归未归属：合计照样对，只是不分家。

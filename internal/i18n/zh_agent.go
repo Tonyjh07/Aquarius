@@ -30,7 +30,7 @@ var zhAgentTexts = map[string]string{
 	"model.chain":                    "降级链:",
 	"model.no_list":                  "（模型服务未返回可用列表，可直接 /model <name> 切换）",
 	"model.list_head":                "可用模型（{n}）:",
-	"model.cost":                     "${in}/${out} 每百万 tokens",
+	"model.cost":                     "{in}/{out} 每百万 tokens",
 	"model.caps_none":                "（三项均未声明）",
 	"model.list_sep":                 "、",
 

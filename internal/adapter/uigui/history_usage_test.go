@@ -58,13 +58,13 @@ func usageFixture() port.UsageSnapshot {
 	return port.UsageSnapshot{
 		MonthLabel: "2026-12",
 		Session: port.UsageGroup{
-			In: 1200, Out: 340, CacheRead: 800, Calls: 2, USD: 0.0123,
+			In: 1200, Out: 340, CacheRead: 800, Calls: 2, Money: []port.UsageMoney{{Currency: "USD", Amount: 0.0123}},
 		},
 		Month: port.UsageGroup{
-			In: 24000, Out: 4800, CacheRead: 12000, Calls: 9, USD: 0.4000,
+			In: 24000, Out: 4800, CacheRead: 12000, Calls: 9, Money: []port.UsageMoney{{Currency: "USD", Amount: 0.4000}},
 		},
 		Providers: []port.UsageGroup{
-			{Key: "deepseek", In: 20000, Out: 4000, CacheRead: 10000, Calls: 7, USD: 0.4000},
+			{Key: "deepseek", In: 20000, Out: 4000, CacheRead: 10000, Calls: 7, Money: []port.UsageMoney{{Currency: "USD", Amount: 0.4000}}},
 			{Key: "", In: 4000, Out: 800, Calls: 2, Uncosted: 2},
 		},
 	}
@@ -199,8 +199,11 @@ func TestUsageMoneyAndDetail(t *testing.T) {
 	}{
 		{port.UsageGroup{Calls: 0}, "$0.0000"},
 		{port.UsageGroup{Calls: 2, Uncosted: 2}, i18n.T("ui.usage.uncosted")},
-		{port.UsageGroup{Calls: 2, USD: 0.0123}, "$0.0123"},
-		{port.UsageGroup{Calls: 3, USD: 0.4, Uncosted: 1}, "$0.4000"}, // 部分未折算仍是真金额
+		{port.UsageGroup{Calls: 2, Money: []port.UsageMoney{{Currency: "USD", Amount: 0.0123}}}, "$0.0123"},
+		{port.UsageGroup{Calls: 3, Money: []port.UsageMoney{{Currency: "USD", Amount: 0.4}}, Uncosted: 1}, "$0.4000"}, // 部分未折算仍是真金额
+		// 多币种各写各的、用 + 连（D392）：合成一个数就是错的，汇率不在这一层算。
+		{port.UsageGroup{Calls: 2, Money: []port.UsageMoney{
+			{Currency: "CNY", Amount: 0.4}, {Currency: "USD", Amount: 0.0123}}}, "¥0.4000 + $0.0123"},
 	}
 	for _, c := range cases {
 		if got := usageMoney(c.g); got != c.want {
@@ -208,11 +211,11 @@ func TestUsageMoneyAndDetail(t *testing.T) {
 		}
 	}
 	// 命中率只在有过命中时出现。
-	noCache := usageDetail(port.UsageGroup{In: 100, Out: 10, Calls: 1})
+	noCache := usageDetail(port.UsageGroup{In: 100, Out: 10, Calls: 1}, true)
 	if strings.Contains(noCache, "%") {
 		t.Fatalf("没有命中却写了百分比：%q", noCache)
 	}
-	withCache := usageDetail(port.UsageGroup{In: 100, Out: 10, CacheRead: 62, Calls: 1})
+	withCache := usageDetail(port.UsageGroup{In: 100, Out: 10, CacheRead: 62, Calls: 1}, true)
 	if !strings.Contains(withCache, "62%") {
 		t.Fatalf("命中率没写出来：%q", withCache)
 	}
@@ -222,6 +225,28 @@ func TestUsageMoneyAndDetail(t *testing.T) {
 	}
 	if got := usageTokens(9999); got != strconv.Itoa(9999) {
 		t.Fatalf("usageTokens(9999) = %q, want 9999", got)
+	}
+	// 缓存写入（D392）：有写就写一格总量；有 TTL 明细才补括号。
+	plainNoWrite := i18n.Tf("ui.usage.tokens", "in", "100", "out", "10") +
+		i18n.Tf("ui.usage.calls", "n", "1")
+	if got := usageDetail(port.UsageGroup{In: 100, Out: 10, Calls: 1}, true); got != plainNoWrite {
+		t.Fatalf("没有写入时不该多出任何一段：%q", got)
+	}
+	plain := usageDetail(port.UsageGroup{In: 100, Out: 10, CacheWrite: 80, Calls: 1}, true)
+	if want := i18n.Tf("ui.usage.cache_write", "n", "80", "ttl", ""); !strings.Contains(plain, want) {
+		t.Fatalf("不分 TTL 的写入没写出来（要 %q）：%q", want, plain)
+	}
+	ttl := usageDetail(port.UsageGroup{In: 300, Out: 10, CacheWrite5m: 100, CacheWrite1h: 50, Calls: 1}, true)
+	if want := i18n.Tf("ui.usage.cache_write_ttl", "a", "100", "b", "50"); !strings.Contains(ttl, want) {
+		t.Fatalf("有 TTL 明细时应带括号（要 %q）：%q", want, ttl)
+	}
+	// 窄窗调用同一处（withTTL=false）：只给总量，不给会被截断的括号。
+	narrow := usageDetail(port.UsageGroup{In: 300, Out: 10, CacheWrite5m: 100, CacheWrite1h: 50, Calls: 1}, false)
+	if strings.Contains(narrow, i18n.Tf("ui.usage.cache_write_ttl", "a", "100", "b", "50")) {
+		t.Fatalf("窄窗不该给 TTL 括号：%q", narrow)
+	}
+	if want := i18n.Tf("ui.usage.cache_write", "n", "150", "ttl", ""); !strings.Contains(narrow, want) {
+		t.Fatalf("窄窗仍要给写入总量（要 %q）：%q", want, narrow)
 	}
 }
 
@@ -263,14 +288,14 @@ func TestUsageKeepsNumbersOnFailure(t *testing.T) {
 	u, st, q := newUsageHistUI(fu)
 	st.usage.on = true
 	histUsageWait(t, q, u, st, func() bool { return st.usage.have })
-	before := st.usage.snap.Month.USD
+	before := st.usage.snap.Month.Money
 	fu.mu.Lock()
 	fu.err = errUsageFake
 	fu.mu.Unlock()
 	st.reloadUsage()
 	histUsageWait(t, q, u, st, func() bool { return st.usage.failed })
-	if st.usage.snap.Month.USD != before {
-		t.Fatalf("失败后数字被清掉了：%v → %v", before, st.usage.snap.Month.USD)
+	if got := st.usage.snap.Month.Money; len(got) != len(before) || got[0].Amount != before[0].Amount {
+		t.Fatalf("失败后数字被清掉了：%v → %v", before, got)
 	}
 }
 

@@ -150,12 +150,15 @@ func (s *Session) ownerOf(model string) string {
 func usageGroupOf(key string, t *costTally) port.UsageGroup {
 	return port.UsageGroup{
 		Key: key, In: t.in, Out: t.out, CacheRead: t.cacheRead,
-		Calls: t.calls, USD: t.usd, Uncosted: t.uncosted,
+		CacheWrite: t.cacheWrite, CacheWrite5m: t.cacheWrite5m, CacheWrite1h: t.cacheWrite1h,
+		Calls: t.calls, Money: moneyOf(t.money), Uncosted: t.uncosted,
 	}
 }
 
 // usageSortedOwners 分项按花费降序（同额按输入降序），「未归属」垫底：分项表的用处是
 // 「哪家最费钱」，第一行该是它；未归属是一个兜底桶，不是一家供应商。
+//
+// 多币种时「哪家最费钱」不可定义（见 sortCost），排序退到输入 token；「未归属」仍垫底。
 func usageSortedOwners(byOwner map[string]*costTally) []port.UsageGroup {
 	keys := make([]string, 0, len(byOwner))
 	for k := range byOwner {
@@ -163,8 +166,8 @@ func usageSortedOwners(byOwner map[string]*costTally) []port.UsageGroup {
 	}
 	sort.Slice(keys, func(i, j int) bool {
 		a, b := byOwner[keys[i]], byOwner[keys[j]]
-		if a.usd != b.usd {
-			return a.usd > b.usd
+		if sa, sb := sortCost(a), sortCost(b); sa != sb {
+			return sa > sb
 		}
 		if a.in != b.in {
 			return a.in > b.in

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -511,10 +512,14 @@ type UsageReport struct {
 	Ratio     float64 // ③的服务端 usage 校准比值
 	SumIn     int     // Path 内累计输入 tokens（服务端实测）
 	SumOut    int     // Path 内累计输出 tokens（服务端实测）
-	CostUSD   float64 // Path 内累计费用（D205；单价未声明的回合不计入）
-	Gen       int     // Path 内带用量的生成次数
-	LastIn    int     // 最近一次实测输入 tokens
-	LastOut   int     // 最近一次实测输出 tokens
+	// Money Path 内累计费用（D205/D392；单价未声明的回合不计入），**按币种分桶**、
+	// 金额降序。不同币种的钱不相加，也不换算。
+	Money []port.UsageMoney
+	// Mixed 金额跨了币种的生成次数：那几次的钱有一部分不在 Money 里（另一种币）。
+	Mixed   int
+	Gen     int // Path 内带用量的生成次数
+	LastIn  int // 最近一次实测输入 tokens
+	LastOut int // 最近一次实测输出 tokens
 	// 分项累计（D308）：端点没报的项恒为 0，展示时整行省略。
 	SumCacheRead  int // Path 内累计命中缓存的输入 tokens（已含在 SumIn 里）
 	SumCacheWrite int // Path 内累计写入缓存的输入 tokens（已含在 SumIn 里）
@@ -550,13 +555,19 @@ func (a *Agent) UsageReport(ctx context.Context, c *conversation.Conversation) (
 		Ratio:     a.est.ratio,
 		Lore:      a.loreActivation(ctx, c, c.Path()),
 	}
+	money := map[string]float64{} // 币种桶（D392）：先攒桶，出参再排成切片
 	for _, m := range c.Path() {
 		if m.Usage.InputTokens == 0 && m.Usage.OutputTokens == 0 {
 			continue
 		}
 		rep.SumIn += m.Usage.InputTokens
 		rep.SumOut += m.Usage.OutputTokens
-		rep.CostUSD += m.Usage.CostUSD
+		if m.Usage.CostUSD != 0 {
+			money[m.Usage.Currency()] += m.Usage.CostUSD
+		}
+		if m.Usage.CostMixed {
+			rep.Mixed++
+		}
 		rep.SumCacheRead += m.Usage.CacheRead
 		rep.SumCacheWrite += m.Usage.CacheWrite
 		rep.SumThinking += m.Usage.Thinking
@@ -564,7 +575,27 @@ func (a *Agent) UsageReport(ctx context.Context, c *conversation.Conversation) (
 		rep.Gen++
 		rep.LastIn, rep.LastOut = m.Usage.InputTokens, m.Usage.OutputTokens
 	}
+	rep.Money = moneyOf(money)
 	return rep, nil
+}
+
+// moneyOf 币种桶 → 展示用的金额切片：金额降序，同额按币种代码（顺序不随 map 抖动）。
+// 空桶给 nil——「一次都没折算」与「折算结果是 0」是两件事（D205）。
+func moneyOf(buckets map[string]float64) []port.UsageMoney {
+	if len(buckets) == 0 {
+		return nil
+	}
+	out := make([]port.UsageMoney, 0, len(buckets))
+	for cur, v := range buckets {
+		out = append(out, port.UsageMoney{Currency: port.NormalizeCurrency(cur), Amount: v})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Amount != out[j].Amount {
+			return out[i].Amount > out[j].Amount
+		}
+		return out[i].Currency < out[j].Currency
+	})
+	return out
 }
 
 // assembleOpts 本轮装配规则（§7.1）：附件库 + 思考回传（D42）+ 视觉能力（D173）。

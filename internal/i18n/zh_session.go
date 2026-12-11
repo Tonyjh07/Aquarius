@@ -63,7 +63,7 @@ var zhSessionTexts = map[string]string{
 	"session.usage.counter":       "计数方式: {mode}",
 	"session.usage.last":          "最近实测: in={in} out={out} tokens（服务端返回）",
 	"session.usage.total":         "本会话累计(Path): in={in} out={out} tokens（{gen} 次生成）",
-	"session.usage.cost":          "，约 ${usd}",
+	"session.usage.cost":          "，约 {amount}",
 	"session.usage.cache":         "缓存: 命中 {read} · 写入 {write} tokens（输入命中率 {pct}%）",
 	"session.usage.split":         "分项: 推理 {thinking} · 审核 {safety} tokens",
 	"session.usage.lore":          "世界书: 激活 {on} 条 · {tok} tokens",
@@ -195,14 +195,15 @@ var zhSessionTexts = map[string]string{
 	// /cost：用量与花费的三个视角（数字全部来自会话树上的 Usage）
 	"usage.cost":                "用法：/cost [session | model | day]",
 	"session.cost.head_session": "用量与花费 · 本会话",
-	"session.cost.row_session":  "{n} 轮 · in {in} · out {out} · {usd}",
+	"session.cost.row_session":  "{n} 轮 · in {in} · out {out} · {amount}",
 	"session.cost.cache":        " · 缓存命中 {pct}%",
 	"session.cost.head_model":   "用量与花费 · 按模型（全部会话）",
 	"session.cost.head_day":     "用量与花费 · 按天（全部会话，最近 {days} 天内改过的）",
-	"session.cost.row":          "{key}  in {in} · out {out} · {usd} · {n} 次",
+	"session.cost.row":          "{key}  in {in} · out {out} · {amount} · {n} 次",
 	"session.cost.uncosted":     "（{n} 次未声明单价，未折算）",
 	"session.cost.empty":        "还没有用量记录",
 	"session.cost.no_price":     "未折算",
+	"session.cost.mixed":        "（{n} 次生成的金额跨了币种，只计了其中一种）",
 
 	// /diag：一次请求的三份事实合包（上下文账 + 审计行 + 原始返回）
 	"session.diag.usage_err":  "用法：/diag（不带参数，打的是最近一次请求）",

@@ -76,6 +76,68 @@ type modelEntry struct {
 	// CostIn / CostOut 单价，**每百万 token**（D205，与厂商报价同规则）；0 = 未声明。
 	CostIn  float64 `json:"cost_in,omitempty"`
 	CostOut float64 `json:"cost_out,omitempty"`
+	// CostCacheRead / CostCacheWrite / CostCacheWrite1h 缓存分量的单价（D392，每百万
+	// token）：命中读、5m 写入、1h 写入。**指针区分「没填」与「填了 0」**——没填回落
+	// cost_in（全价，与加这三格之前逐字节一致）；填 0 表示这项免费。Anthropic 的
+	// 1h 缓存票价 2×、5m 是 1.25×，所以两档必须分开。
+	CostCacheRead    *float64 `json:"cost_cache_read,omitempty"`
+	CostCacheWrite   *float64 `json:"cost_cache_write,omitempty"`
+	CostCacheWrite1h *float64 `json:"cost_cache_write_1h,omitempty"`
+	// Currency 这几格单价的币种（ISO-4217 三字母，如 CNY / USD，D392）；空 = USD。
+	// **币种是单价的属性**：不同 provider 可以填不同币种，汇总时按币种分开加，不换算汇率。
+	Currency string `json:"currency,omitempty"`
+}
+
+// rate 本条目的费率（D392）：把「没填」解析成回落值，出去的全是可直接乘的数。
+//
+// 回落链是**逐档**的，不是全兜到 in：1h → 通用写价 → in。Anthropic 只用 1h 的人只填
+// 一格就够；只填 in/out 的人一个字不改，行为与加缓存价之前完全一致（缓存按全价算）。
+func (e *modelEntry) rate() port.ModelRate {
+	in, out := e.CostIn, e.CostOut
+	read := in
+	if e.CostCacheRead != nil {
+		read = *e.CostCacheRead
+	}
+	write := in
+	if e.CostCacheWrite != nil {
+		write = *e.CostCacheWrite
+	}
+	write1h := write
+	if e.CostCacheWrite1h != nil {
+		write1h = *e.CostCacheWrite1h
+	}
+	return port.ModelRate{
+		In: in, CacheRead: read, CacheWrite: write, CacheWrite1h: write1h, Out: out,
+		Currency: strings.ToUpper(strings.TrimSpace(e.Currency)),
+	}
+}
+
+// negativeCacheCost 缓存三格里有负值（未填的 nil 不算）。
+func (e *modelEntry) negativeCacheCost() bool {
+	for _, p := range []*float64{e.CostCacheRead, e.CostCacheWrite, e.CostCacheWrite1h} {
+		if p != nil && *p < 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// isCurrencyCode ISO-4217 形态：三个字母（大小写不敏感）。
+//
+// 不查「世上是否真有这个币」：那张表每几年加一个，硬编码一份就等于给自己留了个会过期的
+// 白名单。长度与字母集已经拦住绝大多数手误（`RMB` 这种常见的非 ISO 写法会被放进来，
+// 但它在符号表里认得，见 port.CurrencySymbol）。
+func isCurrencyCode(s string) bool {
+	if len(s) != 3 {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // isEnabled 该模型条目是否启用（D180：键缺失 = 启用）。
@@ -432,11 +494,12 @@ func (m *modelConfig) currentSampling() port.Sampling {
 	return m.samplingFor(p.Name, m.Name)
 }
 
-// costFor 某模型的单价（D205，每百万 token）；未声明 = 零值（界面不显示费用）。
-func (m *modelConfig) costFor(provider, model string) (in, out float64) {
+// rateFor 某模型的费率（D205/D392，每百万 token）；查不到 = 零值（Declared() 为 false，
+// 界面不显示费用）。回落链在 modelEntry.rate 里解析完，这里只负责找到条目。
+func (m *modelConfig) rateFor(provider, model string) port.ModelRate {
 	p := m.byName(provider)
 	if p == nil {
-		return 0, 0
+		return port.ModelRate{}
 	}
 	var e *modelEntry
 	if model == "" {
@@ -445,9 +508,9 @@ func (m *modelConfig) costFor(provider, model string) (in, out float64) {
 		e = p.modelByName(model)
 	}
 	if e == nil {
-		return 0, 0
+		return port.ModelRate{}
 	}
-	return e.CostIn, e.CostOut
+	return e.rate()
 }
 
 // chainCapsOf 以 provider/model 为链头的整链生效能力（D173：三项各自取与）。
@@ -514,8 +577,9 @@ func (m *modelConfig) enrichModels(infos []port.ModelInfo, currentProvider, curr
 				}
 				info.Caps = p.capsOf(*e)
 				info.ContextWindow = e.ContextWindow
-				// D205：单价每百万 token，来自 config 声明（服务端 /models 不报价格）。
-				info.CostIn, info.CostOutUSD = e.CostIn, e.CostOut
+				// D205/D392：费率每百万 token、来自 config 声明（服务端 /models 不报价格），
+				// 回落链在这里已经解析完——`/model` 展示与折算用的是同一份结果。
+				info.Cost = e.rate()
 			}
 		}
 		out = append(out, info)
@@ -773,10 +837,17 @@ func (m *modelConfig) normalize() error {
 			if err := validateSampling(m.Sampling.toSampling().Overlay(overlay), p.protocolKind(), p.Name+" / "+e.Name); err != nil {
 				return err
 			}
-			// 单价（D205）：负数没有意义，也不该被当成「未声明」静默吞掉。
-			if e.CostIn < 0 || e.CostOut < 0 {
+			// 单价（D205）与缓存分量价（D392）：负数没有意义，也不该被当成「未声明」静默吞掉。
+			// 缓存三格是「填了才算」的加分项，所以负值只可能是写错了。
+			if e.CostIn < 0 || e.CostOut < 0 || e.negativeCacheCost() {
 				return fmt.Errorf("%s", i18n.Tf("cmd.config.err.cost_neg",
 					"i", i, "provider", p.Name, "name", e.Name))
+			}
+			// 币种（D392）：只接受 ISO-4217 形态的三字母代码。写错一个币种，整份账的
+			// 分组合并就会多出一个不存在的桶——这里是唯一能拦住它的地方。
+			if cur := strings.TrimSpace(e.Currency); cur != "" && !isCurrencyCode(cur) {
+				return fmt.Errorf("%s", i18n.Tf("cmd.config.err.cost_currency",
+					"i", i, "provider", p.Name, "name", e.Name, "cur", cur))
 			}
 		}
 		if enabled == 0 {

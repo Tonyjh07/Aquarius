@@ -148,24 +148,32 @@ func toPortUsage(u v1.Usage) conversation.Usage {
 }
 
 // toV1ModelInfo 模型清单条目。
+//
+// 插件协议 v1 只有 in/out 两格、没有币种与缓存价（D392 决策 7：**协议不动**）。所以出站
+// 只带这两格——插件不是计价方，金额由内核的折算装饰器算，它不需要看到费率全貌。
 func toV1ModelInfo(m port.ModelInfo) v1.ModelInfo {
 	return v1.ModelInfo{
 		Name:          m.Name,
 		Caps:          v1.ModelCaps{Tools: m.Caps.Tools, Reasoning: m.Caps.Reasoning, Vision: m.Caps.Vision},
 		ContextWindow: m.ContextWindow,
-		CostIn:        m.CostIn,
-		CostOutUSD:    m.CostOutUSD,
+		CostIn:        m.Cost.In,
+		CostOutUSD:    m.Cost.Out,
 	}
 }
 
 // toPortModelInfo 反向：插件报上来的模型进降级链。
+//
+// 币种与缓存价按**旧口径**补齐：插件的单价历来按美元填、缓存按全价算，这两条正好是
+// 「空币种 = USD」「缓存价缺省 = In」的零值语义，所以这里不写判断也不会变味。
 func toPortModelInfo(m v1.ModelInfo) port.ModelInfo {
 	return port.ModelInfo{
 		Name:          m.Name,
 		Caps:          port.ModelCaps{Tools: m.Caps.Tools, Reasoning: m.Caps.Reasoning, Vision: m.Caps.Vision},
 		ContextWindow: m.ContextWindow,
-		CostIn:        m.CostIn,
-		CostOutUSD:    m.CostOutUSD,
+		Cost: port.ModelRate{
+			In: m.CostIn, Out: m.CostOutUSD,
+			CacheRead: m.CostIn, CacheWrite: m.CostIn, CacheWrite1h: m.CostIn,
+		},
 	}
 }
 

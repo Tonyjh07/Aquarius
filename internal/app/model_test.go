@@ -26,7 +26,8 @@ func TestSessionModelCommand(t *testing.T) {
 	}
 
 	cat := &fakeModels{models: []port.ModelInfo{
-		{Name: "gpt-a", Caps: port.ModelCaps{Tools: true, Vision: true}, CostIn: 0.001, CostOutUSD: 0.002},
+		{Name: "gpt-a", Caps: port.ModelCaps{Tools: true, Vision: true},
+			Cost: port.ModelRate{In: 0.001, Out: 0.002}},
 		{Name: "mini"},
 	}}
 	s.models = cat
