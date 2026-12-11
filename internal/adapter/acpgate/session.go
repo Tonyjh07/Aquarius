@@ -152,6 +152,37 @@ func (r *run) finished() bool {
 	}
 }
 
+// delegateTaskLabelRunes 面板里任务摘要的长度上限（一行放不下全文，截成摘要）。
+const delegateTaskLabelRunes = 80
+
+// info 面板用的只读快照：状态词 + 单行任务摘要 + 起止时刻。
+//
+// 报告正文不进来——正文只在收尾时交付一次，拷一份到这里就是第二份会过期的副本。
+// 结束时刻按「启动 + 实测时长」算：时长是收尾那一刻量的，不另存一个时间戳。
+func (r *run) info() port.DelegateRunInfo {
+	r.mu.Lock()
+	ended, stop, out, err := r.ended, r.stop, r.out, r.err
+	r.mu.Unlock()
+	state := "running"
+	switch {
+	case !ended:
+	case stop == stopKilled || out.Killed:
+		state = "killed"
+	case err != nil:
+		state = "failed"
+	default:
+		state = "done"
+	}
+	info := port.DelegateRunInfo{
+		ID: r.id, Agent: r.agent.Name, Task: oneLine(r.spec.Task, delegateTaskLabelRunes),
+		State: state, Started: r.started,
+	}
+	if ended {
+		info.Ended = r.started.Add(out.Duration)
+	}
+	return info
+}
+
 // requestStop 请求停止（第一次胜出）：关闭 stopCh 并取消确认 ctx，让阻塞中的调用返回。
 func (r *run) requestStop(kind stopKind) {
 	r.mu.Lock()
@@ -421,6 +452,7 @@ func (m *Manager) run(r *run) {
 	res.Report = r.reportText()
 	m.ledgerFinish(r, err) // 先标终态再放行 Wait：关停时 Close 等到 done 就返回，慢一步就丢
 	r.complete(res, err)
+	m.notify() // 状态变了：面板按事件刷新
 	// 终态记录留着给 Wait 取（Kill 之后再来 Wait、或先 Kill 再 Wait 都要能拿到报告）；
 	// 由下一次 Start 按序裁掉旧记录，不让表无限长。
 }

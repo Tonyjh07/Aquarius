@@ -102,11 +102,17 @@ type Manager struct {
 	learned map[string]learnedInfo
 	// ledgerMu 台账读写串行（见 ledger.go；与 runs 无关，不必同锁）。
 	ledgerMu sync.Mutex
+	// watchMu 订阅表（任务面板用）：转交开始与收尾各广播一次。与 jobproc 同规则——
+	// 非阻塞投递、通道满即合并，订阅者慢不拖住转交收尾。
+	watchMu  sync.Mutex
+	watchers map[chan<- struct{}]struct{}
 }
 
 type learnedInfo struct{ title, version string }
 
 var _ port.Delegate = (*Manager)(nil)
+var _ port.DelegateRunReader = (*Manager)(nil)
+var _ port.DelegateWatch = (*Manager)(nil)
 
 // New 创建转交管理器。零代理是合法配置（工具不注册、/delegate 给配置指引）。
 func New(opts Options) *Manager {
@@ -206,6 +212,66 @@ func (m *Manager) Available(ctx context.Context) []port.DelegateInfo {
 	return out
 }
 
+// Runs 正在跑与最近收尾的转交（port.DelegateRunReader，任务面板用）：按启动时间升序。
+//
+// 只读快照，不带报告正文——正文只在收尾时交付一次，留在这里就是第二份会过期的副本。
+// 取的是内存表里的记录，不碰台账、不读盘。
+func (m *Manager) Runs(ctx context.Context) ([]port.DelegateRunInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	list := make([]*run, 0, len(m.runs))
+	for _, r := range m.runs {
+		list = append(list, r)
+	}
+	m.mu.Unlock()
+	out := make([]port.DelegateRunInfo, 0, len(list))
+	for _, r := range list {
+		out = append(out, r.info())
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Started.Equal(out[j].Started) {
+			return out[i].Started.Before(out[j].Started)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+// Watch 登记转交表变更订阅（port.DelegateWatch）：开始与收尾各投一次信号。
+func (m *Manager) Watch(ch chan<- struct{}) (cancel func()) {
+	if ch == nil {
+		return func() {}
+	}
+	m.watchMu.Lock()
+	if m.watchers == nil {
+		m.watchers = make(map[chan<- struct{}]struct{}, 1)
+	}
+	m.watchers[ch] = struct{}{}
+	m.watchMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.watchMu.Lock()
+			delete(m.watchers, ch)
+			m.watchMu.Unlock()
+		})
+	}
+}
+
+// notify 广播一次「转交表变了」：非阻塞投递，通道满即合并。
+func (m *Manager) notify() {
+	m.watchMu.Lock()
+	defer m.watchMu.Unlock()
+	for ch := range m.watchers {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // Start 派活：校验 → 占一个并发名额 → 起进程 → **立刻**返回句柄（D261）。
 // 报告晚些经收尾观察者注入回发起会话。
 func (m *Manager) Start(ctx context.Context, spec port.DelegateSpec) (port.DelegateTask, error) {
@@ -268,6 +334,7 @@ func (m *Manager) Start(ctx context.Context, spec port.DelegateSpec) (port.Deleg
 	m.trimFinishedLocked()
 	m.mu.Unlock()
 
+	m.notify()     // 表里多了一条（面板据此重取快照）
 	m.ledgerAdd(r) // 先落台账再起进程：进程一起来就可能失控，记不下就无从对账
 	go m.run(r)
 	return port.DelegateTask{ID: id, Agent: agent.Name}, nil

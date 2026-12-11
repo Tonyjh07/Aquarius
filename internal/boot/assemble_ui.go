@@ -201,8 +201,10 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Lister:              sessionList{p: &w.sessPtr},                                                                                                                                        // D120⑥：会话历史窗左栏只读数据面
 			Search:              sessionSearch{p: &w.sessPtr},                                                                                                                                      // P4-4：历史窗跨会话搜索（后台 goroutine 调，读盘）
 			Trash:               sessionTrash{p: &w.sessPtr},                                                                                                                                       // TRASHUI：历史窗回收站视图只读数据面
-			Indexer:             w.exchange,                                                                                                                                                        // D249：导入多会话归档时先取清单（勾选面板）
-			PosFile:             filepath.Join(w.profileDir, "gui_pos.json"),                                                                                                                       // 位置记忆随 profile 走（D110 修订①）
+			Jobs:                jobsPanel{p: &w.jobPanels},
+			DelegateRuns:        delegatePanel{p: &w.jobPanels},
+			Indexer:             w.exchange,                                  // D249：导入多会话归档时先取清单（勾选面板）
+			PosFile:             filepath.Join(w.profileDir, "gui_pos.json"), // 位置记忆随 profile 走（D110 修订①）
 			Hotkey:              w.cfg.UI.Hotkey,
 			Placeholder:         w.cfg.UI.InputPlaceholder, // D279：占位灰字（空 = 内置文案随语言；保存后热更）
 			Pending:             w.pendingInput,            // D272：生成中键入的消息停在这里

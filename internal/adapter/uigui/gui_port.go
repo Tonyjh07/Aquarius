@@ -52,6 +52,7 @@ func (u *UI) interruptNow() {
 func (u *UI) Close() error {
 	u.cancelVoice()   // 录音中退出：先停采集（转写结果无人接收，随进程结束）
 	u.plat.DropTray() // 托盘图标随前端收尾清理（S4b：平台面）（真销毁未走到 DestroyEvent 的路径防残留）
+	u.stopJobsWatch() // JOBUI：注销任务表订阅（管理器比界面活得久，别留一个没人读的通道）
 	u.wins.closeAll() // 功能窗收编（§15.7：退出 → 关闭全部次窗；headless 无开窗 = no-op）
 	done := make(chan struct{})
 	if !u.post(drainMsg{done: done}) {

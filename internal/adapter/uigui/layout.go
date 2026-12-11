@@ -54,6 +54,10 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 		u.dockArm = false // 展开态不可停靠：清布防残留（防收起瞬间误触发滑出）
 	}
 	u.armHeartbeat() // D50：布防心跳（移出球后无指针事件 → 主动唤帧完成移开判定）
+	// JOBUI：面板事务（认领日志回投、按推送重取快照）+ 已运行时长时钟。放在算状态行
+	// 高度之前——入口是否占位取决于这一拍拿到的那张表。
+	u.jobPanelSync(gtx)
+	u.armJobTick()
 
 	size := gtx.Constraints.Max
 	u.frameMetric = gtx.Metric
@@ -75,7 +79,7 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 	// layout 同帧一致）；statusH 照旧在带之上。
 	inputH := gtx.Dp(inputRowBandDp) + u.inputExtraPx(gtx)
 	statusH := 0
-	if u.statusText() != "" {
+	if u.statusText() != "" || u.jobChipText(gtx.Now) != "" {
 		statusH = gtx.Dp(statusChipDp + statusGapDp)
 	}
 	// D272 待发条：状态行与输入栏之间的一条薄带，没有待发时高度为 0（布局与今天一致）。
@@ -117,9 +121,10 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 				u.transcript(gtx, size.X, transH)
 			}
 			if statusH > 0 {
-				off := op.Offset(image.Pt(0, transH)).Push(gtx.Ops)
+				so := op.Offset(image.Pt(0, transH)).Push(gtx.Ops)
+				u.jobChip(gtx, size.X, statusH, transH) // JOBUI：入口在左端，状态 chip 在右端
 				u.statusChip(gtx, size.X, statusH, transH)
-				off.Pop()
+				so.Pop()
 			}
 			if pendingH > 0 {
 				po := op.Offset(image.Pt(0, transH+statusH)).Push(gtx.Ops)
@@ -129,6 +134,12 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 			off := op.Offset(image.Pt(0, transH+statusH+pendingH)).Push(gtx.Ops)
 			u.inputBar(gtx, size.X, transH+statusH+pendingH)
 			off.Pop()
+			return layout.Dimensions{Size: size}
+		}),
+		// JOBUI：任务面板画在输入栏之上、确认卡之下——面板是常驻浮层，确认卡是模态，
+		// 卡要压住面板（一次确认比「看任务」更要紧）。
+		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+			u.jobPanel(gtx)
 			return layout.Dimensions{Size: size}
 		}),
 		// 危险档确认卡画在最后一层（MODE-3）：整窗命中区排在命中链顶，背景的输入栏与

@@ -2,11 +2,13 @@ package boot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync/atomic"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
@@ -210,3 +212,121 @@ var _ port.IDGen = systemIDGen{}
 func (systemIDGen) ConversationID() conversation.ID   { return conversation.NewID() }
 func (systemIDGen) MessageID() conversation.MessageID { return conversation.NewMessageID() }
 func (systemIDGen) CallID() tool.CallID               { return tool.CallID(conversation.NewMessageID()) }
+
+// jobPanels 任务面板的数据面快照（P4-6）：装配根在后台任务与委派都建好之后发布一次，
+// 此后只读。字段分成五个小面而不是两个组合体，是因为面板对它们的用法差别很大——
+// 列走内存表、日志读盘、停止要等进程组收尸、订阅只是登记通道。
+//
+// 停止用的不是管理器本体：`delegates` 是套了收尾观察者的那一份，终止时会连带撤掉观察
+// 者，否则模型会再收到一条「这次转交已结束」的注入。
+type jobPanels struct {
+	jobs          port.JobReader
+	jobKill       port.JobKiller
+	jobWatch      port.JobWatcher
+	delegateRuns  port.DelegateRunReader
+	delegateKill  port.Delegate
+	delegateWatch port.DelegateWatch
+}
+
+// jobsPanel 任务面板数据面的装配侧代理：UI 先于 jobproc 构造，故经原子槽间接取用
+// （与 sessionTree 同一套规则）。槽空 = 还没有任务表，按空表答复。
+type jobsPanel struct{ p *atomic.Value }
+
+var _ uigui.JobsPanel = jobsPanel{}
+
+// snapshot 取当前发布的快照；未发布返回 ok=false。
+func (q jobsPanel) snapshot() (jobPanels, bool) {
+	v, _ := q.p.Load().(jobPanels)
+	return v, v.jobs != nil
+}
+
+func (q jobsPanel) List(ctx context.Context) ([]port.Job, error) {
+	v, ok := q.snapshot()
+	if !ok {
+		return nil, nil
+	}
+	return v.jobs.List(ctx)
+}
+
+func (q jobsPanel) Status(ctx context.Context, id port.JobID) (port.Job, error) {
+	v, ok := q.snapshot()
+	if !ok {
+		return port.Job{}, errNoJobTable
+	}
+	return v.jobs.Status(ctx, id)
+}
+
+// Logs 取尾部若干行（面板只显示这几行，不整份载入）。
+func (q jobsPanel) Logs(ctx context.Context, id port.JobID, tail int) (string, error) {
+	v, ok := q.snapshot()
+	if !ok {
+		return "", errNoJobTable
+	}
+	return v.jobs.Logs(ctx, id, tail)
+}
+
+func (q jobsPanel) Wait(ctx context.Context, id port.JobID) (port.Job, error) {
+	v, ok := q.snapshot()
+	if !ok {
+		return port.Job{}, errNoJobTable
+	}
+	return v.jobs.Wait(ctx, id)
+}
+
+func (q jobsPanel) Kill(ctx context.Context, id port.JobID) error {
+	v, ok := q.snapshot()
+	if !ok {
+		return errNoJobTable
+	}
+	return v.jobKill.Kill(ctx, id)
+}
+
+// Watch 登记变更订阅；槽空时给一个什么都收不到的订阅（面板照常开，只是不会自己刷）。
+func (q jobsPanel) Watch(ch chan<- struct{}) (cancel func()) {
+	v, ok := q.snapshot()
+	if !ok || v.jobWatch == nil {
+		return func() {}
+	}
+	return v.jobWatch.Watch(ch)
+}
+
+// delegatePanel 委派面板数据面的装配侧代理（与 jobsPanel 同规则）。
+type delegatePanel struct{ p *atomic.Value }
+
+var _ uigui.DelegatePanel = delegatePanel{}
+
+func (d delegatePanel) runs() (jobPanels, bool) {
+	v, _ := d.p.Load().(jobPanels)
+	return v, v.delegateRuns != nil
+}
+
+func (d delegatePanel) Runs(ctx context.Context) ([]port.DelegateRunInfo, error) {
+	v, ok := d.runs()
+	if !ok {
+		return nil, nil
+	}
+	return v.delegateRuns.Runs(ctx)
+}
+
+func (d delegatePanel) Kill(ctx context.Context, id port.DelegateID) error {
+	v, ok := d.runs()
+	if !ok {
+		return errNoDelegateTable
+	}
+	return v.delegateKill.Kill(ctx, id)
+}
+
+func (d delegatePanel) Watch(ch chan<- struct{}) (cancel func()) {
+	v, ok := d.runs()
+	if !ok || v.delegateWatch == nil {
+		return func() {}
+	}
+	return v.delegateWatch.Watch(ch)
+}
+
+// errNoJobTable / errNoDelegateTable 面板在装配尚未完成时收到动作（实际不会发生：
+// 面板要人点开才有动作，那时装配早已走完；留作防御，返回可读的因）。
+var (
+	errNoJobTable      = errors.New(i18n.T("cmd.asm.err.no_job_table"))
+	errNoDelegateTable = errors.New(i18n.T("cmd.asm.err.no_delegate_table"))
+)

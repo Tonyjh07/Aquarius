@@ -877,7 +877,29 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	// 工具源的挂载与记忆接管要按 D340 的顺序来（先撤内置 memory_* 再挂源再启用），
 	// 落在会话装配之后那一处。
 	w.assembleTierOne(confirmer, builtinTools)
+	// P4-6：任务与委派都已就位，把面板数据面发布到原子槽（UI 构造得更早），再让界面
+	// 登记变更订阅。订阅放在这里而不是 UI 构造里，是因为管理器此刻才存在。
+	w.publishJobPanels()
 	return nil
+}
+
+// publishJobPanels 发布任务面板数据面，并让界面挂上变更订阅（P4-6）。
+//
+// 停止用的面是 `w.jobs` / `w.delegates`，即套了收尾观察者装饰器的那两份：管理器本体
+// 被人从面板上停掉时，观察者不会知道，模型会再收到一条「任务已结束」的注入。
+func (w *wiring) publishJobPanels() {
+	w.jobPanels.Store(jobPanels{
+		jobs:          w.jobs,
+		jobKill:       w.jobs,
+		jobWatch:      w.jobMgr,
+		delegateRuns:  w.delegateMgr,
+		delegateKill:  w.delegates,
+		delegateWatch: w.delegateMgr,
+	})
+	// 订阅只有 GUI 需要（面板在事件循环 goroutine 里读表）；repl/TUI 没有这块面。
+	if starter, ok := w.ui.(interface{ StartJobWatch() }); ok {
+		starter.StartJobWatch()
+	}
 }
 
 // assembleDelegates 外部代理转交（§5.18/D244）：配置 → acpgate → 收尾观察者 → 装饰器。

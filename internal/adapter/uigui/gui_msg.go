@@ -135,6 +135,8 @@ func (u *UI) apply(msg uiMsg) bool {
 		u.m.handleEvent(m.ev)
 	case sayMsg:
 		u.m.say(m.text)
+	case jobErrMsg:
+		u.m.addErr(m.text) // 面板动作失败：「点了没反应」是最坏的回执
 	case inputMsg:
 		u.m.submit(m.text)
 	case riskMsg:

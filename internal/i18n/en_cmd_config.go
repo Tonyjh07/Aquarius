@@ -238,15 +238,17 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.profile.err.not_found":       `--profile {name} does not exist (available under profiles/: {available})`,
 
 	// assemble_ports.go / assemble_ui.go / small files
-	"cmd.asm.err.no_provider":      `No model provider is configured yet. Add one under Settings → Model (name, endpoint, key, model) and the chat will work`,
-	"cmd.asm.err.no_key":           `Provider "{provider}" has no usable key`,
-	"cmd.asm.err.fallback_missing": `model.fallback references provider "{provider}", which does not exist`,
-	"cmd.asm.key.rotated":          `Key {from} was rate limited or ran out of quota; using {to} this round`,
-	"cmd.asm.key.exhausted":        `All keys of {provider} are cooling down; earliest recovery at {time}`,
-	"cmd.asm.name.asr":             `Speech recognition`,
-	"cmd.asm.name.tts":             `Speech synthesis`,
-	"cmd.asm.err.skill_installer":  `Skill installer`,
-	"cmd.asm.err.characters_dir":   `Character card directory`,
+	"cmd.asm.err.no_provider":       `No model provider is configured yet. Add one under Settings → Model (name, endpoint, key, model) and the chat will work`,
+	"cmd.asm.err.no_key":            `Provider "{provider}" has no usable key`,
+	"cmd.asm.err.fallback_missing":  `model.fallback references provider "{provider}", which does not exist`,
+	"cmd.asm.key.rotated":           `Key {from} was rate limited or ran out of quota; using {to} this round`,
+	"cmd.asm.key.exhausted":         `All keys of {provider} are cooling down; earliest recovery at {time}`,
+	"cmd.asm.name.asr":              `Speech recognition`,
+	"cmd.asm.name.tts":              `Speech synthesis`,
+	"cmd.asm.err.skill_installer":   `Skill installer`,
+	"cmd.asm.err.characters_dir":    `Character card directory`,
+	"cmd.asm.err.no_job_table":      `The background task table is not ready yet`,
+	"cmd.asm.err.no_delegate_table": `The delegation table is not ready yet`,
 	"cmd.asm.notice.truncate": `Hard-limit truncation: context over budget, ` +
 		`dropped the {n} oldest messages`,
 	"cmd.asm.notice.fallback": `Model service {from} had a network error; ` +

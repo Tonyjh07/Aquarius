@@ -30,6 +30,7 @@ import (
 )
 
 var _ port.JobManager = (*Manager)(nil)
+var _ port.JobWatcher = (*Manager)(nil)
 
 // logWindow Logs 的读取窗口上限（超大日志只读末尾这一窗口，防爆内存/上下文）。
 const logWindow = 1 << 20 // 1MB
@@ -60,6 +61,11 @@ type Manager struct {
 	// ledgerPath / ledgerMu 未收尾台账（D262）：与日志同目录，进程内串行读写。
 	ledgerPath string
 	ledgerMu   sync.Mutex
+
+	// watchMu 订阅表（任务面板用）：任务启动与进入终态各广播一次。投递是非阻塞的，
+	// 通道满就合并成一次——订阅者慢不该拖住收割者，漏掉的那次由下一次变更补上。
+	watchMu  sync.Mutex
+	watchers map[chan<- struct{}]struct{}
 
 	closed bool // Close 之后不再接收新任务（台账写入不受影响：收尾要靠台账）
 }
@@ -165,6 +171,7 @@ func (m *Manager) Start(ctx context.Context, spec port.JobSpec) (port.Job, error
 	// 台账先于收割写：极短任务可能立刻进终态，晚写会留下一条永远抹不掉的假条目。
 	m.addLedger(entry)
 	go m.wait(rec)
+	m.notify() // 任务表多了一条：面板据此重取快照（不等下一次轮询）
 	return m.snap(rec), nil
 }
 
@@ -510,6 +517,43 @@ func (m *Manager) wait(r *jobRec) {
 	// 终态已写进 job 并释放锁：此处关闭 = 唤醒所有 Wait（close 是同步点，
 	// 醒来后取快照必然看得到终态）。
 	close(done)
+	m.notify() // 状态变了：面板按事件刷新，任务表本身仍是唯一事实源
+}
+
+// Watch 登记任务表变更订阅（port.JobWatcher）：任务启动与进入终态各投一次信号。
+//
+// 投递在 watchMu 内非阻塞完成：订阅者是一个界面帧循环，它卡住不该让收割者的
+// 退出收尾（写日志、写台账、关 done）跟着卡。返回的 cancel 幂等。
+func (m *Manager) Watch(ch chan<- struct{}) (cancel func()) {
+	if ch == nil {
+		return func() {}
+	}
+	m.watchMu.Lock()
+	if m.watchers == nil {
+		m.watchers = make(map[chan<- struct{}]struct{}, 1)
+	}
+	m.watchers[ch] = struct{}{}
+	m.watchMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.watchMu.Lock()
+			delete(m.watchers, ch)
+			m.watchMu.Unlock()
+		})
+	}
+}
+
+// notify 广播一次「任务表变了」：每个订阅者投一次非阻塞信号，通道满即合并。
+func (m *Manager) notify() {
+	m.watchMu.Lock()
+	defer m.watchMu.Unlock()
+	for ch := range m.watchers {
+		select {
+		case ch <- struct{}{}:
+		default: // 已有一个未消费的信号：这一次与它合并，不必排队
+		}
+	}
 }
 
 // Wait 阻塞到任务进入终态并返回最终快照（D189）；已结束立即返回。

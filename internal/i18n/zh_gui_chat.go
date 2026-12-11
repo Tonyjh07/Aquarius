@@ -237,6 +237,27 @@ var zhGuiChatTexts = map[string]string{
 	"ui.img.attach_unwired":           `未接入附件库`,
 	"ui.history.tree_edit":            "树编辑",
 
+	// ── 后台任务面板（jobpanel.go，JOBUI）
+	"ui.jobs.chip_running":  "任务 {n} · {took}",
+	"ui.jobs.chip_idle":     "{n} 个任务",
+	"ui.jobs.title":         "后台任务",
+	"ui.jobs.count":         "{n} 条",
+	"ui.jobs.state.running": "运行中",
+	"ui.jobs.state.done":    "完成",
+	"ui.jobs.state.failed":  "失败",
+	"ui.jobs.state.killed":  "已停止",
+	"ui.jobs.stop":          "停止",
+	"ui.jobs.stop_failed":   "停止 {id} 没成功：{err}",
+	"ui.jobs.meta_job":      "任务 · pid {pid} · {at}",
+	"ui.jobs.meta_delegate": "委派 · {agent} · {at}",
+	"ui.jobs.elapsed":       " · 已运行 {took}",
+	"ui.jobs.log_head":      "日志尾部 · {title}",
+	"ui.jobs.log_empty":     "（这段日志还是空的）",
+	"ui.jobs.log_failed":    "读不到日志",
+	"ui.jobs.no_log":        "委派不落运行日志；报告在结束时进会话。",
+	"ui.jobs.more":          "还有 {n} 条未列出",
+	"ui.jobs.hint":          "点一条看日志；停止只终止这一条，不影响会话",
+
 	// ── 危险档确认卡（riskconfirm.go，MODE-3）
 	"ui.risk.title":       "切换到完全访问？",
 	"ui.risk.lead":        "这一档下工具调用不再逐次询问，以下操作会直接进行：",

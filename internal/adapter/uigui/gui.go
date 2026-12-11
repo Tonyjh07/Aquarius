@@ -160,6 +160,12 @@ type Options struct {
 	// Trash 回收站只读数据面（TRASHUI）：历史窗左栏的回收站视图列出可恢复的会话。
 	// 与 Lister 同款快照读（无锁、不读盘）；nil = 不显示回收站入口（本存储未接入回收站）。
 	Trash port.TrashLister
+	// Jobs 后台任务面板数据面（JOBUI）：任务表只读 + 日志尾 + 停止 + 变更订阅。
+	// nil = 状态行不出现任务入口（本构建没有任务管理器）。
+	Jobs JobsPanel
+	// DelegateRuns 委派面板数据面（JOBUI）：在跑与最近收尾的转交 + 停止 + 变更订阅。
+	// nil = 面板只列后台任务（没有配外部代理时不注册 delegate 工具，这里也留空）。
+	DelegateRuns DelegatePanel
 	// Indexer 归档清单只读面（D249）：导入一个多会话归档时先取清单，弹勾选面板让用户
 	// 决定导哪几个。nil = 不弹面板，选完文件直接投 /import（单会话规则）。
 	// 只有适配器解容器（铁律 5）：界面拿的是「序号 + 标题 + 条数」，不碰 ZIP。
@@ -635,6 +641,15 @@ type UI struct {
 	// 发布、replyConfirm 收尾时清空；历史窗每帧读该投影并在窗内画同步确认弹窗——跨窗只经原子
 	// 快照 + Invalidate（§15.7），两窗显示的是**同一次**确认（内核侧只有一条应答通道）。
 	confirmShare atomic.Pointer[confirmShare]
+
+	// jpanel 后台任务面板（JOBUI）：帧态只在事件循环 goroutine 读写。jobsDirty 由订阅
+	// goroutine 置位（任务启动/收尾），jobBtn 是状态行入口 chip 的点击件。
+	jpanel      jobPanelState
+	jobsDirty   atomic.Bool
+	jobBtn      widget.Clickable
+	jobTick     chan struct{} // 「已运行多久」的时钟（只在入口可见时走）
+	jobCancels  []func()      // 取消订阅（Close 时调）
+	jobsWatched bool          // 订阅是否已登记（StartJobWatch 幂等）
 
 	// wins 功能窗注册表（§15.7/D60）：单实例防重开 + 退出收编。互斥锁保护，
 	// 托盘线程/事件循环均可开窗；headless 构造成无开窗器（openWin no-op）。

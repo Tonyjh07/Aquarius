@@ -235,6 +235,27 @@ var enGuiChatTexts = map[string]string{
 	"ui.img.attach_unwired":           `Attachment store is not connected`,
 	"ui.history.tree_edit":            "Tree editing",
 
+	// ── background job panel (jobpanel.go, JOBUI)
+	"ui.jobs.chip_running":  "Jobs {n} · {took}",
+	"ui.jobs.chip_idle":     "{n} jobs",
+	"ui.jobs.title":         "Background jobs",
+	"ui.jobs.count":         "{n}",
+	"ui.jobs.state.running": "Running",
+	"ui.jobs.state.done":    "Done",
+	"ui.jobs.state.failed":  "Failed",
+	"ui.jobs.state.killed":  "Stopped",
+	"ui.jobs.stop":          "Stop",
+	"ui.jobs.stop_failed":   "Could not stop {id}: {err}",
+	"ui.jobs.meta_job":      "job · pid {pid} · {at}",
+	"ui.jobs.meta_delegate": "delegation · {agent} · {at}",
+	"ui.jobs.elapsed":       " · {took} so far",
+	"ui.jobs.log_head":      "Log tail · {title}",
+	"ui.jobs.log_empty":     "(the log is still empty)",
+	"ui.jobs.log_failed":    "Could not read the log",
+	"ui.jobs.no_log":        "Delegations keep no run log; the report arrives in the session when they finish.",
+	"ui.jobs.more":          "{n} more not listed",
+	"ui.jobs.hint":          "Click a row for its log; Stop ends only that job, not the session",
+
 	// ── full-access risk card (riskconfirm.go, MODE-3)
 	"ui.risk.title":       "Switch to full access?",
 	"ui.risk.lead":        "Tool calls will no longer ask one by one. These actions run directly:",

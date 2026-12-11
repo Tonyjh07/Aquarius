@@ -442,6 +442,11 @@ type wiring struct {
 	agentPtr atomic.Pointer[app.Agent]
 	sessPtr  atomic.Pointer[app.Session]
 
+	// jobPanels 任务面板数据面的原子槽（P4-6）：理由同 sessPtr——UI 构造早于工具装配，
+	// 那时 jobproc/acpgate 还没建出来。存的是 jobPanels 值（不可变快照），空槽 = 面板
+	// 拿不到数据，按「没有任务」呈现。
+	jobPanels atomic.Value
+
 	// 闭包后绑定
 	host *plugin.Host
 	sess *app.Session

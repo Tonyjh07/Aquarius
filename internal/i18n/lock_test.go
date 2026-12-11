@@ -101,6 +101,8 @@ var i18nDynamicKeyPrefixes = []string{
 	"ui.perm.short.",
 	// D378：分片页签的附件种类名按分片 kind 拼（`"ui.overlay.parts.kind." + kind`）。
 	"ui.overlay.parts.kind.",
+	// JOBUI：任务面板里的状态词按 port.JobStatus / 转交状态拼（`"ui.jobs.state." + state`）。
+	"ui.jobs.state.",
 }
 
 // TestNoCJKLiterals 守住「界面文案只来自文案表」：非测试源码里出现中文字面量即失败。

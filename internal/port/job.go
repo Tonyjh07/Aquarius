@@ -115,6 +115,17 @@ type JobKiller interface {
 	Kill(ctx context.Context, id JobID) error
 }
 
+// JobWatcher 任务表变更订阅（任务面板用）：让界面按事件刷新，不必定时去问。
+//
+// 变更只有两个时刻——任务启动、任务进入终态——不是「状态随时可能变」。投递只说
+// 「表变了」，具体状态仍经 JobReader 取：通知与状态各走各的，界面就不会拿着一条
+// 半新的快照去猜。入队即返，实现方不得阻塞在订阅者身上。
+type JobWatcher interface {
+	// Watch 登记一个通知通道（容量至少 1）：每次变更投递一次非阻塞信号，通道满即
+	// 合并成一次。返回的 cancel 注销订阅，可重复调用。
+	Watch(ch chan<- struct{}) (cancel func())
+}
+
 // ResolveJobID 按任务标识解析：精确匹配优先，其次唯一前缀；无命中或歧义返回错误。
 // job_* 工具与 /jobs 命令共用（纯 DTO 函数，无外部状态）。匹配策略见 MatchPrefix。
 func ResolveJobID(jobs []Job, arg string) (JobID, error) {

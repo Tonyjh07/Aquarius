@@ -181,6 +181,30 @@ type DelegateLister interface {
 	List(ctx context.Context) ([]DelegateInfo, error)
 }
 
+// DelegateRunInfo 一次转交的现状（任务面板用）：只读快照，不带报告正文——正文只在
+// 收尾时交付一次，留在这里就成了第二份会过期的副本。
+type DelegateRunInfo struct {
+	ID      DelegateID `json:"id"`
+	Agent   string     `json:"agent"`
+	Task    string     `json:"task"`  // 单行摘要（一行放不下全文）
+	State   string     `json:"state"` // running | done | failed | killed
+	Started time.Time  `json:"started_at"`
+	Ended   time.Time  `json:"ended_at,omitempty"`
+}
+
+// DelegateRunReader 正在替谁干活（任务面板用）。与 DelegateLister 分开：那个列的是
+// 「能派给谁」，这个列的是「已经派出去了哪些」。
+type DelegateRunReader interface {
+	// Runs 返回在跑与最近收尾的转交，按启动时间升序。
+	Runs(ctx context.Context) ([]DelegateRunInfo, error)
+}
+
+// DelegateWatch 转交表变更订阅：一次转交开始或收尾各投一次信号（与 JobWatcher 同规则：
+// 投递只说「表变了」，状态仍由 Runs 取）。
+type DelegateWatch interface {
+	Watch(ch chan<- struct{}) (cancel func())
+}
+
 // DelegateRunner 一次转交的后台生命周期（D261）：起进程 → initialize → session/new →
 // session/prompt → 收报告 → 关进程。形状照 JobStarter/JobReader/JobKiller 抄——
 // 派活即返句柄，终态由收尾观察者取。**不做同步调用**：转交跑十几到几十分钟，同步形态
