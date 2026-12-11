@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-11 @ e0f5099 -->
+<!-- docs-sync: 2026-12-11 @ 5312134 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -281,7 +281,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 验收：删除后在回收站可见、恢复后能继续对话；彻底删除与清空都要二次确认；回收站里的会话
 不出现在列表与搜索里。
 
-### 后台任务面板（JOBUI，M–L，1.4，P4-6）
+### ~~后台任务面板（JOBUI，M–L，1.4，P4-6）~~（已交付：D390 / `v1.4.0-JOBUI`）
 
 来源：`/jobs`、`/watch` 与 jobproc 都在，uigui 里零引用。长任务与子代理委派在 GUI 里是黑箱：
 跑没跑、卡在哪、能不能停，全靠切终端敲命令。
@@ -323,10 +323,10 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 | ~~P4-3~~ | ~~SETSEARCH 设置窗搜索~~（已交付：D384 / `v1.4.0-SETSEARCH`） | — |
 | ~~P4-4~~ | ~~SEARCHUI 会话搜索的界面面~~（已交付：D385 / `v1.4.0-SEARCHUI`） | P4-3 ✓ |
 | ~~P4-5~~ | ~~TRASHUI~~（已交付：D389 / `v1.4.0-TRASHUI`） | — |
-| P4-6 | JOBUI | — |
+| ~~P4-6~~ | ~~JOBUI~~（已交付：D390 / `v1.4.0-JOBUI`） | — |
 | P4-7 | USAGEUI | — |
 
-P4-1 至 P4-5 已交付，剩下两项互相独立、可并行。收口判据是各条验收全过，且「换模型、
+P4-1 至 P4-6 已交付，只剩 USAGEUI。收口判据是各条验收全过，且「换模型、
 删会话、搜旧回答、看任务、看花费」五件事都能只看界面完成。
 
 ---
