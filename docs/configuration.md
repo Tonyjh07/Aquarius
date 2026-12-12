@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-11 @ 819f886 -->
+<!-- docs-sync: 2026-12-12 @ bfde9d1 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -52,7 +52,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 |---|---|---|---|
 | `model.providers` | []object | — | provider 列表，`name` 唯一。**空数组是合法的「还没配」**：程序照常启动、状态栏不显示模型名，发消息时提示去设置窗「模型」一栏补；指向不存在 provider 的 `model.fallback` 仍报错。每条：`name`（唯一标识，primary/fallback 按名引用）；`kind`（协议：`openai-chat`（空 = 该档，端点 `/chat/completions`）/ `openai-responses`（端点 `/responses`）/ `anthropic`（端点 `/messages`））；`base_url`（**路径前缀**，如 `https://api.openai.com/v1`，适配器在其后追加 `/chat/completions`、`/responses`、`/messages`）；`keys`（密钥池，见下）；`models`（模型条目数组，**首个启用的条目 = 该 provider 缺省请求模型**）；`tokenizer`（本地 tokenizer.json 路径，精确计数，空 = 通用估算）；`unsupported_params`（服务端不认的请求参数，自动记录、启动省略，**只对 `openai-chat` 生效**）；`headers`（自定义请求头，见下） |
 | `model.providers[].family` | string | 按 `base_url` 的 host 猜 | **端点家族**，只决定 `server_caps` 的缺省值，**不是身份判定**。可填 `deepseek`；键缺失才按 host 猜（`api.deepseek.com` 及其子域，后缀匹配带前导点，`notdeepseek.com`、`api.deepseek.com.evil.com` 都不算）。猜不出来的（自建网关）就是空，一项服务端能力都不发。拼错直接启动报错——那等于把能力全关，而运行期不会有任何报错提醒 |
-| `model.providers[].server_caps` | []string | 家族缺省 | **该端点认的服务端能力**。可填五项：`title`（会话标题由模型生成）、`read_url`（服务端读链接）、`files`（文件上传后服务端解析）、`web_search`（服务端联网搜索）、`safety`（内容审核）。**省略 = 按家族给缺省，写了（含 `[]`）就以声明为准**；写 `[]` 的意思就是「这个端点一项都不认」。词表外的名字启动报错（写错一个词等于那项能力永远不发，运行期看不出来）。`deepseek` 家族的缺省是五项全开 |
+| `model.providers[].server_caps` | []string | 家族缺省 | **该端点认的服务端能力**。可填六项：`title`（会话标题由模型生成）、`read_url`（服务端读链接）、`files`（文件上传后服务端解析）、`web_search`（服务端联网搜索）、`safety`（内容审核）、`prompt_cache`（请求里标前缀缓存断点，见「prompt_cache」）。**省略 = 按家族与协议给缺省，写了（含 `[]`）就以声明为准**；写 `[]` 的意思就是「这个端点一项都不认」。词表外的名字启动报错（写错一个词等于那项能力永远不发，运行期看不出来）。`deepseek` 家族的缺省是前五项全开；`prompt_cache` 按**协议**给：Messages 协议的端点缺省开，另两套协议的缓存由服务端自动做、不需要这一位 |
 | `model.providers[].unsupported_server_caps` | []string | `[]` | **实测不认的服务端能力**，自动记录：某项发出去收到 400，就记进这里，此后不再发。与 `unsupported_params` 同一套机制，只是记的东西不同（那边记请求参数，这边记服务端能力）。中转网关做了字段白名单时，这项自己会收敛，不需要用户知道网关透传了什么 |
 | `model.providers[].headers` | object | 无 | 附加到每次请求的自定义请求头，如 `{ "X-Gateway": "route-a", "X-Tenant": "t1" }`。**只对 `openai-chat` 生效**（与 `unsupported_params` 同一套规则——`openai-responses` / `anthropic` 是各家自己的规范，乱加头会破坏鉴权）。在默认头与鉴权头之后设置，**同名时以这里为准**。空键名忽略。改后重启生效 |
 | `model.providers[].keys` | []object | `[{ "api_key": "" }]` | **密钥池**：`{ "label": "主账号", "api_key": "secret:…" }`。`label` 只用于界面展示；`api_key` 规则同下「密钥规则」。按序轮换：某把被限流（429/配额）即换成下一把，被拒的钥匙冷却一段时间（读 `Retry-After`，缺省 60s）。空数组 = 一条空引用（回落默认引用） |
@@ -709,6 +709,32 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 - 只有 Messages 协议的端点会真的发这个声明；别的协议下这个开关不起作用。
 - 只有整条降级链上的端点**都认**这一项时才会切（`server_caps` 含 `read_url`）。端点报 400，说
   没有这个工具、或者说这个工具不能和别的工具共存时，客户端会记进 `unsupported_server_caps`，此后不再发。
+
+### prompt_cache（前缀缓存断点）
+
+只对 Messages 协议（`kind: anthropic`）有意义。那套协议**不标就不缓存**，所以请求里要自己打
+断点；另两套协议的缓存由服务端自动做，这一项在它们那儿填了也只是「不反对」，编码器不看它。
+
+`server_caps` 里不写它时按缺省：Messages 协议的端点为开，其余为关。
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `model.providers[].server_caps` 含 `prompt_cache` | bool | Messages 协议开 | 请求里打两个缓存断点：**最前一段系统提示的末尾**与**对话尾部最后一个可标块**（文本 / 图片 / 工具结果） |
+
+- **省的是什么**：同一段前缀第二次出现时按缓存读计价。一层是人格与工具清单（跨轮不变），
+  一层是整条对话历史（工具循环里一条消息可能问十几次，这层是大头）。省多少看端点价目，
+  `cost_cache_read` 那一格填了才折算得出（见下面「单价与费用」）。
+- **为什么只有两个**：断点上限是 4 个，但缓存是前缀式的——一个断点覆盖「它以及它之前的全部
+  内容」，多标不会多省。标在**逐轮会变**的段上更糟：那等于每轮换一个哈希，服务端只认「别处
+  断点写入过的条目」，不会回头去找前面的稳定内容。
+- **时间感知那条注记不算进去**：它是每轮重建的临时消息，永远排在最后一个断点之后，只写不
+  命中，代价是它自己那几十个 token。见 [`clock.mode`](usage.md)。
+- **前缀太短不会报错**：短于模型的最小可缓存长度时，服务端静默不缓存、不收写入费。开着一轮
+  对话只有几百 token 的场景看不到任何变化，那是正常的。
+- **端点不认就自动关**：400 或 422 的错误里点名 `cache_control` 时，客户端记进
+  `unsupported_server_caps`，此后不再标。不必自己去改这一项。
+- 缓存有存活期（Anthropic 的 `ephemeral` 是 5 分钟，读到就续）。放着一小时不动再问，第一轮
+  按原价重算一次，之后照旧。
 
 ### backup（会话备份轮转）
 
