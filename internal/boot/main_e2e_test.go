@@ -92,12 +92,13 @@ func TestRunFullTextConversation(t *testing.T) {
 	if first.Model != "script-model" || !first.Stream {
 		t.Fatalf("request = %+v", first)
 	}
-	// clock.mode 缺键 = live（D317）：请求末尾多一条时间戳 system；其后是工作档位那条
+	// clock.mode 缺键 = live（D317）：请求末尾多一条时间戳**临时 user 注记**（D394——写
+	// system 会被 Messages API 提到顶层，每轮改一次系统前缀），其后是工作档位那条 system
 	// （MODE-1，恒发）。
 	if len(first.Messages) != 4 || first.Messages[0].Role != "system" ||
-		first.Messages[1].Role != "user" || first.Messages[2].Role != "system" ||
+		first.Messages[1].Role != "user" || first.Messages[2].Role != "user" ||
 		first.Messages[3].Role != "system" {
-		t.Fatalf("messages = %+v, want system+user+clock(system)+mode(system)", first.Messages)
+		t.Fatalf("messages = %+v, want system+user+clock(user)+mode(system)", first.Messages)
 	}
 
 	// 第二轮：恢复同一会话，历史进上下文；/list 可见标题。

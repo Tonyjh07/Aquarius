@@ -8,27 +8,33 @@ import "strings"
 // 「这个端点认不认」，同一个模型挂在官方端点上认、挂在只做转发的网关上就可能不认。
 // 名字是配置 `server_caps` 数组的取值，也是自动记录里 `unsupported_server_caps` 的键。
 const (
-	ServerCapTitle     = "title"      // 会话标题由模型顺带生成
-	ServerCapReadURL   = "read_url"   // 服务端抓取并阅读用户贴的链接
-	ServerCapFiles     = "files"      // 文件上传后由服务端解析（扫描件 OCR、富版式）
-	ServerCapWebSearch = "web_search" // 服务端联网搜索
-	ServerCapSafety    = "safety"     // 服务端内容审核
+	ServerCapTitle       = "title"        // 会话标题由模型顺带生成
+	ServerCapReadURL     = "read_url"     // 服务端抓取并阅读用户贴的链接
+	ServerCapFiles       = "files"        // 文件上传后由服务端解析（扫描件 OCR、富版式）
+	ServerCapWebSearch   = "web_search"   // 服务端联网搜索
+	ServerCapSafety      = "safety"       // 服务端内容审核
+	ServerCapPromptCache = "prompt_cache" // 请求里标缓存断点，由服务端缓存前缀（D393）
 )
 
 // ServerCaps 一组服务端能力位。零值 = 一项都不认。
 type ServerCaps struct {
 	Title, ReadURL, Files, WebSearch, Safety bool
+	// PromptCache 前缀缓存断点（D393）：Messages API 不标就零缓存；OpenAI 两协议自动
+	// 缓存、不需要这一位，填了就只是「不反对」，编码器不看它。
+	PromptCache bool
 }
 
 // ServerCapNames 全部合法名字，顺序固定（配置写回、报错文案与界面共用同一份顺序）。
 func ServerCapNames() []string {
-	return []string{ServerCapTitle, ServerCapReadURL, ServerCapFiles, ServerCapWebSearch, ServerCapSafety}
+	return []string{ServerCapTitle, ServerCapReadURL, ServerCapFiles, ServerCapWebSearch,
+		ServerCapSafety, ServerCapPromptCache}
 }
 
 // IsServerCap 名字是否在词表内（大小写不敏感，两侧空白忽略）。
 func IsServerCap(name string) bool {
 	switch normalizeCapName(name) {
-	case ServerCapTitle, ServerCapReadURL, ServerCapFiles, ServerCapWebSearch, ServerCapSafety:
+	case ServerCapTitle, ServerCapReadURL, ServerCapFiles, ServerCapWebSearch, ServerCapSafety,
+		ServerCapPromptCache:
 		return true
 	}
 	return false
@@ -57,6 +63,8 @@ func (c ServerCaps) With(name string) ServerCaps {
 		c.WebSearch = true
 	case ServerCapSafety:
 		c.Safety = true
+	case ServerCapPromptCache:
+		c.PromptCache = true
 	}
 	return c
 }
@@ -64,11 +72,12 @@ func (c ServerCaps) With(name string) ServerCaps {
 // And 两项都认才算认（降级链取交用，D173 的 chainCaps 同规则）。
 func (c ServerCaps) And(o ServerCaps) ServerCaps {
 	return ServerCaps{
-		Title:     c.Title && o.Title,
-		ReadURL:   c.ReadURL && o.ReadURL,
-		Files:     c.Files && o.Files,
-		WebSearch: c.WebSearch && o.WebSearch,
-		Safety:    c.Safety && o.Safety,
+		Title:       c.Title && o.Title,
+		ReadURL:     c.ReadURL && o.ReadURL,
+		Files:       c.Files && o.Files,
+		WebSearch:   c.WebSearch && o.WebSearch,
+		Safety:      c.Safety && o.Safety,
+		PromptCache: c.PromptCache && o.PromptCache,
 	}
 }
 
@@ -85,6 +94,8 @@ func (c ServerCaps) Drop(name string) ServerCaps {
 		c.WebSearch = false
 	case ServerCapSafety:
 		c.Safety = false
+	case ServerCapPromptCache:
+		c.PromptCache = false
 	}
 	return c
 }
@@ -102,13 +113,15 @@ func (c ServerCaps) Has(name string) bool {
 		return c.WebSearch
 	case ServerCapSafety:
 		return c.Safety
+	case ServerCapPromptCache:
+		return c.PromptCache
 	}
 	return false
 }
 
 // Names 已开启的名字，顺序与 ServerCapNames 一致（写回与展示共用，避免两种顺序）。
 func (c ServerCaps) Names() []string {
-	out := make([]string, 0, 5)
+	out := make([]string, 0, len(ServerCapNames()))
 	for _, n := range ServerCapNames() {
 		if c.Has(n) {
 			out = append(out, n)

@@ -77,6 +77,10 @@ type Config struct {
 	// UnsupportedServerCaps 启动注入的「端点已知不认」的服务端能力（D307，取值见
 	// port.ServerCapNames）；命中者请求里直接不发，三套协议都适用。
 	UnsupportedServerCaps []string
+	// ServerCaps 该端点声明认的服务端能力（D307 的另一半，由装配根的 providerConfig
+	// 算好）。目前只有前缀缓存断点读它（D393）：OpenAI 两协议自动缓存、不看这一项。
+	// 与 UnsupportedServerCaps 是两件事——那个是「实测被拒」，这个是「配置说认」。
+	ServerCaps port.ServerCaps
 	// NoteServerCap 端点 400 指向某项服务端能力时的记录回调（装配根写回 config
 	// `providers[].unsupported_server_caps`）；nil = 只在本进程内记住。
 	NoteServerCap func(capName string)
@@ -102,6 +106,9 @@ type Client struct {
 	noteCap func(capName string)
 	headers map[string]string    // 自定义请求头（D253；仅 chat 用）
 	trace   func(port.WireTrace) // 原始响应留档（§7.1；nil = 不采）
+	// capsWant 配置声明认的服务端能力（D307 的另一半）。与 caps（不认名单）分开：
+	// 一个说「本可以发」，一个说「实测被拒过」，两者都成立才发。
+	capsWant port.ServerCaps
 }
 
 var _ port.TokenCounter = (*Client)(nil)
@@ -157,14 +164,15 @@ func New(cfg Config) (*Client, error) {
 		hc = defaultClient()
 	}
 	c := &Client{
-		base:    strings.TrimRight(raw, "/"),
-		key:     strings.TrimSpace(cfg.APIKey),
-		hc:      hc,
-		omit:    make(map[string]bool, len(cfg.UnsupportedParams)),
-		caps:    make(map[string]bool, len(cfg.UnsupportedServerCaps)),
-		note:    cfg.NoteUnsupported,
-		noteCap: cfg.NoteServerCap,
-		trace:   cfg.Trace,
+		base:     strings.TrimRight(raw, "/"),
+		key:      strings.TrimSpace(cfg.APIKey),
+		hc:       hc,
+		omit:     make(map[string]bool, len(cfg.UnsupportedParams)),
+		caps:     make(map[string]bool, len(cfg.UnsupportedServerCaps)),
+		note:     cfg.NoteUnsupported,
+		noteCap:  cfg.NoteServerCap,
+		trace:    cfg.Trace,
+		capsWant: cfg.ServerCaps,
 	}
 	// 协议校验（D175）：只在认得的取值里挑；写错一个词就 fail-fast——把请求发给
 	// 另一套形状的服务端，报回来的错根本看不出是配置还是服务端的问题。
@@ -431,6 +439,14 @@ func (c *Client) wantTitle(want bool) bool {
 	return !c.caps[port.ServerCapTitle]
 }
 
+// wantPromptCache 本次请求是否标缓存断点（D393）：配置声明认这一项、且没被记成不认。
+// 只有 Messages 协议读它——另两家的缓存由服务端自动做，没有可标的字段。
+func (c *Client) wantPromptCache() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.capsWant.PromptCache && !c.caps[port.ServerCapPromptCache]
+}
+
 // markServerCap 登记「端点不认这项服务端能力」：本进程内不再发 + 回调写回 config（D307）。
 func (c *Client) markServerCap(names ...string) {
 	c.mu.Lock()
@@ -457,10 +473,14 @@ func (c *Client) noteCapFrom400(code int, sn string, req port.GenerateRequest) {
 	if code != http.StatusBadRequest && code != http.StatusUnprocessableEntity {
 		return
 	}
-	if !req.Title || !strings.Contains(sn, port.ServerCapTitle) || !unknownParamPhrase(sn) {
-		return
+	if req.Title && strings.Contains(sn, port.ServerCapTitle) && unknownParamPhrase(sn) {
+		c.markServerCap(port.ServerCapTitle)
 	}
-	c.markServerCap(port.ServerCapTitle)
+	// 缓存断点（D393）：报错点名 cache_control 就是「这个端点不认这个字段」。不叠
+	// 「未知参数」措辞——兼容端点常回一句「cache_control 不被允许」，那已经说清了。
+	if c.wantPromptCache() && strings.Contains(sn, "cache_control") {
+		c.markServerCap(port.ServerCapPromptCache)
+	}
 }
 
 // noteServerToolFrom400 服务端工具被拒时记一笔（D310）。

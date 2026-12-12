@@ -251,6 +251,8 @@ func (w *wiring) newLLMClient(p *providerConfig, key string, note func(string), 
 		Headers:           p.Headers,
 		// D307：端点实测不认的服务端能力（启动注入 + 本次运行记录），三项协议共用一份。
 		UnsupportedServerCaps: p.UnsupportedServerCaps,
+		// D393：配置声明认的能力（前缀缓存断点用它决定标不标）。
+		ServerCaps: p.serverCaps(),
 	}
 	// 探测（note == nil）刻意发可能不被支持的字段，结论不该写进正式清单（同 NoteUnsupported）。
 	if note != nil {

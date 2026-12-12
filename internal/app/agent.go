@@ -658,7 +658,8 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 		})
 		marks = append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelTail})
 	}
-	// 时间感知（D317）：尾部 system，装配时生成——每个工具轮拿到当下时刻。
+	// 时间感知（D317）：尾部一条**临时 user 注记**（D394），装配时生成——每个工具轮拿到
+	// 当下时刻，且永远排在最后一个缓存断点之后。
 	msgs, marks = a.appendClockTail(buf, msgs, marks)
 	// 工作档位（MODE-1）：尾部 system，位置在所有缓存前缀之后。
 	msgs, marks = a.appendModeTail(msgs, marks)

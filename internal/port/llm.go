@@ -56,6 +56,11 @@ type PromptPart struct {
 type PromptMessage struct {
 	Role    PromptRole
 	Content []PromptPart
+	// Ephemeral 只在本次请求里成立的一条注记（D394）：装配期生成、不进树、不落历史、
+	// 下一轮重新生成。适配器照常发出去，但**不许把它算进缓存断点的前缀**——它的正文
+	// 逐轮都变，标上去等于每轮换一个哈希，前面整段稳定内容跟着一起白算。
+	// 目前只有时间感知那条（clock.go）用它。
+	Ephemeral bool
 	// Reasoning role=assistant 的思维链回传承载（D42）：适配器映射为 reasoning_content 等
 	// 消息级字段；空 = 无思考或 config `model.echo_thinking` 关闭（装配层过滤）。
 	Reasoning string

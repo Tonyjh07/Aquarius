@@ -82,9 +82,16 @@ func TestClockLiveOneStampPerRound(t *testing.T) {
 	for i, req := range llm.requests {
 		var got []string
 		for _, m := range req.Messages {
-			if m.Role == port.PromptSystem && strings.Contains(msgText(m), "Current time:") {
-				got = append(got, msgText(m))
+			if !strings.Contains(msgText(m), "Current time:") {
+				continue
 			}
+			// 形制（D394）：临时 user 注记，不是尾部 system——写 system 会被 Messages API
+			// 提到顶层去，等于每轮改一次系统段，对话尾那个缓存断点轮轮失配。
+			if m.Role != port.PromptUser || !m.Ephemeral {
+				t.Fatalf("第 %d 轮时刻戳 = %s / ephemeral=%v, want user + ephemeral: %q",
+					i, m.Role, m.Ephemeral, msgText(m))
+			}
+			got = append(got, msgText(m))
 		}
 		if len(got) != 1 {
 			t.Fatalf("第 %d 轮时刻戳数 = %d, want 恰 1：%v", i, len(got), got)
@@ -130,7 +137,7 @@ func TestClockTreeAnnotatesUsers(t *testing.T) {
 	}
 	var withTime, without int
 	for _, m := range req.Messages {
-		if m.Role != port.PromptUser {
+		if m.Role != port.PromptUser || m.Ephemeral { // 尾部那条临时注记不算历史 user
 			continue
 		}
 		if strings.Contains(msgText(m), "[At:") {

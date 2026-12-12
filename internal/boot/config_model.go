@@ -308,12 +308,21 @@ func familyFromHost(baseURL string) string {
 	return ""
 }
 
-// defaultServerCaps 家族的缺省服务端能力：键缺失且 host 猜得出家族时，缺省值取自这里。
-// 空家族 = 一项都不认：不认识的端点不假设能力，猜错的代价是发一次 400 而不是静默降级。
-func defaultServerCaps(family string) port.ServerCaps {
+// defaultServerCaps 家族与协议共同的缺省服务端能力：键缺失且认得出端点时，缺省值取自这里。
+// 空家族且协议不提供缺省 = 一项都不认：不认识的端点不假设能力，猜错的代价是发一次 400
+// 而不是静默降级。
+//
+// 两个入参回答两个不同的问题：family 说的是「这家端点有哪些扩展」（title 这类字段是
+// DeepSeek 加的）；kind 说的是「这个协议本身有什么机制」——前缀缓存断点是 Messages API
+// 的协议要求（不标就零缓存），与哪一家无关，所以由 kind 给缺省（D393）。
+func defaultServerCaps(family, kind string) port.ServerCaps {
 	switch family {
 	case familyDeepSeek:
-		return port.ServerCaps{Title: true, ReadURL: true, Files: true, WebSearch: true, Safety: true}
+		return port.ServerCaps{Title: true, ReadURL: true, Files: true, WebSearch: true, Safety: true,
+			PromptCache: kind == kindAnthropic}
+	}
+	if kind == kindAnthropic {
+		return port.ServerCaps{PromptCache: true}
 	}
 	return port.ServerCaps{}
 }
@@ -328,7 +337,7 @@ func (p *providerConfig) serverCaps() port.ServerCaps {
 	if p.ServerCaps != nil {
 		c = port.ServerCapsFromNames(*p.ServerCaps)
 	} else {
-		c = defaultServerCaps(p.endpointFamily())
+		c = defaultServerCaps(p.endpointFamily(), p.protocolKind())
 	}
 	for _, n := range p.UnsupportedServerCaps {
 		c = c.Drop(n)

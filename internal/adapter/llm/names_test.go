@@ -142,7 +142,7 @@ func TestEncodersKeepToolNamesPortable(t *testing.T) {
 			}
 		},
 		"anthropic": func(t *testing.T) {
-			body, err := encodeAnthropicRequest(req)
+			body, err := encodeAnthropicRequest(req, false)
 			if err != nil {
 				t.Fatalf("anthropic encode: %v", err)
 			}

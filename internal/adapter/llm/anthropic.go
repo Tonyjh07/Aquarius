@@ -81,11 +81,24 @@ type anthropicInbound struct {
 type anthropicText struct {
 	Type string `json:"type"` // 恒为 "text"
 	Text string `json:"text"`
+	// CacheControl 缓存断点标记（D393）：标了这个块的请求才可能命中前缀缓存。
+	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
+
+// anthropicCacheControl 缓存断点标记（D393）。只有 type 一个字段——不写 ttl 就是 5 分钟
+// 那一档；1 小时的写入价翻倍（2× 对 1.25×），这里不开。
+type anthropicCacheControl struct {
+	Type string `json:"type"` // 恒为 "ephemeral"
+}
+
+// anthropicCacheEphemeral 断点标记的唯一取值。
+const anthropicCacheEphemeral = "ephemeral"
 
 type anthropicImage struct {
 	Type   string               `json:"type"` // 恒为 "image"
 	Source anthropicImageSource `json:"source"`
+	// CacheControl 断点标记（D393）：最后一条消息以图片收尾时落在这里。
+	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
 
 type anthropicImageSource struct {
@@ -105,6 +118,8 @@ type anthropicToolResult struct {
 	Type      string `json:"type"` // 恒为 "tool_result"
 	ToolUseID string `json:"tool_use_id"`
 	Content   string `json:"content"`
+	// CacheControl 断点标记（D393）：工具循环里最后一条常常是它，这一层省的是大头。
+	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
 
 // anthropicThinkingBlock 回放的思考块：thinking 与 signature 必须原样带回
@@ -125,12 +140,15 @@ type anthropicTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	// CacheControl 断点标记（D393）：没有 system 的会话把稳定前缀的断点落在这里。
+	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
 
 // encodeAnthropicRequest 把 GenerateRequest 编码为 Messages 请求体（stream 恒为 true）。
-func encodeAnthropicRequest(req port.GenerateRequest) ([]byte, error) {
+// cache = 本次要不要标缓存断点（D393，由端点能力与实测拒绝共同决定）。
+func encodeAnthropicRequest(req port.GenerateRequest, cache bool) ([]byte, error) {
 	wn := newWireNames(req.Tools)
-	msgs, system, err := anthropicMessages(req.Messages, wn)
+	msgs, layout, err := anthropicMessages(req.Messages, wn)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +161,7 @@ func encodeAnthropicRequest(req port.GenerateRequest) ([]byte, error) {
 	}
 	out := anthropicRequest{
 		Model:       req.Model,
-		System:      system,
+		System:      layout.system,
 		Messages:    msgs,
 		Tools:       toAnthropicTools(req.Tools, wn, req.ServerTools),
 		Stream:      true,
@@ -178,6 +196,9 @@ func encodeAnthropicRequest(req port.GenerateRequest) ([]byte, error) {
 			out.TopP = nil
 		}
 	}
+	if cache {
+		markAnthropicCache(&out, layout)
+	}
 	data, err := json.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.T("llm.err.encode_body"), err)
@@ -185,64 +206,169 @@ func encodeAnthropicRequest(req port.GenerateRequest) ([]byte, error) {
 	return data, nil
 }
 
-// anthropicMessages 端口消息序列 → (消息数组, 顶层 system 块)。
+// markAnthropicCache 打缓存断点（D393）。Messages API 不标就零缓存；标多了没有额外收益——
+// 缓存是前缀式的，一个断点覆盖「它以及它之前的全部内容」，上限 4 个。这里用两个：
+//
+//  1. **最前一段 system 的末尾**（head = 第一条 system 消息产出的块数；没有 system 时落在
+//     最后一个 function tool 上）。位置取「第一条」而不是「最后一条」是有原因的：尾部那
+//     几段（时间感知、工作档位）会随轮次变，标在它们身上等于每轮换一个哈希，而服务端
+//     不会回退去找断点之前的稳定内容（官方文档明说「回溯只找得到其他请求在自己断点处
+//     写入过的条目」）。persona 与工具清单才是跨轮不变的那一段。
+//  2. **对话尾部**：最后一条**非 Ephemeral** 消息的最后一个可标块（文本 / 图片 / 工具结果）。
+//     下一轮请求的前缀包含整段历史，服务端会做最长前缀匹配，命中这里等于省掉整段重算。
+//     工具循环里一条 turn 可能问十几次，这一层省的是大头。
+//
+// 落点由 anthropicMessages 边装配边记（layout.tail），不在这里从成品反推：时间感知那条注记
+// 会与它前面的 user 消息合并成同一条（D394），从尾部扫下去第一个撞见的就是它——那是每轮都
+// 在变的文本，标上去这一层就白做了。装配期知道哪块是自己拼进去的，扫成品不知道。
+//
+// 代价的准确口径：注记永远只写不命中，每轮额外写它自己那几十个 token（×1.25）；它之前的
+// 整段历史照旧命中。**下限也写清楚**：前缀短于该模型的最小可缓存长度时不缓存、不报错、
+// 也不收写入费（门槛按模型，各家不同）。
+func markAnthropicCache(req *anthropicRequest, l anthropicLayout) {
+	if l.head > 0 && l.head <= len(req.System) {
+		req.System[l.head-1].CacheControl = &anthropicCacheControl{Type: anthropicCacheEphemeral}
+	} else {
+		for i := len(req.Tools) - 1; i >= 0; i-- {
+			t, ok := req.Tools[i].(anthropicTool)
+			if !ok {
+				continue // 服务端工具（无 schema）不接受断点，跳过
+			}
+			t.CacheControl = &anthropicCacheControl{Type: anthropicCacheEphemeral}
+			req.Tools[i] = t
+			break
+		}
+	}
+	if l.tail.msg >= 0 && l.tail.msg < len(req.Messages) {
+		markAnthropicBlock(req.Messages[l.tail.msg].Content, l.tail.block)
+	}
+}
+
+// markAnthropicBlock 给一个内容块打上断点标记（只有这三种是可标的：思考块与服务端块
+// 原样回传，不碰）。
+func markAnthropicBlock(blocks []any, i int) {
+	if i < 0 || i >= len(blocks) {
+		return
+	}
+	cc := &anthropicCacheControl{Type: anthropicCacheEphemeral}
+	switch b := blocks[i].(type) {
+	case anthropicText:
+		b.CacheControl = cc
+		blocks[i] = b
+	case anthropicImage:
+		b.CacheControl = cc
+		blocks[i] = b
+	case anthropicToolResult:
+		b.CacheControl = cc
+		blocks[i] = b
+	}
+}
+
+// anthropicMark 断点在请求里的坐标（装配期记下，标的时候直接落）。
+type anthropicMark struct{ msg, block int }
+
+// noAnthropicMark 「还没有可标的块」——不能用零值表示，零值是「第 0 条消息的第 0 块」。
+var noAnthropicMark = anthropicMark{msg: -1, block: -1}
+
+// anthropicLayout 装配产物里只服务缓存断点的两部分（正文另外返回）。
+type anthropicLayout struct {
+	system []anthropicText // 顶层 system 段
+	head   int             // 首段 system 的末尾块数（0 = 一条 system 都没有）
+	tail   anthropicMark   // 对话尾断点落点（noAnthropicMark = 没有可标块）
+}
+
+// tailMarkOf 记下「刚拼进去这条消息里最后一个可标块」的坐标，找不到就沿用 prev。
+//
+// 只在本条消息自己贡献的区间 [start, len) 里往回找，不跨到前面那条去：本条没有可标块
+// （例如只有 tool_use 的 assistant）时，断点该停在前面那条的末尾，而不是半路。
+func tailMarkOf(out []anthropicInbound, start int, prev anthropicMark) anthropicMark {
+	if len(out) == 0 {
+		return prev
+	}
+	content := out[len(out)-1].Content
+	for i := len(content) - 1; i >= start; i-- {
+		switch content[i].(type) {
+		case anthropicText, anthropicImage, anthropicToolResult:
+			return anthropicMark{msg: len(out) - 1, block: i}
+		}
+	}
+	return prev
+}
+
+// anthropicMessages 端口消息序列 → (消息数组, 装配出的 layout)。
+//
+// 第三个字段 head（layout.head）只服务缓存断点（D393）：它标出「第一条 system 消息产出的
+// 最后一块」在 system 里的位置——那一段是 persona（或首条 system），跨轮不变；后面的 lore、
+// 注释、时间戳、档位都可能逐轮变。0 = 一条 system 都没有。
 //
 // 两处结构性差异：
 //   - system 是**顶层字段**，Messages API 没有 system 角色。所有 system 消息按原序
 //     并进顶层 system（相对顺序保留；与其它消息的前后位置就此丢失——API 没有别的表达方式）。
 //   - tool 结果放在 **user 消息的 tool_result 内容块**里，不占独立角色；且 API 要求角色
-//     交替，所以相邻的同角色消息必须合并（工具结果 + 紧随其后的工具图片正好合成一条）。
-func anthropicMessages(msgs []port.PromptMessage, wn *wireNames) ([]anthropicInbound, []anthropicText, error) {
+//     交替，所以相邻的同角色消息必须合并（工具结果 + 紧随其后的工具图片，以及时间感知那条
+//     临时注记，都正好合成一条）。
+func anthropicMessages(msgs []port.PromptMessage, wn *wireNames) ([]anthropicInbound, anthropicLayout, error) {
 	var (
-		out    []anthropicInbound
-		system []anthropicText
+		out []anthropicInbound
+		l   = anthropicLayout{tail: noAnthropicMark}
 	)
-	push := func(role string, blocks ...any) {
+	// push 按角色合并；ephemeral = 这条消息不进缓存断点（D394，目前只有时间感知注记）。
+	push := func(role string, ephemeral bool, blocks ...any) {
 		if len(blocks) == 0 {
 			return
 		}
 		if n := len(out); n > 0 && out[n-1].Role == role {
+			start := len(out[n-1].Content)
 			out[n-1].Content = append(out[n-1].Content, blocks...)
+			if !ephemeral {
+				l.tail = tailMarkOf(out, start, l.tail)
+			}
 			return
 		}
 		out = append(out, anthropicInbound{Role: role, Content: blocks})
+		if !ephemeral {
+			l.tail = tailMarkOf(out, 0, l.tail)
+		}
 	}
 	for _, m := range msgs {
 		switch m.Role {
 		case port.PromptSystem:
 			blocks, err := anthropicBlocks(m.Content, false)
 			if err != nil {
-				return nil, nil, err
+				return nil, anthropicLayout{}, err
 			}
 			for _, b := range blocks {
 				tb, ok := b.(anthropicText)
 				if !ok {
-					return nil, nil, errors.New(i18n.T("llm.err.system_image"))
+					return nil, anthropicLayout{}, errors.New(i18n.T("llm.err.system_image"))
 				}
-				system = append(system, tb)
+				l.system = append(l.system, tb)
+			}
+			if l.head == 0 {
+				l.head = len(l.system) // 首条非空 system 的末尾；空文本不推进
 			}
 		case port.PromptUser:
 			blocks, err := anthropicBlocks(m.Content, true)
 			if err != nil {
-				return nil, nil, err
+				return nil, anthropicLayout{}, err
 			}
-			push("user", blocks...)
+			push("user", m.Ephemeral, blocks...)
 		case port.PromptTool:
 			// tool 结果没有独立角色，只能作为 user 消息里的 tool_result 块。
-			push("user", anthropicToolResult{
+			push("user", m.Ephemeral, anthropicToolResult{
 				Type: "tool_result", ToolUseID: m.CallID, Content: flattenText(m.Content),
 			})
 		case port.PromptAssistant:
 			blocks, err := anthropicAssistantBlocks(m, wn)
 			if err != nil {
-				return nil, nil, err
+				return nil, anthropicLayout{}, err
 			}
-			push("assistant", blocks...)
+			push("assistant", m.Ephemeral, blocks...)
 		default:
-			return nil, nil, errors.New(i18n.Tf("llm.err.unknown_role", "role", m.Role))
+			return nil, anthropicLayout{}, errors.New(i18n.Tf("llm.err.unknown_role", "role", m.Role))
 		}
 	}
-	return out, system, nil
+	return out, l, nil
 }
 
 // anthropicBlocks 消息内容 → 内容块（文本 + 图片）。allowImage=false 时图片报错：
@@ -401,7 +527,7 @@ func anthropicThinkingOf(p port.Sampling) *anthropicThinking {
 // anthropic-version）、端点（/messages），以及**没有剥离重试**（D175 规则四：自家规范，
 // 参数写错就是 bug，静默剥掉只会让配置错误浮不上来）。
 func (c *Client) generateAnthropic(ctx context.Context, req port.GenerateRequest) (port.Stream, error) {
-	body, err := encodeAnthropicRequest(req)
+	body, err := encodeAnthropicRequest(req, c.wantPromptCache())
 	if err != nil {
 		return nil, err
 	}

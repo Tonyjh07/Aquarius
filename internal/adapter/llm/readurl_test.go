@@ -116,7 +116,7 @@ func TestAnthropicReadURLEchoed(t *testing.T) {
 				ServerBlocks:       []json.RawMessage{rawResult},
 				Content:            []port.PromptPart{{Kind: port.PromptText, Text: "read"}}},
 		},
-	})
+	}, false)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}

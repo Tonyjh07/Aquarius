@@ -1,9 +1,14 @@
 package app
 
 // clock.go Agent 的时间感知（D317）：`clock.mode` 三档——off 不注入；live 每次请求末尾一条
-// 时间戳 system；tree 在 live 之上给历史 user 消息补各自 CreatedAt。戳**装配时生成**（每个
-// 工具轮拿到当下时刻），文本进模型上下文——按 D275 口径用英文代码字面量，不进 i18n 表。
-// `/clock [mode]` 查看与切换（会话级，不写配置）。
+// 时间戳注记；tree 在 live 之上给历史 user 消息补各自 CreatedAt。戳**装配时生成**（每个
+// 工具轮拿到当下时刻，所以「本轮已跑多久」「上一批工具耗时」是真的在动），文本进模型上下文
+// ——按 D275 口径用英文代码字面量，不进 i18n 表。/clock [mode] 查看与切换（会话级，不写配置）。
+//
+// 注记的**形态**是 D394 的核心：一条带 Ephemeral 标记的 user 消息，不是尾部 system。原因在
+// Messages API 那边——system 全被提到顶层，注记跟在系统段末尾就等于每轮改一次 system，
+// 对话尾那个缓存断点的前缀轮轮失配，一整条历史都要按 1.25× 重写。改成末尾的临时 user 后，
+// 它落在最后一个断点**之后**：只写不命中，代价恰好是它自己那几十个 token。
 
 import (
 	"context"
@@ -50,16 +55,22 @@ func clockStamp(now time.Time, buf *turnBuffer, mode string) string {
 	return b.String()
 }
 
-// appendClockTail 在请求最末追加时间戳那条 system 并记下标签。off 档不加消息也不加 mark
-// （请求体与旧形状逐字节相同，app 零值即 off）。
+// appendClockTail 在请求最末追加时间感知那条注记并记下标签（D317 的文本，D394 的形态）。
+// off 档不加消息也不加 mark（请求体与旧形状逐字节相同，app 零值即 off）。
+//
+// 两个字段都是刻意的：Ephemeral 让适配器把它排除在缓存断点之外；role 取 user 是因为
+// Messages API 的消息只有 user/assistant 两个角色，写 system 会被提到顶层去——那就又回到
+// 「每轮改一次系统段」的老问题上了。末尾那条档位 system 仍排在它后面（MODE-1 的「位置必须在
+// 所有缓存前缀之后」照旧成立）。
 func (a *Agent) appendClockTail(buf *turnBuffer, msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark) {
 	m := a.clockState()
 	if m == modeClockOff {
 		return msgs, marks
 	}
 	msgs = append(msgs, port.PromptMessage{
-		Role:    port.PromptSystem,
-		Content: []port.PromptPart{{Kind: port.PromptText, Text: clockStamp(a.clock.Now(), buf, m)}},
+		Role:      port.PromptUser,
+		Ephemeral: true,
+		Content:   []port.PromptPart{{Kind: port.PromptText, Text: clockStamp(a.clock.Now(), buf, m)}},
 	})
 	return msgs, append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelClock})
 }
