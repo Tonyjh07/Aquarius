@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-11 @ 1005987 -->
+<!-- docs-sync: 2026-12-12 @ 0fc8891 -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -56,7 +56,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | [gui-design.md](gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
 | [plugin-design.md](plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
 | [dynamic-plugin-design.md](dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
-| [server-client-design.md](server-client-design.md) | 服务器/客户端分离的形态草案（2.0 方向）：角色（界面端 / 运行端 / 全量端）、线格式、一 turn 一运行环境与换绑注记、确认去向、平台矩阵、第一版放弃项 | 拆分形态与边界的唯一设计稿；**草案未排期**，批次与顺序在 [plan.md](plan.md) |
+| [server-client-design.md](server-client-design.md) | 服务器/客户端分离的形态草案（2.0 方向）：角色（界面端 / 运行端 / 全量端）、线格式、一 turn 一运行环境与换绑注记、界面端平权与先到为准、确认挂起等人、统一 Web 前端与移动壳、Web 只做用不做管、平台矩阵、第一版放弃项 | 拆分形态与边界的唯一设计稿；**草案未排期**，批次与顺序在 [plan.md](plan.md) |
 | [AGENTS.md](../AGENTS.md) | 硬性规则、文档纪律、常用命令、提交要求、本机环境该记什么 | **规则的唯一处**（development.md 是汇编，冲突以本文为准） |
 | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方组件的版本与许可证 | 再分发合规依据 |
 
