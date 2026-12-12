@@ -9,12 +9,12 @@
 ## 项目概览
 
 - **Aquarius**：面向个人的极简 AI 助手（对话优先、多模态出入、文档记忆、可插拔工具/模型）。
-- **技术栈**：Go ≥ 1.27.4（D30 的 go-sdk 要求 1.25 → D137 为 x/net 漏洞 1.26 → 为清 stdlib 漏洞升到 1.27.2 → 同一理由升到 1.27.3 → 1.27.4），单二进制交付（`go build ./cmd/aquarius`），无 cgo，纯 Go 依赖优先。
+- **技术栈**：Go ≥ 1.27.5（D30 的 go-sdk 要求 1.25 → D137 为 x/net 漏洞 1.26 → 为清 stdlib 漏洞升到 1.27.2 → 同一理由升到 1.27.3 → 1.27.4 → 1.27.5 清 `net/http` / `http2` / `encoding/json` 四条，GO-2026-7038/7049/7051/7052），单二进制交付（`go build ./cmd/aquarius`），无 cgo，纯 Go 依赖优先。
 - **当前状态**：里程碑现状见 [docs/roadmap.md](docs/roadmap.md)（进度档案）；**接下来做什么见
   [docs/plan.md](docs/plan.md)**（规划的唯一维护处，工作稿：会频繁重排，**别的文档不要引用它的
   节号**）；内核契约见 [docs/contracts.md](docs/contracts.md)，暂缓事项见 plan.md 末节。工程经验与边界见
   [docs/development.md](docs/development.md) 的「工程准则与边界」。
-  当前开发分支 `main`（`v1.3.0` 已于 2026-12-08 发布）；发版收口后把版本分支并回 `main` 再删。
+  当前开发分支 `main`（`v1.4.0` 已于 2026-12-12 发布）；发版收口后把版本分支并回 `main` 再删。
 - **语言约定**：文档与注释用中文；标识符、commit message 用英文。**进入模型上下文的字符串**（system 提示、工具声明与参数描述、工具回填结果/错误）一律英文；**面向用户的界面与命令文案走 `internal/i18n` 文案表**（`zh` / `en` 两套，代码里不写中文字面量，D275 / contracts §7.8）；**运行日志的文案同走这套表**（五段式、`internal/logging`，event/action 给 key，D276 / contracts §7.9），上下文标识与 key 名用英文；开发者诊断与测试输出用中文。文档文风按 STC 写；项目词表与例外见 [docs/stc/terms.aquarius.yaml](docs/stc/terms.aquarius.yaml)，规则入口见本文末尾的 STC 段。
 
 ## 本机环境

@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-12-04 @ b561663 -->
+<!-- docs-sync: 2026-12-12 @ 1561832 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -48,7 +48,7 @@ myplug/
 ```go
 module github.com/you/myplug
 
-go 1.27.4
+go 1.27.5
 
 require github.com/Tonyjh07/Aquarius/pluginapi v0.0.0
 

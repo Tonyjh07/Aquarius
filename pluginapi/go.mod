@@ -1,3 +1,3 @@
 module github.com/Tonyjh07/Aquarius/pluginapi
 
-go 1.27.4
+go 1.27.5
