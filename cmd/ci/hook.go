@@ -41,7 +41,7 @@ func installPrePush(root string) error {
 	if err := os.WriteFile(path, []byte(prePushHook), 0o755); err != nil {
 		return err
 	}
-	fmt.Printf("已安装 %s：推送前跑 fast 档（gofmt / 文档标记 / vet）\n", path)
+	fmt.Printf("已安装 %s：推送前跑 fast 档（gofmt / 文档标记 / 行尾 / vet）\n", path)
 	return nil
 }
 

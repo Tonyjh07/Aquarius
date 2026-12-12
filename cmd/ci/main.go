@@ -46,7 +46,7 @@ func usage(fs *flag.FlagSet) {
 	fmt.Fprintf(fs.Output(), `用法：go run ./cmd/ci [选项]
 
 档位（后一档包含前一档）：
-  fast     十几秒：gofmt / 文档标记 / vet。pre-push hook 调这一档。
+  fast     二十秒：gofmt / 文档标记 / 行尾 / vet。pre-push hook 调这一档。
   default  合入前：另加构建、两种界面语言的全量测试、整树自检、性质测试加密跑、
            干净环境复查。
   full     发版前：另加 -race、非 Windows 门禁、依赖漏洞体检。

@@ -103,6 +103,18 @@ func lintJobs(bin string) []job {
 			note:    "文档头标记与当前基线一致",
 		},
 		{
+			// fast 档而不是 default：这只错在**推之前**才有救。工作副本被写成 CRLF
+			// 时 git status 报干净（`eol=lf` 在比对时把 CRLF 折回去），可构建读的是
+			// 盘上的字节——v1.4.0 就是这么发出去的：两个内嵌 md 变 CRLF，同一提交
+			// 构建出的产物比从 tag clean clone 的大 512 字节。
+			name: "eol", min: profFast, group: "lint",
+			timeout: 2 * time.Minute,
+			steps: [][]string{
+				{"go", "test", "./internal/arch", "-run", "TestTrackedTextFilesUseLF", "-count=1"},
+			},
+			note: "受控文本文件在工作副本里是 LF（CRLF 会被静默嵌进二进制）",
+		},
+		{
 			name: "vet", min: profFast, group: "lint",
 			timeout: 5 * time.Minute,
 			steps:   [][]string{{"go", "vet", "./..."}},

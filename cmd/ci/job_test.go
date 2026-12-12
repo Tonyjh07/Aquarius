@@ -13,10 +13,10 @@ func TestSelectJobsByProfile(t *testing.T) {
 		prof profile
 		want []string
 	}{
-		{profFast, []string{"fmt", "docsync", "vet"}},
-		{profDefault, []string{"fmt", "docsync", "vet", "build", "test:zh", "test:en",
+		{profFast, []string{"fmt", "docsync", "eol", "vet"}},
+		{profDefault, []string{"fmt", "docsync", "eol", "vet", "build", "test:zh", "test:en",
 			"test:pluginapi", "aqvalidate", "property", "envclean"}},
-		{profFull, []string{"fmt", "docsync", "vet", "build", "test:zh", "test:en",
+		{profFull, []string{"fmt", "docsync", "eol", "vet", "build", "test:zh", "test:en",
 			"test:pluginapi", "aqvalidate", "property", "envclean", "race", "linuxgate", "vuln"}},
 	}
 	for _, c := range cases {
@@ -74,7 +74,7 @@ func TestWavesGroupsAdjacent(t *testing.T) {
 		}
 		got = append(got, strings.Join(names, "+"))
 	}
-	want := []string{"fmt+docsync+vet+build", "test:zh+test:en+test:pluginapi", "aqvalidate", "property", "envclean"}
+	want := []string{"fmt+docsync+eol+vet+build", "test:zh+test:en+test:pluginapi", "aqvalidate", "property", "envclean"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("波次切分不对：\n得到 %v\n要  %v", got, want)
 	}

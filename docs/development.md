@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-11 @ 6ec6806 -->
+<!-- docs-sync: 2026-12-12 @ cfdd772 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -37,19 +37,24 @@ go run ./cmd/linuxgate         # 非 Windows 门禁（WSL 内 build + vet，见�
 
 ```bash
 go run ./cmd/ci                  # default 档：合入前（缺省）
-go run ./cmd/ci -profile=fast    # 十几秒：gofmt / 文档标记 / vet
+go run ./cmd/ci -profile=fast    # 二十秒：gofmt / 文档标记 / 行尾 / vet
 go run ./cmd/ci -profile=full    # 发版前：另加 -race、非 Windows 门禁、依赖漏洞体检
 go run ./cmd/ci --install-hooks  # 装 pre-push hook，推送前自动跑 fast
 go run ./cmd/ci -list            # 看清单；-only=a,b 只跑指定项；-jobs=N 手动加并行度
 ```
 
-- **档位与耗时**：fast 3 项约 15 秒、default 10 项约 6 分钟、full 13 项约 8 分钟（本机实测，
+- **档位与耗时**：fast 4 项约 20 秒、default 11 项约 6 分钟、full 14 项约 8 分钟（本机实测，
   冷缓存会更久）。真正的门禁仍是上面
   那些命令，`ci` 只是编排与记账，不改变任何一条的判据。
 - **独立模块各跑各的**（`test:pluginapi`）：`pluginapi/` 有自己的 go.mod，根模块的 `./...`
   不跨模块边界，所以 `pluginapi/` 的契约测试（零依赖、接口形状）由一条带工作目录的 job 进去跑。
   `cmd/ci` 守这条：仓库里每多一个一级子模块的 `go.mod`，就得有对应 job，否则测试一条都不执行
   而门禁照样绿。
+- **行尾门禁**（`eol`）：受控文本文件在**工作副本**里必须是 LF。`.gitattributes` 的
+  `* text=auto eol=lf` 只在比对时把 CRLF 折成 LF，于是工作副本被写成 CRLF 时 `git status`
+  照样报干净，而构建读的是盘上的字节——内嵌资源会因此与干净 clone 构建出来的不一致。v1.4.0
+  踩过这一次（D395）：两个内嵌 md 变 CRLF，同一提交的产物差 512 字节、哈希对不上。判据按
+  git 的 `ls-files` 走，二进制按「前 8 KiB 有 NUL」跳过。
 - **能力探测**：`-race` 要 C 工具链、`linuxgate` 要 WSL、漏洞体检要出网。探测不到的 job
   记「跳过」而不是失败；漏洞体检失败同样降级为跳过——本机没装或断网不等于代码坏了。
 - **干净环境复查**（`envclean`）：清掉 `AQUARIUS_*` 与各家密钥后重跑组装与探针那几个包。
