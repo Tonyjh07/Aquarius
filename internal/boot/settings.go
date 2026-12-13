@@ -183,8 +183,6 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		ContextMode:       contextModeText(raw.Context.Manage.Mode),
 		ContextStrategy:   contextStrategyText(raw.Context.Manage.Truncate.Strategy),
 		ContextKeepTurns:  raw.Context.Manage.Truncate.KeepRecentTurns,
-		ContextOffNote:    contextPartOff(raw.Context.Disabled, "note"),
-		ContextOffDate:    contextPartOff(raw.Context.Disabled, "date_note"),
 		DiagramRepairOff:  raw.UI.Diagram.Repair == "off",
 		DeferFold:         deferNames(raw.Tools.Defer, true),
 		DeferUnfold:       deferNames(raw.Tools.Defer, false),
@@ -200,6 +198,7 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 		DecideHumanAbove:  decideThresholdText(raw.Decide.Deny.HumanAbove, 0.85),
 	}
 	readSessionSnapshot(&snap, &raw)
+	readContextOff(&snap, &raw)
 	// 语音密钥只带形态（D35）：已入库的给引用名，明文的只标形态。
 	snap.ASRKeySaved, snap.ASRKeyPlain, snap.ASRKeyRef = keyShapeOf(raw.Audio.ASR.APIKey)
 	snap.TTSKeySaved, snap.TTSKeyPlain, snap.TTSKeyRef = keyShapeOf(raw.Audio.TTS.APIKey)
@@ -214,6 +213,14 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 	sort.Strings(snap.MCPServers)
 	sort.Strings(snap.Plugins)
 	return snap
+}
+
+// readContextOff 注入开关的现值（context.disabled）：读侧只回答「关没关」，词表与装配根的
+// 解析同一套名字（拼错的名字在那里启动报错，这里不重判）。
+func readContextOff(snap *uigui.SettingsSnapshot, raw *textSettings) {
+	snap.ContextOffNote = contextPartOff(raw.Context.Disabled, "note")
+	snap.ContextOffDate = contextPartOff(raw.Context.Disabled, "date_note")
+	snap.ContextOffBranch = contextPartOff(raw.Context.Disabled, "branch_note")
 }
 
 // readSessionSnapshot 会话 / 文档 / 角色 / 目录 / 日志 / 三键的快照字段。都是装配期读的
@@ -618,6 +625,9 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 		}
 		if p.ContextOffDate {
 			off = append(off, "date_note")
+		}
+		if p.ContextOffBranch {
+			off = append(off, "branch_note")
 		}
 		if len(off) == 0 {
 			delete(ctxSec, "disabled")

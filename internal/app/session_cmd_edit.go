@@ -59,10 +59,14 @@ func (s *Session) execEdit(ctx context.Context, cmd port.Command) (string, error
 	if err != nil {
 		return "", err
 	}
+	oldHead := s.cur.Head
 	m, err := s.cur.Revise(id, parts, opt.mode)
 	if err != nil {
 		return "", wrapSession("edit.revise", err)
 	}
+	// 改历史就是一次回退（REWIND）：被换掉的那条及其下游退出上下文。Fresh 改用户消息时会立刻
+	// 重跑一轮，提示要落在新造的那条 user 之前；其余形态等用户下次开口时追加在 Head 之后。
+	s.markRewind(oldHead, m.ID)
 	if err := s.persist(ctx); err != nil {
 		return "", err
 	}
@@ -111,6 +115,7 @@ func (s *Session) execRegen(ctx context.Context, cmd port.Command) (string, erro
 		return "", err
 	}
 	forked := true
+	oldHead := s.cur.Head
 	if len(s.cur.ChildIDs(um.ID)) == 0 {
 		// D93：上游用户消息尚无任何回答（编辑 Fresh 分叉后/空轮次）——Revise 只会
 		// 造出同文本的冗余兄弟分支；Head 不在其上则移过去，直接生成本回答。
@@ -119,6 +124,8 @@ func (s *Session) execRegen(ctx context.Context, cmd port.Command) (string, erro
 			if err := s.cur.Checkout(um.ID); err != nil {
 				return "", wrapSession("edit.move_head", err)
 			}
+			// 退到这条 user 就是一次回退（REWIND）：它后面那些回答退出上下文。
+			s.markRewind(oldHead, um.ID)
 			if err := s.persist(ctx); err != nil {
 				return "", err
 			}
@@ -126,9 +133,12 @@ func (s *Session) execRegen(ctx context.Context, cmd port.Command) (string, erro
 	} else {
 		// 已有回答：原 Parts 原样重发（Revise 内部 cloneParts，多模态分片保真）；
 		// Fresh 开同父兄弟节点，旧回答子树原样留作历史分支。
-		if _, err := s.cur.Revise(um.ID, um.Content, conversation.Fresh); err != nil {
-			return "", wrapSession("edit.resend_user", err)
+		nm, rerr := s.cur.Revise(um.ID, um.Content, conversation.Fresh)
+		if rerr != nil {
+			return "", wrapSession("edit.resend_user", rerr)
 		}
+		// 旧回答留在树上，但不在这条新路径里（REWIND）：提示插在新造的 user 之前。
+		s.markRewind(oldHead, nm.ID)
 		if err := s.persist(ctx); err != nil {
 			return "", err
 		}

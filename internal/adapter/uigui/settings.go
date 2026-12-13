@@ -221,6 +221,9 @@ type SettingsSnapshot struct {
 	// 两项都关 = 请求里不再出现常驻说明段。
 	ContextOffNote bool
 	ContextOffDate bool
+	// ContextOffBranch 回退提示是否被关掉（context.disabled 的 branch_note）：事件型，
+	// 不进「常驻说明」那个总开关。
+	ContextOffBranch bool
 	// WarnAt / TargetRatio 两个比例（context.manage.warn_at 与 truncate.target_ratio），
 	// 读侧给生效值（0.85 / 0.6）——页面按档位解释它们，不能另算一个数。
 	WarnAt      float64

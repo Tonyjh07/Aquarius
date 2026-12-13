@@ -315,8 +315,8 @@ func TestSessionRegenCommand(t *testing.T) {
 	if got := c.ChildIDs("u1"); len(got) != 1 || got[0] != "a1" {
 		t.Fatalf("children[u1] = %v, want 旧分支保留", got)
 	}
-	// 新回答生成在新 user 之下，Head 到位。
-	if nodeOf(t, c, c.Head).Role != conversation.RoleAssistant || nodeOf(t, c, c.Head).Parent != nu {
+	// 新回答生成在新 user 之下，Head 到位（中间夹着回退提示时仍算「在它之下」，见 answerUnder）。
+	if !answerUnder(c, c.Head, nu) {
 		t.Fatalf("head = %s (parent %s), want 新 user 下的 assistant 回答", c.Head, nodeOf(t, c, c.Head).Parent)
 	}
 	if got := nodeOf(t, c, c.Head).Content[0].Text; got != "新的回答" {
@@ -403,8 +403,7 @@ func TestSessionEditFresh(t *testing.T) {
 		t.Fatalf("children[u1] = %v, want 旧分支原样保留", got)
 	}
 	// Head = 新分支的回答（编辑即重发，D93）。
-	if nodeOf(t, c, c.Head).Parent != n || nodeOf(t, c, c.Head).Role != conversation.RoleAssistant ||
-		nodeOf(t, c, c.Head).Content[0].Text != "新回答" {
+	if !answerUnder(c, c.Head, n) || nodeOf(t, c, c.Head).Content[0].Text != "新回答" {
 		t.Fatalf("head = %s (%+v), want 新节点下的回答", c.Head, nodeOf(t, c, c.Head))
 	}
 	if saved := store.convs[c.ID]; saved == nil || saved.Head != c.Head {

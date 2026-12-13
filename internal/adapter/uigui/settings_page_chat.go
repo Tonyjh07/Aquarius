@@ -24,7 +24,7 @@ func (chatPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowCtxMode}, {kind: rowCtxStrategy}, {kind: rowCtxTurns},
 		{kind: rowCtxWarn}, {kind: rowCtxTarget}, {kind: rowCompact}, {kind: rowCompactPr},
 		sec(i18n.T("ui.page.chat.section_inject")),
-		{kind: rowCtxAll}, {kind: rowCtxNote}, {kind: rowCtxDate},
+		{kind: rowCtxAll}, {kind: rowCtxNote}, {kind: rowCtxDate}, {kind: rowCtxBranch},
 		sec(i18n.T("ui.page.chat.section_session")),
 		{kind: rowTitleOn}, {kind: rowClockMode},
 		sec(i18n.T("ui.page.chat.section_docs")),
@@ -107,6 +107,13 @@ func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(capCheck(th, &f.ctxDateOn, i18n.T("ui.page.chat.inject_date"))),
 				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.inject_date_hint"))),
+			)
+		}), true
+	case rowCtxBranch:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.inject_branch_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.ctxBranchOn, i18n.T("ui.page.chat.inject_branch"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.inject_branch_hint"))),
 			)
 		}), true
 	case rowMaxTurns:

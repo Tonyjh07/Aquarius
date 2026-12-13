@@ -371,9 +371,13 @@ func (s *Session) execGoto(ctx context.Context, cmd port.Command) (string, error
 	if err != nil {
 		return "", err
 	}
+	oldHead := s.cur.Head
 	if err := s.cur.Checkout(id); err != nil {
 		return "", wrapSession("err.move_head", err)
 	}
+	// 移到别处就是一次回退（REWIND）：这里只记一笔，节点等第一次开口时再落——当场写节点会在
+	// 分叉点下多出一个兄弟，「看历史」就成了有副作用的动作。
+	s.markRewind(oldHead, s.cur.Head)
 	if err := s.persist(ctx); err != nil {
 		return "", err
 	}

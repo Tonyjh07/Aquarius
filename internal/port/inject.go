@@ -69,6 +69,10 @@ func InjectSourceLabel(source string) string {
 	if source == "diagram" {
 		return i18n.T("port.src.diagram")
 	}
+	// 回退提示（REWIND）同款：一条树历史的事实，没有余下部分。
+	if source == "branch" {
+		return i18n.T("port.src.branch")
+	}
 	name, rest, ok := splitInjectSource(source)
 	if !ok {
 		return source

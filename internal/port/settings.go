@@ -125,9 +125,11 @@ type SettingsPatch struct {
 	ContextStrategy string
 	// ContextKeepTurns 截断时至少保留最近几轮；nil = 不改（0 合法 = 不额外保留）。
 	ContextKeepTurns *int
-	// ContextOffNote / ContextOffDate 关掉常驻说明段与日期说明（写进 context.disabled）。
-	ContextOffNote bool
-	ContextOffDate bool
+	// ContextOffNote / ContextOffDate / ContextOffBranch 关掉常驻说明段、日期说明与回退提示
+	// （写进 context.disabled）。
+	ContextOffNote   bool
+	ContextOffDate   bool
+	ContextOffBranch bool
 
 	// 图错回写（ui.diagram.repair）：DiagramSet 同上（零值不得把用户关掉的自动回写打开）。
 	// 装配期读，改后重启生效。

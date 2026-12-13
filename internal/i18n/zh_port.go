@@ -39,4 +39,5 @@ var zhPortTexts = map[string]string{
 	"port.src.skill":       "技能 {rest}",
 	"port.src.clock":       "日期变更",
 	"port.src.diagram":     "图重写",
+	"port.src.branch":      "树回退",
 }

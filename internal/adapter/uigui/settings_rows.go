@@ -87,6 +87,7 @@ const (
 	rowCtxAll      // 常驻说明总开关（两项的子项全开 / 全关）
 	rowCtxNote     // 常驻说明子项
 	rowCtxDate     // 日期说明子项
+	rowCtxBranch   // 回退提示子项（事件型：只在树回退/分叉后出现，不参与总开关）
 	// 会话与文档（「对话」页）：标题生成 / 时间感知 / 文档上传的用途档与保留时长。
 	rowTitleOn      // 首轮请求让模型顺带生成会话标题（title.enabled）
 	rowClockMode    // 时间感知档（clock.mode：off / live / tree）

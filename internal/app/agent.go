@@ -148,6 +148,9 @@ type ContextOff struct {
 	Note bool
 	// DateNote 跨日日期说明：关掉后 noteDateChange 直接返回，不落节点、不发事件。
 	DateNote bool
+	// BranchNote 回退提示（REWIND）：关掉后 landRewindNote 不落节点、不发事件。
+	// 它修的是事实而不是偏好，故不给会话级临时开关。
+	BranchNote bool
 }
 
 // Agent Turn 循环：一次"模型生成 + 0..n 次工具执行"（§7.1，内核唯一的编排）。

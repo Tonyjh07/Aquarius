@@ -50,9 +50,12 @@ func (s *Session) execRespond(ctx context.Context, cmd port.Command) (string, er
 	if usesServerTool(m) {
 		return "", errors.New(i18n.T("respond.server_tool"))
 	}
+	oldHead := s.cur.Head
 	if err := s.cur.Checkout(id); err != nil {
 		return "", wrapSession("respond.move_head", err)
 	}
+	// 续写点之前的回答被放弃（REWIND）：紧接着就生成，提示在 runTurn 之前落到新 Head 之后。
+	s.markRewind(oldHead, s.cur.Head)
 	if err := s.persist(ctx); err != nil {
 		return "", err
 	}

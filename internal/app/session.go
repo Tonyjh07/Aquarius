@@ -365,6 +365,11 @@ type Session struct {
 	// 那正是这条端口要修的毛病。切会话即丢（见 dropPending）。字段名不叫 pending：
 	// 注入队列的入口方法已经叫 pending（session_inject.go）。
 	pendingQ *pendingList
+	// rewindFrom / rewindFixed 待落的回退提示（REWIND）：命令里只记起点，判据与节点都等到
+	// 本轮生成之前再定（`/goto` 这类不发言的移动当场写节点会改树形状）。rewindFixed 用于
+	// 跨会话的 `/fork`：两边节点 ID 不同，起点在这里比不了。只在会话 goroutine 读写。
+	rewindFrom  conversation.MessageID
+	rewindFixed bool
 	// owedTurn 轮末实现的触发型注入欠着一轮（D189）：轮内到达的完成报告只能写入、
 	// 不能打断当前轮（② 轮末不驱动），但这一轮不能就这么算了——记一笔，等随后的
 	// 空闲唤醒补上。不记的话唤醒点看到的队列已经空了，会径直返回。
@@ -671,6 +676,7 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 	// 用户开口就是新内容：上一段图连续失败的计数不该带过来。
 	s.diagAttempts = 0
 	s.maybeSetTitle(text)
+	s.landRewindNote(ctx)              // 回退提示先落：用户这句话接在它后面（REWIND）
 	s.agent.noteDateChange(ctx, s.cur) // 跨日期时先补一条日期说明（D292）
 	if _, err := s.cur.Append(conversation.RoleUser, []conversation.Part{{Kind: conversation.PartText, Text: text}}); err != nil {
 		return "", wrapSession("session.err.append", err)
@@ -687,6 +693,9 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 // 「一句话」，按下一轮发出去是对的），接着起下一轮，**不回到输入循环**。这让「刚按发送、
 // 正好这轮结束了」不会卡在清单里发霉，也让排队消息真的连跑。
 func (s *Session) runTurn(ctx context.Context) error {
+	// 回退提示在生成之前落（REWIND）：命令里只记一笔，节点统一在这里写——`/edit` 与 `/regen`
+	// 已经把新造的那条 user 建好了（插在它前面），`/goto`、`/respond` 则挂在当前 Head 之后。
+	s.landRewindNote(ctx)
 	for {
 		// 本轮起点：路径长度就是「这一轮新增了哪些节点」的分界（图回写只扫新增段）。
 		before := len(s.cur.Path())
@@ -759,6 +768,7 @@ func (s *Session) ingestAndRun(ctx context.Context, raw port.RawInput) (string, 
 		}
 	}
 	s.maybeSetTitle(ingestTitle(parts))
+	s.landRewindNote(ctx)              // 回退提示先落：这批输入接在它后面（REWIND）
 	s.agent.noteDateChange(ctx, s.cur) // 跨日期时先补一条日期说明（D292）
 	if _, err := s.cur.Append(conversation.RoleUser, parts); err != nil {
 		return "", wrapSession("session.err.append", err)

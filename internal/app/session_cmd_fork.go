@@ -29,6 +29,9 @@ func (s *Session) execFork(ctx context.Context, cmd port.Command) (string, error
 	} else if m.Role == conversation.RoleRoot {
 		return "", errors.New("session: " + i18n.T("tree.fork.root")) // 整会话复制不是分叉（D312 否决 1 的反面）
 	}
+	// 分叉 = 新会话从这条节点接着走（REWIND）：源会话里分叉点之后那段不在新会话的上下文里，
+	// 若那段动过工具，新会话第一条消息前得说明一句。判定在源会话上做一次，之后不再复算。
+	crossTool := abandonedHasTool(s.cur, s.cur.Head, id)
 	c, err := s.forkConversation(id, joinArgs(cmd.Args[1:]))
 	if err != nil {
 		return "", err
@@ -43,6 +46,9 @@ func (s *Session) execFork(ctx context.Context, cmd port.Command) (string, error
 		return "", wrapSession("err.save_fork", err)
 	}
 	s.adopt(c)
+	if crossTool {
+		s.setRewind() // adopt 刚清过待落状态，判定结果要在这之后记
+	}
 	// 会话已写入磁盘并切过来了：往下是「界面刷新」，失败不能把已完成的事实报成失败。
 	if err := s.emitClear(ctx); err != nil {
 		return "", wrapSession("exchange.refresh_failed", err)

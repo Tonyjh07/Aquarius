@@ -24,7 +24,7 @@ func TestSessionBranchCommand(t *testing.T) {
 		t.Fatalf("edit: %v", err)
 	}
 	n := revisedID(c, "u1")
-	if n == "" || nodeOf(t, c, c.Head).Parent != n {
+	if n == "" || !answerUnder(c, c.Head, n) {
 		t.Fatalf("编辑后 Head 应在新分支回答上: head=%s n=%s", c.Head, n)
 	}
 

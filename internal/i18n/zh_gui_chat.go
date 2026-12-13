@@ -22,6 +22,7 @@ var zhGuiChatTexts = map[string]string{
 	// 注入块折叠行（inject.go）：第一段是类别，第二段是来源余下部分。类别按来源前缀
 	// 分，因为「工具 think」整句自带类别，直接接在后面会读成「工具注入 · 工具 think」。
 	"ui.inject.kind.clock":  "指令更新",
+	"ui.inject.kind.branch": "上下文更新",
 	"ui.inject.kind.job":    "任务注入",
 	"ui.inject.kind.poller": "观察注入",
 	"ui.inject.kind.tool":   "工具注入",

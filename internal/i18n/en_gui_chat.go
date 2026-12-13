@@ -20,6 +20,7 @@ var enGuiChatTexts = map[string]string{
 
 	// 注入块折叠行（inject.go）：与中文侧同 key 同顺序。
 	"ui.inject.kind.clock":  "Instruction update",
+	"ui.inject.kind.branch": "Context update",
 	"ui.inject.kind.job":    "Task injection",
 	"ui.inject.kind.poller": "Observer injection",
 	"ui.inject.kind.tool":   "Tool injection",

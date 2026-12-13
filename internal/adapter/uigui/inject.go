@@ -63,6 +63,9 @@ func injectTitle(source string) string {
 	case "clock":
 		// 日期说明没有「余下」这一段：来源本身就是全部信息（port.InjectSourceLabel 同款特判）。
 		return i18n.T("ui.inject.kind.clock") + injectSep + i18n.T("port.src.clock")
+	case "branch":
+		// 回退提示（REWIND）同款：一条历史事实，没有可细分的余下部分。
+		return i18n.T("ui.inject.kind.branch") + injectSep + i18n.T("port.src.branch")
 	case "job":
 		kind = i18n.T("ui.inject.kind.job")
 	case "poller":

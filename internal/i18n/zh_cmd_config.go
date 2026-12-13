@@ -143,7 +143,7 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.config.err.mode_form":             `prompts.mode_form 取值不认识: {value}（可选 resident / inline）`,
 	"cmd.config.err.tools_mode":            `tools.mode 取值不认识: {value}（可选 native / ptc）`,
 	"cmd.config.err.tools_defer_empty":     `tools.defer 里有空名字（空字符串不能当折叠规则）`,
-	"cmd.config.err.context_part":          `context.disabled 里有不认识的名字: {value}（可选 note / date_note）`,
+	"cmd.config.err.context_part":          `context.disabled 里有不认识的名字: {value}（可选 note / date_note / branch_note）`,
 	"cmd.config.err.memory_source":         `memory.source 取值不认识: {value}（可选 off / builtin / plugin:<插件名>）`,
 	"cmd.config.err.context_mode":          `context.manage.mode 取值不认识: {value}（可选 none / truncate / compact）`,
 	"cmd.config.err.context_strategy":      `context.manage.truncate.strategy 取值不认识: {value}（可选 oldest / tool_first）`,

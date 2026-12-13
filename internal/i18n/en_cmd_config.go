@@ -148,7 +148,7 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.config.err.mode_form":             `prompts.mode_form value not recognized: {value} (resident / inline)`,
 	"cmd.config.err.tools_mode":            `tools.mode value not recognized: {value} (native / ptc)`,
 	"cmd.config.err.tools_defer_empty":     `tools.defer contains an empty tool name (an empty string is not a rule)`,
-	"cmd.config.err.context_part":          `context.disabled has an unknown name: {value} (note / date_note)`,
+	"cmd.config.err.context_part":          `context.disabled has an unknown name: {value} (note / date_note / branch_note)`,
 	"cmd.config.err.memory_source":         `memory.source value not recognized: {value} (off / builtin / plugin:<name>)`,
 	"cmd.config.err.context_mode":          `context.manage.mode value not recognized: {value} (none / truncate / compact)`,
 	"cmd.config.err.context_strategy":      `context.manage.truncate.strategy value not recognized: {value} (oldest / tool_first)`,

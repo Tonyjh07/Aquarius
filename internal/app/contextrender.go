@@ -28,6 +28,9 @@ func (a *Agent) contextOffNames() []string {
 	if a.cfg.ContextOff.DateNote {
 		out = append(out, "date_note")
 	}
+	if a.cfg.ContextOff.BranchNote {
+		out = append(out, "branch_note")
+	}
 	return out
 }
 

@@ -275,6 +275,9 @@ func (s *Session) flushPendingMode(ctx context.Context) error {
 func (s *Session) adopt(c *conversation.Conversation) {
 	s.cur = c
 	s.applyMode(c.Mode)
+	// 待落的回退提示说的是上一个会话的树（REWIND）：换了会话就作废，'/fork' 例外——
+	// 它在 adopt 之后自己记一条新的。
+	s.clearRewind()
 }
 
 // applyMode 用会话里记下的档位覆盖当前档；空 = 该会话从未切过，回到启动配置的默认档
