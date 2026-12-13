@@ -20,14 +20,16 @@ type fakePlat struct {
 	host platform.Host
 
 	// —— 可配置状态 ——
-	Native     bool            // NativeWindowControl
-	Main       platform.Handle // MainHandle
-	MainScore  float64         // MainDPI / WindowDPI 返回值
-	Rect       platform.Rect   // WindowRect 返回值
-	RectOK     bool
-	Cursor     platform.Point
-	Work       platform.Rect
-	WorkOK     bool
+	Native    bool            // NativeWindowControl
+	Main      platform.Handle // MainHandle
+	MainScore float64         // MainDPI / WindowDPI 返回值
+	Rect      platform.Rect   // WindowRect 返回值
+	RectOK    bool
+	Cursor    platform.Point
+	Work      platform.Rect
+	WorkOK    bool
+	// Works 多显示器工作区（非空 = 覆盖 Work，WorkArea 按点取所在屏）。
+	Works      []platform.Rect
 	Monitor    bool
 	VisibleNow bool // Visible
 	TopNow     bool // TopMost
@@ -130,18 +132,56 @@ func (f *fakePlat) CursorPos() platform.Point         { return f.Cursor }
 func (f *fakePlat) WindowFromPoint(platform.Point) platform.Handle {
 	return f.Main // 缺省「命中的就是本窗」（命中直证用例的常见语义）
 }
-func (f *fakePlat) WorkArea(platform.Point) (platform.Rect, bool) { return f.Work, f.WorkOK }
-func (f *fakePlat) MonitorAt(platform.Point) bool                 { return f.Monitor }
-func (f *fakePlat) HideFromTaskbar(platform.Handle)               {}
-func (f *fakePlat) Visible() bool                                 { return f.VisibleNow }
-func (f *fakePlat) TopMost() bool                                 { return f.TopNow }
-func (f *fakePlat) HideUntilFirstPresent(platform.Handle)         {}
-func (f *fakePlat) EnsureLayered(platform.Handle)                 { f.Layered++ }
-func (f *fakePlat) HideWindow(platform.Handle)                    { f.Hides++ }
-func (f *fakePlat) HideMain(platform.Handle)                      { f.Hides++ }
-func (f *fakePlat) DarkMode() bool                                { return f.Dark }
-func (f *fakePlat) SystemFontCandidates() []string                { return f.Fonts }
-func (f *fakePlat) SymbolFontCandidates() []string                { return f.Symbols }
+
+// WorkArea 最近显示器工作区：多屏按点取所在屏（不在任何屏上取最近），单屏恒为 Work。
+func (f *fakePlat) WorkArea(pt platform.Point) (platform.Rect, bool) {
+	if len(f.Works) == 0 {
+		return f.Work, f.WorkOK
+	}
+	for _, r := range f.Works {
+		if pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom {
+			return r, true
+		}
+	}
+	return nearestWork(f.Works, pt), true
+}
+
+// WorkAreas 全部显示器工作区（多屏取 Works，单屏取 Work——与真实现的「枚举」同语义）。
+func (f *fakePlat) WorkAreas() ([]platform.Rect, bool) {
+	if len(f.Works) > 0 {
+		return f.Works, true
+	}
+	if !f.WorkOK {
+		return nil, false
+	}
+	return []platform.Rect{f.Work}, true
+}
+
+// nearestWork 点不在任何屏上时的最近工作区（对齐 MONITOR_DEFAULTTONEAREST：
+// 按到矩形中心的平方距离取最近，不打平方根）。
+func nearestWork(works []platform.Rect, pt platform.Point) platform.Rect {
+	best, bestD := works[0], int64(1)<<62
+	for _, r := range works {
+		dx := int64(pt.X - (r.Left+r.Right)/2)
+		dy := int64(pt.Y - (r.Top+r.Bottom)/2)
+		if d := dx*dx + dy*dy; d < bestD {
+			best, bestD = r, d
+		}
+	}
+	return best
+}
+
+func (f *fakePlat) MonitorAt(platform.Point) bool         { return f.Monitor }
+func (f *fakePlat) HideFromTaskbar(platform.Handle)       {}
+func (f *fakePlat) Visible() bool                         { return f.VisibleNow }
+func (f *fakePlat) TopMost() bool                         { return f.TopNow }
+func (f *fakePlat) HideUntilFirstPresent(platform.Handle) {}
+func (f *fakePlat) EnsureLayered(platform.Handle)         { f.Layered++ }
+func (f *fakePlat) HideWindow(platform.Handle)            { f.Hides++ }
+func (f *fakePlat) HideMain(platform.Handle)              { f.Hides++ }
+func (f *fakePlat) DarkMode() bool                        { return f.Dark }
+func (f *fakePlat) SystemFontCandidates() []string        { return f.Fonts }
+func (f *fakePlat) SymbolFontCandidates() []string        { return f.Symbols }
 func (f *fakePlat) SetHost(h platform.Host) {
 	f.mu.Lock()
 	f.host = h

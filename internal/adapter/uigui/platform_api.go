@@ -35,6 +35,9 @@ type platformAPI interface {
 	CursorPos() platform.Point
 	WindowFromPoint(platform.Point) platform.Handle
 	WorkArea(platform.Point) (platform.Rect, bool)
+	// WorkAreas 全部显示器的工作区（多显示器夹取用：只看最近一台会把跨屏拖动夹回来）。
+	// ok = false 表示平台无枚举能力，调用方按单屏口径处理。
+	WorkAreas() ([]platform.Rect, bool)
 	MonitorAt(platform.Point) bool
 
 	// —— 显隐 / 置顶 / 任务栏 ——

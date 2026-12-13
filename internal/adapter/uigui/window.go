@@ -129,6 +129,19 @@ func (u *UI) workArea(p point) (rect, bool) {
 	return toRect(r), ok
 }
 
+// workAreas 全部显示器工作区（多显示器夹取用；ok=false = 平台无枚举能力）。
+func (u *UI) workAreas() ([]rect, bool) {
+	rs, ok := u.plat.WorkAreas()
+	if !ok {
+		return nil, false
+	}
+	out := make([]rect, len(rs))
+	for i, r := range rs {
+		out[i] = toRect(r)
+	}
+	return out, true
+}
+
 // monitorAt 点上是否有显示器（D50 停靠外侧边判定）。
 func (u *UI) monitorAt(p point) bool {
 	return u.plat.MonitorAt(platform.Point{X: p.x, Y: p.y})
@@ -308,11 +321,13 @@ func (u *UI) onHWND(h platform.Handle) {
 				return
 			}
 			nx, ny := p.X, p.Y
-			if work, wok := u.workArea(point{x: p.X + w/2, y: p.Y + ht/2}); wok {
+			if _, wok := u.workArea(point{x: p.X + w/2, y: p.Y + ht/2}); wok {
 				px := u.restorePx(h)
 				top := int(ht) - int(px(inputRowBandDp)) + int(px(pillTopDp))
 				a := image.Rect(int(px(sideMarginDp)), top, int(w)-int(px(sideMarginDp)), top+int(px(inputRowDp)))
-				c := clampAnchor(point{x: p.X, y: p.Y}, a, work)
+				// 与拖动同判据（clampIfOffDesktop）：上次跨屏摆放的位置要原样回来，
+				// 不能被夹进「窗口中心所在的那一台」。
+				c := u.clampIfOffDesktop(point{x: p.X, y: p.Y}, a)
 				nx, ny = c.x, c.y
 			}
 			u.moveWindowTo(nx, ny)

@@ -7,9 +7,11 @@
 package platform
 
 import (
-	"github.com/Tonyjh07/Aquarius/internal/port"
+	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 var (
@@ -25,6 +27,7 @@ var (
 	procGetWindowLongPtrW   = user32.NewProc("GetWindowLongPtrW")
 	procSetWindowLongPtrW   = user32.NewProc("SetWindowLongPtrW")
 	procMonitorFromPoint    = user32.NewProc("MonitorFromPoint")
+	procEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
 	procGetMonitorInfoW     = user32.NewProc("GetMonitorInfoW")
 	procGetDpiForWindow     = user32.NewProc("GetDpiForWindow")
 	procRegisterClassW      = user32.NewProc("RegisterClassW") // 托盘消息窗口用（shell_windows.go）
@@ -78,6 +81,16 @@ type monitorInfo struct {
 	rcWork    winRect
 	dwFlags   uint32
 }
+
+// 显示器枚举的暂存：Win32 回调是包级函数、不能捕获局部变量，只能写回包级位置。
+// monMu 串行化「枚举 → 取走」全程（回调在 EnumDisplayMonitors 的调用线程内同步跑，
+// 不自己拿锁）。
+var (
+	monMu   sync.Mutex
+	monSink []Rect
+)
+
+var enumMonitorsCB = syscall.NewCallback(enumMonitorsProc)
 
 // wndClassW / bitmapInfoHeader / blendFunc / sizeXY：x64 与 C 布局一致。
 type (
@@ -204,6 +217,33 @@ func (p *Plat) WorkArea(pt Point) (Rect, bool) {
 		return Rect{}, false
 	}
 	return toRect(mi.rcWork), true
+}
+
+// WorkAreas 全部显示器的工作区（多显示器夹取用）。经 EnumDisplayMonitors 枚举；
+// 结果按矩形收齐后返回（monSink 是包级暂存：Win32 回调不能捕获 Go 变量，只能写回
+// 包级位置，故用 monMu 串行化）。
+func (p *Plat) WorkAreas() ([]Rect, bool) {
+	monMu.Lock()
+	monSink = monSink[:0]
+	r, _, _ := procEnumDisplayMonitors.Call(0, 0, enumMonitorsCB, 0)
+	out := make([]Rect, len(monSink))
+	copy(out, monSink)
+	monSink = monSink[:0]
+	monMu.Unlock()
+	if r == 0 {
+		return nil, false
+	}
+	return out, true
+}
+
+// enumMonitorsProc 显示器枚举回调：收一台工作区、继续枚举（返回 1）。
+func enumMonitorsProc(hmon, _, _, _ uintptr) uintptr {
+	var mi monitorInfo
+	mi.cbSize = uint32(unsafe.Sizeof(mi))
+	if r, _, _ := procGetMonitorInfoW.Call(hmon, uintptr(unsafe.Pointer(&mi))); r != 0 {
+		monSink = append(monSink, toRect(mi.rcWork))
+	}
+	return 1
 }
 
 // MonitorAt 点上是否有显示器（MONITOR_DEFAULTTONULL = 0：域外返回 0）——

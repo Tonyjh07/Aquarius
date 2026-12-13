@@ -42,6 +42,9 @@ func (p *Plat) WindowFromPoint(Point) Handle { return 0 }
 // WorkArea 无显示器工作区源（夹取/吸附/停靠整体不干预）。
 func (p *Plat) WorkArea(Point) (Rect, bool) { return Rect{}, false }
 
+// WorkAreas 无显示器枚举能力（夹取退回单屏口径：平台不干预即不夹）。
+func (p *Plat) WorkAreas() ([]Rect, bool) { return nil, false }
+
 // MonitorAt 无显示器拓扑（停靠永不触发）。
 func (p *Plat) MonitorAt(Point) bool { return false }
 

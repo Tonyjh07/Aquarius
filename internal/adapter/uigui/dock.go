@@ -325,18 +325,90 @@ func insideRect(r image.Rectangle, p point) bool {
 		p.y >= int32(r.Min.Y) && p.y < int32(r.Max.Y)
 }
 
-// clampPos 状态锚点夹取（最近显示器工作区；平台无数据/未就绪 = 原样返回）。
+// clampPos 状态锚点夹取（平台无数据/未就绪 = 原样返回）。
+//
+// 判据是「锚点整体还在桌面里」，不是「整体落在最近那一台屏内」：后者在拖到两台屏
+// 接缝时会立刻把窗口拉回原屏，跨屏拖动根本走不出去。锚点每一像素都还被某台显示器
+// 工作区盖住 = 合法（可跨屏）；整块滑出桌面才按最近屏夹回。单显示器时并集就是那一块，
+// 与既有口径逐字等价（越界即夹回贴缘）。
 func (u *UI) clampPos(x, y int32) (int32, int32) {
 	a, ok := u.anchorFor()
 	if !ok {
 		return x, y
 	}
-	work, wok := u.workArea(anchorCenter(point{x: x, y: y}, a))
-	if !wok {
-		return x, y
-	}
-	c := clampAnchor(point{x: x, y: y}, a, work)
+	c := u.clampIfOffDesktop(point{x: x, y: y}, a)
 	return c.x, c.y
+}
+
+// clampIfOffDesktop 整块锚点滑出桌面才夹到最近屏，否则原样返回。拖动与重启恢复共用
+// （多显示器下已有的跨屏位置不该被拉回某一台屏）。
+func (u *UI) clampIfOffDesktop(pos point, a image.Rectangle) point {
+	work, ok := u.workArea(anchorCenter(pos, a))
+	if !ok {
+		return pos
+	}
+	ar := a.Add(image.Pt(int(pos.x), int(pos.y)))
+	if rectWithin(ar, work) {
+		return pos // 快速路径：整块在最近屏内（拖动绝大多数帧走这里，不枚举）
+	}
+	if works, ok := u.workAreas(); ok && rectsCover(ar, works) {
+		return pos // 跨接缝：锚点被多台屏拼起来盖住
+	}
+	return clampAnchor(pos, a, work)
+}
+
+// rectWithin r 是否完全落在 w 内（含边界）。
+func rectWithin(r image.Rectangle, w rect) bool {
+	return int(r.Min.X) >= int(w.left) && int(r.Min.Y) >= int(w.top) &&
+		int(r.Max.X) <= int(w.right) && int(r.Max.Y) <= int(w.bottom)
+}
+
+// rectsCover r 是否被 works 完全覆盖（矩形差集为空）——多显示器下的「没滑出桌面」。
+func rectsCover(r image.Rectangle, works []rect) bool {
+	if r.Empty() {
+		return true
+	}
+	remains := []image.Rectangle{r}
+	for _, w := range works {
+		wr := image.Rect(int(w.left), int(w.top), int(w.right), int(w.bottom))
+		var next []image.Rectangle
+		for _, c := range remains {
+			next = append(next, subtractRect(c, wr)...)
+		}
+		remains = next
+		if len(remains) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// subtractRect a - b：矩形差最多四块（上下按整宽、左右只在中段高度）；不相交原样返回。
+func subtractRect(a, b image.Rectangle) []image.Rectangle {
+	if a.Empty() {
+		return nil
+	}
+	if b.Empty() || !a.Overlaps(b) {
+		return []image.Rectangle{a}
+	}
+	i := a.Intersect(b)
+	if i == a {
+		return nil
+	}
+	var out []image.Rectangle
+	if i.Min.Y > a.Min.Y {
+		out = append(out, image.Rect(a.Min.X, a.Min.Y, a.Max.X, i.Min.Y))
+	}
+	if i.Max.Y < a.Max.Y {
+		out = append(out, image.Rect(a.Min.X, i.Max.Y, a.Max.X, a.Max.Y))
+	}
+	if i.Min.X > a.Min.X {
+		out = append(out, image.Rect(a.Min.X, i.Min.Y, i.Min.X, i.Max.Y))
+	}
+	if i.Max.X < a.Max.X {
+		out = append(out, image.Rect(i.Max.X, i.Min.Y, a.Max.X, i.Max.Y))
+	}
+	return out
 }
 
 // evalDockFrame 每帧停靠评估（layout 在 updateLogo 之后、仅收起/停靠态调用）。
