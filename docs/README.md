@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-13 @ adbec8c -->
+<!-- docs-sync: 2026-12-13 @ 83bc2bf -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -93,7 +93,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | `§8` | [storage.md](storage.md)（磁盘形状）与 [configuration.md](configuration.md)（配置语义） |
 | `§11` | [development.md](development.md)（测试策略与门禁） |
 | `§12` | [roadmap.md](roadmap.md)（里程碑与验收标准） |
-| `§14` | [plan.md](plan.md)（暂缓事项） |
+| `§14` | [plan.md](plan.md)（等触发的 backlog，其中「暂缓清单」一节） |
 | `§15` | [gui-design.md](gui-design.md)（GUI 形态规格） |
 
 `D<n>` 编号不在此表内，唯一索引见 [decisions.md](decisions.md)。
