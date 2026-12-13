@@ -14,34 +14,34 @@ type Event any
 
 // DeltaEvent 流式增量，只进 UI 不进领域（D3）；MessageID 为 Turn 开始时预分配的关联 ID。
 type DeltaEvent struct {
-	MessageID conversation.MessageID
-	Delta     Delta
+	MessageID conversation.MessageID `json:"message_id"`
+	Delta     Delta                  `json:"delta"`
 	// Summary 该增量属于压缩/摘要的生成流（不是回答）：前端借此把草稿标注成
 	// 「正在生成摘要」，避免与普通回答流混淆。
-	Summary bool
+	Summary bool `json:"summary,omitempty"`
 }
 
 // ToolCallEvent 模型发起工具调用。
 type ToolCallEvent struct {
-	MessageID conversation.MessageID
-	Call      tool.Call
+	MessageID conversation.MessageID `json:"message_id"`
+	Call      tool.Call              `json:"call"`
 }
 
 // ToolResultEvent 工具执行回填。
 type ToolResultEvent struct {
-	Result tool.Result
+	Result tool.Result `json:"result"`
 }
 
 // CommittedEvent Turn 结束一次性提交的不可变节点。
 type CommittedEvent struct {
-	Message conversation.Message
+	Message conversation.Message `json:"message"`
 }
 
 // HistoryEvent 启动恢复时的历史回放节点（D40/§7.4）：Message 为已提交节点，
 // 前端按角色定稿渲染（与实时呈现同样式）；不属 Turn 流程——输出器装饰器（D28）
 // 只认 CommittedEvent，故回放不会重复触发通知/TTS。
 type HistoryEvent struct {
-	Message conversation.Message
+	Message conversation.Message `json:"message"`
 }
 
 // ClearEvent 清空转写区（D75）：UI 丢弃已呈现内容，后续 HistoryEvent 从空白铺开。
@@ -49,8 +49,12 @@ type HistoryEvent struct {
 type ClearEvent struct{}
 
 // ErrorEvent 错误上抛 UI。
+//
+// Err 不上线（`json:"-"`）：error 是接口，JSON 编不出内容也解不回来，直接编码只会得到
+// 一个空对象，接收端连解码都失败。跨进程时由线格式层投影成 {message, transient}，
+// 见 docs/aquarius-next-stage.md 的「事件线格式」。
 type ErrorEvent struct {
-	Err error
+	Err error `json:"-"`
 }
 
 // NoticeEvent 非错误提示（裁剪"已省略 k 条"、自动压缩触发等，D21/§7.1）。
@@ -60,8 +64,8 @@ type ErrorEvent struct {
 // true = **改变了本轮上下文的预期**（压缩失败回退裁剪、硬保底截断），必须立刻看得见、
 // 且留在转写里。判据是「事后回看有没有用」，不是「重不重要」。
 type NoticeEvent struct {
-	Text      string
-	Attention bool
+	Text      string `json:"text"`
+	Attention bool   `json:"attention,omitempty"`
 }
 
 // TextViewEvent 一份长文本投给只读次窗（§7.1）：Title 是窗内标题行，Text 是全文。
@@ -70,8 +74,8 @@ type NoticeEvent struct {
 // 要过 markdown 解析与逐行选区，而这些长文本的用途是逐字比对。前端有只读次窗就投进去，没有
 // （行式界面）就忽略：调用方在发事件之前**已经把全文写进导出目录**，忽略该事件不会丢失信息。
 type TextViewEvent struct {
-	Title string
-	Text  string
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }
 
 // OpenViewEvent 打开一个插件面板（plugin-guide.md §6：用户从命令或菜单打开为次窗）。
@@ -79,13 +83,13 @@ type TextViewEvent struct {
 // 事件里只有「打开哪个」，没有内容：内容由前端拿 PluginViews 现取（拉模式）。所以有次窗的
 // 前端（GUI）开窗渲染组件树，没有的前端（TUI）就地渲染成文本——同一条事件两种消费。
 type OpenViewEvent struct {
-	Plugin string
-	ViewID string
+	Plugin string `json:"plugin"`
+	ViewID string `json:"view_id"`
 }
 
 // CloseViewEvent 关掉某个插件打开的面板（停用插件时发）。前端没有面板面就忽略。
 type CloseViewEvent struct {
-	Plugin string
+	Plugin string `json:"plugin"`
 }
 
 // Presenter 事件呈现端口。

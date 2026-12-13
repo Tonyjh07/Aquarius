@@ -305,23 +305,23 @@ type Prober interface {
 
 // Delta 流式增量。Usage 为流末尾的用量（domain/conversation.Usage，D17）。
 type Delta struct {
-	Text      string
-	ToolCalls []ToolCallDelta // Index 分片聚合（app 层 ToolCallAssembler）
-	Usage     *conversation.Usage
+	Text      string              `json:"text,omitempty"`
+	ToolCalls []ToolCallDelta     `json:"tool_calls,omitempty"` // Index 分片聚合（app 层 ToolCallAssembler）
+	Usage     *conversation.Usage `json:"usage,omitempty"`
 	// Reasoning 思维链分片（D34 展示 / D42 入树）：Text 承载推理文本——UI 实时呈现，
 	// 同时进 commit buffer 提交为 PartThinking 分片；是否回传由装配层的
 	// config `model.echo_thinking` 决定（port.Delta 本身不带规则）。
-	Reasoning bool
+	Reasoning bool `json:"reasoning,omitempty"`
 	// ReasoningSignature 思考块签名（D175）：协议适配器在思考结束后一次性给出（Anthropic
 	// 的 thinking block signature、Responses 的 encrypted_content），随当前轮思考缓冲
 	// 并入 PartThinking.Signature。空 = 本次没有签名（多数端点）。
-	ReasoningSignature string
+	ReasoningSignature string `json:"reasoning_signature,omitempty"`
 	// Title 服务端生成的会话标题（D309）：三套协议都在收流末尾给出，整串一次到达。
 	// 空 = 本次没拿到（端点没开、被拒答、或回答结束时也没等到）——那是正常回落，不是错误。
-	Title string
+	Title string `json:"title,omitempty"`
 	// Server 服务端工具块（D310），整块一次到达。适配器只认块的外形（调用块与结果块），
 	// 内容原样交给 app 存进树：网页正文加密在块内，客户端解不开。
-	Server *ServerBlock
+	Server *ServerBlock `json:"server,omitempty"`
 }
 
 // ServerBlock 一个服务端工具块的原文（D310）。
@@ -329,19 +329,23 @@ type Delta struct {
 // 字段全是从块里挑出来给展示用的，**回传一律用 Raw**——协议要求「原样」，任何字段级
 // 重新编码都可能丢掉服务端认的东西（`signature` 尤其）。
 type ServerBlock struct {
-	Tool  string // 服务端工具名（deepseek_read_url）
-	Kind  string // 块类别（read_link）；回传时服务端靠该字段认出这是阅读链接
-	URL   string // 展示用；调用块取 input.url，结果块取 content.url
-	Title string // 展示用；仅结果块有
-	Raw   json.RawMessage
+	Tool string `json:"tool"` // 服务端工具名（deepseek_read_url）
+	// Kind 块类别（read_link）；回传时服务端靠该字段认出这是阅读链接。
+	Kind string `json:"kind,omitempty"`
+	// URL 展示用；调用块取 input.url，结果块取 content.url。
+	URL string `json:"url,omitempty"`
+	// Title 展示用；仅结果块有。
+	Title string          `json:"title,omitempty"`
+	Raw   json.RawMessage `json:"raw"`
 }
 
 // ToolCallDelta 工具调用的流式分片：同一 Index 的分片聚合为一个 tool.Call。
 type ToolCallDelta struct {
-	Index     int    // 调用序号
-	ID        string // 首片携带
-	Name      string // 首片携带
-	ArgsDelta string // 参数 JSON 增量
+	Index int `json:"index"` // 调用序号
+	// ID / Name 首片携带。
+	ID        string `json:"id,omitempty"`
+	Name      string `json:"name,omitempty"`
+	ArgsDelta string `json:"args_delta,omitempty"` // 参数 JSON 增量
 }
 
 // Stream 生成流：Recv 返回 io.EOF 表示正常结束。
