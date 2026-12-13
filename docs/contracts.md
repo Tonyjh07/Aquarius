@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-13 @ ca7c081 -->
+<!-- docs-sync: 2026-12-13 @ 931601c -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -658,6 +658,7 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 | `WatchProber` / `WatchManager` | probe（command/file/http 取样，D190）/ app.watcher | — | 脚本化探针 |
 | `Presenter` / `Prompter` | uitui（TUI）、repl、uigui（GUI 悬浮球，D43/M5） | Tier-1（v1 不开放） | 收集器 / 脚本队列 |
 | `Clock` / `IDGen` / `Secrets` | 系统时钟 / ULID / env | Tier-1（keychain） | 固定 / map |
+| `DraftStore` | draftfs（`<profile>/drafts/<会话 ID>.txt`，原子写、空即删、启动清理；D397） | — | 内存 map |
 
 ### 5.12 `capture.go` —— 屏幕捕获端口（D178）
 
@@ -1505,8 +1506,9 @@ this build`），后者照实回传。将来加一条 `session/resume` 与句柄
 在真实输入前一直挂着，分不清「刚才停的」与「历史遗留」。
 
 **切会话与关停**：清单随会话走丢——`/new`、`/switch`、`/load` 时清空并留一行提示（与「不静默丢
-东西」的既有规则一致）；进程退出即丢：清单只在内存里，崩溃与关停都带不走。要落就得进会话存储
-（与草稿一起），那是另一件事。
+东西」的既有规则一致）；进程退出即丢：清单只在内存里，崩溃与关停都带不走。清单要落得进会话存储，
+那是另一件事；输入框的草稿是另一条路——它只在界面上，按会话落一份小文件（§5.22/D397），与清单
+不共用存储，也不互相替代。
 
 ### 5.20 `decide.go` —— 决策模型端口（D281/D290）
 
@@ -1596,6 +1598,29 @@ type SecretAdmin interface {
 - 每次 `secret_put` / `secret_forget` 落一条 `kind=secret` 审计行（`name` + `origin=model`，
   不含值）；`kind=tool` 行照旧另记一条。设置窗按 `m/` 前缀标出来源，并提供「清除全部
   模型创建」（行内二次确认，只按前缀删，用户条目不动）。
+
+### 5.22 `draft.go` —— 输入草稿端口（DRAFT/D397）
+
+一句话：**输入框里还没发出去的那半句话，断电之后还在不在**。方法面就三个：读、写、删；
+键是会话 ID，值是输入框里的原文（原样，不做任何加工）。
+
+```go
+type DraftStore interface {
+    Load(id conversation.ID) (string, error)
+    Save(id conversation.ID, text string) error
+    Clear(id conversation.ID) error
+}
+```
+
+- **不进会话树**：草稿没有角色、没有父节点，把它塞进树里等于让「一半的消息」成为合法
+  状态——不变量、恢复、并发都要多出一条分支。它只要一份小文件。
+- **读不到不是错误**：没有草稿返回空串；`Save("")` 等价于 `Clear`（不留空文件）。
+- **按会话一份**：切会话时框里的字跟着旧会话走，新会话换成它自己的那份。
+- **实现方须线程安全**：界面在自己的事件循环里调，退出路径上也在同一处调。
+
+落盘时机与目录形态不在本文：时机（停手一版、发送即清、编辑态不算草稿）见
+[gui-design.md](gui-design.md)，目录与清理见 [storage.md](storage.md)。
+
 
 ## 6. 插件架构
 

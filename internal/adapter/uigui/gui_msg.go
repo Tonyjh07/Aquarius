@@ -147,6 +147,7 @@ func (u *UI) apply(msg uiMsg) bool {
 		// 次帧执行 FocusCmd）；提交/Esc 的收尾见 model.submit 与 cancelEdit。
 		// D106 修订⑷：多行原文先展开再预填（SingleLine=false 下 SetText 保真——
 		// 原顺序会在进入编辑态就压平换行）。
+		u.flushDraft() // DRAFT（D397）：抢在 editTarget 置位之前把框里那半句落盘（之后它就不算草稿）
 		u.m.editTarget = m.id
 		u.m.editMode = m.mode
 		u.m.editPart = m.part // D107②：编辑目标正文分片序号（提交转 --part token）

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/draftfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/repl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uitui"
@@ -209,12 +210,13 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Hotkey:              w.cfg.UI.Hotkey,
 			Placeholder:         w.cfg.UI.InputPlaceholder, // D279：占位灰字（空 = 内置文案随语言；保存后热更）
 			Pending:             w.pendingInput,            // D272：生成中键入的消息停在这里
-			History:             w.inputHistory(),          // 输入历史写入磁盘（与 TUI 同一份文件）
-			Keys:                w.keys,                    // §5.19：三键（启动时已校验）                                                                                                                                                   // 全局呼出快捷键（§15.1；空 = 默认 Alt+A）
-			Theme:               w.cfg.UI.Theme,            // 主题档 system|light|dark（§15.4/D61；空 = system）
-			Scale:               w.cfg.UI.Scale,            // 元素缩放倍率（D90/§15.8；0 = 1.0，UI 侧夹取）
-			FontSize:            w.cfg.UI.FontSize,         // 正文字号 sp（D90；0 = 15）
-			WindowWidth:         w.cfg.UI.WindowWidth,      // 主窗像素尺寸（D90；0 = 缺省 608×460dp）
+			History:             w.inputHistory(),
+			Drafts:              w.draftStore(),       // 输入历史写入磁盘（与 TUI 同一份文件）
+			Keys:                w.keys,               // §5.19：三键（启动时已校验）                                                                                                                                                   // 全局呼出快捷键（§15.1；空 = 默认 Alt+A）
+			Theme:               w.cfg.UI.Theme,       // 主题档 system|light|dark（§15.4/D61；空 = system）
+			Scale:               w.cfg.UI.Scale,       // 元素缩放倍率（D90/§15.8；0 = 1.0，UI 侧夹取）
+			FontSize:            w.cfg.UI.FontSize,    // 正文字号 sp（D90；0 = 15）
+			WindowWidth:         w.cfg.UI.WindowWidth, // 主窗像素尺寸（D90；0 = 缺省 608×460dp）
 			WindowHeight:        w.cfg.UI.WindowHeight,
 			Welcome:             &welcomeManager{cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin, stderr: w.stderr, hotkey: w.cfg.UI.Hotkey, onStore: func() { w.secretsRev.Add(1) }}, // D141：欢迎 / 首次运行引导数据面（S9-6b/D163：明文写进密钥库后递增快照 Revision）
 			Tools:               &toolsAdmin{w: w},                                                                                                                                              // S6/D143：工具与 MCP 管理面（host/runner 由 wiring 后绑定，开窗时已就绪）
@@ -266,6 +268,15 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 	default:
 		w.ui = repl.New(stdin, stdout)
 	}
+}
+
+// draftStore 输入草稿的磁盘存储（`<profile>/drafts/`，D397）。惰性建：newUI 之后只有
+// 界面这一个读写者，Store 自己带锁。
+func (w *wiring) draftStore() *draftfs.Store {
+	if w.drafts == nil {
+		w.drafts = draftfs.Open(filepath.Join(w.profileDir, "drafts"))
+	}
+	return w.drafts
 }
 
 // inputHistory 输入历史的磁盘存储（`<profile>/input_history.jsonl`，D300）。

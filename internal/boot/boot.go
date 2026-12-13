@@ -23,6 +23,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/diagram"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/draftfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/exchange"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ingestclip"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ingestfile"
@@ -412,6 +413,8 @@ type wiring struct {
 	memRoute *memoryRoute
 	// inputHist 输入历史的磁盘存储（GUI 与 TUI 共用一份文件）：newUI 时惰性打开。
 	inputHist *inhistory.Store
+	// drafts 输入草稿的磁盘存储（DRAFT/D397）：newUI 时惰性打开，之后一直用同一个。
+	drafts    *draftfs.Store
 	client    port.LLM
 	ui        uiFrontend
 	presenter *outputsPresenter

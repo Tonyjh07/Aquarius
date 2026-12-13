@@ -119,6 +119,9 @@ type Options struct {
 	// History 输入历史的磁盘存储（与 TUI 共用同一份文件）：启动时载入，提交时追加。
 	// nil = 只在内存（headless 测试与未注入的路径）。
 	History *inhistory.Store
+	// Drafts 输入草稿的落盘面（DRAFT/D397）：按会话保存输入框原文，重启后恢复、发送
+	// 即清。nil = 不落草稿（headless 测试与未注入的路径）。
+	Drafts port.DraftStore
 	// Theme 主题档（§15.4/D61）：system | light | dark；空 = system（跟随系统）。
 	Theme string
 	// Scale 元素缩放倍率（D90/§15.8）：默认 1.0，夹 [0.75,2.5]，越界回落 1.0；设置窗热更。
@@ -417,6 +420,13 @@ type UI struct {
 	cands          modelCandState  // 模型候选缓存（D383：`/model` 参数位的数据源）
 	ihist          ihist           // 输入历史（↑↓ 只在收起态单行编辑时翻）
 	hwnd           platform.Handle // 主窗句柄（非 Windows 恒 0）
+	// DRAFT（D397）：输入框草稿的落盘。仅事件循环 goroutine 读写。
+	draftKey   conversation.ID // 当前草稿归属的会话（"" = 会话快照还没发布）
+	draftSaved string          // 已落盘的原文；与编辑框不同 = 有还没落盘的改动
+	draftSeen  string          // 上一帧看到的原文（分辨「刚刚改了这一下」与「一直没落盘」）
+	draftDue   time.Time       // 停手到这个时刻才落盘
+	draftTimer *time.Timer     // 停顿唤醒（停手后没有帧，得自己叫一帧）
+	draftHold  bool            // 在非普通输入态里（编辑/确认/提问）：这段文字不是草稿
 	// revealPending 启动防闪（D78）：挂接即隐藏、首帧 ULW 提交成功才揭示（激活前台）。
 	// 事件循环写（onHWND/fadePresent）、托盘线程读（showMain 呼出门）→ atomic。
 	revealPending atomic.Bool

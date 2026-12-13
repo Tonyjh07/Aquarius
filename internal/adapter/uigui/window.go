@@ -165,6 +165,7 @@ type drawShape struct {
 // 库内调用会把装配根卡死。
 func (u *UI) runWindow(w *app.Window) {
 	defer close(u.done)
+	defer u.flushDraft()     // DRAFT（D397）：退出前把最后一段字落盘（比等停顿更靠得住）
 	startPerfWatch()         // AQ_PERF_LOG：现场性能自省（默认关闭，零开销）
 	u.plat.SetMainRun(w.Run) // 修改性原生调用统一走窗口线程（§15.6 铁律 1）
 	decorated := !u.plat.NativeWindowControl()
@@ -227,6 +228,8 @@ func (u *UI) frame(gtx layout.Context, submit func()) {
 	// 消费 frameMetric（已缩放），不会重复缩放；窗口 px 画布与 Constraints 不动。
 	gtx.Metric = u.zoomedMetric(gtx.Metric)
 	u.flushCopy(gtx) // D92：菜单分发的复制请求在此（Gio 帧）落剪贴板
+	// DRAFT（D397）：草稿跟会话走。放在 layout 之前——刚恢复的草稿要让这一帧就画出来。
+	u.syncDraft(time.Now())
 	u.stepExpand(time.Now())
 	u.stepMotion(time.Now()) // D332/D333：揭示与尾随滚动的进度（同 D50：只能在帧里推，两遍 layout 同值）
 	u.stepAnim()             // D50：停靠动画每帧前推（layout 被 headless 二次调用，进度只能放帧里、且在两遍 layout 之前）

@@ -642,6 +642,7 @@ func (u *UI) submitLine(d port.Delivery) {
 				u.editor.SetText("")
 				if u.m.editTarget == "" {
 					u.rememberInput(text)
+					u.clearDraft() // DRAFT（D397）：这句已经在待发条上了，草稿不该再带回来
 				}
 				if u.expanded {
 					u.setExpanded(false)
@@ -658,6 +659,7 @@ func (u *UI) submitLine(d port.Delivery) {
 	// 一句话」，翻历史时翻回来只会是一条被改过的旧正文，故只在普通输入时记。
 	if u.m.editTarget == "" {
 		u.rememberInput(text)
+		u.clearDraft() // DRAFT（D397）：发送成功即清草稿（编辑既有消息不算：那份草稿是另起的头）
 	}
 	u.m.submit(text)
 	// D106 修订⑥：发送后自动收起——长文输完即走，胶囊回常态（编辑态与仅附件提交同路；
