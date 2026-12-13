@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-13 @ 1408e6f -->
+<!-- docs-sync: 2026-12-13 @ cddc1d6 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -1706,6 +1706,8 @@ environments:
 | 只给 `StructuredContent` 的调用正文为空 | 实测：`Output=""` | 结构化结果整块丢 |
 | MRTR 的失败串在两条路上都含 `multi-round-trip` | 实测：modern 为 `fulfilling input request "who": client does not support elicitation` | 现有那句人话翻译仍然命中，不必改 |
 | 401 的原始错误只有 `Unauthorized` | 实测：不含任何授权提示 | 授权入口只能由宿主自己判 401 触发 |
+| `subscriptions/listen` 能用，但只在无状态端点上有 | 实测：stateless 服务端下客户端自动发一条 POST 流，工具表变更能收到；旧协议 + 关独立 SSE 时**一条都收不到** | 「工具表变了」可以做成推送提示，但多数现存 server 收不到，仍须保留重连刷新/轮询 |
+| 订阅建立是**异步**的 | 实测：`Connect` 返回后立刻改工具表，通知丢；插入 300ms 等待后能收到 | 不能把「连上后没收到通知」当成「没变化」 |
 
 OAuth 面比计划窄，三处要改口径：
 
@@ -1930,10 +1932,29 @@ REPL 只有**提示符上方一行常驻摘要**（会话数、待确认数、�
 待确认项在 `pending` 输出里把命令直接写出来（`→ confirm review-a`）。这是控制台存在的第一理由：
 让「有东西在等你」在服务器上也看得见。
 
-传输用**本地 socket**（Unix `$XDG_RUNTIME_DIR/aquarius-<instance>.sock`，权限 `0600`；
-Windows `\\.\pipe\aquarius-<instance>`），**不监听 TCP**——远程是 SRV 的事，两套鉴权模型不能混。
-本地 socket 靠文件权限就是「同机即信任」。socket 名带实例标识，`ctl -i <instance>` 选实例；
-服务未起时报「没有运行中的实例」并列出可用 socket，不静默卡住。
+传输用**本地 socket**，**不监听 TCP**——远程是 SRV 的事，两套鉴权模型不能混。Unix 走
+`$XDG_RUNTIME_DIR/aquarius-<instance>.sock`（`0600`）；Windows 也走 AF_UNIX
+（`%LOCALAPPDATA%\Aquarius\aquarius-<instance>.sock`），**不加 go-winio**。socket 名带实例标识，
+`ctl -i <instance>` 选实例；服务未起时报「没有运行中的实例」并列出可用 socket，不静默卡住。
+
+**Windows 走 AF_UNIX（2026-12-13，S7 实测；Go 1.27 / Win11）**
+
+标准库就够：`net.Listen("unix", …)` 与 `net.Dial("unix", …)` 都能用，三平台同一份代码，无构建标签、
+无新依赖。命名管道的服务端在标准库里没有对应 API（`syscall.CreateNamedPipe` 不存在），要么引
+go-winio，要么自己在 `x/sys/windows` 上写重叠 I/O——两条路都不划算，这条路唯一的独有能力是
+「拿客户端 PID」，而本仓的信任模型是「同机即信任」，不需要它。
+
+| 事实 | 依据 | 后果 |
+|---|---|---|
+| 路径上限 **107 字符** | 实测：107 可绑，108 报 `bind: invalid argument` | 用户名/实例名一长就撞；超了要退到哈希短名，报错得说清是路径太长 |
+| **没有权限模型** | 实测：`os.Chmod 0600` 返回 nil 但模式仍是 `Srw-rw-rw-`；实际可见范围由目录 ACL 决定 | 「同机即信任」在 Windows 上是「同一用户配置目录即信任」；socket 必须落在用户目录，不能放共享目录 |
+| 优雅关闭会删掉 socket 文件 | 实测：`Close` 后 `stat` 找不到文件 | 正常退出不留垃圾 |
+| 被 kill 会留残留，且挡住重绑 | 实测：残留文件下 `bind` 报「Only one usage of each socket address」；绑到一个**普通空文件**报同一句 | 错误串骗人，是「文件已在」不是「有人占用」。恢复规则：先 `Dial`，成功即活实例；`ECONNREFUSED` 且文件在 → 删掉再绑 |
+| 非 ASCII 路径可用 | 实测：中文目录 + 中文文件名绑、拨都通 | 中文用户名不是问题 |
+| 无对端凭据 | 实测：`UnixConn` 拿不到 uid/pid | 服务端没法校验调用者身份，只剩「能读写这条 socket」这一条 |
+| 并发与大体量正常 | 实测：8 并发 × 1 MiB 回环，0 错 | 不需要额外的分帧或限流 |
+| listener 一关，已连的客户端立刻被强制断开 | 实测：`write`/`read` 都返回 WSAECONNRESET | 客户端把「连接被强制关闭」当「服务没了」，走重连而不是报错 |
+
 
 协议是 JSON 行（一行一条，便于 `nc` 调试）。动词收敛五组：观察（`status`、`sessions`、
 `session`、`trace`、`quota`、`env`、`schedules`、`deadletter`）、下令（`send`、`cancel`、`goal`、
