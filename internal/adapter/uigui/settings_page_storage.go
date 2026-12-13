@@ -77,6 +77,15 @@ func (storagePage) Rows(f *settingsForm) []rowDesc {
 	if f.storage == nil {
 		return append(rows, rowDesc{kind: rowStorageEmpty, text: i18n.T("ui.common.unwired")})
 	}
+	// 动作与反馈跟汇总同屏：清理按钮在明细之后的话，短窗口里点开确认块会落在视口外，
+	// 看上去像什么都没发生。
+	rows = append(rows, rowDesc{kind: rowStorageAction})
+	if st.confirm {
+		rows = append(rows, rowDesc{kind: rowStorageConfirm})
+	}
+	if st.status != "" {
+		rows = append(rows, rowDesc{kind: rowStorageStatus})
+	}
 	rows = append(rows, sec(i18n.T("ui.page.storage.section_sessions")))
 	switch {
 	case !st.have && st.busy:
@@ -102,13 +111,6 @@ func (storagePage) Rows(f *settingsForm) []rowDesc {
 			rows = append(rows, rowDesc{kind: rowStorageTruncated,
 				text: i18n.Tf("ui.page.storage.truncated", "n", len(st.usage.Entries))})
 		}
-	}
-	rows = append(rows, rowDesc{kind: rowStorageAction})
-	if st.confirm {
-		rows = append(rows, rowDesc{kind: rowStorageConfirm})
-	}
-	if st.status != "" {
-		rows = append(rows, rowDesc{kind: rowStorageStatus})
 	}
 	return rows
 }
@@ -311,18 +313,14 @@ func (f *settingsForm) drainStorageResults() {
 	}
 }
 
-// storageValue 汇总行的值：右对齐的正文（与「按会话」「明细」两段的左对齐排版区分开）。
+// storageValue 汇总行的值：正文，起点跟标签列对齐（两行数值等宽起步，比右对齐好扫）。
+// 还没扫过时留空——0 是一个结论，没扫过不是。
 func storageValue(th *material.Theme, text string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if text == "" {
 			return layout.Dimensions{}
 		}
-		return layout.Flex{}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Dimensions{}
-			}),
-			layout.Rigid(material.Body1(th, text).Layout),
-		)
+		return material.Body1(th, text).Layout(gtx)
 	}
 }
 
@@ -353,13 +351,17 @@ func storageEntryRow(gtx layout.Context, th *material.Theme, e port.AttachmentUs
 	if kind == "" {
 		kind = i18n.T("ui.page.storage.kind_unknown")
 	}
-	meta := i18n.Tf("ui.page.storage.entry_no_ref", "size", logFileSize(e.Size), "type", kind)
+	meta := i18n.Tf("ui.page.storage.entry_no_ref", "type", kind)
 	if e.Sessions > 0 {
-		meta = i18n.Tf("ui.page.storage.entry_meta", "size", logFileSize(e.Size), "type", kind,
+		meta = i18n.Tf("ui.page.storage.entry_meta", "type", kind,
 			"at", e.FirstRef.Local().Format("2006-01-02 15:04"))
 	}
+	// 大小放上行右端（与「按会话」同一列），类型与首次引用留下行——窄窗里挤成一行时，
+	// 最先被吃掉的总是文件名。
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(material.Body1(th, name).Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return storageLine(gtx, th, name, logFileSize(e.Size))
+		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			l := material.Body2(th, meta)
 			l.Color = paperOf().text3
