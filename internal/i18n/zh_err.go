@@ -7,7 +7,6 @@ package i18n
 // 上那句话，不是只进调试日志的碎碎念。
 var zhErrTexts = map[string]string{
 	"err.save_conversation": "保存会话",
-	"err.write_config":      "写回 config 失败",
 	"err.open_memory":       "打开记忆文件",
 	"err.estimate_usage":    "估算用量",
 	"err.cost_list":         "读取会话列表",

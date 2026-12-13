@@ -36,7 +36,7 @@ func (s *Session) execCompact(ctx context.Context, cmd port.Command) (string, er
 // 设置；写回 config 成功后活开关即时生效（装饰器每次调用现取）。
 // 开关语义是「越界即拒」，与 `-yes`（自动允许）相反——报告里必须说清，否则用户会
 // 把这个开关当成另一种免确认档。
-func (s *Session) execUnattended(_ context.Context, args []string) (string, error) {
+func (s *Session) execUnattended(ctx context.Context, args []string) (string, error) {
 	if len(args) > 1 {
 		return "", errors.New(i18n.T("usage.unattended"))
 	}
@@ -58,8 +58,13 @@ func (s *Session) execUnattended(_ context.Context, args []string) (string, erro
 	if s.perms == nil {
 		return "", errors.New("session: " + i18n.T("err.unattended_unwired"))
 	}
-	if err := s.perms.PersistUnattended(want); err != nil {
-		return "", wrapSession("err.write_config", err)
+	token := "off"
+	if want {
+		token = "on"
+	}
+	// CFGSC：与会话级设置里其它项同一层，写完立即生效（装饰器每次调用现取活值）。
+	if err := s.SetSessionSettings(ctx, SessionSettingsPatch{Unattended: &token}); err != nil {
+		return "", err
 	}
 	if !want {
 		return i18n.T("session.unattended.off"), nil
@@ -96,10 +101,16 @@ func (s *Session) execPermission(ctx context.Context, cmd port.Command) (string,
 	if s.perms == nil {
 		return "", errors.New("session: " + i18n.T("err.permissions_unwired"))
 	}
-	// D331：运行态先切（本行之后工具判定即按新档），写盘失败只影响下次启动——
-	// 说清这一点，而不是报一句「写回失败」让用户以为档位没变。
-	if err := s.perms.PersistLevel(level); err != nil {
-		return i18n.Tf("session.permission.switched_unsaved", "level", level, "err", err.Error()), nil
+	// CFGSC：档位落进**本会话**（D22 的档位从此是会话级设置的一项）。先落盘再生效，
+	// 与 /mode 同规则：写不进去就不动运行态，否则重启之后档位会莫名回到旧的。
+	raw := string(level)
+	if err := s.SetSessionSettings(ctx, SessionSettingsPatch{Permission: &raw}); err != nil {
+		return "", err
+	}
+	// 部署上限压下来的时候要说明：不作声的话，用户会以为「切到 full-access 没生效」。
+	if eff := s.EffectiveSettings(); eff.Permission != level {
+		return i18n.Tf("session.permission.clamped", "level", eff.Permission, "want", level,
+			"max", eff.PermCeiling), nil
 	}
 	return i18n.Tf("session.permission.switched", "level", level), nil
 }

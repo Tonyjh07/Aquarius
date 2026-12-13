@@ -136,6 +136,10 @@ type Options struct {
 	// Settings 设置窗核心档快照数据源（开窗现取；同 Status 线程安全规则）；
 	// nil = 设置窗空表单。
 	Settings func() SettingsSnapshot
+	// Session 本会话设置的读写面（CFGSC）：设置窗「本会话」页的数据面与提交。名字与
+	// 上面那颗 Settings 只差一个词，但两者管的不是一层——Settings 是部署（写 config、
+	// 重启生效），Session 是本会话（立即生效、不写 config）。nil = 该页只画一行说明。
+	Session SessionSettingsAdmin
 	// ApplySettings 设置窗单一写回调（§15.7 装配根实现）：持久化核心档文本键并
 	// 返回待执行内核命令（diff 运行态；设置窗经 inCh 与键入同路径串行执行）；
 	// nil = 设置窗只读占位。

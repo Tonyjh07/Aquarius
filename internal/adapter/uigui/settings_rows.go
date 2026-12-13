@@ -313,6 +313,17 @@ const (
 	// 记忆页（D372）：来源选择器与状态说明。候选随已启用的记忆插件变化，行计划每帧现算。
 	rowMemSource // 来源分段（关闭 / 内置 / 各记忆插件）
 	rowMemNote   // 状态与说明（回退提示 / 关闭后模型面与编辑器各自的去留）
+	// 本会话页（CFGSC）：七项会话级设置——每项「留空 / 首项」= 跟随默认，点一下当场生效。
+	rowSessNote    // 页级说明（改的是本会话；改默认值去哪几页）
+	rowSessModel   // 模型（编辑档 + 选 + 应用）
+	rowSessThink   // 原生思考（三态分段）
+	rowSessEffort  // 推理档位（分段）
+	rowSessPerm    // 权限等级（分段，受部署上限约束）
+	rowSessUnatt   // 无人值守（三态分段）
+	rowSessCeiling // 部署上限说明（不落卡；不设上限则整行不出现）
+	rowSessBudget  // 上下文上限（编辑档 + 应用；只能收紧）
+	rowSessCompact // 压缩阈值（编辑档 + 应用）
+	rowSessStatus  // 改动反馈（不落卡；空则不出现）
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出

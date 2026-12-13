@@ -55,7 +55,11 @@ func TestRunModelNamespaceSwitchE2E(t *testing.T) {
 		}
 	}
 
-	// 写回：primary 与 name 一起改成 b / shared（最后一次切换）。
+	// CFGSC：最后一次切换落在**会话**里（provider 前缀带上，切回来时才知道发哪儿），
+	// config 的 primary/name 保持启动值——那条命令不再改部署配置。
+	if got := sessionSettingsFromDisk(t, prof)["model"]; got != "b/shared" {
+		t.Fatalf("会话里的 model = %v, want b/shared", got)
+	}
 	data, err := os.ReadFile(filepath.Join(prof, "config.json"))
 	if err != nil {
 		t.Fatalf("read config: %v", err)
@@ -65,8 +69,8 @@ func TestRunModelNamespaceSwitchE2E(t *testing.T) {
 		t.Fatalf("config 不是合法 JSON: %v", err)
 	}
 	model := back["model"].(map[string]any)
-	if model["primary"] != "b" || model["name"] != "shared" {
-		t.Fatalf("primary/name = %v/%v, want b/shared", model["primary"], model["name"])
+	if model["primary"] != "a" || model["name"] != "shared" {
+		t.Fatalf("primary/name = %v/%v, want a/shared（config 不该被会话级切换改动）", model["primary"], model["name"])
 	}
 	// 其余 provider 的声明不能被这次切换改掉。
 	provs, _ := model["providers"].([]any)

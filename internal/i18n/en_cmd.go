@@ -205,6 +205,10 @@ var enCmdTexts = map[string]string{
 	"cmd.unattended.desc":  "Unattended: refuse out-of-bounds operations on the spot with a reason instead of waiting for approval (the permission level is unchanged; no argument = toggle)",
 	"cmd.unattended.usage": "[on|off]",
 
+	// /settings (CFGSC)
+	"cmd.settings.desc":  "Show or change this session's settings: model, reasoning, permission level, context budget (this session only)",
+	"cmd.settings.usage": "[reset <field|all> | budget <tokens|default> | compact <percent|default>]",
+
 	// /memory
 	"cmd.memory.desc":    "Open the memory file in the system editor (the global memories.md by default)",
 	"cmd.memory.usage":   "[conversation id]",

@@ -53,14 +53,19 @@ type ModelProbe interface {
 	Probe(ctx context.Context, model string) (ProbeReport, error)
 }
 
-// ModelSwitcher 模型切换写回（`/model <name>`，D32 / D382）：把新模型写进 config，
-// 带 `provider/model` 的写法同时换主家（一次写盘、一起生效）。成功后由命令面热切换
-// Agent。与 ModelCatalog 分开的理由同上——写回是副作用，读侧是查询；与 ModelProbe
-// 分开是因为两者出错时用户看到的命令不同。
+// ModelSwitcher 模型切换（`/model <name>`，D32 / D382 / CFGSC）。
+//
+// 分成「解析」与「落位」两步：解析是纯查询（这家在不在、该发到哪），落位是改运行态
+// （provider 链头 + 请求模型）。两步分开是因为写会话设置夹在中间——先确认名字可用、
+// 再落盘、最后才动运行态，失败时任一步都不会留下「界面上改了、请求还发在原来那家」。
+//
+// 与 ModelCatalog 分开的理由：切换是用户动作，读侧是查询；与 ModelProbe 分开是因为
+// 两者出错时用户看到的命令不同。
 type ModelSwitcher interface {
-	// PersistModel 把切换后的模型写回 config；失败时命令面不动运行态。
-	// 返回的引用里 Provider 空 = 这次只给了裸名（仍指当前那家），调用方据此提示。
-	PersistModel(name string) (port.ModelRef, error)
+	// Resolve 解析并校验一个模型引用；Provider 空 = 这次只给了裸名（仍指当前那家）。
+	Resolve(name string) (port.ModelRef, error)
+	// Apply 把运行态位置切到 ref（provider 链头 + 请求模型）。ref 必须来自 Resolve。
+	Apply(ref port.ModelRef)
 }
 
 // ContextBudget 上下文预算的可读规则（D177：`/model` 展示用）。三处消费者（压缩阈值、
@@ -119,13 +124,17 @@ func (s *Session) execModel(ctx context.Context, args []string) (string, error) 
 	if s.modelSwitch == nil {
 		return "", errors.New("session: " + i18n.T("model.switch_unwired"))
 	}
-	// 先持久化再热切换（同 /permission 规则：写回失败不动运行态）。带 provider 的写法
-	// 由装配根一次写回 primary 与 name，Agent 只认模型名——路由在请求层按前缀选家。
-	ref, err := s.modelSwitch.PersistModel(name)
+	// 三步：解析（名字可用吗）→ 落进本会话（写盘失败就不动运行态）→ 切运行态位置。
+	// CFGSC 之后这条命令**不写 config**：切模型是这个会话的事，默认值由设置窗的
+	// 「默认」作用域改。带 provider 的写法一次换链头与模型名，路由在请求层按链头选家。
+	ref, err := s.modelSwitch.Resolve(name)
 	if err != nil {
-		return "", wrapSession("agent.err_persist", err)
+		return "", err
 	}
-	s.agent.setModel(ref.Model)
+	stored := ref.String()
+	if err := s.SetSessionSettings(ctx, SessionSettingsPatch{Model: &stored}); err != nil {
+		return "", err
+	}
 	shown := ref
 	if shown.Provider == "" {
 		shown.Provider = s.status().Provider

@@ -15,7 +15,7 @@ var enAgentTexts = map[string]string{
 	"model.unwired":                  "no model service configured (SessionDeps.Models); /model is unavailable",
 	"model.switch_unwired":           "no model write-back configured (SessionDeps.ModelSwitch); switching with /model is unavailable",
 	"model.probe_unwired":            "no capability probe configured (SessionDeps.Prober); /model probe is unavailable",
-	"model.switched":                 "Model switched to {model} (written back to config, kept across restarts)",
+	"model.switched":                 "Model switched to {model} (this session only; kept across restarts, new sessions use the default)",
 	"model.current_provider":         "Current provider: {provider}",
 	"model.current":                  "Current model: {model}",
 	"model.slash_bare":               "\"{name}\": the part before the slash is not a declared provider, so the whole string is used as the model name (use provider/model to switch providers in one step)",
@@ -61,14 +61,15 @@ var enAgentTexts = map[string]string{
 	"model.err_probe": "probe",
 
 	// /think
+	"think.state_default":     "default",
+	"think.effort_none":       "default (not sent)",
 	"think.state":             "Native thinking: {state} (/think is the master switch; when off, reasoning_effort and enable_thinking are not sent)",
 	"think.no_reasoning":      "The current model declares no reasoning capability (no reasoning in the model service caps); the degradation chain ands to off, so the parameters are not sent",
 	"think.effort_line":       "Reasoning effort: {effort} (/effort; sent along with the switch)",
 	"think.effort_unset":      "Reasoning effort: not set (server default; set it with /effort)",
 	"think.usage_state":       "Usage: /think [on|off] (currently {value})",
 	"think.already":           "Native thinking is already {state}",
-	"think.unwired":           "no thinking persistence configured (SessionDeps.Thinking); switching with /think is unavailable",
-	"think.switched":          "Native thinking switched to {state} (written back to config, kept across restarts)",
+	"think.switched":          "Native thinking switched to {state} (this session only; kept across restarts)",
 	"think.warn_no_reasoning": "Note: the current model declares no reasoning capability, so the parameters are still not sent (add reasoning to the model under \"Model service\" in settings, or probe again)",
 
 	// /effort
@@ -77,9 +78,8 @@ var enAgentTexts = map[string]string{
 	"think.effort_cleared":      "Reasoning effort cleared",
 	"think.effort_cleared_note": "Reasoning effort cleared (written back to config; reasoning_effort is no longer sent while /think is on)",
 	"think.effort_already":      "Reasoning effort is already {effort}",
-	"think.effort_unwired":      "no effort persistence configured (SessionDeps.Thinking); switching with /effort is unavailable",
 	"think.effort_warn":         "Note: the current model declares no reasoning capability, so the effort is not sent (add reasoning to the model under \"Model service\" in settings)",
-	"think.effort_switched":     "Reasoning effort switched to {effort} (written back to config, kept across restarts; whether it is sent is up to /think){note}",
+	"think.effort_switched":     "Reasoning effort switched to {effort} (this session only; kept across restarts; whether it is sent is up to /think){note}",
 	"think.effort_invalid":      "effort must be minimal|low|medium|high|off, got {value}",
 
 	// /summary（插入摘要）与自动压缩
@@ -112,7 +112,6 @@ var enAgentTexts = map[string]string{
 	"agent.err_tools":              "read the tool list",
 	"agent.err_commit_segment":     "commit the segment node",
 	"agent.err_append_pending":     "append the pending message",
-	"agent.err_persist":            "write config",
 	"agent.err_empty_conversation": "the conversation is empty; there is nothing to generate from",
 	"agent.err_no_llm":             "LLM dependency is nil",
 	"agent.err_no_presenter":       "Presenter dependency is nil",

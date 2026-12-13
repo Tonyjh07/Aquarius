@@ -7,6 +7,35 @@ var enSessionTexts = map[string]string{
 	"common.on":  "on",
 	"common.off": "off",
 
+	// /settings (CFGSC): the seven effective values and where each comes from, reset, and the
+	// two numbers that have no dedicated command.
+	"usage.settings":                   "Usage: /settings [reset <field|all> | budget <tokens|default> | compact <percent|default>]",
+	"usage.settings_reset":             "Usage: /settings reset <model|think|effort|permission|unattended|budget|compact|all>",
+	"usage.settings_budget":            "Usage: /settings budget <tokens|default>",
+	"usage.settings_compact":           "Usage: /settings compact <percent|default>",
+	"session.settings.head":            "Session settings (this session only; take effect immediately):",
+	"session.settings.name.model":      "model",
+	"session.settings.name.think":      "thinking",
+	"session.settings.name.effort":     "effort",
+	"session.settings.name.permission": "permission",
+	"session.settings.name.unattended": "unattended",
+	"session.settings.name.budget":     "context budget",
+	"session.settings.name.compact":    "compact at",
+	"session.settings.source.session":  "session",
+	"session.settings.source.default":  "default",
+	"session.settings.ceiling":         "Deployment ceiling: {level} (session levels stay below it)",
+	"session.settings.reset_all":       "All settings in this session follow the default again",
+	"session.settings.reset_done":      "{field} follows the default again",
+	"session.settings.reset_unknown":   "No such field: {field} (available: {fields})",
+	"session.settings.budget_set":      "This session's context budget: {value} tokens",
+	"session.settings.budget_clamped":  "This session's context budget: {value} tokens (can only be tightened; anything above the deployment limit was trimmed back)",
+	"session.settings.compact_set":     "This session compacts at {value}",
+	"session.settings.err.tokens":      "The token count must be a positive integer: {value}",
+	"session.settings.err.pct":         "The percentage must be between 0 and 100: {value}",
+	"session.settings.err.negative":    "The value cannot be negative",
+	"session.settings.err.threshold":   "The compact threshold must be between 0 and 1: {value}",
+	"session.settings.pct":             "{n}%",
+
 	// /compact
 	"session.compact.nothing":       "Nothing to compact: no new history above the summary",
 	"session.compact.canceled":      "Compaction canceled (the conversation is unchanged)",
@@ -17,7 +46,7 @@ var enSessionTexts = map[string]string{
 	"usage.unattended":               "Usage: /unattended [on|off]",
 	"session.unattended.usage_state": "Usage: /unattended [on|off] (currently {state})",
 	"session.unattended.already":     "Unattended is already {state}",
-	"session.unattended.off":         "Unattended is off (out-of-bounds operations ask again one by one; written back to config)",
+	"session.unattended.off":         "Unattended is off (out-of-bounds operations ask again one by one; this session only)",
 	"session.unattended.on": "Unattended is on (written back to config; takes effect immediately for tool calls)\n" +
 		"The permission boundary is unchanged: out-of-bounds operations the model starts are refused on the spot " +
 		"with a reason instead of waiting for approval; commands you type yourself (deleting a conversation, " +
@@ -26,7 +55,8 @@ var enSessionTexts = map[string]string{
 	// /permission
 	"usage.permission":                    "Usage: /permission [read-only|strict|permissive|full-access]",
 	"session.permission.already":          "Permission level is already {level}",
-	"session.permission.switched":         "Permission level switched to {level} (written back to config; takes effect immediately for tool calls)",
+	"session.permission.switched":         "Permission level switched to {level} (this session only; kept across restarts)",
+	"session.permission.clamped":          "Permission level asked for {want}, but the deployment ceiling is {max}: this session runs at {level}",
 	"session.permission.switched_unsaved": "Permission level switched to {level} (tool calls take effect immediately, but writing the config failed: {err} — it reverts after a restart)",
 	"session.permission.head":             "Current permission level: {level} (strict by default)",
 	"session.permission.sandbox":          "Privileged directory: {path}",

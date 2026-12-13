@@ -247,7 +247,10 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 	}
 	w.policy = newPolicyHolder(overrides)
 	w.unattended = newUnattendedHolder(cfg.Permissions.Unattended)
-	w.persist = &cfgWriter{path: cfgPath, lvl: w.lvl, unattended: w.unattended}
+	// 部署默认档单独一份（CFGSC）：活等级会被会话覆盖，用它当新会话的初值会把
+	// 「上一个会话选的档」静默带进下一个会话。
+	w.defLevel = newLevelHolder(level)
+	w.persist = &cfgWriter{path: cfgPath, lvl: w.lvl, unattended: w.unattended, defLevel: w.defLevel}
 
 	// D141：首跑落模板的可见回执（gui 双击时只控制台可见；指引全文只在 tui/repl 打）。
 	// gui 继续装配——缺密钥由 run() 的向导窗接管；tui/repl 保持旧契约（指引 + 退出 0）。

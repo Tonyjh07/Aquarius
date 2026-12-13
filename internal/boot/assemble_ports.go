@@ -998,10 +998,14 @@ func (c modelCatalog) Probe(ctx context.Context, model string) (app.ProbeReport,
 	return c.w.probeModel(ctx, model)
 }
 
-// PersistModel 切换后的模型写回 config（D32 / D382）：带 provider 的写法同时换主家。
-func (c modelCatalog) PersistModel(name string) (port.ModelRef, error) {
-	return c.w.switchModel(name)
+// Resolve 解析并校验模型引用（CFGSC）：**不写 config**——会话内切模型只改本会话，
+// 部署那份是「新会话的初值」。带 provider 的写法在这里就把家认下来，Apply 据此换链头。
+func (c modelCatalog) Resolve(name string) (port.ModelRef, error) {
+	return c.w.resolveModel(name)
 }
+
+// Apply 把运行态位置切过去（provider 链头 + 请求模型）。名字已经由 Resolve 校验过。
+func (c modelCatalog) Apply(r port.ModelRef) { c.w.setRunModel(r.Provider, r.Model) }
 
 // permSettings 实现 app.PermissionSettings（`/permission` 与 `/unattended` 的写回）。
 // 与 modelCatalog 同理：两项写的是同一段 config、改的是同一条执行链。
@@ -1013,9 +1017,19 @@ func (p permSettings) Unattended() bool { return p.w.unattended != nil && p.w.un
 
 func (p permSettings) PersistUnattended(on bool) error { return p.w.persist.persistUnattended(on) }
 
-// PersistLevel 所有改档路径的唯一写回点：`/permission`、确认态选档、菜单改档与设置窗
-// 保存都落到这里。审计记在这一层，就不会漏掉某一条入口——尤其是命令路径：它不带确认
-// 卡（手打完整命令是明确意图），事后能查到的就只剩这条日志。
+// SetLiveLevel 只切活等级、不写 config（CFGSC 之后 `/permission` 与确认态选档走这条）：
+// 档位是会话级设置，落盘落在会话文件里，与部署配置无关。
+func (p permSettings) SetLiveLevel(level perm.Level) { p.w.lvl.Set(level) }
+
+// SetLiveUnattended 同上，只切活开关（装饰器每次调用现取）。
+func (p permSettings) SetLiveUnattended(on bool) {
+	if p.w.unattended != nil {
+		p.w.unattended.Set(on)
+	}
+}
+
+// PersistLevel 部署级档位的写回点：设置窗「默认」作用域保存走这里（改的是新会话的初值）。
+// 会话内的改档不再经过它——那条路径落在会话文件里，见 app.Session.SetSessionSettings。
 func (p permSettings) PersistLevel(level perm.Level) error {
 	err := p.w.persist.persistLevel(level)
 	p.w.note(logging.LevelInfo, logging.Perm, "log.perm.level_changed", "log.act.level_written",
@@ -1074,17 +1088,8 @@ func (e effortSettings) SetEffort(level string) (string, error) {
 	if sess == nil {
 		return "", errors.New(i18n.T("mode.err.no_session"))
 	}
-	return sess.SetEffort(level)
+	return sess.SetEffortHot(level)
 }
-
-// thinkSettings 实现 app.ThinkingSettings（`/think` 与 `/effort` 的写回）。
-type thinkSettings struct{ w *wiring }
-
-var _ app.ThinkingSettings = thinkSettings{}
-
-func (t thinkSettings) PersistThink(on bool) error { return t.w.persist.persistThink(on) }
-
-func (t thinkSettings) PersistEffort(level string) error { return t.w.persist.persistEffort(level) }
 
 // uiWake 空闲唤醒（D167/D264）：接 UI 的唤醒通道，未装配前端时为空操作。
 // 两个轮询器与带回执的注入共用这一条路，唤醒本身是合并式的（容量 1），多敲无害。

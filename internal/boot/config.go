@@ -593,6 +593,11 @@ func (c *fileConfig) normalizeSkills() error {
 // permissionsConfig 权限配置（D22 等级 + D280 例外表；矩阵外一律 ask）。
 type permissionsConfig struct {
 	Level string `json:"level"` // 空 = strict（perm.DefaultLevel）
+	// Max 部署级档位上限（CFGSC）：所有会话的档位都压在这条线以下。空 = 不设上限。
+	//
+	// 它解决的是「改 profile 收紧后，老会话仍按旧值放行」——那不是缺同步，是缺上限：
+	// 物化的会话副本再旧，也越不过这条硬线。
+	Max string `json:"max,omitempty"`
 	// Unattended 无人值守（D185）：true 时模型发起的越界调用当场拒绝并说明，不阻塞轮次。
 	// 权限档本身不变——该开关只关掉「等人点确认」这一环。缺省 false。
 	Unattended bool `json:"unattended,omitempty"`

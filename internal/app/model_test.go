@@ -83,18 +83,19 @@ func TestSessionModelCommand(t *testing.T) {
 	if err != nil || !strings.Contains(out, i18n.Tf("model.switched", "model", "gpt-x")) {
 		t.Fatalf("switch = %q, %v", out, err)
 	}
-	if len(persist.persisted) != 1 || persist.persisted[0] != "gpt-x" || s.agent.modelName() != "gpt-x" {
-		t.Fatalf("persisted = %v, agent = %q", persist.persisted, s.agent.modelName())
+	// 解析两次是正常的：命令先校验，落进会话之后 applyResolved 再解析一次以决定路由。
+	if len(persist.resolved) == 0 || persist.resolved[0] != "gpt-x" || s.agent.modelName() != "gpt-x" {
+		t.Fatalf("persisted = %v, agent = %q", persist.resolved, s.agent.modelName())
 	}
 
-	// 写回失败不动运行态（同 /permission 规则）。
+	// 解析失败不动运行态（同 /permission 的「写不进去就不动运行态」）。
 	persist.err = errors.New("disk full")
 	if _, err := s.Handle(ctx, port.UserInput{Command: &port.Command{Name: "model", Args: []string{"m3"}}}); err == nil ||
 		!strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("err = %v, want disk full", err)
 	}
 	if s.agent.modelName() != "gpt-x" {
-		t.Fatalf("写回失败不应切换: %s", s.agent.modelName())
+		t.Fatalf("解析失败不应切换: %s", s.agent.modelName())
 	}
 
 	// 用法错误。
@@ -322,8 +323,8 @@ func TestModelCommandNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("switch: %v", err)
 	}
-	if len(sw.persisted) != 1 || sw.persisted[0] != "b/shared" {
-		t.Fatalf("写回的原文 = %v, want [b/shared]（解析归装配根）", sw.persisted)
+	if len(sw.resolved) == 0 || sw.resolved[0] != "b/shared" {
+		t.Fatalf("解析的原文 = %v, want [b/shared]（解析归装配根）", sw.resolved)
 	}
 	if got := s.agent.modelName(); got != "shared" {
 		t.Fatalf("Agent 模型名 = %q, want shared（前缀不进请求体）", got)

@@ -20,16 +20,20 @@ type PermissionSettings interface {
 	PersistUnattended(on bool) error
 	// PersistLevel 把权限等级写回 config；成功后由实现方同步活等级。
 	PersistLevel(level perm.Level) error
+	// SetLiveLevel 只切活等级、不写 config（CFGSC：会话级改档走这条）。
+	// 与 PersistLevel 的分工就是「这一层是不是部署级」。
+	SetLiveLevel(level perm.Level)
+	// SetLiveUnattended 同上，只切活开关。
+	SetLiveUnattended(on bool)
 }
 
-// ThinkingSettings 原生思考面（`/think` 与 `/effort`，D34）。
-// 两项都是「把值写回 config、成功后切 Agent 热态」，与 PermissionSettings 同形；
-// 分成两个接口是因为消费方不同——`/think` 不碰档位，`/effort` 不碰总开关。
-type ThinkingSettings interface {
-	// PersistThink 把原生思考开关写回 config。
-	PersistThink(on bool) error
-	// PersistEffort 把推理档位写回 config（空串 = 清除该键）。
-	PersistEffort(level string) error
+// SessionAudit 会话级设置的留痕（CFGSC）：kind=session，一行一个字段。
+//
+// 为什么不复用 config 的写回路径记这一笔：那条路径记的是「部署级配置被改了」，而这里
+// 记的是「某个会话的档位被调宽了」——事后要回答的问题不同，能查到的字段也不同。
+// 值只有档位、模型名、阈值这类设置项，不含消息内容、不含凭证。
+type SessionAudit interface {
+	SessionSetting(sessionID, field, oldValue, newValue, actor, client string)
 }
 
 // WatcherCanceller 撤销某会话的后台任务观察者（D262）：**删除会话与关停**时调用。

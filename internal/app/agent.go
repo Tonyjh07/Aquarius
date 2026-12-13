@@ -171,8 +171,16 @@ type Agent struct {
 	persona   *PersonaComposer
 	maxTurns  int
 	est       *estimator // 三级 token 计数链②③（D26）
-	compactAt int        // 触发比例 × MaxContextTokens（三态共用；none 档下仅用于展示）
-	maxCtx    int        // 上下文预算 tokens
+	// budget 当前生效的上下文预算与压缩阈值（CFGSC：会话级可改）。两个数一起换——
+	// 分开存会让读的人看到「上限已经变了、阈值还是旧的」这种半新半旧。
+	budget atomic.Pointer[budgetNow]
+	// baseMaxCtx / baseThreshold 启动时那一份（会话把两项改回「跟随默认」时回到这里）。
+	// 与 budget 分开是必须的：budget 会被会话覆盖，覆盖之后原值就没有别处可查了。
+	baseMaxCtx    int
+	baseThreshold float64
+	// baseModel 启动时的模型名（会话级设置没接线时的兜底来源）。与 model 原子值分开：
+	// 后者会被 /model 与 adopt 覆盖，兜底要的是「装配根给的那一个」。
+	baseModel string
 	// manage 上下文管理的生效配置（三态 + 参数）；热切换整份替换，读侧只拿快照副本。
 	manage atomic.Pointer[ManageConfig]
 	// warned none 档的提前提示只发一次；换档时清零。
@@ -258,20 +266,22 @@ func New(d Deps, cfg Config) (*Agent, error) {
 		counter = c
 	}
 	ag := &Agent{
-		llm:       d.LLM,
-		ui:        d.UI,
-		ids:       d.IDs,
-		clock:     d.Clock,
-		tools:     d.Tools,
-		blobs:     d.Blobs,
-		memory:    d.Memory,
-		cfg:       cfg,
-		persona:   persona,
-		maxTurns:  maxTurns,
-		est:       newEstimator(counter),
-		compactAt: int(mg.Threshold*float64(maxCtx) + 0.5),
-		maxCtx:    maxCtx,
+		llm:           d.LLM,
+		ui:            d.UI,
+		ids:           d.IDs,
+		clock:         d.Clock,
+		tools:         d.Tools,
+		blobs:         d.Blobs,
+		memory:        d.Memory,
+		cfg:           cfg,
+		persona:       persona,
+		maxTurns:      maxTurns,
+		est:           newEstimator(counter),
+		baseMaxCtx:    maxCtx,
+		baseThreshold: mg.Threshold,
+		baseModel:     cfg.Model,
 	}
+	ag.budget.Store(&budgetNow{maxCtx: maxCtx, compactAt: int(mg.Threshold*float64(maxCtx) + 0.5)})
 	ag.manage.Store(&mg)
 	ag.model.Store(cfg.Model) // 生成模型初值（/model 热切换，D32）
 	ag.think.Store(cfg.Think) // 思考三态初值（nil = 键缺失，D34）
@@ -295,14 +305,56 @@ func New(d Deps, cfg Config) (*Agent, error) {
 // setModel 切换生成模型（/model，D32）：只改模型名，请求参数其余部分不受影响。
 func (a *Agent) setModel(name string) { a.model.Store(name) }
 
+// budgetNow 当前生效的上下文预算快照（两个数一起换，读的人不会看到半新半旧）。
+type budgetNow struct {
+	maxCtx    int
+	compactAt int
+}
+
+// maxCtxNow 当前上下文预算 tokens（会话级设置可改，故每次现取）。
+func (a *Agent) maxCtxNow() int {
+	if b := a.budget.Load(); b != nil {
+		return b.maxCtx
+	}
+	return a.baseMaxCtx
+}
+
+// compactAtNow 当前自动压缩阈值 tokens（= 阈值比例 × 预算）。
+func (a *Agent) compactAtNow() int {
+	if b := a.budget.Load(); b != nil {
+		return b.compactAt
+	}
+	return int(a.baseThreshold*float64(a.baseMaxCtx) + 0.5)
+}
+
+// setBudget 会话级上下文预算与压缩阈值的热切换（CFGSC）。
+//
+// 两处一起改是有意的：阈值是「上限的比例」，只改上限不改阈值等于让会话在旧的绝对
+// token 数上压缩，而那个数可能已经超过新上限。传 0 = 那一项回落到启动值。
+// 阈值同时写进 manage 快照：压缩轨读的是 manage.Threshold，两处不同步就会出现
+// 「/context 显示的阈值与实际触发点不一样」。
+func (a *Agent) setBudget(maxCtx int, threshold float64) {
+	if maxCtx <= 0 {
+		maxCtx = a.baseMaxCtx
+	}
+	if threshold <= 0 {
+		threshold = a.baseThreshold
+	}
+	mg := a.manageConfig()
+	mg.Threshold = threshold
+	a.manage.Store(&mg)
+	a.budget.Store(&budgetNow{maxCtx: maxCtx, compactAt: int(threshold*float64(maxCtx) + 0.5)})
+}
+
 // CompactTokens 自动压缩阈值 tokens（= CompactThreshold × MaxContextTokens）；命令面据此
 // 判超长开场白（按上下文窗口的四分之一），与自动压缩用的是同一个数，不各算各的。
-func (a *Agent) CompactTokens() int { return a.compactAt }
+func (a *Agent) CompactTokens() int { return a.compactAtNow() }
 
 // LoreFacts 世界书规则（§5.17/D294）：扫描深度、预算 tokens 与上下文预算，给 /lore 展示用。
 func (a *Agent) LoreFacts() (depth, budget, maxCtx int) {
 	opt := a.cfg.Lore.withDefaults()
-	return opt.ScanDepth, int(float64(a.maxCtx) * opt.BudgetRatio), a.maxCtx
+	maxCtx = a.maxCtxNow()
+	return opt.ScanDepth, int(float64(maxCtx) * opt.BudgetRatio), maxCtx
 }
 
 // setThink 切换原生思考三态（/think，D34）：nil = 键缺失态。
@@ -553,8 +605,8 @@ func (a *Agent) UsageReport(ctx context.Context, c *conversation.Conversation) (
 	rep := UsageReport{
 		Estimate:  est,
 		Exact:     exact,
-		MaxCtx:    a.maxCtx,
-		CompactAt: a.compactAt,
+		MaxCtx:    a.maxCtxNow(),
+		CompactAt: a.compactAtNow(),
 		Ratio:     a.est.ratio,
 		Lore:      a.loreActivation(ctx, c, c.Path()),
 	}
@@ -778,15 +830,16 @@ func (a *Agent) memoryBlock(ctx context.Context, msgs []port.PromptMessage, id c
 // memoryBudget 本轮记忆段的软预算（D337 决策 6）：窗口上限减去已装配部分与输出预留，
 // 且不超过窗口的四分之一——记忆是召回材料，不该把本轮对话挤出去。0 = 不给建议。
 func (a *Agent) memoryBudget(ctx context.Context, msgs []port.PromptMessage) int {
-	if a.maxCtx <= 0 {
+	maxCtx := a.maxCtxNow()
+	if maxCtx <= 0 {
 		return 0
 	}
 	used, _ := a.est.Estimate(ctx, port.GenerateRequest{Messages: msgs})
-	left := a.maxCtx - used - a.cfg.Budget.MaxOutputTokens
+	left := maxCtx - used - a.cfg.Budget.MaxOutputTokens
 	if left <= 0 {
 		return 0
 	}
-	if limit := a.maxCtx / 4; left > limit {
+	if limit := maxCtx / 4; left > limit {
 		return limit
 	}
 	return left

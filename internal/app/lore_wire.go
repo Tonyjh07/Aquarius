@@ -111,5 +111,5 @@ func (a *Agent) loreActivation(ctx context.Context, c *conversation.Conversation
 	opt = opt.withDefaults()
 	scan := loreScanTexts(path, opt.ScanDepth)
 	expand := func(s string) string { return a.persona.ExpandLoreText(s, card.Display) }
-	return ActivateLore(card.Entries, scan, opt, a.maxCtx, expand)
+	return ActivateLore(card.Entries, scan, opt, a.maxCtxNow(), expand)
 }

@@ -18,7 +18,7 @@ var zhAgentTexts = map[string]string{
 	"model.unwired":                  "未配置模型服务（SessionDeps.Models），/model 不可用",
 	"model.switch_unwired":           "未配置模型写回（SessionDeps.ModelSwitch），/model 切换不可用",
 	"model.probe_unwired":            "未配置能力探测（SessionDeps.Prober），/model probe 不可用",
-	"model.switched":                 "已切换模型 → {model}（已写回 config，重启沿用）",
+	"model.switched":                 "已切换模型 → {model}（本会话生效，重启后仍沿用；新会话用默认值）",
 	"model.current_provider":         "当前 provider: {provider}",
 	"model.current":                  "当前模型: {model}",
 	"model.slash_bare":               "「{name}」里斜杠前那段不是已声明的 provider，整串按模型名处理（改用 provider/model 可以一次换到别家）",
@@ -64,14 +64,15 @@ var zhAgentTexts = map[string]string{
 	"model.err_probe": "探测",
 
 	// /think
+	"think.state_default":     "跟随默认",
+	"think.effort_none":       "跟随默认（不发送）",
 	"think.state":             "原生思考: {state}（/think 总开关，off 时不发 reasoning_effort 与 enable_thinking）",
 	"think.no_reasoning":      "当前模型未声明思考能力（模型服务的 caps 里没有 reasoning），整条降级链取与后为关，参数不会发送",
 	"think.effort_line":       "推理档位: {effort}（/effort；随开关发送）",
 	"think.effort_unset":      "推理档位: 未设（交服务端默认；/effort 设置）",
 	"think.usage_state":       "用法: /think [on|off]（当前 {value}）",
 	"think.already":           "原生思考已是 {state}",
-	"think.unwired":           "未配置思考持久化（SessionDeps.Thinking），/think 切换不可用",
-	"think.switched":          "原生思考已切到 {state}（已写回 config，重启沿用）",
+	"think.switched":          "原生思考已切到 {state}（本会话生效，重启后仍沿用）",
 	"think.warn_no_reasoning": "注意：当前模型未声明思考能力，参数仍不会发送。到设置窗「模型服务」里给模型加上 reasoning，或重新探测一次",
 
 	// /effort
@@ -80,9 +81,8 @@ var zhAgentTexts = map[string]string{
 	"think.effort_cleared":      "推理档位已清除",
 	"think.effort_cleared_note": "推理档位已清除（已写回 config；/think on 时不再发送 reasoning_effort）",
 	"think.effort_already":      "推理档位已是 {effort}",
-	"think.effort_unwired":      "未配置档位持久化（SessionDeps.Thinking），/effort 切换不可用",
 	"think.effort_warn":         "注意：当前模型未声明思考能力，档位不会发送（到设置窗「模型服务」里给模型加上 reasoning）",
-	"think.effort_switched":     "推理档位已切换为 {effort}（已写回 config，重启沿用；是否发送由 /think 决定）{note}",
+	"think.effort_switched":     "推理档位已切换为 {effort}（本会话生效，重启后仍沿用；是否发送由 /think 决定）{note}",
 	"think.effort_invalid":      "effort 须为 minimal|low|medium|high|off，当前 {value}",
 
 	// /summary（插入摘要）与自动压缩
@@ -115,7 +115,6 @@ var zhAgentTexts = map[string]string{
 	"agent.err_tools":              "工具清单",
 	"agent.err_commit_segment":     "提交段节点",
 	"agent.err_append_pending":     "追加待发消息",
-	"agent.err_persist":            "写回 config",
 	"agent.err_empty_conversation": "会话为空，无可生成的上下文",
 	"agent.err_no_llm":             "LLM 依赖为空",
 	"agent.err_no_presenter":       "Presenter 依赖为空",

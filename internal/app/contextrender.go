@@ -63,7 +63,7 @@ func (a *Agent) writeManage(b *strings.Builder, budget, est int) {
 		b.WriteString(i18n.Tf("session.ctx.manage_truncate",
 			"strategy", mg.Strategy, "ratio", mg.TargetRatio))
 	default:
-		b.WriteString(i18n.Tf("session.ctx.manage_compact", "at", a.compactAt))
+		b.WriteString(i18n.Tf("session.ctx.manage_compact", "at", a.compactAtNow()))
 	}
 }
 

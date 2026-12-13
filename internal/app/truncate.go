@@ -43,7 +43,8 @@ func appendTruncateNote(req *port.GenerateRequest, marks []sectionMark, omitted 
 // 返回 -1 表示裁完仍超上限：与 none 档同法中止本轮（提示而不硬发），消息留在树里。
 func (a *Agent) applyTruncate(ctx context.Context, req port.GenerateRequest, marks []sectionMark, est int, cause ...error) (port.GenerateRequest, []sectionMark, int) {
 	mg := a.manageConfig()
-	target := int(float64(a.maxCtx)*mg.TargetRatio + 0.5)
+	maxCtx := a.maxCtxNow()
+	target := int(float64(maxCtx)*mg.TargetRatio + 0.5)
 	msgs := req.Messages
 	if mg.Strategy == TruncateToolFirst {
 		limit := a.cfg.ToolOutputChars
@@ -72,9 +73,9 @@ func (a *Agent) applyTruncate(ctx context.Context, req port.GenerateRequest, mar
 	marks = appendTruncateNote(&req, marks, omitted)
 
 	ne, _ := a.est.Estimate(ctx, req)
-	if ne >= a.maxCtx {
+	if ne >= maxCtx {
 		_ = a.ui.Emit(ctx, port.NoticeEvent{
-			Text:      i18n.Tf("compact.manage.still_over", "est", ne, "max", a.maxCtx),
+			Text:      i18n.Tf("compact.manage.still_over", "est", ne, "max", maxCtx),
 			Attention: true,
 		})
 		return req, marks, -1

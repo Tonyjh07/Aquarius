@@ -22,21 +22,22 @@ var ErrContextBudgetBlocked = errors.New("agent: context budget blocked")
 // 只发提示、不改请求、不碰会话树——「不处理」的意思是程序不动内容，只把后果说清楚。
 func (a *Agent) guardBudget(ctx context.Context, est int) int {
 	mg := a.manageConfig()
-	if est >= a.maxCtx {
+	maxCtx := a.maxCtxNow()
+	if est >= maxCtx {
 		_ = a.ui.Emit(ctx, port.NoticeEvent{
-			Text:      i18n.Tf("compact.manage.blocked", "est", est, "max", a.maxCtx),
+			Text:      i18n.Tf("compact.manage.blocked", "est", est, "max", maxCtx),
 			Attention: true,
 		})
 		return -1
 	}
-	warnAt := int(float64(a.maxCtx)*mg.WarnAt + 0.5)
+	warnAt := int(float64(maxCtx)*mg.WarnAt + 0.5)
 	if est >= warnAt && a.warnOnce() {
 		pct := 0.0
-		if a.maxCtx > 0 {
-			pct = 100 * float64(est) / float64(a.maxCtx)
+		if maxCtx > 0 {
+			pct = 100 * float64(est) / float64(maxCtx)
 		}
 		_ = a.ui.Emit(ctx, port.NoticeEvent{
-			Text:      i18n.Tf("compact.manage.warn", "est", est, "max", a.maxCtx, "pct", fmt.Sprintf("%.0f", pct)),
+			Text:      i18n.Tf("compact.manage.warn", "est", est, "max", maxCtx, "pct", fmt.Sprintf("%.0f", pct)),
 			Attention: true,
 		})
 	}
@@ -120,7 +121,7 @@ func (a *Agent) autoCompact(ctx context.Context, c *conversation.Conversation, r
 	switch {
 	case err == nil:
 		_ = a.ui.Emit(ctx, port.NoticeEvent{
-			Text: i18n.Tf("compact.auto_done", "est", est, "at", a.compactAt),
+			Text: i18n.Tf("compact.auto_done", "est", est, "at", a.compactAtNow()),
 		})
 		next, nextMarks, berr := a.buildRequestTracked(ctx, c, buf)
 		if berr != nil {

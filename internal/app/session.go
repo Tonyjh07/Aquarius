@@ -216,8 +216,6 @@ type SessionDeps struct {
 	// Prober 能力探测（D174：/model probe）。model 空 = 当前模型；装配根实现
 	// （造一次性客户端 → 真请求 → 写回 config → 返回逐项结论）。nil 时该子命令报错。
 	Prober ModelProbe
-	// Thinking 思考面写回（/think 与 /effort，D34）；nil 时两条命令的有参形态报错。
-	Thinking ThinkingSettings
 	// Exporter 会话导出面（/export，§5.16）；nil 时 /export 报「本构建未接入导出面」。
 	Exporter port.SessionExporter
 	// Importer 会话导入面（/import，§5.16）；nil 时 /import 报未接入。
@@ -262,6 +260,16 @@ type SessionDeps struct {
 	FilesTTL time.Duration
 	// Blobs 附件库读侧：上传时按 doc 分片的引用取原文。nil = 不能上传（跳过服务端解析）。
 	Blobs port.AttachmentStore
+	// DefaultSettings 建会话时物化进会话级设置的那一份（CFGSC）：profile 侧解析后的
+	// 模型、推理参数、权限档、上下文预算与压缩阈值。nil = 全用内置默认。
+	DefaultSettings DefaultSettings
+	// PermCeiling 部署级权限上限（`permissions.max`）：所有会话的档位都压在这条线以下。
+	// "" = 不设上限。这是唯一必须穿透物化副本的约束——它不是同步问题，是上限问题。
+	PermCeiling perm.Level
+	// Audit 会话级设置的留痕面（kind=session）；nil = 不记。
+	Audit SessionAudit
+	// Actor / Client 留痕里的「谁改的、从哪个端」（`user` + `gui`/`tui`/`repl`）。
+	Actor, Client string
 }
 
 // CommandHandler 动态命令处理器（§6.1 扩展点 #4 / §7.3 MCP prompts）：
@@ -300,7 +308,6 @@ type Session struct {
 	owners           ModelOwners
 	modelSwitch      ModelSwitcher
 	prober           ModelProbe
-	thinking         ThinkingSettings
 	exporter         port.SessionExporter
 	importer         port.SessionImporter
 	exportsDir       string
@@ -335,6 +342,21 @@ type Session struct {
 	// （都是 atomic/单写者），**不碰 s.cur**：整树落盘必须发生在会话 goroutine 里，否则
 	// 与 Append / 压缩并发写节点表。排空点是 Handle 的 defer 与退出收尾。
 	pendingMode atomic.Pointer[string]
+	// defaultSettings 建会话时物化进 `settings` 的那一份（CFGSC）；nil = 内置默认。
+	// 是函数不是值：「跟随默认」的语义是「按现在那份」，而设置窗能在跑着的时候改 profile。
+	defaultSettings DefaultSettings
+	// permCeiling 部署级权限上限（`permissions.max`）；"" = 不设上限。
+	permCeiling perm.Level
+	// settingsLive 当前会话级设置的原子快照（CFGSC）：界面读、主循环写，与 pendingMode
+	// 同一套并发规则。落盘仍走 s.cur.Settings（只在会话 goroutine 里写）。
+	settingsLive atomic.Pointer[conversation.Settings]
+	// pendingSettings 界面热路径改设置后的待落盘值；排空点同 pendingMode。
+	pendingSettings atomic.Pointer[conversation.Settings]
+	// audit 会话级设置的留痕面（kind=session）；nil = 不记（测试与最小装配）。
+	// actor/client 是留痕里的「谁改的、从哪个端改的」——权限下放之后，这两个字段是
+	// 「这个会话为什么放行得比别人宽」能不能查到的最后一步。
+	audit         SessionAudit
+	actor, client string
 	// treeEdit 树编辑会话（D258）：非 nil 时改父只改内存、退出时统一写入磁盘；
 	// nil = 不在模式里。状态只在这里存一份，UI 经 TreeEditActive 读。
 	treeEdit *treeEditSession
@@ -479,7 +501,6 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 		owners:           d.ModelOwners,
 		modelSwitch:      d.ModelSwitch,
 		prober:           d.Prober,
-		thinking:         d.Thinking,
 		exporter:         d.Exporter,
 		importer:         d.Importer,
 		exportsDir:       d.ExportsDir,
@@ -494,6 +515,11 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 		filesPurpose:     d.FilesPurpose,
 		filesTTL:         d.FilesTTL,
 		blobs:            d.Blobs,
+		defaultSettings:  d.DefaultSettings,
+		permCeiling:      d.PermCeiling,
+		audit:            d.Audit,
+		actor:            d.Actor,
+		client:           d.Client,
 		doctor:           d.Doctor,
 		diagLint:         d.DiagramLint,
 		diagRepairOff:    d.DiagramRepairOff,
@@ -546,6 +572,9 @@ func (s *Session) restoreOrCreate(ctx context.Context) error {
 // newConversation 建会话：Root + persona 首节点（system 角色，D20），Head 落在 persona。
 func (s *Session) newConversation(title string) (*conversation.Conversation, error) {
 	c := conversation.New(s.ids.ConversationID(), title)
+	// CFGSC：把 profile 的那几项**物化**拷进来，之后不随 profile 变动。改 profile 只影响
+	// 新会话、正在跑的一个都不动——这是「不要静默影响别人的会话」的唯一自洽解。
+	c.Settings = s.settingsNow().Clone()
 	prompt, _ := s.persona.Compose() // D144/S7：人格模块树展开（@env.date = 会话创建当天）
 	if strings.TrimSpace(prompt) == "" {
 		prompt = defaultSystem
@@ -631,6 +660,10 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 	// 失败不打断输入——档位已经生效，写盘下次再试。
 	defer func() {
 		if err := s.flushPendingMode(ctx); err != nil && s.ui != nil {
+			_ = s.ui.Emit(ctx, port.ErrorEvent{Err: err})
+		}
+		// 热路径改设置的落盘点（CFGSC）：与档位同一条规则——已经生效，写盘下次再试。
+		if err := s.flushPendingSettings(ctx); err != nil && s.ui != nil {
 			_ = s.ui.Emit(ctx, port.ErrorEvent{Err: err})
 		}
 	}()

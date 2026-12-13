@@ -41,7 +41,7 @@ type Audit struct {
 // auditLine 单条审计记录（一行 JSON）。
 type auditLine struct {
 	TS    string `json:"ts"`              // RFC3339Nano（UTC）
-	Kind  string `json:"kind"`            // "llm" | "tool" | "policy" | "decide" | "secret"
+	Kind  string `json:"kind"`            // "llm" | "tool" | "policy" | "decide" | "secret" | "session"
 	Model string `json:"model,omitempty"` // kind=llm：目标模型
 	Name  string `json:"name,omitempty"`  // kind=tool/policy：工具名
 	Msgs  int    `json:"msgs,omitempty"`  // kind=llm：请求消息条数
@@ -62,6 +62,24 @@ type auditLine struct {
 	// 其余 kind 的行不长出五个零值字段——风险 0.00 与「没拿到分数」在审计里必须
 	// 可区分，`scored` 就是那道分界。
 	Decide *decideAudit `json:"decide,omitempty"`
+	// kind=session：会话级设置改了什么（CFGSC）。嵌套成对象，理由同上——其余 kind 的
+	// 行不该长出五个零值字段。
+	Session *sessionAudit `json:"session,omitempty"`
+}
+
+// sessionAudit kind=session 的载荷：哪个会话、哪个字段、从什么改到什么、谁改的。
+//
+// 只有设置项（档位、模型名、阈值），没有消息内容、没有凭证。这份记录要回答的是
+// 「这个会话为什么放行得比别人宽」——权限下放之后，这句话必须查得到。
+type sessionAudit struct {
+	ID    string `json:"id"`
+	Field string `json:"field"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
+	Actor string `json:"actor,omitempty"`
+	// Client 从哪个端改的（gui / tui / repl）：「谁改的」在单机场景下永远是自己，
+	// 有区分度的是这一列。
+	Client string `json:"client,omitempty"`
 }
 
 // decideAudit kind=decide 的载荷。
@@ -355,6 +373,16 @@ func (t *auditTool) Execute(ctx context.Context, call tool.Call) (tool.Result, e
 func (a *Audit) Secret(name, source string, ok bool, errMsg string) {
 	_ = a.record(auditLine{
 		TS: tsNow(), Kind: "secret", Name: name, Origin: source, OK: ok, Err: errMsg,
+	})
+}
+
+// SessionSetting 记一次会话级设置改动（CFGSC）：kind=session，一行一个字段。
+//
+// 按字段拆而不是整份快照：读的人要能直接看到「哪个字段动了」，而不是自己 diff 两份设置。
+func (a *Audit) SessionSetting(id, field, oldValue, newValue, actor, client string) {
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "session", Name: field, OK: true,
+		Session: &sessionAudit{ID: id, Field: field, Old: oldValue, New: newValue, Actor: actor, Client: client},
 	})
 }
 

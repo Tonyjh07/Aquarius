@@ -246,6 +246,8 @@ func runtimeCommands() []commandEntry {
 			Desc:   "cmd.permission.desc",
 			Params: levelParams,
 			Run:    (*Session).execPermission},
+		{Names: []string{"settings"}, Usage: "cmd.settings.usage", Desc: "cmd.settings.desc",
+			Run: argsOnly((*Session).execSettings)},
 		{Names: []string{"unattended"}, Usage: "cmd.unattended.usage",
 			Desc:   "cmd.unattended.desc",
 			Params: onOffParams,

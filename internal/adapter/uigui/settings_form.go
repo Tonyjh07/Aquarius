@@ -383,6 +383,10 @@ type settingsForm struct {
 	plugins port.PluginSettings
 	plug    pluginSettingsState
 
+	// 本会话页（CFGSC）：数据面是活的（每帧现取），所以状态自带一份 view 与反馈，
+	// 与上面那份 deploy 侧快照互不影响。
+	sess sessionState
+
 	snap     SettingsSnapshot // 开窗快照（保存 diff 基准 + 变更提示）
 	profiles ProfilesSnapshot // profile 区数据面（动作后刷新，D110③）
 	status   string           // 保存反馈（本 goroutine 独占；"" = 默认提示）
@@ -507,6 +511,7 @@ func newSettingsForm(u *UI) *settingsForm {
 		f.charactersSnap = u.opts.Characters() // 开窗即取一次（进入本页时帧首同款再取）
 	}
 	f.charSource.SingleLine = true
+	f.wireSession(u.opts.Session) // CFGSC：本会话页数据面（细节见 settings_session.go）
 	if u.opts.Settings == nil {
 		return f
 	}

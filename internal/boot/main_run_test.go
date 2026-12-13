@@ -20,8 +20,9 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// TestRunPermissionSwitchWritesBackConfig /permission 切换写回：其余配置键与数值类型不丢、无半截文件残留（D22）。
-func TestRunPermissionSwitchWritesBackConfig(t *testing.T) {
+// TestRunPermissionSwitchStaysInSession /permission 切换（CFGSC）：档位写进**本会话**，
+// 部署配置一个字节都不动——那条命令从前改的是全局默认，多会话下等于改别人的会话。
+func TestRunPermissionSwitchStaysInSession(t *testing.T) {
 	dir := t.TempDir()
 	cfg := `{
   "model": {"providers":[{"name":"p","base_url":"http://127.0.0.1:1","keys":[{"api_key":"secret:X"}],"models":[{"name":"m"}]}],"name":"m"},
@@ -52,8 +53,11 @@ func TestRunPermissionSwitchWritesBackConfig(t *testing.T) {
 		t.Fatalf("config 不是合法 JSON: %v\n%s", err, data)
 	}
 	perms, _ := back["permissions"].(map[string]any)
-	if perms["level"] != "permissive" {
-		t.Fatalf("level = %v, want permissive", perms["level"])
+	if perms["level"] != "strict" {
+		t.Fatalf("config 的 level 被改了: %v（会话级改动不该动部署配置）", perms["level"])
+	}
+	if got := sessionSettingsFromDisk(t, prof)["permission"]; got != "permissive" {
+		t.Fatalf("会话里的 permission = %v, want permissive", got)
 	}
 	mem, _ := back["memory"].(map[string]any)
 	if mem["dir"] != "~/.aquarius/memory" {
@@ -68,8 +72,8 @@ func TestRunPermissionSwitchWritesBackConfig(t *testing.T) {
 	}
 }
 
-// TestRunModelSwitchWritesBackConfig /model <name> 写回 model.name 并保留其余键（D32，同 /permission）。
-func TestRunModelSwitchWritesBackConfig(t *testing.T) {
+// TestRunModelSwitchStaysInSession /model <name>（CFGSC）：模型写进本会话，config 不动。
+func TestRunModelSwitchStaysInSession(t *testing.T) {
 	dir := t.TempDir()
 	cfg := `{
   "model": {"providers":[{"name":"openai-compatible","base_url":"http://127.0.0.1:1","keys":[{"api_key":"secret:X"}],"models":[{"name":"old-model"}]}],"name":"old-model"},
@@ -101,8 +105,14 @@ func TestRunModelSwitchWritesBackConfig(t *testing.T) {
 		t.Fatalf("config 不是合法 JSON: %v\n%s", err, data)
 	}
 	model, _ := back["model"].(map[string]any)
-	if model["name"] != "new-model" {
-		t.Fatalf("model.name = %v, want new-model", model["name"])
+	if model["name"] != "old-model" {
+		t.Fatalf("config 的 model.name 被改了: %v（会话级改动不该动部署配置）", model["name"])
+	}
+	// 裸名切换存的就是裸名（"仍指当前那家"），带 provider 的写法才存全名——两种都算对，
+	// 关键在「会话记住了」而 config 没变。
+	if got, _ := sessionSettingsFromDisk(t, prof)["model"].(string); got != "new-model" &&
+		got != "openai-compatible/new-model" {
+		t.Fatalf("会话里的 model = %v, want new-model", got)
 	}
 	if back["system_prompt"] != "人格不动" {
 		t.Fatalf("system_prompt 键丢失: %v", back["system_prompt"])
@@ -111,6 +121,33 @@ func TestRunModelSwitchWritesBackConfig(t *testing.T) {
 	if perms["level"] != "strict" {
 		t.Fatalf("permissions 键丢失: %v", back["permissions"])
 	}
+}
+
+// sessionSettingsFromDisk 读会话文件里的 `settings` 块（CFGSC）：命令改的是会话，
+// 断言就得看会话文件——顺带证明这块真的落盘了，而不是只在内存里。
+func sessionSettingsFromDisk(t *testing.T, prof string) map[string]any {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(prof, "conversations", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("找不到会话文件: %v %v", files, err)
+	}
+	out := map[string]any{}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("读会话文件 %s: %v", f, err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(data, &doc); err != nil {
+			t.Fatalf("会话文件不是合法 JSON: %v", err)
+		}
+		if st, ok := doc["settings"].(map[string]any); ok {
+			for k, v := range st {
+				out[k] = v
+			}
+		}
+	}
+	return out
 }
 
 // TestRunRejectsInvalidPermissionLevel 非法 permissions.level 启动即报因。

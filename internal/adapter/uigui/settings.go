@@ -619,6 +619,7 @@ func capLabels() []string {
 // pageConstCount 与注册表长度的等式由测试锁住，两处漏一处就响亮失败。
 const (
 	pageGeneral    = iota // 常规：Profile 区 / 欢迎引导 / 权限等级 / 外观与呼出 / 输出
+	pageSession           // 本会话：七项会话级设置（CFGSC）——立即生效、只影响本会话
 	pageModel             // 模型：当前模型名 / 原生思考与推理档位 / 降级链（D176 规则一）
 	pageProviders         // 模型服务：provider 编辑区（协议 / 端点 / 密钥池 / 模型能力表；D176）
 	pageSecrets           // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（S9-6b/D161）

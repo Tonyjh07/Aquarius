@@ -37,6 +37,8 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolrun"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/inhistory"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
@@ -340,6 +342,12 @@ type wiring struct {
 	cfg         *fileConfig
 	primary     *providerConfig
 	lvl         *levelHolder // 权限档活值（唯一事实源，D331）
+	defLevel    *levelHolder // 部署默认档（CFGSC：新会话的初值，不被会话覆盖）
+	// settingsDefault 建会话时物化的那一份（CFGSC）：启动期算好，运行期只有权限档与
+	// 无人值守两项会从 holder 现取（设置窗能在跑着的时候改它们）。
+	settingsDefault conversation.Settings
+	// permCeiling 部署级档位上限（CFGSC）；"" = 不设上限。
+	permCeiling perm.Level
 	policy      *policyHolder
 	unattended  *unattendedHolder
 	persist     *cfgWriter
@@ -600,6 +608,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return w.abort("%v", err)
 	}
+	if err := w.prepareSessionSettings(manage); err != nil { // CFGSC：物化那份 + 部署上限
+		return w.abort("%v", err)
+	}
 	w.stage("decorators")
 	agent, err := app.New(
 		app.Deps{
@@ -664,9 +675,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 	w.sessPtr.Store(w.sess) // D80/§7.5：会话就绪后发布只读树视图（UI 侧分叉条数据面）
-	// 退出前把热路径切档落盘（MODE-4）：chip 只攒待写值，这里是最后一道保险。
-	// 写失败也照常退出——收尾不该拦住进程结束。
-	defer func() { _ = w.sess.FlushMode(context.Background()) }()
+	// 退出前把热路径攒下的值落盘（MODE-4 的切档 + CFGSC 的会话设置）：界面只攒待写值，
+	// 这里是最后一道保险。写失败也照常退出——收尾不该拦住进程结束。
+	defer w.flushHotState()
 
 	// 插件宿主启动（发现 + 授权 + 连接，软启动：单插件失败只记状态）；
 	// 退出时优雅关闭（§6.4 #4）。OnChange 已在 Start 内把工具/动态命令同步到位。
@@ -761,9 +772,13 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 			t1:  tierOneAdmin{w: w},
 		},
 		Models:           modelCatalog{w: w},
+		DefaultSettings:  w.defaultSettings,  // CFGSC：建会话时物化的那一份（现取，权限档会变）
+		PermCeiling:      w.permCeiling,      // 部署上限：会话档位压在这条线以下
+		Audit:            sessionAudit{w: w}, // kind=session：会话级设置改动的留痕
+		Actor:            auditActor,
+		Client:           auditClient(w),
 		ModelOwners:      modelOwnersOf(w.cfg.Model), // USAGEUI：模型 → provider 的离线映射
 		ModelSwitch:      modelCatalog{w: w},
-		Thinking:         thinkSettings{w: w},
 		Exporter:         w.exchange,
 		Importer:         w.exchange,
 		ExportsDir:       filepath.Join(w.profileDir, "exports"),
@@ -783,6 +798,16 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		FilesPurpose:     filesPurpose, // 空 = 不上传
 		FilesTTL:         filesTTL,     // 0 = 服务端不过期
 	}
+}
+
+// defaultSettings 见 sessionsettings.go——放在这里只是把「装配根给内核什么」收在一处。
+
+// auditClient 留痕里的「从哪个端改的」（gui / tui / repl）。
+func auditClient(w *wiring) string {
+	if w.cfg == nil {
+		return ""
+	}
+	return w.cfg.UI.Kind
 }
 
 // mainLoop 是 run() 的主输入循环。抽出来只搬循环本身：装配期登记的 defer 全部留在

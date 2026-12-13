@@ -3,7 +3,6 @@ package i18n
 // enErrTexts 错误链上的模块包装短语：与 zh_err.go 同 key、同顺序、同占位符名。
 var enErrTexts = map[string]string{
 	"err.save_conversation": "save conversation",
-	"err.write_config":      "write back to config",
 	"err.open_memory":       "open memory file",
 	"err.estimate_usage":    "estimate usage",
 	"err.cost_list":         "list conversations",

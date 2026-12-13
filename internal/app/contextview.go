@@ -190,8 +190,8 @@ func (a *Agent) reportFrom(ctx context.Context, req port.GenerateRequest, marks 
 	rep := ContextReport{
 		Model:     req.Model,
 		Params:    paramsSummary(req.Params),
-		Budget:    a.maxCtx,
-		CompactAt: a.compactAt,
+		Budget:    a.maxCtxNow(),
+		CompactAt: a.compactAtNow(),
 		Tools:     len(req.Tools),
 		ToolTok:   estimateTools(req.Tools),
 		Last:      last,

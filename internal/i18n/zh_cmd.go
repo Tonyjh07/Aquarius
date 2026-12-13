@@ -207,6 +207,10 @@ var zhCmdTexts = map[string]string{
 	"cmd.unattended.desc":  "无人值守：越界操作当场拒绝并说明、不再等人确认（权限等级不变；无参 = 切换）",
 	"cmd.unattended.usage": "[on|off]",
 
+	// /settings（CFGSC）
+	"cmd.settings.desc":  "查看或改本会话的设置：模型、推理参数、权限档、上下文预算（只影响这一个会话）",
+	"cmd.settings.usage": "[reset <字段|all> | budget <tokens|default> | compact <百分比|default>]",
+
 	// /memory
 	"cmd.memory.desc":    "用系统编辑器打开记忆文件（缺省为全局 memories.md）",
 	"cmd.memory.usage":   "[会话 ID]",

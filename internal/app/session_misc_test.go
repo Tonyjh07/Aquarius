@@ -194,8 +194,12 @@ func TestSessionPermissionCommand(t *testing.T) {
 	if err != nil || !strings.Contains(out, "permissive") {
 		t.Fatalf("switch = %q, %v", out, err)
 	}
-	if len(perms.levels) != 1 || perms.levels[0] != perm.Permissive {
-		t.Fatalf("persisted = %v, want [permissive]", perms.levels)
+	// CFGSC：档位落在**本会话**，不再写 config（perms.levels 记的是 config 写回）。
+	if got := s.Current().Settings.Permission; got != string(perm.Permissive) || perms.live != perm.Permissive {
+		t.Fatalf("session permission = %q, live = %q, want permissive", got, perms.live)
+	}
+	if len(perms.levels) != 0 {
+		t.Fatalf("会话级改档不该写 config: %v", perms.levels)
 	}
 	out, _ = s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "permission"}})
 	if !strings.Contains(out, "* permissive") {
@@ -205,8 +209,8 @@ func TestSessionPermissionCommand(t *testing.T) {
 	if _, err := s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "permission", Args: []string{"permissive"}}}); err != nil {
 		t.Fatalf("same level: %v", err)
 	}
-	if len(perms.levels) != 1 {
-		t.Fatalf("persisted = %v, want 不重复写回", perms.levels)
+	if len(perms.levels) != 0 {
+		t.Fatalf("会话级改档不该写 config: %v", perms.levels)
 	}
 
 	// 无持久化回调时拒绝切换。
@@ -245,8 +249,11 @@ func TestSessionUnattendedCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("toggle on: %v", err)
 	}
-	if !perms.unattended || len(perms.unattend) != 1 || !perms.unattend[0] {
-		t.Fatalf("切换后 on=%v persisted=%v", perms.unattended, perms.unattend)
+	if st := s.Current().Settings; !perms.unattended || st.Unattended == nil || !*st.Unattended {
+		t.Fatalf("切换后 on=%v session=%v", perms.unattended, st.Unattended)
+	}
+	if len(perms.unattend) != 0 {
+		t.Fatalf("会话级开关不该写 config: %v", perms.unattend)
 	}
 	// 开启回执是整段文案（含与 -yes 的反向关系），整句核对。
 	if want := i18n.T("session.unattended.on"); !strings.Contains(out, want) {
@@ -257,13 +264,13 @@ func TestSessionUnattendedCommand(t *testing.T) {
 	if _, err := run("on"); err != nil {
 		t.Fatalf("set on: %v", err)
 	}
-	if len(perms.unattend) != 1 {
-		t.Fatalf("同值不应重复写回: %v", perms.unattend)
+	if len(perms.unattend) != 0 {
+		t.Fatalf("会话级开关不该写 config: %v", perms.unattend)
 	}
 	// 显式关闭。
 	out, err = run("off")
-	if err != nil || perms.unattended || len(perms.unattend) != 2 || perms.unattend[1] {
-		t.Fatalf("off = %q, %v, on=%v persisted=%v", out, err, perms.unattended, perms.unattend)
+	if st := s.Current().Settings; err != nil || perms.unattended || st.Unattended == nil || *st.Unattended {
+		t.Fatalf("off = %q, %v, on=%v", out, err, perms.unattended)
 	}
 	if want := i18n.T("session.unattended.off"); !strings.Contains(out, want) {
 		t.Fatalf("关闭回执缺 %q: %q", want, out)
@@ -276,7 +283,7 @@ func TestSessionUnattendedCommand(t *testing.T) {
 	if want := i18n.Tf("session.unattended.already", "state", i18n.T("common.off")); !strings.Contains(out, want) {
 		t.Fatalf("同值时回执应说明已是该状态: want %q, got %q", want, out)
 	}
-	if perms.unattended || len(perms.unattend) != 2 {
+	if perms.unattended || len(perms.unattend) != 0 {
 		t.Fatalf("同值不应写回: on=%v persisted=%v", perms.unattended, perms.unattend)
 	}
 	if _, err := run("maybe"); err == nil {

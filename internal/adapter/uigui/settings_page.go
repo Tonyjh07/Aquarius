@@ -61,6 +61,7 @@ type fillPage interface {
 // 本表次序由 TestSettingsPageNamesContract 锁定。
 var settingsPages = []settingsPage{
 	generalPage{},    // 常规：Profile 区 / 欢迎引导 / 权限等级 / 外观与呼出 / 输出
+	sessionPage{},    // 本会话：七项会话级设置（CFGSC）——立即生效、只影响本会话
 	modelPage{},      // 模型：当前模型名 / 原生思考与推理档位 / 有序降级链（D176 规则一）
 	providersPage{},  // 模型服务：provider 管理（协议/端点/密钥池/模型能力表；D176 规则二）
 	secretsPage{},    // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（S9-6b/D161）

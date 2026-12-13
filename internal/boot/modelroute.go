@@ -156,14 +156,14 @@ func (w *wiring) currentRun() modelRun {
 	return modelRun{Provider: w.cfg.Model.primaryName(), Model: w.cfg.Model.Name}
 }
 
-// switchModel 模型切换的唯一写回点：解析引用 → 校验 → 写盘 → 切运行态。
+// resolveModel 模型切换的第一步：解析引用 → 校验 → 给出「请求该发到哪」。
 //
-// 顺序是有意的：先写盘再切运行态，写失败时请求还发在老地方（与 /permission 同一套
-// 「写回失败不动运行态」）。一次 persistConfig 同时写 primary 与 name，不会留下
-// 「主家换了、模型名还指着旧家」的半个状态。
+// **不写盘**（CFGSC）：会话内切模型只改会话文件，config 那份是「新会话的初值」。
+// 调用方拿返回值去落盘会话、再用 setRunModel 切运行态——顺序反过来会留下「界面上
+// 改了、请求还发在原来那家」的半个状态。
 //
 // 返回的引用里 Provider 空 = 这次只给了裸名（调用方据此提示「斜杠没被当成 provider」）。
-func (w *wiring) switchModel(raw string) (port.ModelRef, error) {
+func (w *wiring) resolveModel(raw string) (port.ModelRef, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return port.ModelRef{}, errors.New(i18n.T("usage.model"))
@@ -174,10 +174,6 @@ func (w *wiring) switchModel(raw string) (port.ModelRef, error) {
 		// 请求带着这家的模型名发到当前那家去。
 		return port.ModelRef{}, errors.New(i18n.Tf("model.err_provider_unavailable", "provider", provider))
 	}
-	if err := w.persist.persistModelRef(provider, model); err != nil {
-		return port.ModelRef{}, err
-	}
-	w.setRunModel(provider, model)
 	return ref(provider, model), nil
 }
 

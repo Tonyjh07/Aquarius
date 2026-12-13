@@ -221,7 +221,8 @@ func rowInCard(k rowKind) bool {
 		rowAboutHero, rowAboutNote, rowAboutStatus,
 		rowLogNote, rowLogEmpty, rowLogAction, rowLogStatus,
 		rowStorageNote, rowStorageHeld, rowStorageEmpty, rowStorageTruncated, rowStorageAction,
-		rowStorageConfirm, rowStorageStatus:
+		rowStorageConfirm, rowStorageStatus,
+		rowSessNote, rowSessCeiling, rowSessStatus:
 		return false
 	}
 	return true

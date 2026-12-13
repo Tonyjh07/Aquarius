@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-13 @ 931601c -->
+<!-- docs-sync: 2026-12-13 @ 2a05a9f -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2696,6 +2696,57 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
   让退出码也非零，定时体检迟早被关掉。
 - **不写盘、不进快照、不进会话树**：一项也不改，跑多少遍只有结论随环境变。命令行入口因此
   也不写根指针：首次运行时按 `default` 查，查到什么报什么。
+
+### 7.15 会话级设置（CFGSC，D398）
+
+三层配置里**会话**那一层：模型与推理参数、上下文与压缩阈值、放行与确认策略。改它的三条
+规则（物化、只改自己、天花板是硬的）见 [configuration.md](configuration.md#会话级设置会话-json-的-settings-块)，
+本节只记形状与端口。
+
+**存储形状**（`internal/domain/conversation.Settings`，会话 JSON 顶层 `settings` 块）：
+
+| 字段 | 意思 | 零值 |
+|---|---|---|
+| `model` | 模型名（`provider/model` 或裸名） | 跟随部署 |
+| `think` | 原生思考（`*bool`：键缺失 = 跟随） | 跟随部署 |
+| `effort` | 推理档位 `minimal\|low\|medium\|high` | 跟随部署 |
+| `permission` | 权限档规范值 | 跟随部署 |
+| `unattended` | 无人值守（`*bool`） | 跟随部署 |
+| `max_context_tokens` | 上下文上限 | 跟随部署 |
+| `compact_threshold` | 压缩阈值比例 | 跟随部署 |
+
+- **零值即「跟随」**，整块用 `omitzero`：磁盘上没有 `settings` 这个键 = 这个会话没有自己的
+  设置。老会话文件因此天然兼容，wire 版本不升。两个布尔用指针，是为了把「显式关」与
+  「没设」分开——否则 `think: false` 与缺键会被读成同一件事。
+- **物化**：`newConversation` 把部署那一份整份拷进新会话（`DefaultSettings()` 现取）。稀疏
+  覆盖看着省，代价是「改一次 profile 就静默改了所有在跑的会话」。
+
+**端口**（内核侧 `internal/app/settings.go`）：
+
+- `EffectiveSettings()`：生效值 + 七项来源 + `PermCeiling`。**值是裁决之后的**（权限已过上限、
+  预算已按「只能收紧」裁过）——只报请求值会让用户以为设置没生效。
+- `SettingsNow()`：会话自己那份（未解析）。控制面要显示「用户设的是哪一档」，与生效值可能
+  不同（被上限压下来时），两者不能混。
+- `SetSessionSettings(ctx, patch)`：先落盘再生效，写不进去就把值改回去。
+- `SetSessionSettingsHot(patch)`：界面侧热路径——立即生效，落盘交给会话 goroutine
+  （整树 `Save` 不能跨 goroutine，与 `SetModeHot` 同一条规则）；退出与轮末各有一个排空点
+  （`FlushSettings` 由装配根在退出前调用）。
+- `DefaultSettings func() conversation.Settings`、`PermCeiling perm.Level`、
+  `SessionAudit`：三件都由装配根给——app 不认识它们从哪来。
+
+**界面端口**（`internal/adapter/uigui`，消费方定义）：`SessionSettingsAdmin{View, Patch}`，
+数据面 `SessionSettingsView` 是「控制值 + 已经取好词的来源说明」，写入 `SessionSettingsPatch`
+七项全指针、数值两项用文本承载（空 = 跟随默认，解析与范围校验在内核）。
+
+**并发**：读走 `atomic.Pointer[conversation.Settings]` 快照（界面 goroutine 与主循环同时存在），
+`conversation.Settings` 字段只在会话 goroutine 里写；`adopt()` 是切会话时把旋钮一起带过来的
+唯一挂点（`s.cur = c` 散在十几处）。
+
+**审计**（`kind=session`）：一行一个字段，记会话 ID、字段名、旧值、新值、`actor`、`client`；
+值没真变就不发。权限下放之后，这是「这个会话为什么放行得比别人宽」的唯一依据。
+
+**命令面**：`/settings`（报告 / `reset` / `budget` / `compact`）与 `/model`、`/think`、
+`/effort`、`/permission`、`/unattended` 全部改成本会话优先——不再写 config。
 
 ## 9. 权限与安全模型
 

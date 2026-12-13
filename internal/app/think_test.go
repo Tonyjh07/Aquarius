@@ -17,14 +17,11 @@ func thinkCmd(t *testing.T, s *Session, name string, args ...string) (string, er
 	return s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: name, Args: args}})
 }
 
-// TestSessionThinkEffortCommands /think /effort（D34）：无参显示、切换写回、
-// 重复短路、写回失败不动运行态、未配置持久化报错、effort 枚举校验、/help 收录。
+// TestSessionThinkEffortCommands /think /effort（D34 / CFGSC）：无参显示、切换写进
+// **本会话**（不写 config）、重复短路、落盘失败不动运行态、effort 枚举校验、/help 收录。
 func TestSessionThinkEffortCommands(t *testing.T) {
 	store := newMemStore()
 	s, _, _ := newTestSession(t, store)
-	think := &fakeThinking{}
-	s.thinking = think
-	thinks, efforts := &think.thinks, &think.efforts
 
 	// 无参：缺省开、档位未设。
 	out, err := thinkCmd(t, s, "think")
@@ -37,39 +34,36 @@ func TestSessionThinkEffortCommands(t *testing.T) {
 		t.Fatalf("effort report = %q, %v", out, err)
 	}
 
-	// 非法参数拒绝且不写回。
+	// 非法参数拒绝且不动会话设置。
 	if _, err := thinkCmd(t, s, "think", "maybe"); err == nil {
 		t.Fatal("非法 think 参数应报错")
 	}
 	if _, err := thinkCmd(t, s, "effort", "ultra"); err == nil {
 		t.Fatal("非法 effort 档位应报错")
 	}
-	if len(*thinks) != 0 || len(*efforts) != 0 {
-		t.Fatalf("非法参数不应写回: %v %v", *thinks, *efforts)
+	if st := s.Current().Settings; st.Think != nil || st.Effort != "" {
+		t.Fatalf("非法参数不应改设置: %+v", st)
 	}
 
-	// /effort 切换 + 短路。
+	// /effort 切换 + 短路：值落在会话里，不是 config。
 	out, err = thinkCmd(t, s, "effort", "HIGH")
 	if err != nil || !strings.Contains(out, "high") {
 		t.Fatalf("effort switch = %q, %v", out, err)
 	}
-	if len(*efforts) != 1 || (*efforts)[0] != "high" || s.agent.Effort() != "high" {
-		t.Fatalf("efforts = %v, agent = %q", *efforts, s.agent.Effort())
+	if s.agent.Effort() != "high" || s.Current().Settings.Effort != "high" {
+		t.Fatalf("agent = %q, session = %q", s.agent.Effort(), s.Current().Settings.Effort)
 	}
 	if out, err = thinkCmd(t, s, "effort", "high"); err != nil || out != i18n.Tf("think.effort_already", "effort", "high") {
 		t.Fatalf("重复档位应短路: %q, %v", out, err)
 	}
-	if len(*efforts) != 1 {
-		t.Fatalf("efforts = %v, want 不重复写回", *efforts)
-	}
 
-	// /think off：写回 + 热切；报告反映关态且不再列档位行。
+	// /think off：落进会话 + 热切；报告反映关态且不再列档位行。
 	out, err = thinkCmd(t, s, "think", "off")
 	if err != nil || !strings.Contains(out, "off") {
 		t.Fatalf("think off = %q, %v", out, err)
 	}
-	if len(*thinks) != 1 || (*thinks)[0] || s.agent.ThinkOn() {
-		t.Fatalf("thinks = %v, agent on = %v", *thinks, s.agent.ThinkOn())
+	if st := s.Current().Settings; st.Think == nil || *st.Think || s.agent.ThinkOn() {
+		t.Fatalf("session think = %v, agent on = %v", st.Think, s.agent.ThinkOn())
 	}
 	out, _ = thinkCmd(t, s, "think")
 	if want := i18n.Tf("think.state", "state", onOff(false)); out != want {
@@ -78,36 +72,25 @@ func TestSessionThinkEffortCommands(t *testing.T) {
 	if out, err = thinkCmd(t, s, "think", "off"); err != nil || out != i18n.Tf("think.already", "state", "off") {
 		t.Fatalf("重复开关应短路: %q, %v", out, err)
 	}
-	if len(*thinks) != 1 {
-		t.Fatalf("thinks = %v, want 不重复写回", *thinks)
-	}
 
 	// /think on 恢复。
 	if _, err = thinkCmd(t, s, "think", "on"); err != nil {
 		t.Fatalf("think on: %v", err)
 	}
-	if len(*thinks) != 2 || !(*thinks)[1] || !s.agent.ThinkOn() {
-		t.Fatalf("thinks = %v", *thinks)
+	if st := s.Current().Settings; st.Think == nil || !*st.Think || !s.agent.ThinkOn() {
+		t.Fatalf("session think = %v, agent on = %v", st.Think, s.agent.ThinkOn())
 	}
 
-	// 写回失败：报错且运行态不动（同 /permission 规则）。
+	// 落盘失败：报错且运行态不动（同 /permission 规则）。
 	s2, _, _ := newTestSession(t, newMemStore())
-	s2.thinking = &fakeThinking{err: errors.New("disk full")}
+	s2.store.(*memStore).err = errors.New("disk full")
 	if _, err := thinkCmd(t, s2, "think", "off"); err == nil || !strings.Contains(err.Error(), "disk full") {
-		t.Fatalf("err = %v, want 写回失败上抛", err)
+		t.Fatalf("err = %v, want 落盘失败上抛", err)
 	}
 	if !s2.agent.ThinkOn() {
-		t.Fatal("写回失败不应切运行态")
+		t.Fatal("落盘失败不应切运行态")
 	}
-
-	// 未配置持久化：拒绝切换。
-	s3, _, _ := newTestSession(t, newMemStore())
-	if _, err := thinkCmd(t, s3, "think", "off"); err == nil || !strings.Contains(err.Error(), i18n.T("think.unwired")) {
-		t.Fatalf("err = %v, want 未配置报错", err)
-	}
-	if _, err := thinkCmd(t, s3, "effort", "low"); err == nil || !strings.Contains(err.Error(), i18n.T("think.effort_unwired")) {
-		t.Fatalf("err = %v, want 未配置报错", err)
-	}
+	s2.store.(*memStore).err = nil
 
 	// /help 收录。
 	help, err := thinkCmd(t, s, "help")
@@ -121,9 +104,6 @@ func TestSessionThinkEffortCommands(t *testing.T) {
 func TestThinkEffortWithoutReasoningCaps(t *testing.T) {
 	s, _, _ := newTestSession(t, newMemStore())
 	s.models = &fakeModels{status: ModelStatus{Caps: capsPtr(port.ModelCaps{Tools: true, Vision: true})}}
-	think := &fakeThinking{}
-	s.thinking = think
-	thinks := &think.thinks
 
 	// 无参显示：状态照常，但明确写出未声明思考能力。
 	out, err := thinkCmd(t, s, "think")
@@ -137,7 +117,7 @@ func TestThinkEffortWithoutReasoningCaps(t *testing.T) {
 		t.Fatalf("能力缺失时不该再列档位: %q", out)
 	}
 
-	// /think off→on 仍可切换（配置照写），但切到 on 要提示不会发送。
+	// /think off→on 仍可切换（会话照写），但切到 on 要提示不会发送。
 	if _, err := thinkCmd(t, s, "think", "off"); err != nil {
 		t.Fatalf("think off: %v", err)
 	}
@@ -145,8 +125,8 @@ func TestThinkEffortWithoutReasoningCaps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("think on: %v", err)
 	}
-	if len(*thinks) != 2 || !(*thinks)[1] {
-		t.Fatalf("thinks = %v, want 照常写回", *thinks)
+	if st := s.Current().Settings; st.Think == nil || !*st.Think {
+		t.Fatalf("session think = %v, want on", st.Think)
 	}
 	if !strings.Contains(out, i18n.T("think.warn_no_reasoning")) {
 		t.Fatalf("切到 on 应提示不会发送: %q", out)
@@ -157,7 +137,6 @@ func TestThinkEffortWithoutReasoningCaps(t *testing.T) {
 func TestEffortWithoutReasoningCaps(t *testing.T) {
 	s, _, _ := newTestSession(t, newMemStore())
 	s.models = &fakeModels{status: ModelStatus{Caps: capsPtr(port.ModelCaps{Tools: true})}}
-	s.thinking = &fakeThinking{}
 	out, err := thinkCmd(t, s, "effort", "high")
 	if err != nil {
 		t.Fatalf("effort: %v", err)

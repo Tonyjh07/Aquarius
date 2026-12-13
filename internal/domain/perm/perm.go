@@ -51,6 +51,37 @@ func Parse(s string) (Level, error) {
 // String 实现 fmt.Stringer。
 func (l Level) String() string { return string(l) }
 
+// Rank 档位的宽窄序号（Levels 下标，越大越宽）；词表外的值返回 -1。
+//
+// 部署上限的裁决要比较两个档位谁更宽，而这个比较不能靠字符串——`perm.Levels` 的
+// 声明顺序就是「从最严到最宽」，把它变成函数，比较规则就只有一处。
+func Rank(l Level) int {
+	for i, x := range Levels {
+		if x == l {
+			return i
+		}
+	}
+	return -1
+}
+
+// Narrower 取两个档位里更严的那个（上限裁决用）。任一侧不认识时取另一侧；
+// 两侧都不认识返回 DefaultLevel——宁可落到默认档，也不把解析失败当成「不设限」。
+func Narrower(a, b Level) Level {
+	ra, rb := Rank(a), Rank(b)
+	switch {
+	case ra < 0 && rb < 0:
+		return DefaultLevel
+	case ra < 0:
+		return b
+	case rb < 0:
+		return a
+	case ra <= rb:
+		return a
+	default:
+		return b
+	}
+}
+
 // Op 文件操作类型。
 type Op int
 

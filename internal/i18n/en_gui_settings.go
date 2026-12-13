@@ -5,6 +5,7 @@ var enGuiSettingsTexts = map[string]string{
 
 	// 设置窗导航页名
 	"ui.settings.page.general":    "General",
+	"ui.settings.page.session":    "This session",
 	"ui.settings.page.model":      "Model",
 	"ui.settings.page.providers":  "Providers",
 	"ui.settings.page.secrets":    "Secrets",

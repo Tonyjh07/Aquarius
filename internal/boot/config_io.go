@@ -430,6 +430,9 @@ type cfgWriter struct {
 	path       string
 	lvl        *levelHolder
 	unattended *unattendedHolder
+	// defLevel 部署默认档（= config 里那个值，与活等级分开）：活等级会被会话级的
+	// 档位覆盖，而「新会话的默认档」「跟随默认」要读的始终是部署这一份。
+	defLevel *levelHolder
 }
 
 // persistLevel 实现 /permission 写回 config（D22）：运行态**先**切，再写盘（D331）。
@@ -439,6 +442,9 @@ type cfgWriter struct {
 // 判定；调用方据返回值把这一点说清楚。
 func (c *cfgWriter) persistLevel(l perm.Level) error {
 	c.lvl.Set(l) // 工具链的活等级（D22 执行接入）：先切，下一次判定立刻用新档
+	if c.defLevel != nil {
+		c.defLevel.Set(l) // 部署默认档同步：之后新建的会话物化的就是新值
+	}
 	return persistConfig(c.path, func(generic map[string]any) {
 		perms, _ := generic["permissions"].(map[string]any)
 		if perms == nil {

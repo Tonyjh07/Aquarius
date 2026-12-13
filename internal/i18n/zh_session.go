@@ -11,6 +11,34 @@ var zhSessionTexts = map[string]string{
 	"common.on":  "开",
 	"common.off": "关",
 
+	// /settings（CFGSC）：七项生效值与来源、恢复默认、两个没有专属命令的数值。
+	"usage.settings":                   "用法: /settings [reset <字段|all> | budget <tokens|default> | compact <百分比|default>]",
+	"usage.settings_reset":             "用法: /settings reset <model|think|effort|permission|unattended|budget|compact|all>",
+	"usage.settings_budget":            "用法: /settings budget <tokens|default>",
+	"usage.settings_compact":           "用法: /settings compact <百分比|default>",
+	"session.settings.head":            "本会话设置（只影响这一个会话；改完立即生效）:",
+	"session.settings.name.model":      "模型",
+	"session.settings.name.think":      "原生思考",
+	"session.settings.name.effort":     "推理档位",
+	"session.settings.name.permission": "权限等级",
+	"session.settings.name.unattended": "无人值守",
+	"session.settings.name.budget":     "上下文上限",
+	"session.settings.name.compact":    "压缩阈值",
+	"session.settings.source.session":  "本会话",
+	"session.settings.source.default":  "默认",
+	"session.settings.ceiling":         "部署上限: {level}（会话档位压在这条线以下）",
+	"session.settings.reset_all":       "已把本会话的设置全部恢复为跟随默认",
+	"session.settings.reset_done":      "已把 {field} 恢复为跟随默认",
+	"session.settings.reset_unknown":   "没有这个字段: {field}（可用: {fields}）",
+	"session.settings.budget_set":      "本会话上下文上限: {value} tokens",
+	"session.settings.budget_clamped":  "本会话上下文上限: {value} tokens（只能收紧；请求值超过部署上限的部分已压回）",
+	"session.settings.compact_set":     "本会话压缩阈值: {value}",
+	"session.settings.err.tokens":      "token 数必须是正整数: {value}",
+	"session.settings.err.pct":         "百分比必须在 0 与 100 之间: {value}",
+	"session.settings.err.negative":    "数值不能为负",
+	"session.settings.err.threshold":   "压缩阈值必须在 0 与 1 之间: {value}",
+	"session.settings.pct":             "{n}%",
+
 	// /compact
 	"session.compact.nothing":  "无需压缩：摘要之上没有新的历史",
 	"session.compact.canceled": "已取消压缩（会话未改动）",
@@ -22,15 +50,16 @@ var zhSessionTexts = map[string]string{
 	"usage.unattended":               "用法: /unattended [on|off]",
 	"session.unattended.usage_state": "用法: /unattended [on|off]（当前 {state}）",
 	"session.unattended.already":     "无人值守已是 {state}",
-	"session.unattended.off":         "无人值守已关闭（越界操作恢复逐次确认；已写回 config）",
-	"session.unattended.on": "无人值守已开启（已写回 config，工具调用立即生效）\n" +
+	"session.unattended.off":         "无人值守已关闭（越界操作恢复逐次确认；只影响本会话）",
+	"session.unattended.on": "无人值守已开启（本会话立即生效）\n" +
 		"权限边界不变：模型发起的越界操作会被当场拒绝并说明，不再弹确认等人；" +
 		"你自己输入的命令（删除会话等）与插件授权照常询问。与 -yes 相反——那个是自动放行。",
 
 	// /permission
 	"usage.permission":                    "用法: /permission [read-only|strict|permissive|full-access]",
 	"session.permission.already":          "权限等级已是 {level}",
-	"session.permission.switched":         "权限等级已切换为 {level}（已写回 config；工具调用立即生效）",
+	"session.permission.switched":         "权限等级已切换为 {level}（本会话立即生效，重启后仍沿用）",
+	"session.permission.clamped":          "权限等级已请求为 {want}，但部署上限是 {max}，本会话按 {level} 生效",
 	"session.permission.switched_unsaved": "权限等级已切换为 {level}（工具调用立即生效，但写回 config 失败：{err}——重启后回到原档）",
 	"session.permission.head":             "当前权限等级: {level}（默认 strict）",
 	"session.permission.sandbox":          "特权目录: {path}",

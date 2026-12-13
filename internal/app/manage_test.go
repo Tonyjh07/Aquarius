@@ -241,7 +241,7 @@ func TestContextManageLine(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return rendered{a.renderContextSummary(rep), rep, a.compactAt}
+		return rendered{a.renderContextSummary(rep), rep, a.compactAtNow()}
 	}
 	none := render(ManageNone)
 	for _, want := range []string{

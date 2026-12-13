@@ -113,6 +113,9 @@ type Conversation struct {
 	// 元数据不是节点——不进水位、不被压缩吸收、不随分支/回滚变化；切档不产生消息，
 	// 也不改 UpdatedAt 以外的东西（保存走整树写盘，与 /tag /pin 同规则）。
 	Mode string
+	// Settings 会话级设置（CFGSC）：模型与推理参数、上下文与压缩阈值、放行与确认策略。
+	// 零值 = 全部跟随 profile（建会话时物化一份，之后独立演化）。同样是元数据不是节点。
+	Settings Settings
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

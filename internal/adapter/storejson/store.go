@@ -494,7 +494,10 @@ type wireTree struct {
 	Pinned bool     `json:"pinned,omitempty"`
 	// Mode 本会话的工作档位（MODE-3，a/b/c）。缺键 = 从未切过，装配时用启动默认档；
 	// 同样是元数据，旧文件读进来天然兼容。
-	Mode        string                                              `json:"mode,omitempty"`
+	Mode string `json:"mode,omitempty"`
+	// Settings 会话级设置（CFGSC）。缺键即零值 = 全部跟随 profile：旧文件天然兼容，
+	// 不升 wire 版本。字段名与 config 侧同名，读文件的人不必再对照一份映射表。
+	Settings    wireSettings                                        `json:"settings,omitzero"`
 	Nodes       map[conversation.MessageID]wireNode                 `json:"nodes"`
 	Children    map[conversation.MessageID][]conversation.MessageID `json:"children"`
 	RevisedFrom map[conversation.MessageID]conversation.MessageID   `json:"revised_from"`
@@ -503,6 +506,18 @@ type wireTree struct {
 	Detached  []wireDetachment `json:"detached,omitempty"`
 	CreatedAt time.Time        `json:"created_at"`
 	UpdatedAt time.Time        `json:"updated_at"`
+}
+
+// wireSettings 会话级设置（CFGSC）。每项都可缺：缺键与零值同义（跟随 profile），
+// 所以「老会话」与「新会话但没改过这项」在读侧完全同形。
+type wireSettings struct {
+	Model            string  `json:"model,omitempty"`
+	Think            *bool   `json:"think,omitempty"`
+	Effort           string  `json:"effort,omitempty"`
+	Permission       string  `json:"permission,omitempty"`
+	Unattended       *bool   `json:"unattended,omitempty"`
+	MaxContextTokens int     `json:"max_context_tokens,omitempty"`
+	CompactThreshold float64 `json:"compact_threshold,omitempty"`
 }
 
 // wireDetachment 一条溯源路牌。Kind 用字符串：磁盘上要能读懂，
@@ -525,6 +540,45 @@ type wireNode struct {
 	ToolResult *tool.Result `json:"tool_result,omitempty"`
 }
 
+// encodeSettings 会话级设置 → wire（CFGSC）。零值整个省略：老会话文件里从来不出现
+// `settings` 块，新会话没改过任何一项时也不出现——磁盘上「有没有这个块」就等于
+// 「这个会话有没有自己的设置」。
+func encodeSettings(s conversation.Settings) wireSettings {
+	return wireSettings{
+		Model:            s.Model,
+		Think:            cloneBool(s.Think),
+		Effort:           s.Effort,
+		Permission:       s.Permission,
+		Unattended:       cloneBool(s.Unattended),
+		MaxContextTokens: s.MaxContextTokens,
+		CompactThreshold: s.CompactThreshold,
+	}
+}
+
+// decodeSettings wire → 会话级设置。缺键与零值同义，所以不需要区分「读到的旧文件」
+// 与「新文件里没写」。
+func decodeSettings(w wireSettings) conversation.Settings {
+	return conversation.Settings{
+		Model:            w.Model,
+		Think:            cloneBool(w.Think),
+		Effort:           w.Effort,
+		Permission:       w.Permission,
+		Unattended:       cloneBool(w.Unattended),
+		MaxContextTokens: w.MaxContextTokens,
+		CompactThreshold: w.CompactThreshold,
+	}
+}
+
+// cloneBool 断开与 wire 结构共享的指针：领域对象会被多处读，不该留着一条指向
+// 解析期临时对象的引用。
+func cloneBool(p *bool) *bool {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
 // encode 领域快照 → wire 格式。
 func encode(c *conversation.Conversation) wireTree {
 	s := c.Snapshot()
@@ -537,6 +591,7 @@ func encode(c *conversation.Conversation) wireTree {
 		Tags:        s.Tags,
 		Pinned:      s.Pinned,
 		Mode:        s.Mode,
+		Settings:    encodeSettings(s.Settings),
 		Nodes:       make(map[conversation.MessageID]wireNode, len(s.Nodes)),
 		Children:    make(map[conversation.MessageID][]conversation.MessageID, len(s.Edges)),
 		RevisedFrom: make(map[conversation.MessageID]conversation.MessageID, len(s.RevisedFrom)),
@@ -603,6 +658,7 @@ func decodeTree(w wireTree) (*conversation.Conversation, error) {
 		Tags:        w.Tags,
 		Pinned:      w.Pinned,
 		Mode:        w.Mode,
+		Settings:    decodeSettings(w.Settings),
 		Nodes:       make([]conversation.Message, 0, len(w.Nodes)),
 		Edges:       make([]conversation.SnapshotEdge, 0, len(w.Children)),
 		RevisedFrom: make([]conversation.SnapshotEdition, 0, len(w.RevisedFrom)),

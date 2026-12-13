@@ -93,7 +93,7 @@ func (a *Agent) applyManagement(ctx context.Context, c *conversation.Conversatio
 	if a.manageMode() == ManageNone {
 		return req, marks, est, a.guardBudget(ctx, est) < 0, false
 	}
-	if autoTried || est < a.compactAt {
+	if autoTried || est < a.compactAtNow() {
 		return req, marks, est, false, false
 	}
 	if a.manageMode() == ManageTruncate {

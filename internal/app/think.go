@@ -31,7 +31,7 @@ func ParseEffort(raw string) (string, error) {
 // 语义：总开关——off 时 reasoning_effort 与 enable_thinking 一律不发（覆盖 /effort）。
 // D173：整条链没有思考能力时，即便开着也不发送，无参显示里要说明——否则用户会
 // 以为「设了档位却没生效」是 bug。
-func (s *Session) execThink(_ context.Context, args []string) (string, error) {
+func (s *Session) execThink(ctx context.Context, args []string) (string, error) {
 	// reasoningOn 当前链是否声明了思考能力（未注入 = 不判断，按老规则走）。
 	reasoningOn := func() bool {
 		st := s.status()
@@ -65,13 +65,11 @@ func (s *Session) execThink(_ context.Context, args []string) (string, error) {
 	if cur := s.agent.thinkState(); cur != nil && *cur == want {
 		return i18n.Tf("think.already", "state", token), nil
 	}
-	if s.thinking == nil {
-		return "", errors.New("session: " + i18n.T("think.unwired"))
+	// CFGSC：写进**本会话**，不写 config——部署那份是「新会话的初值」，会话内改的是
+	// 「这个会话怎么跑」。改完立即生效，不用重启、不影响别的会话。
+	if err := s.SetSessionSettings(ctx, SessionSettingsPatch{Think: &token}); err != nil {
+		return "", err
 	}
-	if err := s.thinking.PersistThink(want); err != nil {
-		return "", wrapSession("agent.err_persist", err)
-	}
-	s.agent.setThink(&want)
 	out := i18n.Tf("think.switched", "state", token)
 	if want && !reasoningOn() {
 		out += "\n" + i18n.T("think.warn_no_reasoning")
@@ -81,7 +79,7 @@ func (s *Session) execThink(_ context.Context, args []string) (string, error) {
 
 // execEffort /effort [档位]（D34）：无参显示当前档位；有参交给 SetEffort。
 // **只存值**：是否真发由 /think 总开关决定。
-func (s *Session) execEffort(_ context.Context, args []string) (string, error) {
+func (s *Session) execEffort(ctx context.Context, args []string) (string, error) {
 	if len(args) == 0 {
 		if e := s.agent.Effort(); e != "" {
 			return i18n.Tf("think.effort_only", "effort", e), nil
@@ -91,12 +89,23 @@ func (s *Session) execEffort(_ context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New(i18n.T("usage.effort"))
 	}
-	return s.SetEffort(args[0])
+	return s.SetEffort(ctx, args[0])
 }
 
-// SetEffort 推理档位的热切换（`/effort` 与界面刻度面板同一条路径）。
+// SetEffort 推理档位（`/effort` 命令路径，落盘之后才生效）。
 // 空串 = 恢复模型默认（清除态）；"off" 同样落到空串。
-func (s *Session) SetEffort(raw string) (string, error) {
+func (s *Session) SetEffort(ctx context.Context, raw string) (string, error) {
+	return s.setEffort(raw, func(p SessionSettingsPatch) error { return s.SetSessionSettings(ctx, p) })
+}
+
+// SetEffortHot 界面刻度面板与输入栏面板的热路径（CFGSC）：立即生效，落盘交给会话
+// goroutine（与 SetModeHot 同一条理由——UI 线程不能整树写盘）。
+func (s *Session) SetEffortHot(raw string) (string, error) {
+	return s.setEffort(raw, func(p SessionSettingsPatch) error { return s.SetSessionSettingsHot(p) })
+}
+
+// setEffort 两条路径共用的校验与回执；apply 决定「同步落盘」还是「攒待写」。
+func (s *Session) setEffort(raw string, apply func(SessionSettingsPatch) error) (string, error) {
 	v := ""
 	if raw != "" {
 		parsed, err := ParseEffort(raw)
@@ -111,13 +120,9 @@ func (s *Session) SetEffort(raw string) (string, error) {
 		}
 		return i18n.Tf("think.effort_already", "effort", v), nil
 	}
-	if s.thinking == nil {
-		return "", errors.New("session: " + i18n.T("think.effort_unwired"))
+	if err := apply(SessionSettingsPatch{Effort: &v}); err != nil {
+		return "", err
 	}
-	if err := s.thinking.PersistEffort(v); err != nil {
-		return "", wrapSession("agent.err_persist", err)
-	}
-	s.agent.setEffort(v)
 	note := ""
 	if st := s.status(); st.Caps != nil && !st.Caps.Reasoning {
 		note = "\n" + i18n.T("think.effort_warn")

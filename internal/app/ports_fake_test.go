@@ -44,37 +44,19 @@ func (f *fakePerms) PersistLevel(level perm.Level) error {
 	return nil
 }
 
+// SetLiveLevel 会话级改档只切活值（CFGSC）：不记进 levels——那份记录的是「写回 config」
+// 的次数，会话级改动不该出现在里面。
+func (f *fakePerms) SetLiveLevel(level perm.Level) { f.live = level }
+
+// SetLiveUnattended 同上。
+func (f *fakePerms) SetLiveUnattended(on bool) { f.unattended = on }
+
 // Level 活等级读侧（注入 SessionDeps.Level）。
 func (f *fakePerms) Level() perm.Level {
 	if f.live == "" {
 		return perm.DefaultLevel
 	}
 	return f.live
-}
-
-// fakeThinking app.ThinkingSettings 替身：记录写回的开关与档位。
-type fakeThinking struct {
-	thinks  []bool
-	efforts []string
-	err     error
-}
-
-var _ ThinkingSettings = (*fakeThinking)(nil)
-
-func (f *fakeThinking) PersistThink(on bool) error {
-	if f.err != nil {
-		return f.err
-	}
-	f.thinks = append(f.thinks, on)
-	return nil
-}
-
-func (f *fakeThinking) PersistEffort(level string) error {
-	if f.err != nil {
-		return f.err
-	}
-	f.efforts = append(f.efforts, level)
-	return nil
 }
 
 // fakeWatchCancel app.WatcherCanceller 替身：记录被撤销的会话。
@@ -122,28 +104,32 @@ var (
 	_ ModelProbe   = (*fakeModels)(nil)
 )
 
-// fakeModelSwitch app.ModelSwitcher 替身：记录写回的模型名，可令其失败。
+// fakeModelSwitch app.ModelSwitcher 替身：记录解析过的模型名与真正落位的那一次，可令其失败。
 type fakeModelSwitch struct {
-	persisted []string
-	err       error
+	resolved []string
+	applied  []port.ModelRef
+	err      error
 	// ret 非零 = 原样作为返回值（模拟带 provider 的切换）；零值 = 只回裸名。
 	ret port.ModelRef
 }
 
 var _ ModelSwitcher = (*fakeModelSwitch)(nil)
 
-// PersistModel 记下写了什么；返回的引用按「裸名」形态给（Provider 空 = 指当前那家），
-// 需要验证命名空间行为的用例直接看 persisted 里的原文。
-func (f *fakeModelSwitch) PersistModel(name string) (port.ModelRef, error) {
+// Resolve 记下解析了什么；返回的引用按「裸名」形态给（Provider 空 = 指当前那家），
+// 需要验证命名空间行为的用例直接看 resolved 里的原文。
+func (f *fakeModelSwitch) Resolve(name string) (port.ModelRef, error) {
 	if f.err != nil {
 		return port.ModelRef{}, f.err
 	}
-	f.persisted = append(f.persisted, name)
+	f.resolved = append(f.resolved, name)
 	if f.ret.Model != "" {
 		return f.ret, nil
 	}
 	return port.ModelRef{Model: name}, nil
 }
+
+// Apply 记录运行态落位（CFGSC 之后「写盘」与「切换」是两步）。
+func (f *fakeModelSwitch) Apply(r port.ModelRef) { f.applied = append(f.applied, r) }
 
 // capsPtr 取能力位的指针形式（`ModelStatus.Caps` 用 nil 表示「未声明」，
 // 测试里要写「声明了三项中某几项」就得取地址）。
