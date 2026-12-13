@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-13 @ 9b7d2d3 -->
+<!-- docs-sync: 2026-12-13 @ e575f70 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -1713,8 +1713,10 @@ OpenAI 的建议是每轮不超过 20 个工具。
 
 第一版做**「协议层优先、宿主兜底」**：原生支持走 `defer_loading` 加少量 pinned；其余模型
 （本地 llama.cpp、vLLM 等）走宿主侧 `tool_search` 元工具。两条路径共用 2.8 那套匹配器。
+**边界按端点实测判，不按厂商名判**——同一个网关的三种端点取舍可以完全不同（见下面的实测表），
+宿主侧搜索在认 `tool_reference` 的端点上还能借 provider 展开，省掉后续轮次的重复声明。
 
-三条不能省的约束：
+四条不能省的约束：
 
 1. **`defer_loading` 只解决「允许的集合太大」，不解决「哪些被允许」。** 工具面仍由权限档算出，
    每轮传给 provider 的清单是收窄后的全集，defer 只在全集内部分层。否则 provider 目录里留着
@@ -1722,11 +1724,13 @@ OpenAI 的建议是每轮不超过 20 个工具。
 2. **本轮实际展开了哪些工具要可查。** Anthropic 走响应里的 `tool_reference`，别的 provider
    未必有。查不到，工具面记账与「为什么没调这个工具」的排查都会失真。
 3. **降级路径必须存在。** 本地模型没有这个概念。
+4. **defer 与搜索入口同进同退。** 端点可能认 defer 却不认搜索（实测有），那等于把工具删掉：
+   一次请求里要么两者都有、要么都没有；被拒时整份去掉 defer 重发。
 
 这是「一个 turn 一份工具面、不做并集」的补充：那条挡的是**跨来源并集爆炸**，这条挡的是
 **单个 server 自己就很大**。
 
-**形状（2026-12-13，S5 核对；文档形状已核，未打真实端点）**
+**形状（2026-12-13，S5：文档 + DeepSeek 三端点实测；Anthropic 官方端点未打）**
 
 请求（Messages）：搜索工具与业务工具并列，业务工具带 `defer_loading`。
 
@@ -1789,11 +1793,38 @@ OpenAI 差在三处：只在 Responses（chat 没有），且只有 gpt-5.4 起�
 这类 item 会被丢掉。Anthropic 的客户端自搜同样是一等公民：自定义搜索工具回标准 `tool_result`，
 content 里放 `tool_reference`，被引用的工具照样要声明并带 defer——两条路径能共用一套请求编码。
 
-**未验**：本机没有可用的 Anthropic 密钥（`api.anthropic.com` 在该网络被地区拦截），以上形状取自
-官方文档与其 diff 镜像，没有打真实端点。落码时用一次真实请求确认三件：流式下结果块是否仍整块
-一次到、`tool_search_requests` 是否计费、beta 期端点是否仍要 `anthropic-beta`（本适配器的自定义
-头在 `post` 里统一落，三套协议都带得上，但配置面只在 chat 上暴露）。Bedrock 的 Converse 不支持
-服务端搜索（只有 InvokeModel），与本仓无关——本仓不走 Bedrock。
+**真实端点实测（2026-12-13，DeepSeek 三种端点，临时 key，用完即弃）**
+
+| 端点 | `defer_loading` | `tool_search` 声明 | 净效果 |
+|---|---|---|---|
+| `/anthropic/v1/messages` | **认**（工具真的从模型面消失） | 422，报错列出可用的服务端工具只有 `web_search_20250305` / `web_search_20260209` / `deepseek_web_search` / `deepseek_read_url` | 只发 defer 就得到「永远调不到的工具」 |
+| `/chat/completions` | 静默忽略（放在 tool 顶层与 `function` 里都试过，模型照常调） | 422，`tools[0].type` 只认 `function` | 没有懒加载，只能走宿主元工具 |
+| `/responses` | 静默忽略 | 静默接受，不报错 | 不省 token 也不出错 |
+
+最危险的是第一行，也就是**「认 defer、不认搜索」**这个组合：工具从模型面消失，而模型没有任何
+搜索入口。实测同一句话——control 组正常调 `echo`；只把 `echo` 标成 defer 之后回 `end_turn`，
+模型什么都不做；同一份请求里给它一个能搜的普通函数工具，它改去调 `search_tools`。所以规则是
+**defer 与搜索入口同进同退**：一次请求里要么两者都有、要么都没有。端点回 422 时要把整份请求
+去掉 defer 重发，不是只摘掉搜索工具那一项——只摘搜索工具，剩下的就是死工具。
+
+客户端自搜在这条端点上真的能用：assistant 的 `tool_use` 之后，user 的 `tool_result` 里 content
+放 `tool_reference` 块，模型下一句就调到了那个被 defer 的工具；引用一个未声明的工具回 400
+（`tool reference 'ghost_tool' not found in available tools`），全部工具都 defer 回 400
+（`at least one tool must have defer_loading=false`）——与官方口径一致。这意味着**宿主兜底不必
+退化成「把 schema 塞回工具表」**：Anthropic 协议端点上可以让自己的搜索工具回 `tool_reference`，
+由 provider 展开，后续轮次不用把展开的定义再声明一遍（defer 声明本身仍在请求里，但模型面只
+算被引用的那几个）。三段式目录照留——被 defer 的工具模型连名字都看不见。
+
+responses 那行是个提醒：**能力要靠行为判，不能靠「它支持 responses」推**。同一个网关三种端点的
+取舍完全不同，`/model` 里换协议就是换一套懒加载能力。
+
+编码缺口一处：`anthropicToolResult.Content` 是 `string`，客户端自搜要发 `content` **数组**
+（里面是 `tool_reference` 块），得改成可放数组的类型。
+
+**仍未验**：真实 `api.anthropic.com` 的三件——流式下结果块是否仍整块一次到、
+`usage.server_tool_use.tool_search_requests` 是否计费、beta 期端点是否仍要 `anthropic-beta`
+（本适配器的自定义头在 `post` 里统一落，三套协议都带得上，但配置面只在 chat 上暴露）；
+Bedrock 的 Converse 不支持服务端搜索（只有 InvokeModel），与本仓无关——本仓不走 Bedrock。
 
 ### 11.4 与总线、SRV、插件的边界
 
