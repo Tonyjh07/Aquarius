@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-13 @ 416cd51 -->
+<!-- docs-sync: 2026-12-13 @ 9b7d2d3 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -1725,6 +1725,75 @@ OpenAI 的建议是每轮不超过 20 个工具。
 
 这是「一个 turn 一份工具面、不做并集」的补充：那条挡的是**跨来源并集爆炸**，这条挡的是
 **单个 server 自己就很大**。
+
+**形状（2026-12-13，S5 核对；文档形状已核，未打真实端点）**
+
+请求（Messages）：搜索工具与业务工具并列，业务工具带 `defer_loading`。
+
+```json
+"tools": [
+  {"type": "tool_search_tool_regex_20251119", "name": "tool_search_tool_regex"},
+  {"name": "get_weather", "description": "…", "input_schema": {…}, "defer_loading": true}
+]
+```
+
+两个变体：`tool_search_tool_regex_20251119`（Python 正则，≤200 字符）、
+`tool_search_tool_bm25_20251119`（自然语言）。搜索工具本身不许 defer；**全部工具都 defer 会被 400
+拒掉**，所以「留几个不折叠」是硬要求而不是调优建议。目录上限 1 万个工具，每次搜索回 3–5 个引用。
+文档现态已转正（标准 `messages.create`，不带 beta 头）；beta 期头是
+`advanced-tool-use-2025-11-20`，Vertex 与 Bedrock 另用 `tool-search-tool-2025-10-19`。
+
+响应：调用块与结果块成对，流式下结果块整块一次到（不是增量，中间有一段暂停等搜索）。
+
+```json
+{"type":"server_tool_use","id":"srvtoolu_…","name":"tool_search_tool_regex","input":{"query":"weather"}}
+{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_…",
+ "content":{"type":"tool_search_tool_search_result",
+            "tool_references":[{"type":"tool_reference","tool_name":"get_weather"}]}}
+```
+
+`tool_reference` 只带名字，服务端自己展开成完整定义，且会把整段历史里的引用一并展开。所以回放
+**不用**重发被展开的 schema——只要工具定义一直在 `tools` 里并带 defer。失败时结果块换成
+`tool_search_tool_result_error`（`invalid_pattern` / `pattern_too_long` / `too_many_requests` /
+`unavailable`），仍是 200 响应体，不是 HTTP 错误。
+
+本地假端点上的实测（临时测试，跑完删）：
+
+1. **搜索的 query 增量会被当成用户工具调用。** `server_tool_use` 的 `input_json_delta` 走的是与
+   `tool_use` 相同的分支，现适配器回成 `ToolCalls{Index:1, ArgsDelta:"{\"query\":\"weather\"}"}`；
+   `callAssembler` 不筛空名字，于是每轮多出一个 name、id 都为空的调用，Runner 拿它去派发。
+   web_fetch 的 input 在起始块里一次给全，这条路以前不存在。修在适配器：块 index 一经登记为
+   服务端块，它的 `input_json_delta` 不再产生 `ToolCalls`。
+2. **结果块现在整块丢掉。** `anthropicServerBlockOf` 只认 `server_tool_use` /
+   `web_fetch_tool_result` / `web_search_tool_result`，`tool_search_tool_result` 落到 default 返回
+   nil。树里于是没有「这一轮展开了哪几个工具」，回放也少了配对块。要加：`ServerBlock` 增加展开
+   工具名列表，名字在适配器里经 `wireNames.Local` 换回内部名（`mcp:a:b` 出站是别名）。
+3. **只要块进了 `ServerBlocks`，回放就逐字节原样。** 已验，无需改动。
+4. **缓存断点会落到被折叠的工具上。** 无 system 时 `markAnthropicCache` 取「最后一个 function
+   tool」，它恰好可能是 defer 的；文档要求断点标在非 defer 工具上，且搜索工具不接受
+   `cache_control`。挑落点时要跳过这两类。
+5. **usage 里多一项。** `usage.server_tool_use.tool_search_requests` 按次计，现有
+   `anthropicEventUsage` 不读它——搜索本身的开销在 token 之外，不记就少算。
+
+端口契约三处要一起改：① `GenerateRequest.ServerTools` 的注释写着「服务端工具与本地 function
+tools 不能同时声明」，对 tool_search 不成立（它必须与至少一个非 defer 的本地工具共存）——建议
+单开 `ToolSearch string`（`regex|bm25`），不要塞进 `ServerTools`；② `tool.Spec` 加 `Defer bool`，
+由工具面计算层按 pinned 名单填；③ `ServerBlock` 与 `conversation.ServerPart` 加展开工具名
+（磁盘格式变更，落码时发号）。
+
+OpenAI 差在三处：只在 Responses（chat 没有），且只有 gpt-5.4 起；声明是 `{"type":"tool_search"}`
+加 `defer_loading: true`，还能写在 namespace 或 MCP server 上；**被折叠的 function 仍然暴露名字
+与描述，只藏 schema**，所以「折叠 = 零 token」在 OpenAI 不成立，目录预算不能共用一套系数。
+它还有客户端执行形态（`{"type":"tool_search","execution":"client"}` → 模型回 `tool_search_call`，
+客户端回 `tool_search_output` 带定义），可以当宿主兜底的协议化形态；现适配器只认 `function_call`，
+这类 item 会被丢掉。Anthropic 的客户端自搜同样是一等公民：自定义搜索工具回标准 `tool_result`，
+content 里放 `tool_reference`，被引用的工具照样要声明并带 defer——两条路径能共用一套请求编码。
+
+**未验**：本机没有可用的 Anthropic 密钥（`api.anthropic.com` 在该网络被地区拦截），以上形状取自
+官方文档与其 diff 镜像，没有打真实端点。落码时用一次真实请求确认三件：流式下结果块是否仍整块
+一次到、`tool_search_requests` 是否计费、beta 期端点是否仍要 `anthropic-beta`（本适配器的自定义
+头在 `post` 里统一落，三套协议都带得上，但配置面只在 chat 上暴露）。Bedrock 的 Converse 不支持
+服务端搜索（只有 InvokeModel），与本仓无关——本仓不走 Bedrock。
 
 ### 11.4 与总线、SRV、插件的边界
 
