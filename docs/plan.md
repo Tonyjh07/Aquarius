@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-13 @ 7b54c81 -->
+<!-- docs-sync: 2026-12-13 @ cbe31d4 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -236,8 +236,9 @@
 
 只剩两件，都在设计文档里标了 2.x，不属于 2.0 的十二章：
 
-- **程序化工具调用（PTC）**（设计 14.1）：审计对象是模型写的代码，风险档要按沙盒挂载面算，等
-  SANDBOX 跑一段时间再评估。
+- **服务端 PTC（`allowed_callers`）**（设计 14.1）：进程内 PTC 已在 v0.9.0 交付（D319 / D320，
+  `tools.mode=ptc`），这里指的是让代码在 provider 容器里跑的那种形态。审计对象变成模型写的
+  代码，风险档要按沙盒挂载面算，等 SANDBOX 跑一段时间再评估。
 - **记忆的第二个内置提供者**（设计 14.2）：`layered` 与 `doc` 只留一个在跑，A/B 实测是切换的
   唯一硬理由，先攒真实数据。
 
@@ -406,10 +407,10 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 也能验证「Anthropic 适配器对非 Anthropic 厂商够不够兼容」。这是测试资产，不是功能，所以不
 占版本位。
 
-### 程序化工具调用（PTC-3）
+### 服务端 PTC（原 PTC-3）
 
 > 2026-12-13 并入 [aquarius-next-stage.md](aquarius-next-stage.md) 的「未覆盖与预留」一节，
-> 那里记了它与 2.0 沙盒的前提关系。PTC-1 与 PTC-2 的决策仍是 D319 / D320，
+> 那里记了它与 2.0 沙盒的前提关系。进程内 PTC（PTC-1、PTC-2）的决策是 D319 / D320，已交付；
 > 规格在 [contracts.md](contracts.md) §4.3。
 
 ### 暂缓清单
