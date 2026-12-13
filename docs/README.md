@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-13 @ 83bc2bf -->
+<!-- docs-sync: 2026-12-13 @ 2004e2b -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -49,14 +49,14 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | [contracts.md](contracts.md) | **内核当前为真**的规格：领域模型、端口、插件宿主、应用层、权限与安全、取消与并发 | **内核事实的最终裁定**；与 decisions 同级 |
 | [decisions.md](decisions.md) | 每条决策一行结论；够格展开的写动机与用户拍掉的方案 | 与 contracts 同级；**编号的唯一索引**在这里。**编号是历史地址、不是质量认证**；发号规则（默认不发号、按变更路径分流）见该文件头第 0–3 条 |
 | [roadmap.md](roadmap.md) | 已经完成了什么、对应哪条决策 | 进度档案，只记过去；计划不在本文 |
-| [plan.md](plan.md) | 还没做的事、顺序与节奏 | 未来工作的唯一处；**工作稿，随时重排，别的文档不按节号引用 plan.md**。阶段完成即从本文删除（[roadmap.md](roadmap.md) 留一行结论），本文只留没做的事。2.0 的整体设计与批次在 [aquarius-next-stage.md](aquarius-next-stage.md)，不在本文 |
+| [plan.md](plan.md) | 还没做的事、顺序与节奏 | 未来工作的唯一处；**工作稿，随时重排，别的文档不按节号引用 plan.md**。阶段完成即从本文删除（[roadmap.md](roadmap.md) 留一行结论），本文只留没做的事。2.0 的批次、逐批验收与冻结范围在本文，2.0 的设计在 [aquarius-next-stage.md](aquarius-next-stage.md)。**批次与验收冲突时以本文为准** |
 | [overview.md](overview.md) | 定位、统一语言、限界上下文、依赖方向、目录与端口矩阵 | **定位与术语的唯一处**；一页速览 |
 | [development.md](development.md) | 门禁、测试手段、工程准则与边界、How-to | 开发流程的唯一处 |
 | [relation-map-design.md](relation-map-design.md) | 会话树关系图的形态规格（通道分配、行为契约） | uigui 实现规格；可被测试断言的部分以本文为准 |
 | [gui-design.md](gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
 | [plugin-design.md](plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
 | [dynamic-plugin-design.md](dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
-| [aquarius-next-stage.md](aquarius-next-stage.md) | 2.0 的整体设计：信号总线、主动性、常驻目标、插件面、多 agent、预算感知、权限与安全、服务器/客户端拆分、运行环境与沙盒、连接器、控制台、分批与冻结 | **规划与实现参考，不是权威**；2.0 完成后删除，结论沉进 contracts 与 decisions。批次以本文为准 |
+| [aquarius-next-stage.md](aquarius-next-stage.md) | 2.0 的整体设计：信号总线、主动性、常驻目标、插件面、多 agent、预算感知、权限与安全、服务器/客户端拆分、运行环境与沙盒、连接器、控制台 | **规划与实现参考，不是权威**；2.0 完成后删除，结论沉进 contracts 与 decisions。排期不在本文，见 [plan.md](plan.md) |
 | [AGENTS.md](../AGENTS.md) | 硬性规则、文档纪律、常用命令、提交要求、本机环境该记什么 | **规则的唯一处**（development.md 是汇编，冲突以本文为准） |
 | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方组件的版本与许可证 | 再分发合规依据 |
 
