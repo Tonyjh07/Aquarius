@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-11 @ 819f886 -->
+<!-- docs-sync: 2026-12-13 @ 1408e6f -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1634,8 +1634,11 @@ Tier-1 的作者面（接口语义、Host 能力、界面词汇、生命周期�
 **协议版本与能力面**：版本由 SDK 协商，内核不声明版本、不写死日期。现行规范是 2026-07-28（无
 状态核心、去掉 `initialize` 与协议级 session、新增 `server/discover`、服务端发起的交互改由 MRTR
 ——结果的 `input_required` 加 `InputRequests` ——承担），SDK 已按这个口径先探 `server/discover`、
-落不到再退 `initialize`；内核只管「连上了没有」。`plugin.Session` 是应用层的「一条连接实例」
-（重连、退避、崩溃重启都在这一层），与传输层的 `Mcp-Session-Id` 没有关系。
+落不到再退 `initialize`；内核只管「连上了没有」。**新协议只有无状态传输才服务**（SDK 里
+`SupportsProtocolVersion` 对 2026-07-28 要求 `Stateless`），有状态服务端会在 discover 里如实报出
+自己支持的旧版本，客户端据此退回旧协议——所以两条握手路径都必须能跑，不能把新协议当默认。
+`plugin.Session` 是应用层的「一条连接实例」（重连、退避、崩溃重启都在这一层），与传输层的
+`Mcp-Session-Id` 没有关系。
 
 客户端能力面**显式清空**：不声明 roots（本仓没有工作区，服务端要来也拿不到东西）、不声明
 sampling（D5）、不声明 elicitation（推回宿主没人接）。SDK 在 `Capabilities` 为空时默认声明
@@ -1715,6 +1718,8 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
    宿主密钥不随继承外泄给插件；PATH/TEMP 等系统变量照常继承（审查修复）。
 4. **生命周期**：启动即按状态连接（软启动，单插件失败只记状态）→ 被动健康
    （会话终止感知 `Wait`）→ 崩溃自动重启（限次 + 退避）→ 关机优雅 `shutdown`；
+   **`Wait` 对 streamable-http 不构成掉线检测**：没有长连接可断，服务端消失时它不返回（实测，
+   新旧协议都是），要判活只能靠 keepalive ping 或调用失败——stdio 那条「进程退出即感知」不类推；
    改一条声明一律断开重连（env / 能力 / 风险都不在信任指纹里，比对差量会留下「配置改了、
    进程还是老的」）；删除即断开，其工具与 `/mcp:<server>:<prompt>` 由工具面的集合 diff 摘掉。
    主动健康检查与按需懒加载未实现，见 §14。

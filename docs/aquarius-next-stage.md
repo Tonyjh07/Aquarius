@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-13 @ e575f70 -->
+<!-- docs-sync: 2026-12-13 @ 1408e6f -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -1686,6 +1686,40 @@ environments:
 于是「生态」的工作量是 1 个传输实现，不是 N 个 SDK。
 
 每个 connector 必标 `credential_host: local | vendor`。托管在第三方时 UI 必须明确警示，不是脚注。
+
+**支持面（2026-12-13，S6 实测；同一 SDK 当服务端与客户端，进程内打真流）**
+
+新协议不是「升个版本就有」，它在 SDK 里绑在传输形态上：`StreamableServerTransport` 只在
+`Stateless: true` 时才声称支持 2026-07-28。默认（有状态）服务端的 `server/discover` 回
+`supportedVersions: ["2025-11-25","2025-06-18","2025-03-26","2024-11-05"]`，客户端随即退回
+`initialize`——**这条退路是对的，实测两条路都能跑通**，但「接入生态会大量用到新协议」这个预期
+不成立：现存 server 多数是有状态实现。
+
+| 事实 | 依据 | 后果 |
+|---|---|---|
+| 新协议下没有 `initialize`、没有 `notifications/initialized`、没有 session 头 | 实测：流水只有 `server/discover` 与业务请求 | 「连上了」的判据只剩首次业务请求成功 |
+| `Wait` 不是掉线检测 | 实测：HTTP 两种形态下服务端消失，`Wait` 都不返回；legacy 加 `KeepAlive` 才返回（靠 DELETE 失败） | `Host.watch` 的崩溃重启对 HTTP 插件现在等于没接 |
+| 新协议下 `KeepAlive` 根本不启动 | 读码：`Connect` 的 discover 分支带 `return cs, nil`，走不到后面的 `startKeepalive` | 新协议只能靠业务调用失败判活 |
+| 工具表会分页 | 实测：页大小 2、共 5 个工具，`Tools()` 只回 2 个（`NextCursor` 被丢） | 大 server 静默少工具 |
+| 列表结果会按服务端给的 TTL 缓存 | 实测：`ttlMs=30000` 时 3 次 `Tools()` 只发 1 次请求；默认 `ttlMs=0` 不缓存 | 「重连即刷新」在给 TTL 的 server 上不成立 |
+| 工具注解能到客户端但被投影丢掉 | 实测：`rm_rf` 带 `destructiveHint=true`，声明 safe 的 server 上仍投影为 `Safe` | 与 11.2「缺注解按可写处理」相反，现在是 fail-open |
+| 只给 `StructuredContent` 的调用正文为空 | 实测：`Output=""` | 结构化结果整块丢 |
+| MRTR 的失败串在两条路上都含 `multi-round-trip` | 实测：modern 为 `fulfilling input request "who": client does not support elicitation` | 现有那句人话翻译仍然命中，不必改 |
+| 401 的原始错误只有 `Unauthorized` | 实测：不含任何授权提示 | 授权入口只能由宿主自己判 401 触发 |
+
+OAuth 面比计划窄，三处要改口径：
+
+- **CIMD 要求一个公网 https 的 client_id 文档**（SDK 校验 scheme 必须是 https 且非根路径）。本地
+  应用没有可托管的身份，「用 CIMD 代替 DCR」在有自建站点之前做不到。
+- **token 不落盘**：SDK 只给 `InitialTokenSource`（读）与 `NewTokenSource`（写回），持久化是调用方
+  的事。授权码流程还要自己起回环监听接 `RedirectURL`——`AuthorizationCodeFetcher` 只交出一个 URL。
+- 结论：本地优先的产品，注册方式实际只剩「预注册」与 DCR（SDK 仍实现，按 CIMD → 预注册 → DCR
+  顺序尝试）。原表里「不做 DCR」是要修的判断，不是可以照抄的约束；headless 角色没有浏览器，
+  授权只能在 GUI 角色做。
+
+**落码时三处**：`clientOptions` 补 `KeepAlive`（对 legacy 立刻生效，新协议另做探活）；`Tools()` 走完
+游标；`tool.Spec.Risk` 改按工具注解算（服务端声明只兜底，注解更具体时以注解为准）。
+
 
 ### 11.2 信任
 
