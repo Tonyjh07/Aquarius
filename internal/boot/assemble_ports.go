@@ -71,6 +71,7 @@ func (w *wiring) assembleStores(ctx context.Context) error {
 		return err
 	}
 	w.blobs = blobs
+	w.blobFS = blobs
 	w.runAttachmentGC(ctx, w.store, blobs)
 	// 会话进出（/export 与 /import）：导入侧要往附件库回填归档里的字节，故与附件库同期。
 	w.exchange = exchange.New(exchange.Options{Blobs: blobs})

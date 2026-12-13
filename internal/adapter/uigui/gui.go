@@ -224,6 +224,9 @@ type Options struct {
 	// Blobs 附件库（D187）：Ctrl+V 贴图把 PNG 字节直接入库，暂存为已入库附件项
 	// （提交时不再回读文件系统）。nil = 粘贴图片不可用，其余附件入口照常。
 	Blobs port.AttachmentStore
+	// Storage 附件库的占用与清理面（设置窗「存储」页）：全量引用扫描 + 人工清理
+	// 无引用文件。nil = 本页只读占位。
+	Storage port.AttachmentAdmin
 	// Version 构建版本号（装配根注入 `-ldflags -X main.version` 的那个值）：只给设置窗
 	// 「关于」页展示，空 或 "dev" = 开发构建。不参与任何行为分支。
 	Version string

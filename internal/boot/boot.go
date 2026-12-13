@@ -374,6 +374,7 @@ type wiring struct {
 	sessionDir string // 会话目录：/doctor 逐个解码（D306；命令行入口只认路径，不装配存储）
 	trashDir   string // 会话回收站目录（D311）：/rmconv 的删除落点，启动时扫 30 天超龄条目
 	blobs      port.AttachmentStore
+	blobFS     blobFiles // 附件库的磁盘面（列文件 / 人工清理），与 blobs 是同一个实例
 	mem        *memoryfs.Store
 	merged     *mergedMemory
 	jobs       port.JobManager

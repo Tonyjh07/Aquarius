@@ -232,6 +232,7 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 			Voice:               w.voiceSlot(),                                                                                                                                                  // D179：空输入时右钮 = 录音键（录→转写→回填，不自动发送）；识别未配置则为 nil（右钮保持发送）
 			PreviewVoice:        w.previewVoice,                                                                                                                                                 // D179：设置窗「语音」页试听
 			Blobs:               w.blobs,                                                                                                                                                        // D187：Ctrl+V 贴图直入附件库（nil = 禁用该入口）
+			Storage:             blobAdmin{store: w.store, blobs: w.blobFS},                                                                                                                     // BLOBGC：设置窗「存储」页的占用与清理（扫全量会话，故装配在这一层）
 			Version:             w.version,                                                                                                                                                      // 设置窗「关于」页的构建版本（-ldflags 注入；dev = 开发构建）
 			Logs:                logReader{dir: logging.Dir(w.profileDir)},                                                                                                                      // 设置窗「日志」页：按天切分的那几个文件（D305）
 		})

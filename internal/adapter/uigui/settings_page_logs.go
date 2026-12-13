@@ -230,18 +230,21 @@ func logFileMeta(file port.LogFile) string {
 		"at", file.Mod.Format("01-02 15:04"))
 }
 
-// logFileSize 人类可读大小（与导出回执同一套进位，只到 MB：日志单文件上限 4 MiB）。
+// logFileSize 人类可读大小（与导出回执同一套进位）：日志单文件上限 4 MiB，但同一套
+// 显示也用于回收站占用与附件库总量，故到 GB 为止。
 //
-// KB / MB 档保留一位小数：默认的浮点打印会给出 `3.896484375 MB` 这种长度，日志页与
-// 回收站的占用行都在窄栏里，读不动；而写成整数又会把 1.4 MB 显示成 1 MB。
+// KB / MB / GB 档保留一位小数：默认的浮点打印会给出 `3.896484375 MB` 这种长度，这些
+// 地方都在窄栏里，读不动；而写成整数又会把 1.4 MB 显示成 1 MB。
 func logFileSize(n int64) string {
 	switch {
+	case n >= 1<<30:
+		return i18n.Tf("ui.common.size_gb", "n", round1(float64(n)/(1<<30)))
 	case n >= 1<<20:
-		return i18n.Tf("ui.page.logs.size_mb", "n", round1(float64(n)/(1<<20)))
+		return i18n.Tf("ui.common.size_mb", "n", round1(float64(n)/(1<<20)))
 	case n >= 1<<10:
-		return i18n.Tf("ui.page.logs.size_kb", "n", round1(float64(n)/(1<<10)))
+		return i18n.Tf("ui.common.size_kb", "n", round1(float64(n)/(1<<10)))
 	}
-	return i18n.Tf("ui.page.logs.size_bytes", "n", n)
+	return i18n.Tf("ui.common.size_bytes", "n", n)
 }
 
 // round1 保留一位小数（进位档的显示精度）。

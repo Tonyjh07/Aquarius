@@ -33,7 +33,7 @@ func (generalPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowTheme}, {kind: rowScale},
 		{kind: rowFontSize}, {kind: rowWinSize}, {kind: rowDiagramRepair},
 		sec(i18n.T("ui.page.general.section.output")), {kind: rowNotify}, {kind: rowTTS},
-		sec(i18n.T("ui.page.general.section.storage")), {kind: rowBackupKeep}, {kind: rowDataWipe},
+		sec(i18n.T("ui.page.general.section.data")), {kind: rowBackupKeep}, {kind: rowDataWipe},
 	}
 }
 

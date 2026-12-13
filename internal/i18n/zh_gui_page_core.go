@@ -13,7 +13,7 @@ var zhGuiPageCoreTexts = map[string]string{
 	"ui.page.general.section.perm":       "权限",
 	"ui.page.general.section.appearance": "外观与呼出",
 	"ui.page.general.section.output":     "输出",
-	"ui.page.general.section.storage":    "存储",
+	"ui.page.general.section.data":       "数据",
 
 	"ui.page.general.prof_current_label": "当前",
 	"ui.page.general.prof_current_avail": "（可用：{names}）",

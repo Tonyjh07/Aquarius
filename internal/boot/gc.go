@@ -2,45 +2,21 @@ package boot
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/storejson"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // collectBlobRefs 扫描全部会话树收集附件引用（启动 GC 的 keep 集，§4.2）。
-// 任一会话加载失败即返回错误——调用方据此跳过 GC（引用集不完整时清扫会误删活附件）。
+// 「哪些算引用」定在 scanAttachmentRefs（attachmentrefs.go）一处，这里只取集合。
 func collectBlobRefs(ctx context.Context, store port.ConversationStore) (map[string]bool, error) {
-	sums, err := store.List(ctx)
+	refs, err := scanAttachmentRefs(ctx, store)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", i18n.T("cmd.asm.err.list_sessions"), err)
+		return nil, err
 	}
-	keep := make(map[string]bool)
-	for _, sm := range sums {
-		c, err := store.Load(ctx, sm.ID)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", i18n.Tf("cmd.asm.err.load_session", "id", sm.ID), err)
-		}
-		for _, m := range c.Snapshot().Nodes {
-			for _, p := range m.Content {
-				if p.Ref != nil {
-					keep[p.Ref.Hash] = true
-				}
-				// 工具产出的图片（D169）：字节同样在附件库，引用挂在工具结果里。
-				// 漏扫这里，下一次启动 GC 会把刚读过的图片删掉，而会话树里的
-				// 引用还在——模型再被问起同一张图时会拿到「附件不存在」。
-				if p.Tool != nil && p.Tool.Result != nil {
-					for _, img := range p.Tool.Result.Images {
-						keep[img.Hash] = true
-					}
-				}
-			}
-		}
-	}
-	return keep, nil
+	return refs.keep(), nil
 }
 
 // runAttachmentGC 启动时附件 GC：收集或清扫失败只告警不阻断启动（§4.2：Prune

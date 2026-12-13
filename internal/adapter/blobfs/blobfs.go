@@ -3,7 +3,9 @@
 //   - 布局 <dir>/<hash>：磁盘只存内容字节，Name/MIME/Size 随 Part.Ref
 //     存在于会话树（D17），无需元数据侧文件；
 //   - GC 按 keep 引用集清扫（Prune 会话不立即删附件；装配根在启动时
-//     扫描全部会话收集引用后调用）。
+//     扫描全部会话收集引用后调用）；
+//   - 巡检面（Files / Sweep）供设置窗「存储」页列占用与人工清理：与启动 GC 同一套
+//     判据，多两条前提——现列现删、不动写入不到一小时的字节（可能属于未发出的消息）。
 package blobfs
 
 import (
@@ -177,6 +179,78 @@ func (s *Store) GC(_ context.Context, keep map[string]bool) error {
 		}
 	}
 	return firstErr
+}
+
+// Files 列出库内已落盘的附件（只认哈希名；Put 进行中的临时文件不在内）。
+// 设置窗「存储」页按它算总量与明细，界面拿到的是哈希与字节数，目录布局留在本层。
+func (s *Store) Files(_ context.Context) ([]port.AttachmentFile, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("list attachment directory: %w", err)
+	}
+	out := make([]port.AttachmentFile, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() || !isHash(e.Name()) {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue // 列目录与取信息之间被删（并发清理），跳过
+			}
+			return nil, fmt.Errorf("stat attachment %s: %w", e.Name(), err)
+		}
+		out = append(out, port.AttachmentFile{Hash: e.Name(), Size: fi.Size(), Mod: fi.ModTime()})
+	}
+	return out, nil
+}
+
+// Sweep 人工清理（BLOBGC）：删 keep 之外、且写入时刻早于 minAge 的附件。
+//
+// 与启动时的 GC 两处不同，都是为了「进程正在跑」这个前提：
+//   - **现列现删**，不接收外部传来的清单——扫描与删除之间用户可能又发了消息；
+//   - **minAge 之内的不动**：刚入库的字节可能属于一条还没提交的消息（粘贴的图、正在
+//     上传的附件），那一刻它确实没有引用，删掉就会让那条消息发不出去。
+//
+// 返回删掉的条数与字节（失败的逐个跳过，只报第一个错误）。
+func (s *Store) Sweep(_ context.Context, keep map[string]bool, minAge time.Duration) (port.AttachmentSweep, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return port.AttachmentSweep{}, fmt.Errorf("list attachment directory: %w", err)
+	}
+	var out port.AttachmentSweep
+	var firstErr error
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !isHash(name) || keep[name] {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if firstErr == nil {
+				firstErr = fmt.Errorf("stat stale attachment %s: %w", name, err)
+			}
+			continue
+		}
+		if minAge > 0 && time.Since(fi.ModTime()) < minAge {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.dir, name)); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if firstErr == nil {
+				firstErr = fmt.Errorf("remove stale attachment %s: %w", name, err)
+			}
+			continue
+		}
+		out.Files++
+		out.Bytes += fi.Size()
+	}
+	return out, firstErr
 }
 
 // pathOf 引用 → 磁盘路径；哈希必须是 64 位小写 hex（防路径穿越）。

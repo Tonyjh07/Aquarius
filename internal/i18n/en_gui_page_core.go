@@ -8,7 +8,7 @@ var enGuiPageCoreTexts = map[string]string{
 	"ui.page.general.section.perm":       "Permissions",
 	"ui.page.general.section.appearance": "Appearance & summon",
 	"ui.page.general.section.output":     "Output",
-	"ui.page.general.section.storage":    "Storage",
+	"ui.page.general.section.data":       "Data",
 
 	"ui.page.general.prof_current_label": "Current",
 	"ui.page.general.prof_current_avail": " (available: {names})",

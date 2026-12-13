@@ -49,9 +49,10 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 	if f.consumeDelegateProbes() && f.win != nil {
 		f.win.Invalidate()
 	}
-	f.drainModelPick()   // 模型候选的远端结果（D383：弹层开着就顺带刷新行）
-	f.drainSkillPicks(u) // 技能导入选择框结果（只填来源框，不直接写入磁盘）
-	f.drainCharPicks(u)  // 角色卡选择框结果（只填来源框，不直接写入磁盘）
+	f.drainStorageResults() // 存储页：占用扫描 / 清理结果（后台 goroutine 回投）
+	f.drainModelPick()      // 模型候选的远端结果（D383：弹层开着就顺带刷新行）
+	f.drainSkillPicks(u)    // 技能导入选择框结果（只填来源框，不直接写入磁盘）
+	f.drainCharPicks(u)     // 角色卡选择框结果（只填来源框，不直接写入磁盘）
 	f.syncPageSnapshots()
 	// 角色页快照（本页现取，装配根侧节流读盘）+ 头像异步结果排空。
 	f.syncCharactersSnapshot(u)

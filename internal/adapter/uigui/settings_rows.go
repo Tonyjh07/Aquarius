@@ -271,6 +271,18 @@ const (
 	rowLogFile   // 一份日志文件（点一行看末尾）
 	rowLogAction // 页级动作（刷新 / 打开目录；不落卡）
 	rowLogStatus // 查看与打开目录的反馈（不落卡）
+	// 存储页：附件库占用、按会话排行、明细与人工清理。
+	rowStorageTotal     // 附件总占用（含无引用）
+	rowStorageOrphan    // 其中没有任何引用的部分（清理能释放的就是这块）
+	rowStorageHeld      // 无引用但写入不到一小时、本次不动的那部分（不落卡）
+	rowStorageNote      // 说明（清理边界与宽限；不落卡）
+	rowStorageEmpty     // 空态 / 未接线 / 扫描中（不落卡）
+	rowStorageSession   // 按会话排行的一行（field = Sessions 下标）
+	rowStorageEntry     // 明细的一行（field = Entries 下标）
+	rowStorageTruncated // 明细被截断的说明（不落卡）
+	rowStorageAction    // 页级动作：重新扫描 / 清理（不落卡）
+	rowStorageConfirm   // 二次确认块（删除不可逆；不落卡）
+	rowStorageStatus    // 扫描与清理的反馈（不落卡）
 	// 工具页三件（v1.0.0）：呈现模式选择行、内置工具分类折叠、模型辅助决策表单。
 	rowToolsMode       // 呈现模式（选择器：native / ptc；保存后重启生效）
 	rowBuiltinGroup    // 内置工具分组头（name = 组 key；点击展开/收起；text = 组名）

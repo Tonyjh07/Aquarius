@@ -373,6 +373,11 @@ type settingsForm struct {
 	logStatus  string
 	logErr     bool
 
+	// 存储页（BLOBGC）：storage 取 Options.Storage；扫描与清理都走后台 goroutine
+	// （结果按代数认领，见 settings_page_storage.go）。
+	storage port.AttachmentAdmin
+	stor    storageState
+
 	// 插件页（D347）：参数表由插件给，快照在开窗与每次保存成功后现取（见
 	// settings_page_plugins.go）。nil = 本页只显示一行「未接线」。
 	plugins port.PluginSettings
@@ -463,6 +468,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f := newSettingsFormState()
 	f.aboutVersion = u.opts.Version // 关于页的构建版本（空/dev = 开发构建）
 	f.logs = u.opts.Logs            // 日志页的读侧（D305；nil = 只读占位）
+	f.storage = u.opts.Storage      // 存储页的占用与清理面（nil = 本页只读占位）
 	f.readOnly = u.opts.ApplySettings == nil
 	if u.opts.Profiles != nil {
 		f.profiles = u.opts.Profiles.Snapshot() // D110③：profile 区数据面

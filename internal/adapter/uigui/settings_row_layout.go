@@ -219,7 +219,9 @@ func rowInCard(k rowKind) bool {
 		rowCharEmpty, rowCharWarn, rowCharNote, rowCharStatus,
 		rowToolsNote, rowToolsHard, rowToolsStatus,
 		rowAboutHero, rowAboutNote, rowAboutStatus,
-		rowLogNote, rowLogEmpty, rowLogAction, rowLogStatus:
+		rowLogNote, rowLogEmpty, rowLogAction, rowLogStatus,
+		rowStorageNote, rowStorageHeld, rowStorageEmpty, rowStorageTruncated, rowStorageAction,
+		rowStorageConfirm, rowStorageStatus:
 		return false
 	}
 	return true

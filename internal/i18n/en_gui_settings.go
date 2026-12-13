@@ -20,6 +20,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.page.audio":      "Audio",
 	"ui.settings.page.adv":        "Advanced",
 	"ui.settings.page.logs":       "Logs",
+	"ui.settings.page.storage":    "Storage",
 	"ui.settings.page.about":      "About",
 
 	// Form and row rendering (settings.go / settings_row_body.go / settings_select.go /
