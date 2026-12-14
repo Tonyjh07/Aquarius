@@ -74,6 +74,14 @@ func (e *jobEntry) release() {
 	}
 }
 
+// discard 无条件判定「不必再报」：叫停成功后结果已由调用方拿到，即使 watcher 恰好
+// 也等到了终态（进程被杀与撤销 watcher 挨得很近），也不能再注入一条完成报告。
+func (e *jobEntry) discard() {
+	e.mu.Lock()
+	e.taken = true
+	e.mu.Unlock()
+}
+
 // takeByWatcher 判 watcher 是否该发报告：被前台预领或已被别人定过归属时不发。
 func (e *jobEntry) takeByWatcher() bool {
 	e.mu.Lock()
@@ -154,6 +162,7 @@ func (p *JobWatcher) Unwatch(id port.JobID) {
 	p.mu.Lock()
 	if w, ok := p.watches[id]; ok {
 		delete(p.watches, id)
+		w.discard() // 定归属：watcher 若已取到终态也不再注入
 		w.cancel()
 	}
 	p.mu.Unlock()

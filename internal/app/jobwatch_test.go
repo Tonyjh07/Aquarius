@@ -24,7 +24,9 @@ type waitJobs struct {
 	startJob port.Job
 	startErr error
 	killErr  error
-	waitErr  error
+	// killFinishes Kill 先把任务送进终态再返回（模拟进程被杀与 Wait 返回挨在一起）。
+	killFinishes bool
+	waitErr      error
 	// entered 每次有调用方进到 Wait 的阻塞点就发一个信号：测试靠它判断
 	// 「还有谁在等」，否则「谁先拿到终态」只能靠调度，断言会时对时错。
 	entered chan struct{}
@@ -111,7 +113,15 @@ func (m *waitJobs) Logs(_ context.Context, id port.JobID, tail int) (string, err
 	return text, nil
 }
 
-func (m *waitJobs) Kill(context.Context, port.JobID) error { return m.killErr }
+func (m *waitJobs) Kill(_ context.Context, id port.JobID) error {
+	if m.killErr != nil {
+		return m.killErr
+	}
+	if m.killFinishes {
+		m.finish(port.Job{ID: id, Status: port.JobKilled, EndedAt: time.Now()})
+	}
+	return nil
+}
 
 func (m *waitJobs) Settle(context.Context, port.JobID) error { return nil }
 
@@ -418,6 +428,44 @@ func TestWatchingJobsRegistersAndUnwatches(t *testing.T) {
 	w.mu.Unlock()
 	if !stillWatching {
 		t.Fatal("Kill 失败时不应撤销 watcher")
+	}
+}
+
+// TestWatchingJobsKillSuppressesReport 叫停与终态到达挨在一起：进程被杀时 watcher
+// 也会拿到「任务结束」，但结果已由 /jobs kill 的回执交给调用方，不能再注入一条
+// 完成报告并敲醒会话（否则用户刚叫停的任务会自己多说一轮）。
+func TestWatchingJobsKillSuppressesReport(t *testing.T) {
+	jobs := newWaitJobs()
+	jobs.startJob = port.Job{ID: "j12", Status: port.JobRunning}
+	jobs.killFinishes = true
+	inj := newCaptureInjector()
+	w := NewJobWatcher(JobWatcherOptions{Jobs: jobs, Injector: func() port.Injector { return inj }})
+	defer w.Close()
+	j := NewWatchingJobs(jobs, w)
+
+	job, err := j.Start(port.WithSessionID(context.Background(), "c1"), port.JobSpec{Command: "ping"})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	select {
+	case <-jobs.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("watcher 没进到 Wait 阻塞点")
+	}
+	if err := j.Kill(context.Background(), job.ID); err != nil {
+		t.Fatalf("Kill: %v", err)
+	}
+	// watcher 从表里删掉自己，说明去留判断已经做完；此时还没注入就是不会注入了。
+	waitForWatch(t, "watcher 退出", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		_, ok := w.watches[job.ID]
+		return !ok
+	})
+	select {
+	case in := <-inj.ch:
+		t.Fatalf("叫停后不该再注入完成报告: %+v", in)
+	default:
 	}
 }
 

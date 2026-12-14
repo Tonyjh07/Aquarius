@@ -36,13 +36,19 @@ func (w *watchingJobs) Start(ctx context.Context, spec port.JobSpec) (port.Job, 
 
 // Kill 终止任务成功即撤销 watcher：kill 的结果已由调用方拿到，不必再补一条完成报告。
 // 已自然结束等 Kill 失败的情况不撤——让 watcher 按终态如实报告。
+//
+// 撤销前先预领终态：杀进程与 watcher 拿到「任务结束」几乎同时发生，等 Kill 返回再撤，
+// 报告可能已经注入并敲醒会话（用户刚叫停的任务又自己多说了一轮）。
 func (w *watchingJobs) Kill(ctx context.Context, id port.JobID) error {
+	release, _ := w.watcher.Claim(id)
 	err := w.JobManager.Kill(ctx, id)
-	if err == nil {
-		w.watcher.Unwatch(id)
-		w.watcher.settle(id) // 结果已经回填给调用方，台账不必再提（D264）
+	if err != nil {
+		release() // 没杀掉：终态仍归 watcher，按实际结果报告
+		return err
 	}
-	return err
+	w.watcher.Unwatch(id)
+	w.watcher.settle(id) // 结果已经回填给调用方，台账不必再提（D264）
+	return nil
 }
 
 // Wait 等终态，并把这次终态报告**预领**给调用方（D189）：工具侧拿到结果就地回填给
