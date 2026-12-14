@@ -426,6 +426,9 @@ type wiring struct {
 	client    port.LLM
 	ui        uiFrontend
 	presenter *outputsPresenter
+	// scopedUI 会话出口的事件装饰器（Scoped → presenter）：Agent 与会话都往这里发，
+	// 每条事件因此带上「属于哪个会话」。w.presenter 仍留着具体类型，输出器增删要用。
+	scopedUI port.Presenter
 
 	// assembleAudio 填充（D179）：录音/播放恒在，识别与合成按配置现建；mic 是
 	// /mic 与界面语音键共用的摄取器。
@@ -614,7 +617,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	w.stage("decorators")
 	agent, err := app.New(
 		app.Deps{
-			LLM: gen, UI: w.presenter, IDs: ids, Clock: systemClock{},
+			LLM: gen, UI: w.scopedUI, IDs: ids, Clock: systemClock{},
 			Tools: auditedRunner, Memory: w.memRoute, Blobs: w.blobs,
 			Characters: w.characters, // D294：世界书条目按会话绑的 slug 现取
 		},
@@ -763,7 +766,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		WatchCancel: watchCancel{w: w},
 		Log:         w.logFrom,
 		Ingestors:   []port.Ingestor{ingestfile.New(w.blobs), ingestclip.New(w.blobs), w.mic, w.pluginIngest()}, // 尾位 = 插件摄取器集合（内置优先，D356）
-		UI:          w.presenter,
+		UI:          w.scopedUI,
 		Wake:        w.uiWake,
 		Memories:    memoryOpener{w: w},
 		MemoryState: w.memoryState, // D372：/context 头部与 /memory 无参读的来源状态

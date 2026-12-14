@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-13 @ 2a05a9f -->
+<!-- docs-sync: 2026-12-14 @ c6ba494 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -45,7 +45,7 @@
 
 | # | 条目 | 规模 | 为什么排在这里 |
 |---|---|---|---|
-| 1 | MA1 + MA2 多实例装配与寻址闭合 | M | 1.5 的最后一件；CFGSC 已把「按会话取有效值」摆好，装配根才有东西可读 |
+| 1 | MA1 + MA2 多实例装配与寻址闭合 | L | 1.5 的最后一件；CFGSC 已把「按会话取有效值」摆好，装配根才有东西可读。拆四步：**S1 按 ID 打开、S2 事件寻址已完成**，剩 S3 宿主与并发（含控制通道）、S4 活值下沉（权限档按会话、`context_compact` 按会话包一层） |
 
 **已做完**：
 
@@ -59,8 +59,12 @@
   改会话设置只改自己且立即生效；`permissions.max` 是硬天花板，预算与阈值只能收紧。命令面
   新增 `/settings`，`/model` `/think` `/effort` `/permission` `/unattended` 改成本会话优先；
   设置窗加「本会话」页。分层与字段见 configuration.md，形状与端口见 contracts.md §7.15。
+- MA1 起步（D399，`contracts.md` §7.16）：`NewSessionFor` 按 ID 打开（不改 `NewSession` 的
+  「恢复最近」），十一类事件加 `Session` 归属字段 + `WithSession`/`SessionOf`，装配根串上
+  `Scoped → outputs → FocusGate → 界面`（后台会话的增量不进转写区，通知照发）。三个前端零改动。
+  多会话测试从「按 ID 前缀猜归属」改成「按事件字段分桶」，共用一份收集器。
 
-剩下两项用户看不见，细节在 [aquarius-next-stage.md](aquarius-next-stage.md) 的 1.5 与 5.7 节；
+剩下的 MA1 主体用户看不见，细节在 [aquarius-next-stage.md](aquarius-next-stage.md) 的 1.5 与 5.7 节；
 它们落在 2.0 线的哪一批、怎么验收，见本文的 2.0 一节。
 
 **SCHED 顺延**：要先拍板「到点发提醒」还是「自动跑一轮」；排进来只会让整版卡在一个还没定的语义

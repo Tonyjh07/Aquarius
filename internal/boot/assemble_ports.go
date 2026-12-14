@@ -420,6 +420,15 @@ func (w *wiring) buildLLMs() error {
 	return nil
 }
 
+// focusID 焦点会话的 ID（事件寻址用）。走会话上的原子镜像而不是 s.cur：装饰器在会话
+// goroutine 之外调用，直接读当前树会和切会话抢同一块内存。
+func (w *wiring) focusID() conversation.ID {
+	if s := w.sessPtr.Load(); s != nil {
+		return s.LiveID()
+	}
+	return ""
+}
+
 // buildPresenter 装配输出器扇出（D28/D14）：Presenter 装饰器包住实际 UI，仅
 // output.notify 开启时装配；app 与 repl 均不感知输出器，Deliver 失败只记日志（§5.7）。
 func (w *wiring) buildPresenter() {
@@ -446,14 +455,18 @@ func (w *wiring) buildPresenter() {
 			outs = append(outs, out)
 		}
 	}
+	// 事件寻址（多会话）：焦点门贴着界面，只把焦点会话的增量放进转写区；输出器在它外层，
+	// 后台会话跑完照样发通知。会话出口再套一层 Scoped 盖 ID（下面那行），顺序是契约。
 	w.presenter = &outputsPresenter{
-		inner: w.ui,
+		inner: decorate.FocusGate(w.ui, w.focusID),
 		outs:  outs,
 		log: func(err error) {
 			w.note(logging.LevelWarn, logging.UI, "log.ui.output_failed",
 				"log.act.dropped", "err", err)
 		},
 	}
+	// 会话出口：盖 ID 的那层（每会话一份，这里先建好给 Agent 与会话共用）。
+	w.scopedUI = decorate.Scoped(w.presenter, w.focusID)
 	// 上次崩过就在这里说一声：提示一次即记账，同一个报告不会每次启动都弹（D299）。
 	w.noticePendingCrash(context.Background())
 }

@@ -335,6 +335,9 @@ type Session struct {
 	// doctor 体检面（§7.14/D306）；nil 时 /doctor 报未接入。
 	doctor HealthProbe
 	cur    *conversation.Conversation
+	// liveID 当前会话 ID 的原子镜像（寻址用）：事件装饰器与界面在别的 goroutine 读它，
+	// 直接读 s.cur 会与 adopt 抢同一块内存。与 s.cur 在 adopt 里同一次写入。
+	liveID atomic.Pointer[conversation.ID]
 	// defaultMode 启动配置给的工作档位（prompts.mode，规范化为 A/B/C）。会话里没记过档位
 	// 时回到它；与 agent 的实时档位分开存，否则「切过一次档」会把默认档一起改掉（MODE-4）。
 	defaultMode string
@@ -457,6 +460,20 @@ func (s *Session) dynamicCommand(name string) CommandHandler {
 
 // NewSession 恢复最近更新的会话；没有则新建并写入磁盘（会话树跨进程持久化）。
 func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
+	return newSession(ctx, d, "")
+}
+
+// NewSessionFor 按会话 ID 打开那一个会话（多实例装配用）。
+//
+// 为什么不改 NewSession 的语义：「恢复最近」是启动语义——两个实例共用一份 store 时，
+// 后建的那个会接管先建的会话。多实例要的是「打开我指定的那一个」，另一件事，所以单开
+// 入口。id 为空等同 NewSession（调用方手里没有 ID 时不必分叉）。
+func NewSessionFor(ctx context.Context, id conversation.ID, d SessionDeps) (*Session, error) {
+	return newSession(ctx, d, id)
+}
+
+// newSession NewSession / NewSessionFor 的共用构造：只差「选哪个会话」。
+func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Session, error) {
 	switch {
 	case d.Store == nil:
 		return nil, errors.New("session: " + i18n.T("session.deps.store_missing"))
@@ -531,7 +548,7 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 	d.Agent.setPending(s.pendingQ)
 	s.defaultMode = d.Agent.modeState() // prompts.mode 解析后的初值（MODE-4）
 
-	if err := s.restoreOrCreate(ctx); err != nil {
+	if err := s.openConversation(ctx, want); err != nil {
 		return nil, err
 	}
 	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
@@ -539,6 +556,21 @@ func NewSession(ctx context.Context, d SessionDeps) (*Session, error) {
 	s.publishSessions(ctx)
 	s.publishTrash(ctx)
 	return s, nil
+}
+
+// openConversation 选定本实例的会话：want 非空就打开它，否则恢复最近的（没有则新建）。
+func (s *Session) openConversation(ctx context.Context, want conversation.ID) error {
+	if want == "" {
+		return s.restoreOrCreate(ctx)
+	}
+	c, err := s.store.Load(ctx, want)
+	if err != nil {
+		return fmt.Errorf("session: %s: %w",
+			i18n.Tf("session.err.restore", "id", want), err)
+	}
+	s.adopt(c)
+	s.resumed = true
+	return nil
 }
 
 // restoreOrCreate 恢复最近会话；一条都没有时新建并落盘。单独成方法是为了让 NewSession
@@ -594,6 +626,17 @@ func (s *Session) newConversation(title string) (*conversation.Conversation, err
 
 // Current 当前会话（供只读展示；一切修改仍走 Session）。
 func (s *Session) Current() *conversation.Conversation { return s.cur }
+
+// LiveID 当前会话 ID 的原子镜像（事件寻址用；还没选定会话时为空）。
+//
+// 给的是 ID 而不是会话本身：跨 goroutine 要的是「这条事件属于谁」，拿整棵树的指针
+// 去读反而把不可变约束交到读方手上。
+func (s *Session) LiveID() conversation.ID {
+	if p := s.liveID.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
 
 // ReplayHistory 启动历史回放（D40/§7.4）：把当前分支"模型可见"的历史
 // （水位 → Head；无摘要则 persona 之后 → Head）经 Presenter 逐节点呈现，

@@ -274,6 +274,8 @@ func (s *Session) flushPendingMode(ctx context.Context) error {
 // 会话的」。统一走 adopt 之后，新增切换路径只要用这个函数就自动正确。
 func (s *Session) adopt(c *conversation.Conversation) {
 	s.cur = c
+	id := c.ID
+	s.liveID.Store(&id) // 寻址镜像：adopt 是唯一的换树入口，镜像跟着一起换
 	s.applyMode(c.Mode)
 	// CFGSC：会话级设置同理——漏一处就是「切回某个会话，模型还是上一个会话的」。
 	s.applySettings(c.Settings)
