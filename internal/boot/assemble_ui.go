@@ -177,7 +177,13 @@ func (w *wiring) uiStatus() uigui.Status {
 }
 
 func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
-	switch w.cfg.UI.Kind {
+	kind := uiKindDefault(w.cfg.UI.Kind)
+	// 服务器与其余固定角色不开图形界面：没有可依赖的显示，界面端要等远程协议。
+	// 行式前端给出「能跑一轮」的最小入口，日志照常落盘。
+	if w.role != RoleFull {
+		kind = "repl"
+	}
+	switch kind {
 	case "gui":
 		// GUI（D43/§15）：悬浮窗事件循环自驱；位置记忆落 profile 内（§15.1）。
 		// 不进 CI 图形路径（§15.5：GUI 测试全走 headless，门禁/e2e 仍 repl）。

@@ -3,7 +3,7 @@
 </p>
 
 # Aquarius
-<!-- docs-sync: 2026-12-14 @ e8324a5 -->
+<!-- docs-sync: 2026-12-14 @ 3e3fa00 -->
 
 面向个人的 AI 助手。对话优先，支持图片、文档与语音输入，长期记忆以 markdown 文档存放，模型与工具均可替换。Go 编写，交付单个二进制。
 
@@ -39,8 +39,11 @@
 需要 Go ≥ 1.27.5。Linux 下的 GUI 依赖 cgo 与 X11/Wayland 开发库。
 
 ```bash
-go build ./cmd/aquarius     # Windows 上产物为 aquarius.exe
-./aquarius -version         # 版本、平台与 Go 版本
+go build ./cmd/aquarius        # 全量端，Windows 上产物为 aquarius.exe；-mode 可切角色
+go build ./cmd/aquarius-server # 服务器：固定角色，不认 -mode
+go build ./cmd/aquarius-ui     # 界面端：固定角色，要连远程服务器
+go build ./cmd/aquarius-runtime # 运行端：固定角色
+./aquarius -version         # 版本、平台、Go 版本与构建角色
 ./aquarius                  # 首次运行生成 ~/.aquarius/
 ./aquarius replay <会话ID>   # 看这个会话动过哪些文件、从历史里恢复（见开发指南）
 ./aquarius replay <ID> --run --repro   # 按原路径真复现整条工具链（含命令），默认关闭（见开发指南）

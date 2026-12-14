@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
@@ -23,12 +24,21 @@ type bootFlags struct {
 	baseURL  string // 覆盖 primary provider 的 base_url
 	logLevel string // 覆盖 ui.log_level
 	logFmt   string // 运行日志形态
+	mode     string // 进程角色（只有全量构建认这个键）
 	version  bool   // 打印版本后退出
 	doctor   bool   // 命令行体检后退出
 }
 
 // parseFlags 解析启动参数。done = 不必继续启动（-h 或参数写错），按 code 退出。
-func parseFlags(args []string, stderr io.Writer) (f bootFlags, code int, done bool) {
+// role 是构建期固定的角色：只有全量端注册 -mode；固定角色收到它就按未知参数报错，
+// 并指出该用哪份产物。
+func parseFlags(args []string, stderr io.Writer, role Role) (f bootFlags, code int, done bool) {
+	if role != RoleFull {
+		if bad, ok := hasModeFlag(args); ok {
+			fmt.Fprintln(stderr, i18n.Tf("cmd.boot.err.mode_fixed", "arg", bad, "artifact", role.artifact()))
+			return bootFlags{}, 2, true
+		}
+	}
 	flags := flag.NewFlagSet("aquarius", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&f.data, "data", "", i18n.T("cmd.boot.flag.data"))
@@ -37,12 +47,29 @@ func parseFlags(args []string, stderr io.Writer) (f bootFlags, code int, done bo
 	flags.StringVar(&f.baseURL, "base-url", "", i18n.T("cmd.boot.flag.base_url"))
 	flags.StringVar(&f.logLevel, "log-level", "", i18n.T("cmd.boot.flag.log_level"))
 	flags.StringVar(&f.logFmt, "log-format", "", i18n.T("cmd.boot.flag.log_format"))
+	if role == RoleFull {
+		flags.StringVar(&f.mode, "mode", "", i18n.T("cmd.boot.flag.mode"))
+	}
 	flags.BoolVar(&f.version, "version", false, i18n.T("cmd.boot.flag.version"))
 	flags.BoolVar(&f.doctor, "doctor", false, i18n.T("cmd.boot.flag.doctor"))
 	if err := flags.Parse(args); err != nil {
 		return bootFlags{}, 2, true
 	}
 	return f, 0, false
+}
+
+// hasModeFlag 参数里是否出现了 -mode（含 -mode=x 与 --mode）。固定角色在建 flag
+// 集合之前先扫一遍：注册都没注册的键，交给 flag 包只会报一句看不出该用哪份产物的话。
+func hasModeFlag(args []string) (string, bool) {
+	for _, a := range args {
+		if a == "--" {
+			return "", false
+		}
+		if a == "-mode" || a == "--mode" || strings.HasPrefix(a, "-mode=") || strings.HasPrefix(a, "--mode=") {
+			return a, true
+		}
+	}
+	return "", false
 }
 
 // early 两个「打印完就退出」的模式：`-version` 与 `-doctor`。
@@ -54,6 +81,7 @@ func (f bootFlags) early(stdout, stderr io.Writer) (code int, done bool) {
 	case f.version:
 		fmt.Fprintf(stdout, "Aquarius %s (%s/%s, %s)\n",
 			version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+		fmt.Fprintf(stdout, "%s\n", procRole.versionSuffix())
 		return 0, true
 	case f.doctor:
 		return runDoctorMode(f.data, f.profile, stdout, stderr), true

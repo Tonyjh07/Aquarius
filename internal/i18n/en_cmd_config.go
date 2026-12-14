@@ -202,9 +202,16 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.boot.flag.log_level": `Run log level (debug | info | warn | error; ` +
 		`defaults to ui.log_level)`,
 	"cmd.boot.flag.log_format": `Run log format (text | json; this run only)`,
-	"cmd.boot.flag.version":    `Print the version and exit`,
+	"cmd.boot.flag.mode": `Run mode (full | server | ui | runtime; default full; ` +
+		`only the full build accepts this key)`,
+	"cmd.boot.flag.version": `Print the version and exit`,
 	"cmd.boot.flag.doctor": `Run the health check and exit (no UI, writes nothing; ` +
 		`exit code 1 when an item fails)`,
+
+	// main.go: role flag errors (fixed-role builds do not register -mode)
+	"cmd.boot.err.mode_fixed":   `"-mode" is only available in the full build; this artifact is fixed to the {artifact} role (got {arg})`,
+	"cmd.boot.err.mode_unknown": `unknown run mode: {mode} (expected full, server, ui or runtime)`,
+	"cmd.boot.err.mode_pending": `role {role} is not available yet: it needs the remote server protocol`,
 
 	// main.go / bootstrap_profile.go
 	"cmd.boot.banner": `Aquarius — type /help for commands, /quit to exit; ` +

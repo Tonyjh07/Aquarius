@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-12 @ cfdd772 -->
+<!-- docs-sync: 2026-12-14 @ 3e3fa00 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -7,7 +7,8 @@
 ## 环境与门禁
 
 ```bash
-go build ./cmd/aquarius        # 构建单二进制
+go build ./cmd/aquarius        # 构建全量二进制（带 -mode）
+go build ./cmd/aquarius-server # 构建服务器产物（固定角色，不注册 -mode）
 go test ./...                  # 全量测试
 AQUARIUS_UI_LANG=en go test ./...   # 全量测试在英文界面语言下再跑一遍（i18n 期望值门禁）
 go test -race ./...            # 竞态检测（合入前必过）

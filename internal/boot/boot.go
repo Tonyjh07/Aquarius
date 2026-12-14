@@ -1,6 +1,7 @@
 // Package boot 装配根：config → Secrets/LLM/Store 端口 → 会话 → 主循环的装配与运行
-// 全在这一个包里（§8 布局 / §12 M0 验收）。对外只暴露 Run 与 Opts：cmd/aquarius 是
-// 唯一调用方，只负责 version 注入、pluginext 编译期接入口与 Windows 资源；flag 名的契约在本包（bootflags.go）。
+// 全在这一个包里（§8 布局 / §12 M0 验收）。对外只暴露 Run 与 Opts：cmd/ 下的四个
+// 入口（aquarius 与三份固定角色产物）只负责 version 注入、角色声明、pluginext 编译期
+// 接入口与 Windows 资源；flag 名的契约在本包（bootflags.go）。
 // 装配细节一律非导出。
 //
 // 依赖方向：boot → port/app/adapter/domain 单向。
@@ -15,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -53,9 +55,12 @@ import (
 type Opts struct {
 	// Version 构建版本号（-ldflags -X main.version 注入进 main 后传入）。
 	Version string
+	// Role 构建期固定的角色：固定角色产物传 server / ui / runtime，全量产物留零值。
+	// 角色决定 -mode 是否存在，也决定前端形态（服务器不开图形界面）。
+	Role Role
 	// Args 启动参数（os.Args[1:]）；flag 名的契约在 bootflags.go，cmd/aquarius 不重复解析。
 	Args []string
-	// Factories 编译进二进制的 Tier-1 插件工厂（cmd/aquarius 的 pluginext.go 供给）。
+	// Factories 编译进二进制的 Tier-1 插件工厂（全量产物的 pluginext.go 供给）。
 	Factories []v1.Factory
 
 	Stdin  io.Reader
@@ -69,12 +74,15 @@ type Opts struct {
 var (
 	version      = "dev"
 	extFactories []v1.Factory
+	// procRole 本次进程的角色：全量构建从 -mode 取，固定角色构建由 main 传入。
+	procRole = RoleFull
 )
 
 // Run 装配并启动 Aquarius，返回进程退出码。version/内存策略/崩溃留痕都在这一层收口，
 // main 里没有第二个入口。
 func Run(opts Opts) int {
 	version, extFactories = opts.Version, opts.Factories
+	procRole = opts.Role
 	// 常驻内存策略：压低 GC 摆动倍数 + 装泄漏保险上限（GOMEMLIMIT / GOGC 显式设置时尊重用户规则）。
 	applyMemoryPolicy()
 	// 顶层 panic 写入磁盘（D299）：双击启动没有控制台，崩溃不能等于什么都没留下。
@@ -315,6 +323,8 @@ type wiring struct {
 	// pluginext 接入口留在 cmd/aquarius，不随包搬家）。
 	version      string
 	extFactories []v1.Factory
+	// role 本次进程的角色：服务器与运行端不开图形界面，界面端只做呈现与输入。
+	role Role
 
 	// log 运行日志（D276/§7.9）：bootstrap 之后开，全量写入磁盘、warn 以上同时上 stderr。
 	// pendingLog 是开日志之前攒下的启动告警，Open 之后按序补记（见 note）。
@@ -485,17 +495,50 @@ type wiring struct {
 	sampling atomic.Pointer[samplingTables]
 }
 
+// applyRole 把 -mode 落到进程角色（只有全量构建注册了这个键），并挡下尚未提供的
+// 两态。返回非零 = 该退出；调用点不再自己写参数校验。
+func applyRole(mode string, stderr io.Writer) (int, bool) {
+	if mode != "" {
+		r, ok := parseMode(mode)
+		if !ok {
+			fmt.Fprintln(stderr, i18n.Tf("cmd.boot.err.mode_unknown", "mode", strconv.Quote(mode)))
+			return 2, true
+		}
+		procRole = r
+	}
+	// 界面端与运行端要连远程服务器，这一版还没有协议端点：先说清「还没提供」，
+	// 不让进程带着一个跑不起来的角色空转。
+	if procRole == RoleUI || procRole == RoleRuntime {
+		fmt.Fprintln(stderr, i18n.Tf("cmd.boot.err.mode_pending", "role", procRole.roleName()))
+		return 2, true
+	}
+	return 0, false
+}
+
+// preflight 启动前的三件事：解析参数、落角色、跑「打印完就退出」的模式。
+// 单独成函数是为了让 run 的体积守住上限，顺序本身是契约（参数错先于版本打印）。
+func preflight(args []string, stdout, stderr io.Writer) (f bootFlags, code int, done bool) {
+	f, code, done = parseFlags(args, stderr, procRole)
+	if done {
+		return f, code, true
+	}
+	if code, done := applyRole(f.mode, stderr); done {
+		return f, code, true
+	}
+	if code, done := f.early(stdout, stderr); done {
+		return f, code, true
+	}
+	return f, 0, false
+}
+
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// `replay` 子命令在 flag 解析与摘控制台之前分流：它的全部输出就是终端上的几行字，
 	// 且只读会话目录——没有模型、没有 GUI、也没有需要装配的端口。
 	if isReplayCmd(args) {
 		return runReplay(args[1:], stdout, stderr)
 	}
-	f, code, done := parseFlags(args, stderr)
+	f, code, done := preflight(args, stdout, stderr)
 	if done {
-		return code
-	}
-	if code, done := f.early(stdout, stderr); done {
 		return code
 	}
 
@@ -507,7 +550,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// 顺序骨架：profile 解析 → 端口装配 → UI → 工具/装饰器 → Agent/插件宿主/Session
 	// → 主循环；各段实现见 bootstrap_profile.go / assemble_ports.go / assemble_ui.go。
 	w := &wiring{stdin: stdin, stdout: stdout, stderr: stderr,
-		version: version, extFactories: extFactories}
+		version: version, role: procRole, extFactories: extFactories}
 	// 注册为第一个 defer（后进先出 = 最后跑）：设置窗标记的「退出时删数据目录」
 	//（datadiradmin.go）必须等日志句柄、密钥库全部关完才动目录。
 	defer w.runPendingWipe()

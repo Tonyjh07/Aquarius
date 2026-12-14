@@ -403,7 +403,7 @@ func missingKeys(ctx context.Context, m *modelConfig, sec port.Secrets) []string
 //
 // 返回 (退出码, 是否结束 run)。
 func (w *wiring) setupWizard(ctx context.Context, dataDir, profileFlag, modelName, baseURL string) (int, bool) {
-	if w.cfg.UI.Kind != "gui" || w.setupTried {
+	if w.role != RoleFull || w.cfg.UI.Kind != "gui" || w.setupTried {
 		return 0, false
 	}
 	issues := missingKeys(ctx, &w.cfg.Model, w.secrets)

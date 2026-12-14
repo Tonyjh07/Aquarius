@@ -190,8 +190,14 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.boot.flag.base_url":   `覆盖 model.base_url`,
 	"cmd.boot.flag.log_level":  `运行日志级别（debug | info | warn | error；默认取 ui.log_level）`,
 	"cmd.boot.flag.log_format": `运行日志形态（text | json；只影响本次运行）`,
+	"cmd.boot.flag.mode":       `进程角色（full | server | ui | runtime；默认 full，只有全量构建认这个键）`,
 	"cmd.boot.flag.version":    `打印版本并退出`,
 	"cmd.boot.flag.doctor":     `跑一遍体检并退出（不开界面、不写盘；有异常项时退出码为 1）`,
+
+	// main.go：角色参数的错误（固定角色产物不注册 -mode）
+	"cmd.boot.err.mode_fixed":   `「-mode」只在全量产物里可用；这份产物固定为 {artifact} 角色（收到 {arg}）`,
+	"cmd.boot.err.mode_unknown": `未知的进程角色：{mode}（可选 full、server、ui、runtime）`,
+	"cmd.boot.err.mode_pending": `角色 {role} 还没提供：它要连远程服务器，协议端点还没做`,
 
 	// main.go / bootstrap_profile.go：启动与主循环
 	"cmd.boot.banner":                `Aquarius — 输入 /help 查看命令，/quit 退出；Ctrl+C 取消当前生成`,
