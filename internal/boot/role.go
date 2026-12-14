@@ -53,10 +53,6 @@ func parseMode(v string) (Role, bool) {
 	return RoleFull, false
 }
 
-// buildHasGUI 本构建是否链进图形界面。固定角色里目前只有界面端带 GUI；后续把
-// server / runtime 换成不带 GUI 的构建时，这一项由构建标签改写。
-var buildHasGUI = true
-
 // buildVariant 构建变体的一句话（-version 第二行）。
 func buildVariant() string {
 	if buildHasGUI {

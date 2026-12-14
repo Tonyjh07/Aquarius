@@ -34,18 +34,6 @@ const (
 	levelFootGap unit.Dp = 4
 )
 
-// LevelSwitcher 权限档热切换的消费方定义（装配根实现，D331）。
-//
-// 界面只报「用户选了哪一档」，写回 config 与切运行态都在装配根：那两件事都要落在同一个
-// 地方（配置面与工具判定读的是同一个活值），界面两处各写一遍迟早不一致。
-//
-// 走这条而不投 `/permission` 的原因：命令只在轮次边界被主循环取用。运行中要权限时改档，
-// 等的是本轮结束——这期间每次工具调用仍按旧档判，用户看到的正是「调了档也不管用」。
-type LevelSwitcher interface {
-	// SetLevel 切换权限档并返回回执文案；error 非空 = 没切成（档名解析不出、未接线）。
-	SetLevel(level string) (string, error)
-}
-
 // levelPickOpen 档位列表是否展开：随确认态存在，随应答/换问句收起。
 func (u *UI) levelPickable() bool {
 	return u.m.confirm != nil && u.m.confirm.req.Origin == port.OriginTool

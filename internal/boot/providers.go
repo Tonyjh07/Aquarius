@@ -18,12 +18,12 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/llm"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
-// providerManager uigui.ProviderManager 的装配根实现（D110②/③）。
+// providerManager uiapi.ProviderManager 的装配根实现（D110②/③）。
 type providerManager struct {
 	cfgPath string
 	secrets port.Secrets     // D151/D161：读链（库 → 同名环境变量）
@@ -31,7 +31,7 @@ type providerManager struct {
 	stderr  io.Writer        // D35 明文警告出口（os.Stderr；测试可注入）
 	// probe 能力探测数据面（S11-7③/D174；D181 起以编辑区 patch 为准）：由装配根接到
 	// wiring.probeForSettings。nil = 未接线（探测按钮报因）。
-	probe func(ctx context.Context, patch uigui.ProviderPatch, model string) (uigui.ProbeOutcome, error)
+	probe func(ctx context.Context, patch uiapi.ProviderPatch, model string) (uiapi.ProbeOutcome, error)
 	// onStore 明文真的写进密钥库后的回调（S9-6b/D163）：递增密钥库快照 Revision，
 	// 让同一次设置窗会话里刚改过 provider 密钥后切到「密钥库」页也能看见新条目。
 	onStore func()
@@ -45,15 +45,15 @@ type keyEntry struct {
 }
 
 // Snapshot provider 编辑区数据面（开窗现取；读失败 = 空，不阻断开窗）。
-func (m *providerManager) Snapshot() []uigui.ProviderSnapshot {
+func (m *providerManager) Snapshot() []uiapi.ProviderSnapshot {
 	cfg, err := loadConfig(m.cfgPath)
 	if err != nil {
 		return nil
 	}
-	out := make([]uigui.ProviderSnapshot, 0, len(cfg.Model.Providers))
+	out := make([]uiapi.ProviderSnapshot, 0, len(cfg.Model.Providers))
 	for i := range cfg.Model.Providers {
 		p := &cfg.Model.Providers[i]
-		out = append(out, uigui.ProviderSnapshot{
+		out = append(out, uiapi.ProviderSnapshot{
 			Name:        p.Name,
 			Kind:        p.protocolKind(),
 			BaseURL:     p.BaseURL,
@@ -69,11 +69,11 @@ func (m *providerManager) Snapshot() []uigui.ProviderSnapshot {
 
 // modelSnapshots 该 provider 模型条目的展示快照（S11-7③）：Caps 取**生效值**（键缺失时
 // 按协议缺省），CapsExplicit 区分「缺省」与「显式声明」（用户没动过就不固化声明）。
-func modelSnapshots(p *providerConfig) []uigui.ProviderModelSnapshot {
-	out := make([]uigui.ProviderModelSnapshot, 0, len(p.Models))
+func modelSnapshots(p *providerConfig) []uiapi.ProviderModelSnapshot {
+	out := make([]uiapi.ProviderModelSnapshot, 0, len(p.Models))
 	for i := range p.Models {
 		e := &p.Models[i]
-		out = append(out, uigui.ProviderModelSnapshot{
+		out = append(out, uiapi.ProviderModelSnapshot{
 			Name:          e.Name,
 			Caps:          p.capsOf(*e).CapNames(),
 			CapsExplicit:  e.Caps != nil,
@@ -88,11 +88,11 @@ func modelSnapshots(p *providerConfig) []uigui.ProviderModelSnapshot {
 
 // keySnapshots 密钥池逐槽的**形态**快照（值绝不进快照，D35）：已入库的只给引用名，
 // 明文的只标形态，空的标缺省回落。Label 为空的槽不给展示名（界面按「第 N 把」显示）。
-func keySnapshots(p *providerConfig) []uigui.ProviderKeySnapshot {
+func keySnapshots(p *providerConfig) []uiapi.ProviderKeySnapshot {
 	refs := p.keyRefs()
-	out := make([]uigui.ProviderKeySnapshot, 0, len(refs))
+	out := make([]uiapi.ProviderKeySnapshot, 0, len(refs))
 	for i, ref := range refs {
-		s := uigui.ProviderKeySnapshot{}
+		s := uiapi.ProviderKeySnapshot{}
 		if i < len(p.Keys) {
 			s.Label = strings.TrimSpace(p.Keys[i].Label)
 		}
@@ -119,7 +119,7 @@ func keySnapshots(p *providerConfig) []uigui.ProviderKeySnapshot {
 // 密钥入规则（D151/D161）：编辑区填的**明文**写进本机密钥库，config 里只落
 // `secret:<名>` 引用（名沿用同槽原引用名，否则按 provider 名 + 槽号生成）；填的本来就
 // 是引用则照写。**写库失败即报错、config 不动**——绝不静默退回明文。
-func (m *providerManager) Apply(primary string, patches []uigui.ProviderPatch) error {
+func (m *providerManager) Apply(primary string, patches []uiapi.ProviderPatch) error {
 	if len(patches) == 0 {
 		return errors.New(i18n.T("cmd.provider.err.need_one"))
 	}
@@ -304,7 +304,7 @@ func writeKeys(base map[string]any, ws []keyWrite) []any {
 // writeModels 模型条目写回（D173）：按名字继承原有条目的无关键与 caps（未动能力位时
 // Caps = nil → 原样保留，含「键缺失」这个形态）；动了就以本次为准（含显式空数组）。
 // context_window > 0 写入，否则不声明（跟随全局）。单价（D205）> 0 写入、0 删键。顺序以本次编辑为准。
-func writeModels(base map[string]any, models []uigui.ProviderModelPatch) []any {
+func writeModels(base map[string]any, models []uiapi.ProviderModelPatch) []any {
 	byName := map[string]map[string]any{}
 	if base != nil {
 		if old, ok := base["models"].([]any); ok {
@@ -382,14 +382,14 @@ func keyEntriesOf(cfg *fileConfig, orig string) []keyEntry {
 
 // Test 连通性测试（D110②：真实最小请求）：以 patch 构造一次性 client（8s 超时）
 // 拉 /models。
-func (m *providerManager) Test(p uigui.ProviderPatch) error {
+func (m *providerManager) Test(p uiapi.ProviderPatch) error {
 	_, err := m.Models(p)
 	return err
 }
 
 // Models 拉取模型列表（「获取模型」按钮的数据面，D153）：与 Test 同一条最小请求，
 // 只是把结果带回。去重保序（服务端有时重复列出同一 id），空列表如实返回空。
-func (m *providerManager) Models(p uigui.ProviderPatch) ([]string, error) {
+func (m *providerManager) Models(p uiapi.ProviderPatch) ([]string, error) {
 	client, err := m.client(p)
 	if err != nil {
 		return nil, err
@@ -417,9 +417,9 @@ func (m *providerManager) Models(p uigui.ProviderPatch) ([]string, error) {
 // patch**（端点 / 协议 / 第一把钥匙）构造客户端并探测——改了端点还没应用时测的是「将
 // 要应用的那份」，模型行是编辑区里新建的也能探。结论**无条件带回界面**（回填勾选）；
 // 是否写回配置由装配根按「该模型是否已在配置里」判定（未声明 → Pending，等应用写入磁盘）。
-func (m *providerManager) Probe(model string, p uigui.ProviderPatch) (uigui.ProbeOutcome, error) {
+func (m *providerManager) Probe(model string, p uiapi.ProviderPatch) (uiapi.ProbeOutcome, error) {
 	if m.probe == nil {
-		return uigui.ProbeOutcome{}, errors.New(i18n.T("cmd.provider.err.probe_unwired"))
+		return uiapi.ProbeOutcome{}, errors.New(i18n.T("cmd.provider.err.probe_unwired"))
 	}
 	return m.probe(context.Background(), p, strings.TrimSpace(model))
 }
@@ -428,7 +428,7 @@ func (m *providerManager) Probe(model string, p uigui.ProviderPatch) (uigui.Prob
 // patch 的 Kind（S11-7③ 起协议在编辑面）；Kind 空则回退按 Orig 名从 config 取（兼容不
 // 填 Kind 的调用方）。第一把密钥值空 = 取 config 内原条目同槽引用（按 Orig 名），再走
 // D35 解析。
-func (m *providerManager) client(p uigui.ProviderPatch) (*llm.Client, error) {
+func (m *providerManager) client(p uiapi.ProviderPatch) (*llm.Client, error) {
 	cfg := m.loadCfg()
 	var ref, kind string
 	if len(p.Keys) > 0 {
@@ -494,8 +494,8 @@ func anyList(list []string) []any {
 
 // 编译期接口核对。
 var (
-	_ uigui.ProviderManager = (*providerManager)(nil)
-	_ uigui.ProfilesManager = (*profilesManager)(nil)
+	_ uiapi.ProviderManager = (*providerManager)(nil)
+	_ uiapi.ProfilesManager = (*profilesManager)(nil)
 )
 
 // previousPrimary 写回之前生效的主 provider（键缺失 = 列表首个，与 normalize 同一规则）。
@@ -513,7 +513,7 @@ func previousPrimary(providers []any, raw string) string {
 }
 
 // declaresModel 本次提交里该 provider 是否声明了这个模型名。
-func declaresModel(patches []uigui.ProviderPatch, provider, model string) bool {
+func declaresModel(patches []uiapi.ProviderPatch, provider, model string) bool {
 	for i := range patches {
 		if patches[i].Name != provider {
 			continue
@@ -528,7 +528,7 @@ func declaresModel(patches []uigui.ProviderPatch, provider, model string) bool {
 }
 
 // defaultModelOf 该 provider 在本次提交里的缺省模型：首个启用项（D180），全禁用时取首个。
-func defaultModelOf(patches []uigui.ProviderPatch, provider string) string {
+func defaultModelOf(patches []uiapi.ProviderPatch, provider string) string {
 	for i := range patches {
 		if patches[i].Name != provider {
 			continue

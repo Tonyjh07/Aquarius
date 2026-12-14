@@ -20,9 +20,9 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/llm"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // probeCfg 写一份最小 v2 配置；baseURL 指向假服务。
@@ -337,9 +337,9 @@ func TestProbeForSettings(t *testing.T) {
 		Vision: `{"error":{"message":"image input is not supported"}}`})
 	cfgPath, cfg := probeCfg(t, srv.URL, `{"name": "m1"}`)
 	w := &wiring{cfg: cfg, cfgPath: cfgPath, secrets: newSecretChain(nil, nil), stderr: os.Stderr}
-	patch := uigui.ProviderPatch{
+	patch := uiapi.ProviderPatch{
 		Name: "a", Orig: "a", Kind: "openai-chat", BaseURL: srv.URL,
-		Keys: []uigui.ProviderKeyPatch{{Value: "plain-key"}},
+		Keys: []uiapi.ProviderKeyPatch{{Value: "plain-key"}},
 	}
 
 	out, err := w.probeForSettings(context.Background(), patch, "m1")
@@ -384,7 +384,7 @@ func TestProbeForSettings(t *testing.T) {
 	}
 
 	// 编辑区没填全 / 协议问不了：指名报因，不打网络。
-	for _, bad := range []uigui.ProviderPatch{
+	for _, bad := range []uiapi.ProviderPatch{
 		{Name: "", BaseURL: srv.URL},
 		{Name: "a", BaseURL: ""},
 		{Name: "a", Orig: "a", Kind: "anthropic", BaseURL: srv.URL},

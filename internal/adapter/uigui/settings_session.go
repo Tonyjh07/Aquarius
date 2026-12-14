@@ -18,63 +18,6 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// SessionSettingsView 本会话设置页的快照：「控制值」给控件摆位，Hint 是已经取好词的
-// 来源说明。
-//
-// 为什么不把生效值也搬上来、让界面自己拼那句话：来源说明要把「本会话的值」与「默认的
-// 值」拼在一起说（「本会话」/「跟随默认 · 现为 strict」），措辞随语言变，还要处理
-// 「设了但被上限压下来」这第三种情形——那是内核规则，界面只负责画出来。
-type SessionSettingsView struct {
-	// Wired 有活会话。false = 页面只画一行说明（启动早期、或没接线）。
-	Wired bool
-
-	// 控制值："" = 跟随默认。Think / Unattended 三态："on" / "off"。
-	Model      string
-	Think      string
-	Effort     string
-	Permission string
-	Unattended string
-	// MaxCtx / Threshold 同样是**文本**：直接回填编辑器。做成文本而不是数值，是因为
-	// 「跟随默认」必须能与「设成 0」分开表达，而这两个框本来就只收用户敲的字。
-	MaxCtx    string
-	Threshold string
-
-	ModelHint  string
-	ThinkHint  string
-	EffortHint string
-	PermHint   string
-	UnattHint  string
-	MaxCtxHint string
-	ThreshHint string
-	// Ceiling 部署上限的一句话说明（空 = 不设上限，该行不出现）。
-	Ceiling string
-}
-
-// SessionSettingsPatch 一次会话级改动：nil 字段 = 不动这一项。
-//
-// 指针是必需的：这些字段的零值本身就是合法语义（「跟随默认」与「改成 0」不是一回事），
-// 值类型分不出「没提交」与「提交了零值」。数值两项用文本承载（空 = 跟随默认），解析与
-// 范围校验在装配根与内核——界面只把用户敲的字交上去。
-type SessionSettingsPatch struct {
-	Model      *string
-	Think      *string // "on" / "off" / ""（跟随默认）
-	Effort     *string
-	Permission *string
-	Unattended *string
-	MaxCtx     *string
-	Threshold  *string
-}
-
-// SessionSettingsAdmin 本会话设置的读写面（装配根实现）。
-//
-// View 没有 error：读不到会话（启动早期）与「没有会话」是同一件事——页面画一行说明
-// 即可，不必把「还没起来」当成错误弹给用户。
-type SessionSettingsAdmin interface {
-	View() SessionSettingsView
-	// Patch 提交一次改动；返回错（词表外、数值非法、落盘失败）= 界面原样退回并红字说明。
-	Patch(p SessionSettingsPatch) error
-}
-
 // sessionValues 本页四组分段的键值（config 与内核词表里的原文，不随语言变）。
 // 首项恒为 ""，即「跟随默认」——本页所有字段都用「留空 = 跟随」这一条规则，不再另设
 // 「重置」按钮：一个按钮能表达的事，不该让用户记两条规则。

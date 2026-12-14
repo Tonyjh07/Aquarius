@@ -90,7 +90,7 @@ func pick(t *testing.T, tools []port.Tool, name string) port.Tool {
 
 // TestNewRegistersAllTools 注册集合与 Risk 声明对齐 §4.3。
 func TestNewRegistersAllTools(t *testing.T) {
-	tools := newAllTools(newFakeMem(), nil)
+	tools := New(Deps{Capture: &fakeCapture{}})
 	want := map[string]tool.Risk{
 		"memory_list": tool.Safe, "memory_read": tool.Safe, "memory_search": tool.Safe,
 		"memory_write": tool.Confirm,
@@ -137,7 +137,8 @@ func TestNewRegistersAllTools(t *testing.T) {
 // 不注册，但管理页要看见），且中文词表覆盖全部内置工具。
 func TestNamesAndDisplayNames(t *testing.T) {
 	names := Names()
-	tools := New(Deps{})
+	// 给截屏端口：环境工具要有屏幕才注册（envTools），词表覆盖的是「有屏幕时」的全集。
+	tools := New(Deps{Capture: &fakeCapture{}})
 	tail := append(append([]string{}, hostNames...), delegateNames...)
 	if len(names) != len(tools)+len(tail) {
 		t.Fatalf("Names() = %d, New() = %d（+%d 个恒在名单里的）, want 对得上",
@@ -175,6 +176,29 @@ func TestDelegateNamesNotRegisteredWithoutAgents(t *testing.T) {
 	for _, n := range delegateNames {
 		if registered[n] {
 			t.Fatalf("%s 不该在零可用代理时注册", n)
+		}
+	}
+}
+
+// TestEnvToolsNeedCapture 环境工具（窗口清单、截屏）没有截屏端口就不注册：无图形产物的
+// 构建给的是 nil，模型面不该出现两个必然报「本构建没有」的入口。
+func TestEnvToolsNeedCapture(t *testing.T) {
+	registered := map[string]bool{}
+	for _, tl := range New(Deps{}) {
+		registered[tl.Spec().Name] = true
+	}
+	for _, n := range envNames {
+		if registered[n] {
+			t.Fatalf("%s 不该在没有截屏端口时注册", n)
+		}
+	}
+	withCapture := map[string]bool{}
+	for _, tl := range New(Deps{Capture: &fakeCapture{}}) {
+		withCapture[tl.Spec().Name] = true
+	}
+	for _, n := range envNames {
+		if !withCapture[n] {
+			t.Fatalf("%s 有截屏端口时应当注册", n)
 		}
 	}
 }

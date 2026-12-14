@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/plugingo"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/yaeplug"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -23,6 +22,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/plugin/tierone"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )
 
@@ -200,7 +200,7 @@ type tierOneAdmin struct{ w *wiring }
 
 var (
 	_ app.PluginAdmin   = tierOneAdmin{}
-	_ uigui.PluginAdmin = tierOneAdmin{}
+	_ uiapi.PluginAdmin = tierOneAdmin{}
 )
 
 // Plugins 注册表快照 → app 投影。编译期插件 Source 用 binary 表示「编译进二进制」；
@@ -233,17 +233,17 @@ func (a tierOneAdmin) Plugins() []app.PluginInfo {
 	return out
 }
 
-// Snapshot 设置窗插件页的清单（uigui.PluginAdmin）。与 Plugins 是同一份快照的两种投影：
+// Snapshot 设置窗插件页的清单（uiapi.PluginAdmin）。与 Plugins 是同一份快照的两种投影：
 // app 那边给命令面用（Source/Transport 字段），界面这边只关心名字、状态与开关。
-func (a tierOneAdmin) Snapshot() []uigui.PluginState {
+func (a tierOneAdmin) Snapshot() []uiapi.PluginState {
 	reg := a.w.pluginRegistry()
 	if reg == nil {
 		return nil
 	}
 	recs := reg.List()
-	out := make([]uigui.PluginState, 0, len(recs))
+	out := make([]uiapi.PluginState, 0, len(recs))
 	for _, r := range recs {
-		st := uigui.PluginState{
+		st := uiapi.PluginState{
 			Name:     r.Name,
 			State:    r.State.String(),
 			Enabled:  r.State == tierone.StateActive,

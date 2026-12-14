@@ -1,6 +1,6 @@
 package boot
 
-// 工具与 MCP 管理面装配根侧（S6/D143）：实现 uigui.ToolsAdmin（消费方定义接口）——
+// 工具与 MCP 管理面装配根侧（S6/D143）：实现 uiapi.ToolsAdmin（消费方定义接口）——
 // 内置工具启停（热生效，config tools.disabled）+ 插件启停/授权/信任/日志。动作由
 // 设置窗**异步**调用（Host.Enable 拨号上限 15s、信任/能力确认弹窗在主窗——次窗同步
 // 调必冻窗），本文件方法只做「改内存 → 写入磁盘 → 递增 Revision」。host/runner 由
@@ -20,10 +20,10 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolbuiltin"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // pluginLogLines 日志尾行上限（/plugin logs 与设置窗同源）。
@@ -107,23 +107,23 @@ func builtinToolLabel(name string) string {
 	return toolbuiltin.DisplayName(name)
 }
 
-// toolsAdmin uigui.ToolsAdmin 的装配根实现。
+// toolsAdmin uiapi.ToolsAdmin 的装配根实现。
 type toolsAdmin struct {
 	w *wiring
 }
 
-var _ uigui.ToolsAdmin = (*toolsAdmin)(nil)
+var _ uiapi.ToolsAdmin = (*toolsAdmin)(nil)
 
 // Snapshot 原子快照：内置清单（词表 + 禁用态）+ 插件清单（host.List 投影）。
-func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
-	s := uigui.ToolsSnapshot{Revision: a.w.toolsRev.Load()}
+func (a *toolsAdmin) Snapshot() uiapi.ToolsSnapshot {
+	s := uiapi.ToolsSnapshot{Revision: a.w.toolsRev.Load()}
 	s.Level = a.w.focusLevel().String()
 	// 例外表按来源摊开：本地工具落到各自行上，外部代理是整来源的一条；带目录的
 	// （D282「以后都允许」）不参与工具行——那是另一条更窄的规则，单独列。
 	perTool := map[string]string{}
 	for _, ov := range a.w.policy.Get() {
 		if ov.Dir != "" {
-			s.DirRules = append(s.DirRules, uigui.DirRule{
+			s.DirRules = append(s.DirRules, uiapi.DirRule{
 				Tool: ov.Tool, Label: builtinToolLabel(ov.Tool), Dir: ov.Dir,
 			})
 			continue
@@ -152,7 +152,7 @@ func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
 		if a.w.memRoute != nil && !a.w.memRoute.BuiltinAnswering() && isMemoryTool(name) {
 			continue
 		}
-		s.Builtins = append(s.Builtins, uigui.BuiltinToolState{
+		s.Builtins = append(s.Builtins, uiapi.BuiltinToolState{
 			Name: name, Label: builtinToolLabel(name), Enabled: !disabled[name],
 			Policy: perTool[name], Exec: perm.IsExec(name),
 		})
@@ -161,7 +161,7 @@ func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
 		return s
 	}
 	for _, p := range a.w.host.List() {
-		st := uigui.PluginToolState{
+		st := uiapi.PluginToolState{
 			Name: p.Name, Source: p.Source, Transport: p.Transport,
 			Status: string(p.Status), Enabled: p.Enabled, Risk: p.Risk,
 			Capabilities: p.Capabilities, Granted: p.Granted, Trusted: p.Trusted,

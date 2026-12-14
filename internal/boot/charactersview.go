@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // charactersViewTTL 快照缓存寿命：命令实现到设置窗刷新之间的最大延迟。
@@ -27,7 +27,7 @@ type charactersView struct {
 	store func() *characterfs.Store
 
 	mu       sync.Mutex
-	cached   uigui.CharactersSnapshot
+	cached   uiapi.CharactersSnapshot
 	cachedAt time.Time
 }
 
@@ -36,7 +36,7 @@ func newCharactersView(store func() *characterfs.Store) *charactersView {
 }
 
 // snapshot 取清单快照（TTL 内复用上一份）。读目录失败如实带出原因（用户面）。
-func (v *charactersView) snapshot() uigui.CharactersSnapshot {
+func (v *charactersView) snapshot() uiapi.CharactersSnapshot {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if time.Since(v.cachedAt) < charactersViewTTL {
@@ -45,25 +45,25 @@ func (v *charactersView) snapshot() uigui.CharactersSnapshot {
 	v.cachedAt = time.Now()
 	store := v.store()
 	if store == nil {
-		v.cached = uigui.CharactersSnapshot{Err: i18n.T("cmd.character.err.dir_not_ready")}
+		v.cached = uiapi.CharactersSnapshot{Err: i18n.T("cmd.character.err.dir_not_ready")}
 		return v.cached
 	}
 	items, err := store.List(context.Background())
 	if err != nil {
-		v.cached = uigui.CharactersSnapshot{Err: err.Error()}
+		v.cached = uiapi.CharactersSnapshot{Err: err.Error()}
 		return v.cached
 	}
-	ss := make([]uigui.CharacterState, 0, len(items))
+	ss := make([]uiapi.CharacterState, 0, len(items))
 	for _, it := range items {
 		ss = append(ss, characterState(it))
 	}
-	v.cached = uigui.CharactersSnapshot{Items: ss}
+	v.cached = uiapi.CharactersSnapshot{Items: ss}
 	return v.cached
 }
 
 // characterState 把一张卡的事实映射成页面状态（只展示字段原样带出；导入时间格式化为短日期）。
-func characterState(it port.CharacterInfo) uigui.CharacterState {
-	st := uigui.CharacterState{
+func characterState(it port.CharacterInfo) uiapi.CharacterState {
+	st := uiapi.CharacterState{
 		Slug:        it.Slug,
 		Display:     it.Display,
 		Source:      it.Source,

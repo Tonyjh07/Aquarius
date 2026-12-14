@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
 	"github.com/Tonyjh07/Aquarius/internal/plugin/tierone"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // resolveMemorySource 解析记忆来源并交给路由器。
@@ -70,12 +70,12 @@ type memoryAdmin struct{ w *wiring }
 
 // MemoryOptions 当前来源与候选。插件列表只含已启用的记忆插件——未启用的选了也用不了，
 // 放进候选里只会让用户选到一个必然回退的项。
-func (a memoryAdmin) MemoryOptions() uigui.MemoryOptions {
+func (a memoryAdmin) MemoryOptions() uiapi.MemoryOptions {
 	if a.w == nil || a.w.memRoute == nil {
-		return uigui.MemoryOptions{Source: memorySourceBuiltin, Active: memorySourceBuiltin}
+		return uiapi.MemoryOptions{Source: memorySourceBuiltin, Active: memorySourceBuiltin}
 	}
 	st := a.w.memRoute.State()
-	return uigui.MemoryOptions{
+	return uiapi.MemoryOptions{
 		Source: st.Source, Active: st.Active, Fallback: st.Fallback, Plugins: st.Plugins,
 	}
 }

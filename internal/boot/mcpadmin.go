@@ -1,6 +1,6 @@
 package boot
 
-// 设置窗「工具与 MCP」页的 MCP server 声明管理面（v1.2.0）：实现 uigui.MCPAdmin。
+// 设置窗「工具与 MCP」页的 MCP server 声明管理面（v1.2.0）：实现 uiapi.MCPAdmin。
 //
 // 三条规矩：
 //  1. **写盘先行、失败回滚**：先校验再落 config，宿主没接住就把 config 改回去——留着一条
@@ -15,18 +15,18 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
-// mcpAdmin uigui.MCPAdmin 的装配根实现。
+// mcpAdmin uiapi.MCPAdmin 的装配根实现。
 type mcpAdmin struct{ w *wiring }
 
-var _ uigui.MCPAdmin = (*mcpAdmin)(nil)
+var _ uiapi.MCPAdmin = (*mcpAdmin)(nil)
 
 // Add 新增一条 config 声明并立即连接。
-func (a *mcpAdmin) Add(d uigui.ServerDraft) error {
+func (a *mcpAdmin) Add(d uiapi.ServerDraft) error {
 	if err := a.checkFree(d.Name); err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (a *mcpAdmin) Add(d uigui.ServerDraft) error {
 }
 
 // Update 改一条已有的 config 声明并重连。
-func (a *mcpAdmin) Update(name string, d uigui.ServerDraft) error {
+func (a *mcpAdmin) Update(name string, d uiapi.ServerDraft) error {
 	old, ok := a.w.host.Decl(name)
 	if !ok {
 		return errors.New(i18n.Tf("plugin.host.err_missing", "name", name))
@@ -105,10 +105,10 @@ func (a *mcpAdmin) Remove(name string) error {
 }
 
 // Probe 用草稿测一次连通（不保存、不登记）。
-func (a *mcpAdmin) Probe(d uigui.ServerDraft) (uigui.ServerProbe, error) {
+func (a *mcpAdmin) Probe(d uiapi.ServerDraft) (uiapi.ServerProbe, error) {
 	srv, err := a.serverOf(d)
 	if err != nil {
-		return uigui.ServerProbe{}, err
+		return uiapi.ServerProbe{}, err
 	}
 	decl := plugin.Decl{
 		Name: d.Name, MCPConfig: srv.MCPConfig,
@@ -116,9 +116,9 @@ func (a *mcpAdmin) Probe(d uigui.ServerDraft) (uigui.ServerProbe, error) {
 	}
 	res, err := a.w.host.Probe(context.Background(), decl)
 	if err != nil {
-		return uigui.ServerProbe{}, err
+		return uiapi.ServerProbe{}, err
 	}
-	return uigui.ServerProbe{Tools: res.Tools, Prompts: res.Prompts}, nil
+	return uiapi.ServerProbe{Tools: res.Tools, Prompts: res.Prompts}, nil
 }
 
 // Retrust 重新过一次信任门（撤销之后的回头路）：启用即重走信任门与授权。
@@ -144,7 +144,7 @@ func (a *mcpAdmin) checkFree(name string) error {
 }
 
 // serverOf 界面草稿 → config 条目。Launch 非空时按配置同一套规则拆成 command + args。
-func (a *mcpAdmin) serverOf(d uigui.ServerDraft) (plugin.MCPServer, error) {
+func (a *mcpAdmin) serverOf(d uiapi.ServerDraft) (plugin.MCPServer, error) {
 	out := plugin.MCPServer{
 		MCPConfig: plugin.MCPConfig{
 			Transport: d.Transport,

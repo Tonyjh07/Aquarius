@@ -12,12 +12,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // permissionCeiling 解析部署级档位上限；空 = 不设上限，词表外报因退出。
@@ -109,15 +109,15 @@ func (w *wiring) actorAttribution() (string, string) {
 // 里多出一行 `/model xxx` 的回执；写失败也要当场红字说明，不能只在转写区闪一下。
 type sessionSettingsAdmin struct{ w *wiring }
 
-var _ uigui.SessionSettingsAdmin = sessionSettingsAdmin{}
+var _ uiapi.SessionSettingsAdmin = sessionSettingsAdmin{}
 
-func (a sessionSettingsAdmin) View() uigui.SessionSettingsView {
+func (a sessionSettingsAdmin) View() uiapi.SessionSettingsView {
 	sess := a.w.sessPtr.Load()
 	if sess == nil {
-		return uigui.SessionSettingsView{} // 还没有会话（启动早期）：页面只画一行说明
+		return uiapi.SessionSettingsView{} // 还没有会话（启动早期）：页面只画一行说明
 	}
 	own, eff, def := sess.SettingsNow(), sess.EffectiveSettings(), a.w.defaultSettings()
-	v := uigui.SessionSettingsView{
+	v := uiapi.SessionSettingsView{
 		Wired:      true,
 		Model:      own.Model,
 		ModelHint:  sessHint(own.Model, def.Model, eff.Model),
@@ -141,7 +141,7 @@ func (a sessionSettingsAdmin) View() uigui.SessionSettingsView {
 }
 
 // Patch 界面提交一次会话级改动（nil 字段 = 不动）。数值在界面侧是文本，这里解析。
-func (a sessionSettingsAdmin) Patch(p uigui.SessionSettingsPatch) error {
+func (a sessionSettingsAdmin) Patch(p uiapi.SessionSettingsPatch) error {
 	sess := a.w.sessPtr.Load()
 	if sess == nil {
 		return errors.New(i18n.T("ui.page.session.unwired"))
@@ -153,8 +153,8 @@ func (a sessionSettingsAdmin) Patch(p uigui.SessionSettingsPatch) error {
 	return sess.SetSessionSettingsHot(ap)
 }
 
-// sessionPatchOf 界面提交 → 内核提交（两层的形状各一份，见 uigui.SessionSettingsPatch）。
-func sessionPatchOf(p uigui.SessionSettingsPatch) (app.SessionSettingsPatch, error) {
+// sessionPatchOf 界面提交 → 内核提交（两层的形状各一份，见 uiapi.SessionSettingsPatch）。
+func sessionPatchOf(p uiapi.SessionSettingsPatch) (app.SessionSettingsPatch, error) {
 	ap := app.SessionSettingsPatch{
 		Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Permission: p.Permission, Unattended: p.Unattended,

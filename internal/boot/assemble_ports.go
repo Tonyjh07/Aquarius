@@ -31,14 +31,12 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/notify"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/outputtts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/probe"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/screencap"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/starlarkrun"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/storejson"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolbuiltin"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolrun"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ttsdeepseek"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/vadsilero"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/vitstts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/zhconv"
@@ -49,6 +47,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // assembleStores 装配存储面：会话树 store、附件库与记忆（全部落 profile 内，
@@ -781,7 +780,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	w.skills = skills
 	// D202：安装面内核（副本落 `<profile>/skills`、git 检出进 `skill-cache`、台账
 	// `skill-installs.json`）。装配根在 internal/boot/skillsadmin.go 把安装器适配成
-	// uigui.SkillsAdmin / app.SkillAdmin 两套消费方接口。
+	// uiapi.SkillsAdmin / app.SkillAdmin 两套消费方接口。
 	installer, err := skillfs.NewInstaller(skillfs.InstallOptions{
 		Root:       filepath.Join(w.profileDir, "skills"),
 		CacheDir:   filepath.Join(w.profileDir, "skill-cache"),
@@ -817,7 +816,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		Sandbox:        w.sandboxDir,
 		Blobs:          w.blobs,
 		Vision:         w.cfg.Model.chainCaps().Vision,
-		Capture:        screencap.New(),
+		Capture:        captureAdapter(),
 		Asker:          asker,
 		Watches:        w.watcher,
 		WebSearch:      webSearch,
@@ -1066,7 +1065,7 @@ func (w *wiring) focusUnattended() bool {
 }
 
 // permSettings 实现 app.PermissionSettings（部署级 `permissions` 段的写回）与
-// uigui.LevelSwitcher（界面侧的改档热路径）。
+// uiapi.LevelSwitcher（界面侧的改档热路径）。
 //
 // 两种写回不是一层：PersistLevel / PersistUnattended 改的是**部署默认**（新建会话照
 // 那份来）；会话内的改档落在会话文件里，活值由会话自己留着（见 app.Session.LevelNow），
@@ -1086,7 +1085,7 @@ func (p permSettings) PersistLevel(level perm.Level) error {
 	return err
 }
 
-var _ uigui.LevelSwitcher = permSettings{}
+var _ uiapi.LevelSwitcher = permSettings{}
 
 // SetLevel 界面侧的改档热路径（D331）：确认卡选档与运行中的菜单改档直接调这里。
 //
@@ -1118,14 +1117,14 @@ func (p permSettings) SetLevel(level string) (string, error) {
 	return i18n.Tf("session.permission.switched", "level", lv), nil
 }
 
-// modeSettings 实现 uigui.ModeSwitcher（MODE-2）：输入栏 chip 的选档。
+// modeSettings 实现 uiapi.ModeSwitcher（MODE-2）：输入栏 chip 的选档。
 //
 // 与 permSettings 同理走热路径而不是投 `/mode`：命令要等主循环回到取用边界，运行中改
 // 档的用户看到的是「点了不管用」。档位随会话落盘（MODE-4，写会话文件而不是配置），
 // 所以 chip 的每一次选择都会在重启、切回该会话之后仍然生效。
 type modeSettings struct{ w *wiring }
 
-var _ uigui.ModeSwitcher = modeSettings{}
+var _ uiapi.ModeSwitcher = modeSettings{}
 
 func (m modeSettings) SetMode(tier string) (string, error) {
 	sess := m.w.sessPtr.Load()
@@ -1137,13 +1136,13 @@ func (m modeSettings) SetMode(tier string) (string, error) {
 	return sess.SetModeHot(tier)
 }
 
-// effortSettings 实现 uigui.EffortSwitcher（MODE-2）：输入栏面板里的推理强度刻度。
+// effortSettings 实现 uiapi.EffortSwitcher（MODE-2）：输入栏面板里的推理强度刻度。
 //
 // 与档位不同，effort 是**写盘**的全局值（D34）：改一次就是下次启动的默认，面板上
 // 因此标「全局」。仍走热路径——运行中调档不该等本轮结束。
 type effortSettings struct{ w *wiring }
 
-var _ uigui.EffortSwitcher = effortSettings{}
+var _ uiapi.EffortSwitcher = effortSettings{}
 
 func (e effortSettings) SetEffort(level string) (string, error) {
 	sess := e.w.sessPtr.Load()

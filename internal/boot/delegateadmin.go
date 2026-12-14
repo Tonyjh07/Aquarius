@@ -1,6 +1,6 @@
 package boot
 
-// 设置窗「外部代理」页的管理面（D270）：实现 uigui.DelegateAdmin。
+// 设置窗「外部代理」页的管理面（D270）：实现 uiapi.DelegateAdmin。
 //
 // 规则三条：
 //  1. **页面显示的是配置 + 现算的 PATH 探测**，不是运行中的转交管理器。转交管理器按启动
@@ -21,14 +21,14 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/acpgate"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
-// delegateAdmin uigui.DelegateAdmin 的装配根实现。
+// delegateAdmin uiapi.DelegateAdmin 的装配根实现。
 type delegateAdmin struct{ w *wiring }
 
-var _ uigui.DelegateAdmin = (*delegateAdmin)(nil)
+var _ uiapi.DelegateAdmin = (*delegateAdmin)(nil)
 
 // delegateAvailable 命令能不能执行（绝对路径也认：LookPath 会直接检查命令）。
 func delegateAvailable(command string) bool {
@@ -40,8 +40,8 @@ func delegateAvailable(command string) bool {
 }
 
 // Snapshot 清单：配置事实 + 现探可用性 + 上次握手学到的标题与版本。
-func (a *delegateAdmin) Snapshot() uigui.DelegateSnapshot {
-	var snap uigui.DelegateSnapshot
+func (a *delegateAdmin) Snapshot() uiapi.DelegateSnapshot {
+	var snap uiapi.DelegateSnapshot
 	learned := map[string][2]string{}
 	if a.w.delegateMgr != nil {
 		if list, err := a.w.delegateMgr.List(context.Background()); err == nil {
@@ -52,7 +52,7 @@ func (a *delegateAdmin) Snapshot() uigui.DelegateSnapshot {
 	}
 	for _, ag := range a.w.cfg.Delegate.Agents {
 		enabled := ag.Enabled == nil || *ag.Enabled
-		st := uigui.DelegateAgentState{
+		st := uiapi.DelegateAgentState{
 			Name:        ag.Name,
 			CommandLine: commandLineOf(ag.Command, ag.Args),
 			Command:     ag.Command,
@@ -511,18 +511,18 @@ func splitCommandLine(line string) (string, []string, error) {
 //
 // Probe 跑在设置窗的旁路 goroutine 里（界面循环不能等一次进程启动）。三条失败路各有
 // sentinel（不在 PATH / 起不来 / 握手失败），错误前缀直接给用户看，不再二次包装。
-func (a *delegateAdmin) Probe(name string) (uigui.DelegateProbe, error) {
+func (a *delegateAdmin) Probe(name string) (uiapi.DelegateProbe, error) {
 	if a.w.delegateMgr == nil {
-		return uigui.DelegateProbe{}, errors.New(i18n.T("cmd.delegate.err.probe_unwired"))
+		return uiapi.DelegateProbe{}, errors.New(i18n.T("cmd.delegate.err.probe_unwired"))
 	}
 	// 比 acpgate 自己的总闸多留一秒：让 acpgate 总闸的「超时」先说话，而不是这里的 ctx 先断。
 	ctx, cancel := context.WithTimeout(context.Background(), acpgate.ProbeTimeout+time.Second)
 	defer cancel()
 	info, err := a.w.delegateMgr.Probe(ctx, name)
 	if err != nil {
-		return uigui.DelegateProbe{}, err
+		return uiapi.DelegateProbe{}, err
 	}
-	out := uigui.DelegateProbe{
+	out := uiapi.DelegateProbe{
 		ProtocolVersion: info.ProtocolVersion,
 		Title:           info.Title,
 		Version:         info.Version,

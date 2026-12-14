@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/llm"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // probeTimeout 单项探测的时长上限。探测是真请求，卡久的服务端要主动放弃——
@@ -47,25 +47,25 @@ func (w *wiring) probeModel(ctx context.Context, model string) (app.ProbeReport,
 //
 // 为什么不要求先保存：模型行是不是「已声明」由配置文件决定，而用户眼里表格里那一行就是
 // 声明。以前直接报「不在 models 里」，用户无从下手——用户并没有别的地方可以声明。
-func (w *wiring) probeForSettings(ctx context.Context, patch uigui.ProviderPatch, model string) (uigui.ProbeOutcome, error) {
+func (w *wiring) probeForSettings(ctx context.Context, patch uiapi.ProviderPatch, model string) (uiapi.ProbeOutcome, error) {
 	provider := strings.TrimSpace(patch.Name)
 	model = strings.TrimSpace(model)
 	if provider == "" {
-		return uigui.ProbeOutcome{}, errors.New(i18n.T("cmd.probe.err.need_provider"))
+		return uiapi.ProbeOutcome{}, errors.New(i18n.T("cmd.probe.err.need_provider"))
 	}
 	if model == "" {
-		return uigui.ProbeOutcome{}, errors.New(i18n.T("cmd.probe.err.need_model"))
+		return uiapi.ProbeOutcome{}, errors.New(i18n.T("cmd.probe.err.need_model"))
 	}
 	if strings.TrimSpace(patch.BaseURL) == "" {
-		return uigui.ProbeOutcome{}, errors.New(i18n.Tf("cmd.probe.err.need_base_url", "name", strconv.Quote(provider)))
+		return uiapi.ProbeOutcome{}, errors.New(i18n.Tf("cmd.probe.err.need_base_url", "name", strconv.Quote(provider)))
 	}
 	pc := w.providerFromPatch(patch)
 	client, err := w.probeClient(pc)
 	if err != nil {
-		return uigui.ProbeOutcome{}, err
+		return uiapi.ProbeOutcome{}, err
 	}
 	report, perr := w.probeWithClient(ctx, pc, client, model)
-	out := uigui.ProbeOutcome{Provider: report.Provider, Model: report.Model, Results: report.Results}
+	out := uiapi.ProbeOutcome{Provider: report.Provider, Model: report.Model, Results: report.Results}
 	if perr != nil {
 		return out, perr
 	}
@@ -82,7 +82,7 @@ func (w *wiring) probeForSettings(ctx context.Context, patch uigui.ProviderPatch
 // providerFromPatch 把编辑区提交拼成一个临时 providerConfig（探测只用到名字 / 协议 /
 // 端点 / 第一把钥匙 / 不认参数）。钥匙引用：编辑区填了就用填的（明文或 secret:），空则
 // 回落写入磁盘 config 里同一条 provider 的原引用（按 Orig 名——改名过程中引用不丢）。
-func (w *wiring) providerFromPatch(patch uigui.ProviderPatch) *providerConfig {
+func (w *wiring) providerFromPatch(patch uiapi.ProviderPatch) *providerConfig {
 	pc := &providerConfig{
 		Name:              strings.TrimSpace(patch.Name),
 		Kind:              strings.TrimSpace(patch.Kind),

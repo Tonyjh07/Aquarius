@@ -16,70 +16,6 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// SkillsAdmin 技能管理面（装配根实现；线程安全——命令面与次窗 goroutine 共用）。
-type SkillsAdmin interface {
-	// Snapshot 原子快照（含 Revision，任何变更递增）。
-	Snapshot() SkillsSnapshot
-	// Install 安装一个来源（路径或 GitHub 链接）；返回用户面结果文案。
-	Install(source string) (string, error)
-	// Update 更新一个（name 空 = 全部可更新项）；返回用户面结果文案。
-	Update(name string) (string, error)
-	// Remove 卸载一个安装副本。
-	Remove(name string) error
-	// Rescan 重新扫描技能根。
-	Rescan() error
-	// AddDir 追加一个额外技能根（写回 config `skills.dirs`，热生效）。
-	AddDir(dir string) error
-	// RemoveDir 移除一个额外技能根（兜底根不可删）。
-	RemoveDir(dir string) error
-	// SetHidden 隐藏 / 恢复一个技能（HOST-4，写回 config `skills.disabled`）。内置与磁盘
-	// 技能同一套规则：隐藏后模型看不见也载不到，行仍在页上（否则用户找不到恢复入口）。
-	SetHidden(name string, hidden bool) error
-}
-
-// SkillsSnapshot 「技能」页只读快照。
-type SkillsSnapshot struct {
-	// Revision 变更序号（任何装/卸/更新/目录增删/重扫都递增；界面据此重建行）。
-	Revision int64
-	// Skills 已发现技能（技能根序 + 根内目录名序，与工具描述同源）。
-	Skills []SkillState
-	// Dirs 生效技能根（按查找顺序；最后一项是兜底根）。
-	Dirs []SkillDir
-	// Warnings 未加载的条目与原因（用户面，不进模型上下文）。
-	Warnings []string
-	// ManagedRoot 安装副本根（`<profile>/skills`）；卸载只动这里。
-	ManagedRoot string
-}
-
-// SkillState 一个已发现技能。
-type SkillState struct {
-	Name        string
-	Description string
-	Dir         string // 技能目录绝对路径
-	Source      string // 命中的技能根（多根时说明哪一份生效）
-	// Managed 目录是否在安装副本根下（决定「卸载」入口显不显示）。
-	Managed bool
-	// Kind 安装来源种类：git / zip / file / dir；空 = 手工放置或来自外部技能根。
-	Kind string
-	// Ref 来源（用户给的路径或链接原文）。
-	Ref string
-	// Updated 最近更新时间（用户面短格式；空 = 未更新过或手工放置）。
-	Updated string
-	// Updatable 是否有更新动作（git 与压缩包来源可更新；复制来源要重新导入）。
-	Updatable bool
-	// Builtin 编译进二进制的技能（HOST-3）：没有目录、不能卸载、不归安装面管。
-	Builtin bool
-	// Hidden 被隐藏的技能（HOST-4；内置与磁盘都有）：仍在页上（要能恢复），但模型侧看不见。
-	Hidden bool
-}
-
-// SkillDir 一个生效的技能根。
-type SkillDir struct {
-	Path string
-	// Fallback 兜底根（`<profile>/skills`，恒在最后，不可删）。
-	Fallback bool
-}
-
 // skillActionResult 技能页异步动作结果（回灌状态行）。
 type skillActionResult struct {
 	status string
@@ -202,7 +138,7 @@ func (f *settingsForm) drainSkillPicks(u *UI) {
 }
 
 // skillMetaLine 技能行第二行：来源种类 / 更新时间 / 生效目录（用户面短文案）。
-func (st SkillState) metaLine() string {
+func skillMetaLine(st SkillState) string {
 	parts := []string{}
 	if st.Builtin {
 		// 内置技能没有目录也没有更新时间：只报来源，别把空目录拼成一个「 · 」结尾。
@@ -236,7 +172,7 @@ func (st SkillState) metaLine() string {
 }
 
 // skillDirLabel 技能根展示文案（兜底根注明「兜底」，不写内部字段名）。
-func (d SkillDir) skillDirLabel() string {
+func skillDirLabel(d SkillDir) string {
 	if d.Fallback {
 		return i18n.Tf("ui.settings.skill.dir_fallback", "path", d.Path)
 	}

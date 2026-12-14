@@ -13,9 +13,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // fakeDialSession 假会话：Tools 回固定清单，Wait 阻塞到 Close。
@@ -108,7 +108,7 @@ func TestMCPAdminAdd(t *testing.T) {
 	w, dial, path := mcpTestHost(t)
 	a := &mcpAdmin{w: w}
 
-	err := a.Add(uigui.ServerDraft{
+	err := a.Add(uiapi.ServerDraft{
 		Name: "web", Transport: "stdio", Launch: `npx -y srv --root "C:\Program Files\x"`,
 	})
 	if err != nil {
@@ -138,10 +138,10 @@ func TestMCPAdminAddDuplicate(t *testing.T) {
 	w, _, path := mcpTestHost(t)
 	a := &mcpAdmin{w: w}
 
-	if err := a.Add(uigui.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv"}); err != nil {
+	if err := a.Add(uiapi.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv"}); err != nil {
 		t.Fatalf("首次 Add: %v", err)
 	}
-	err := a.Add(uigui.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv2"})
+	err := a.Add(uiapi.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv2"})
 	if err == nil || !strings.Contains(err.Error(), "web") {
 		t.Fatalf("重名应报错：%v", err)
 	}
@@ -155,7 +155,7 @@ func TestMCPAdminAddValidates(t *testing.T) {
 	w, dial, path := mcpTestHost(t)
 	a := &mcpAdmin{w: w}
 
-	if err := a.Add(uigui.ServerDraft{Name: "bad", Transport: "stdio"}); err == nil {
+	if err := a.Add(uiapi.ServerDraft{Name: "bad", Transport: "stdio"}); err == nil {
 		t.Fatal("空命令应报错")
 	}
 	if _, ok := w.host.Decl("bad"); ok {
@@ -174,10 +174,10 @@ func TestMCPAdminUpdate(t *testing.T) {
 	w, dial, path := mcpTestHost(t)
 	a := &mcpAdmin{w: w}
 
-	if err := a.Add(uigui.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv"}); err != nil {
+	if err := a.Add(uiapi.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv"}); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
-	if err := a.Update("web", uigui.ServerDraft{
+	if err := a.Update("web", uiapi.ServerDraft{
 		Transport: "stdio", Command: "srv2", Args: []string{"--x"}, Env: map[string]string{"K": "secret:K"}, Risk: "confirm",
 	}); err != nil {
 		t.Fatalf("Update: %v", err)
@@ -204,7 +204,7 @@ func TestMCPAdminUpdateRefusesPluginsSource(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("造假声明: %v", err)
 	}
-	if err := a.Update("ext", uigui.ServerDraft{Transport: "stdio", Command: "x"}); err == nil {
+	if err := a.Update("ext", uiapi.ServerDraft{Transport: "stdio", Command: "x"}); err == nil {
 		t.Fatal("plugins 来源应拒绝编辑")
 	}
 }
@@ -214,7 +214,7 @@ func TestMCPAdminRemove(t *testing.T) {
 	w, _, path := mcpTestHost(t)
 	a := &mcpAdmin{w: w}
 
-	if err := a.Add(uigui.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv"}); err != nil {
+	if err := a.Add(uiapi.ServerDraft{Name: "web", Transport: "stdio", Launch: "srv"}); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	if err := a.Remove("web"); err != nil {
@@ -241,7 +241,7 @@ func TestMCPAdminProbe(t *testing.T) {
 	w, dial, _ := mcpTestHost(t)
 	a := &mcpAdmin{w: w}
 
-	res, err := a.Probe(uigui.ServerDraft{Name: "draft", Transport: "stdio", Launch: "srv --a"})
+	res, err := a.Probe(uiapi.ServerDraft{Name: "draft", Transport: "stdio", Launch: "srv --a"})
 	if err != nil {
 		t.Fatalf("Probe: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestMCPAdminProbe(t *testing.T) {
 	}
 
 	dial.err = errors.New("srv not found")
-	if _, err := a.Probe(uigui.ServerDraft{Name: "draft", Transport: "stdio", Launch: "nope"}); err == nil {
+	if _, err := a.Probe(uiapi.ServerDraft{Name: "draft", Transport: "stdio", Launch: "nope"}); err == nil {
 		t.Fatal("拨号失败应报错")
 	} else if !strings.Contains(err.Error(), "srv not found") {
 		t.Fatalf("报因丢了：%v", err)

@@ -19,9 +19,9 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // testSecrets 测试用 port.Secrets（只有环境变量这一档，bin 未接线）：
@@ -374,7 +374,7 @@ func TestWelcomeProbeDoesNotWarnPlaintextDraft(t *testing.T) {
 	cfgPath, _ := writeProvidersConfig(t)
 	var logBuf bytes.Buffer
 	m := &welcomeManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: &logBuf}
-	patch := uigui.WelcomePatch{Provider: "draftprov", BaseURL: srv.URL, APIKey: "sk-draft-NEVER-ON-DISK", Models: "m1"}
+	patch := uiapi.WelcomePatch{Provider: "draftprov", BaseURL: srv.URL, APIKey: "sk-draft-NEVER-ON-DISK", Models: "m1"}
 	if err := m.Test(patch); err != nil {
 		t.Fatalf("Test: %v", err)
 	}

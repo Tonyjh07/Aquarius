@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // stopsText 停止串列表 → 表单文本（JSON 数组，如 `["\n"]`）。空列表 = 空串（不发送）。
@@ -89,7 +89,7 @@ func writeSamplingSection(generic map[string]any, s samplingConfig) {
 // formSampling 从 patch 解析出采样声明（设置窗侧唯一入口）。解析规则（含范围与停止串
 // 的 JSON 形态）在 port.ParseSamplingText——设置窗的前置校验与这里的写回解析是同一份
 // 实现，不会出现「界面放行、写回拒收」。
-func formSampling(p uigui.SettingsPatch) (samplingConfig, error) {
+func formSampling(p uiapi.SettingsPatch) (samplingConfig, error) {
 	s, err := port.ParseSamplingText(p.SamplingTemperature, p.SamplingTopP, p.SamplingMaxTokens, p.SamplingStop)
 	if err != nil {
 		return samplingConfig{}, err

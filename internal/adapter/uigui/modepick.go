@@ -51,18 +51,6 @@ var modeTiers = []string{"A", "B", "C"}
 // effortTiers 推理强度四档（顺序即刻度顺序；空串 = 未设，不占刻度，见「恢复默认」）。
 var effortTiers = []string{"minimal", "low", "medium", "high"}
 
-// ModeSwitcher 工作模式切换面（装配根实现）：切档并写进本会话（MODE-4）。
-type ModeSwitcher interface {
-	// SetMode 切档并返回回执文案；error 非空 = 没切成（词表外的值、未接线）。
-	SetMode(tier string) (string, error)
-}
-
-// EffortSwitcher 推理强度切换面（装配根实现）：写盘 + 热切（D34）。
-type EffortSwitcher interface {
-	// SetEffort 切档并返回回执；空串 = 恢复模型默认。
-	SetEffort(level string) (string, error)
-}
-
 // currentMode 当前档位（状态快照未就绪 = B，与装配侧默认档一致）。
 func (u *UI) currentMode() string {
 	if u.opts.Status != nil {

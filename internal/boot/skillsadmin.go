@@ -1,7 +1,7 @@
 package boot
 
 // 技能管理面装配根侧（D202/D203）：把 skillfs.Installer（安装内核）适配成两套**消费方
-// 定义**的接口——uigui.SkillsAdmin（设置窗「技能」页，返回用户面文案）与 app.SkillAdmin
+// 定义**的接口——uiapi.SkillsAdmin（设置窗「技能」页，返回用户面文案）与 app.SkillAdmin
 // （/skill install|remove|update 命令面，返回结构化结果）。
 //
 // 为什么不进 port：安装/卸载/更新是用户面动作，模型侧只该「列」与「载」（D202 规则一）
@@ -20,9 +20,9 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // skillActions 三动作的共用实现（装配根）。
@@ -275,19 +275,19 @@ func samePath(a, b string) bool {
 }
 
 // ---------------------------------------------------------------------------
-// uigui.SkillsAdmin（设置窗「技能」页）
+// uiapi.SkillsAdmin（设置窗「技能」页）
 // ---------------------------------------------------------------------------
 
-// skillsAdmin 实现 uigui.SkillsAdmin：动作返回用户面中文摘要（页面直接放进状态行）。
+// skillsAdmin 实现 uiapi.SkillsAdmin：动作返回用户面中文摘要（页面直接放进状态行）。
 type skillsAdmin struct{ w *wiring }
 
-var _ uigui.SkillsAdmin = (*skillsAdmin)(nil)
+var _ uiapi.SkillsAdmin = (*skillsAdmin)(nil)
 
 func (a *skillsAdmin) actions() skillActions { return skillActions{w: a.w} }
 
 // Snapshot 原子快照：清单（含台账里的来源种类与更新时间）+ 生效目录 + 未加载条目。
-func (a *skillsAdmin) Snapshot() uigui.SkillsSnapshot {
-	s := uigui.SkillsSnapshot{Revision: a.w.skillsRev.Load()}
+func (a *skillsAdmin) Snapshot() uiapi.SkillsSnapshot {
+	s := uiapi.SkillsSnapshot{Revision: a.w.skillsRev.Load()}
 	if a.w.skillInstall != nil {
 		s.ManagedRoot = a.w.skillInstall.Root()
 	}
@@ -304,7 +304,7 @@ func (a *skillsAdmin) Snapshot() uigui.SkillsSnapshot {
 	}
 	managed := s.ManagedRoot
 	for _, info := range infos {
-		st := uigui.SkillState{
+		st := uiapi.SkillState{
 			Name:        info.Name,
 			Description: info.Description,
 			Dir:         info.Dir,
@@ -332,12 +332,12 @@ func (a *skillsAdmin) Snapshot() uigui.SkillsSnapshot {
 	}
 	fallback := filepath.Join(a.w.profileDir, "skills")
 	for _, d := range a.w.skills.Dirs() {
-		s.Dirs = append(s.Dirs, uigui.SkillDir{Path: d, Fallback: samePath(d, fallback)})
+		s.Dirs = append(s.Dirs, uiapi.SkillDir{Path: d, Fallback: samePath(d, fallback)})
 	}
 	// 隐藏的条目也要进快照（HOST-4）：行留在页上才能恢复，只是标 [已隐藏]。磁盘技能在这里
 	// 只给「恢复」——它隐藏时不算安装面的一部分，先恢复再谈卸载，免得一屏上两种动作打架。
 	for _, info := range a.w.skills.Hidden() {
-		s.Skills = append(s.Skills, uigui.SkillState{
+		s.Skills = append(s.Skills, uiapi.SkillState{
 			Name:        info.Name,
 			Description: info.Description,
 			Dir:         info.Dir,

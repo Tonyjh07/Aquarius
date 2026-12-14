@@ -30,30 +30,6 @@ const (
 	charAvatarPx         = 88 // 解码边长（2x：高 DPI 下仍是下采样，边缘干净）
 )
 
-// CharactersSnapshot 「角色」页只读快照（装配根现取；逐帧问，由装配根侧节流读盘）。
-type CharactersSnapshot struct {
-	Items []CharacterState
-	// Err 读角色卡目录失败的原因（用户面）；空 = 正常。
-	Err string
-}
-
-// CharacterState 一张已导入角色卡（页面展示；不进模型上下文——Warnings/Unsupported 是给
-// 用户的来路说明，不是要遵循的指令）。
-type CharacterState struct {
-	Slug        string
-	Display     string
-	Source      string // png | json | charx
-	Spec        string // v2 | v3 | v3+
-	BookEntries int
-	Greetings   int
-	Assets      int
-	HasAvatar   bool
-	AvatarPath  string // 头像文件绝对路径（空 = 无头像）
-	ImportedAt  string // 用户面短日期（空 = 未知）；由装配根格式化
-	Warnings    []string
-	Unsupported []string
-}
-
 // charPathPick 角色卡选择框回传（平台线程 → 设置窗 goroutine）。
 type charPathPick struct{ path string }
 
@@ -98,7 +74,7 @@ func (f *settingsForm) syncCharactersSnapshot(u *UI) {
 }
 
 // charMetaLine 角色行第二行：来源 / 世界书条目 / 资产 / 导入时间（用户面短文案）。
-func (st CharacterState) metaLine() string {
+func charMetaLine(st CharacterState) string {
 	parts := []string{}
 	switch st.Source {
 	case "png":

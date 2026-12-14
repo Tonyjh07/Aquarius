@@ -265,7 +265,7 @@ func (f *settingsForm) skillItemRow(gtx layout.Context, th *material.Theme, st S
 						return l.Layout(gtx)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(th, paperMicroSp(th), st.metaLine())
+						l := material.Label(th, paperMicroSp(th), skillMetaLine(st))
 						l.Color = paperOf().text3
 						return l.Layout(gtx)
 					}),
@@ -331,7 +331,7 @@ func (f *settingsForm) skillItemRow(gtx layout.Context, th *material.Theme, st S
 func (f *settingsForm) skillDirRow(gtx layout.Context, th *material.Theme, d SkillDir) layout.Dimensions {
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			l := material.Body2(th, d.skillDirLabel())
+			l := material.Body2(th, skillDirLabel(d))
 			return l.Layout(gtx)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {

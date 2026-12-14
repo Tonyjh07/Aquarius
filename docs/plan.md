@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-14 @ bdfebb6 -->
+<!-- docs-sync: 2026-12-14 @ d57539e -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -47,7 +47,7 @@
 | 版本 | 形态与机制 | 当前形态就能用上 | 状态 |
 |---|---|---|---|
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
-| 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | PTCS 服务端 PTC | 未开始 |
+| 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | PTCS 服务端 PTC | 进行中（SRV2 已完成） |
 | 1.7 | SRV3b、MA3a、MA3c、CTL | PERSONA 多套用户人设；NOTIFY 通知改进程气泡 | 未开始 |
 | 1.8 | SRV4b、SRV5、SRV6、MA3b | BACKUP 备份增量与加密；EXPORT 导出文件输出器 | 未开始 |
 | 1.9 | PERM、BUDGET、BUS、AUTO、CONNFIX | THEME 多颜色主题预设 | 未开始 |
@@ -65,7 +65,6 @@ MA1 与 MA2 已做完、已从下表删去，结论见 D399 / D400）：
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
-| SRV2（1.6） | 构建期拆分与服务器产物：GUI 依赖摘不掉（S4 实测外链 X11/EGL），不带 GUI 的构建必须构建期产出。四份产物按角色命名——`aquarius`（带 GUI，全量，认 `-mode`）、`aquarius-server`、`aquarius-runtime`（都不带 GUI，角色构建期固定、不注册 `-mode`）、`aquarius-ui`（带 GUI，必须 `-connect`）；`-version` 打角色与构建变体 | `aquarius-server` 无窗口起得来、日志可用、能跑一轮、工具面里没有环境工具；`aquarius` 不传 `-mode` 与今天逐字一致（含本地会话列表、快捷键、托盘、数据目录），传 `-mode=server` 同样能起；固定角色产物传 `-mode` 按未知参数报错并指出该用哪份；无窗口这条要在**装不了 X11 库的镜像里**验证；`CGO_ENABLED=0 GOOS=linux` 能编过 |
 | SRV3a（1.6） | 单界面端：服务器加浏览器。线格式 v1 在此定版（SRV1b）；确认走线（SRV4a）——浏览器是唯一界面端时，确认必须走线 | 一台界面端能开会话、发话、看流式、答确认；本机单 agent 行为零变化，`internal/arch` 门禁不新增例外 |
 | SRV3b（1.7） | 多界面端平权、命令通道、重连取快照；桌面界面端用 `aquarius-ui`（或 `aquarius -mode=ui`）。进程内读点先用原子槽，命令通道这笔账到这里才付 | 两台同看一个会话、增量不串流；**两台都能输入、都能停止**；任一端能新建、切换、重命名、删除；两端同删时第二台按「已删除」刷新；断线重连视图一致；本地会话在远程态下不可见、不被写入；非回环监听无令牌一律 401；归属可查 |
 | MA3a（1.7） | 工作台设计稿：Web 全量、Gio 最小 | 设计稿直接当 3b 与 3c 的输入，形状不再改 |

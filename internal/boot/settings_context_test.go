@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 func writeTemplate(t *testing.T) string {
@@ -43,7 +43,7 @@ func TestContextManageWriteBack(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeTemplate(t)
 	turns := 6
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme:      "system", // 模板键照写，避免其它段被清空
 		ContextSet: true, ContextMode: "truncate", ContextStrategy: "tool_first",
 		ContextKeepTurns: &turns, ContextOffDate: true,
@@ -91,7 +91,7 @@ func TestContextManageWriteBack(t *testing.T) {
 func TestDiagramRepairWriteBack(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeTemplate(t)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", DiagramSet: true, DiagramRepairOff: true,
 	}); err != nil {
 		t.Fatalf("写回: %v", err)
@@ -99,7 +99,7 @@ func TestDiagramRepairWriteBack(t *testing.T) {
 	if got := readTextSettings(cfgPath).DiagramRepairOff; !got {
 		t.Error("关掉后读回应为 off")
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", DiagramSet: true, DiagramRepairOff: false,
 	}); err != nil {
 		t.Fatalf("再写回: %v", err)
@@ -117,7 +117,7 @@ func TestDiagramRepairWriteBack(t *testing.T) {
 func TestDeferRulesWriteBack(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeTemplate(t)
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme: "system", DeferSet: true,
 		DeferFold:   []string{"builtin:web_fetch"},
 		DeferUnfold: []string{"mcp:github:list_issues"},
@@ -150,14 +150,14 @@ func TestContextPatchRejects(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeTemplate(t)
 	cases := []struct {
-		p    uigui.SettingsPatch
+		p    uiapi.SettingsPatch
 		want string
 	}{
-		{uigui.SettingsPatch{Theme: "system", ContextSet: true, ContextMode: "auto", ContextStrategy: "oldest"},
+		{uiapi.SettingsPatch{Theme: "system", ContextSet: true, ContextMode: "auto", ContextStrategy: "oldest"},
 			i18n.Tf("cmd.settings.err.context_mode", "value", "auto")},
-		{uigui.SettingsPatch{Theme: "system", ContextSet: true, ContextMode: "compact", ContextStrategy: "newest"},
+		{uiapi.SettingsPatch{Theme: "system", ContextSet: true, ContextMode: "compact", ContextStrategy: "newest"},
 			i18n.Tf("cmd.settings.err.context_strategy", "value", "newest")},
-		{uigui.SettingsPatch{Theme: "system", ContextSet: true, ContextMode: "compact", ContextStrategy: "oldest",
+		{uiapi.SettingsPatch{Theme: "system", ContextSet: true, ContextMode: "compact", ContextStrategy: "oldest",
 			ContextKeepTurns: intp(-1)},
 			i18n.Tf("cmd.settings.err.keep_turns", "max", port.SettingsKeepTurnsMax)},
 	}

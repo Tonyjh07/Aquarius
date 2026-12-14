@@ -144,7 +144,7 @@ func TestCharMetaLine(t *testing.T) {
 			"JSON 卡 · 含未支持的机制（见导入回执）"},
 	}
 	for _, c := range cases {
-		if got := c.st.metaLine(); got != c.want {
+		if got := charMetaLine(c.st); got != c.want {
 			t.Errorf("metaLine = %q, want %q", got, c.want)
 		}
 	}

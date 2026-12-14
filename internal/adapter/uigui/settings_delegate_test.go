@@ -223,10 +223,10 @@ func TestDelegatePageRows(t *testing.T) {
 		t.Fatalf("行计划 = %+v（want 2 条代理 + 新增 + 重新检测，且全部收起）", rows)
 	}
 	// 标题/版本/不可用原因各在自己的位置（第二行脚注）。
-	if line := fake.snap.Agents[0].metaLine(); !strings.Contains(line, "opencode 2.0.15") {
+	if line := delegateMetaLine(fake.snap.Agents[0]); !strings.Contains(line, "opencode 2.0.15") {
 		t.Fatalf("metaLine = %q", line)
 	}
-	if line := fake.snap.Agents[1].metaLine(); !strings.Contains(line, "不在 PATH 上") {
+	if line := delegateMetaLine(fake.snap.Agents[1]); !strings.Contains(line, "不在 PATH 上") {
 		t.Fatalf("metaLine = %q", line)
 	}
 }

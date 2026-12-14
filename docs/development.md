@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-14 @ 3e3fa00 -->
+<!-- docs-sync: 2026-12-14 @ d57539e -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -8,7 +8,7 @@
 
 ```bash
 go build ./cmd/aquarius        # 构建全量二进制（带 -mode）
-go build ./cmd/aquarius-server # 构建服务器产物（固定角色，不注册 -mode）
+go build -tags nogui ./cmd/aquarius-server # 构建服务器产物（固定角色，不注册 -mode，不链 GUI）
 go test ./...                  # 全量测试
 AQUARIUS_UI_LANG=en go test ./...   # 全量测试在英文界面语言下再跑一遍（i18n 期望值门禁）
 go test -race ./...            # 竞态检测（合入前必过）
@@ -109,6 +109,28 @@ sudo apt-get install -y golang-go xorg-dev libx11-xcb-dev libxkbcommon-dev \
 - 门禁只覆盖编译 + vet，**不跑 Linux 下的 GUI/交互**（WSL 无 X 显示）；非 Windows 的功能
   对等分级见 [gui-design.md](gui-design.md) §15.6 与 D111，平台层完成后按降级清单走查。
 - Windows 行为回归仍以本地门禁 + `AQUARIUS_GUI_SMOKE=1` 冒烟为准，不要用 Linux 门禁替代。
+
+### 不带界面的构建（`nogui`）
+
+服务器与运行端用 `-tags nogui` 编：GUI 的装配段整块不参与，`CGO_ENABLED=0` 也过得去，
+产物是静态二进制，能进没有 X11/EGL 的镜像。
+
+```bash
+CGO_ENABLED=0 GOOS=linux go build -tags nogui ./cmd/aquarius-server
+go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含 _test.go）
+```
+
+- 分档点只有四处：`internal/boot` 的 `assemble_uigui.go`/`assemble_nogui.go`（GUI 分支与
+  占位文字）、`uienv_gui.go`/`uienv_nogui.go`（界面环境快照）、`welcome_setup.go`/
+  `welcome_setup_nogui.go`（装配前向导窗）、`capture_gui.go`/`capture_nogui.go`（截屏端口），
+  外加 `variant_gui.go`/`variant_nogui.go` 的 `buildHasGUI`。其余 boot 文件不认识 `uigui`。
+- 界面契约类型（设置窗快照、补丁、补丁项等）住在中性的 `internal/uiapi`；`uigui` 用
+  `type X = uiapi.X` 保名，两边的渲染与测试都不用改名。**新增跨端类型加在 `uiapi`**，
+  只属于 GUI 的实现（`uigui.New`、`Options`、`UI`、`RunSetupWindow`）才留在 `uigui`。
+- 无图形产物里没有截屏端口，工具面因此不出现 `window_list` / `screen_capture`（`envTools`
+  按 `Deps.Capture == nil` 不注册）；这两个名字仍在 `Names()` 里，管理页可见。
+- 忘了加 `-tags nogui` 会得到一份仍链 Gio 的产物：`-version` 第二行报 `build: gui`，
+  用它区分。
 
 ## 代码分层速查
 

@@ -1,6 +1,6 @@
 package boot
 
-// 密钥库管理面装配根侧（S9-6b/D161）：实现 uigui.SecretsAdmin（消费方定义接口）——
+// 密钥库管理面装配根侧（S9-6b/D161）：实现 uiapi.SecretsAdmin（消费方定义接口）——
 // 设置窗「密钥库」页的列出 / 新增覆盖 / 删除。动作由设置窗**同步**调用（本地小文件
 // IO，微秒级；工具页那套旁路 goroutine + 结果通道是给 15s 拨号准备的可不必套用），
 // 本文件方法只做「改库文件 → 递增 Revision」。库本体 secretsBin 由 bootstrap 填
@@ -15,11 +15,11 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
-// secretsAdmin uigui.SecretsAdmin 的装配根实现。
+// secretsAdmin uiapi.SecretsAdmin 的装配根实现。
 //
 // 快照修订号存在装配根全局 wiring 上（wiring.secretsRev，同 toolsRev 规则）：写/删后
 // 递增，设置窗据此重建条目行；以后若出现别的写入路径，也一起递增同一计数器。
@@ -27,13 +27,13 @@ type secretsAdmin struct {
 	w *wiring
 }
 
-var _ uigui.SecretsAdmin = (*secretsAdmin)(nil)
+var _ uiapi.SecretsAdmin = (*secretsAdmin)(nil)
 
 // Snapshot 原子快照：库条目（按名字排序，只给名字 + 尾 4 位掩码）+ 库文件路径。
 // 库解不开（换机拷来 / 未接线）时不报错——返回空条目 + 路径，页面据此显示空态；
 // 真正的读错误只影响取密钥链（那里警告 + 环境兜底，D161 落点②）。
-func (a *secretsAdmin) Snapshot() uigui.SecretsSnapshot {
-	s := uigui.SecretsSnapshot{Revision: a.w.secretsRev.Load()}
+func (a *secretsAdmin) Snapshot() uiapi.SecretsSnapshot {
+	s := uiapi.SecretsSnapshot{Revision: a.w.secretsRev.Load()}
 	if a.w.secretsBin == nil {
 		return s
 	}
@@ -47,7 +47,7 @@ func (a *secretsAdmin) Snapshot() uigui.SecretsSnapshot {
 		if strings.HasPrefix(e.Name, "m/") {
 			source = "model" // SEC-7 的模型自建条目前缀；现在先按名字标来源
 		}
-		s.Entries = append(s.Entries, uigui.SecretEntry{
+		s.Entries = append(s.Entries, uiapi.SecretEntry{
 			Name: e.Name, Mask: e.Mask, ModelUsable: e.ModelUsable, Source: source,
 		})
 	}
@@ -129,8 +129,8 @@ func (a *secretsAdmin) Delete(name string) error {
 // 空 api_key 与 resolveAPIKey 同规则回落默认引用 `secret:DEEPSEEK_API_KEY`——
 // 不一致的话，「启动用环境变量、导入却跳过」会让用户以为导入漏了。这条只对 provider
 // 生效：语音、决策、联网的空值是「借别处 / 还没配」，把这几种空值补成库里一条新条目不是导入。
-func (a *secretsAdmin) Import() (uigui.SecretsImportResult, error) {
-	var res uigui.SecretsImportResult
+func (a *secretsAdmin) Import() (uiapi.SecretsImportResult, error) {
+	var res uiapi.SecretsImportResult
 	if a.w.secretsBin == nil {
 		return res, errors.New(i18n.T("cmd.secrets.err.bin_unwired_import"))
 	}

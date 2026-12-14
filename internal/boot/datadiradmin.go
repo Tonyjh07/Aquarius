@@ -1,6 +1,6 @@
 package boot
 
-// 数据目录删除入口（实现 uigui.DataDirAdmin，消费方定义接口）：设置窗「常规」页存储区
+// 数据目录删除入口（实现 uiapi.DataDirAdmin，消费方定义接口）：设置窗「常规」页存储区
 // 的删除请求。这里只标记待删——进程正往 profile 的 logs 写日志、密钥库开着句柄，Windows
 // 下运行中删不掉正被占用的文件；真删除在 run() 收尾的最后一步（runPendingWipe，注册为
 // run 的第一个 defer = 全部收尾 defer 之后才跑），尽力而为，删不掉的留在原处不阻断退出。
@@ -8,15 +8,15 @@ package boot
 import (
 	"os"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
-// dataDirAdmin uigui.DataDirAdmin 的装配根实现。
+// dataDirAdmin uiapi.DataDirAdmin 的装配根实现。
 type dataDirAdmin struct {
 	w *wiring
 }
 
-var _ uigui.DataDirAdmin = (*dataDirAdmin)(nil)
+var _ uiapi.DataDirAdmin = (*dataDirAdmin)(nil)
 
 // Path 数据根位置（设置窗提示文案展示用）。
 func (a *dataDirAdmin) Path() string { return a.w.dir }

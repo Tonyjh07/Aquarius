@@ -93,8 +93,6 @@ func allTools(d Deps) []port.Tool {
 		&jobStatus{jobs: d.Jobs},
 		&jobLogs{jobs: d.Jobs},
 		&jobKill{jobs: d.Jobs},
-		&windowList{capture: d.Capture},
-		&screenCapture{capture: d.Capture, blobs: d.Blobs, vision: d.Vision},
 		&watchStart{watches: d.Watches},
 		&watchList{watches: d.Watches},
 		&watchStop{watches: d.Watches},
@@ -103,7 +101,20 @@ func allTools(d Deps) []port.Tool {
 		&webFetchTool{fetch: d.WebFetch, maxChars: d.WebMaxChars},
 		&skillTool{skills: d.Skills},
 	}
+	base = append(base, envTools(d)...)
 	return append(append(base, hostTools(d)...), delegateTools(d)...)
+}
+
+// envTools 环境工具（窗口清单、截屏）：要「这台机器有屏幕」才谈得上，没有截屏端口
+// （无图形产物的构建）就一个都不注册——不给必然失败的入口。
+func envTools(d Deps) []port.Tool {
+	if d.Capture == nil {
+		return nil
+	}
+	return []port.Tool{
+		&windowList{capture: d.Capture},
+		&screenCapture{capture: d.Capture, blobs: d.Blobs, vision: d.Vision},
+	}
 }
 
 // hostTools host_help（HOST-2）：没有数据目录就没有可说的，连入口都不出现。
@@ -138,17 +149,23 @@ var delegateNames = []string{"delegate", "delegate_wait", "delegate_kill"}
 // 与 delegateNames 同构：管理页要能看见并停用它，模型面则在没有事实可讲时不出现。
 var hostNames = []string{"host_help"}
 
+// envNames 环境工具名（窗口清单、截屏）：同上——管理页恒可见，无截屏端口的构建（无图形
+// 产物）里不注册。
+var envNames = []string{"window_list", "screen_capture"}
+
 // Names 内置工具名清单（装配序；S6/D143 工具管理页清单的事实源）。
 //
 // 尾部 host_help 与三个 delegate* 恒在名单里，但不一定在工具表里（没有数据目录/零可用代理
-// 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。测试锁定
-// 「前三段 = New(Deps{}) 的名、其后 = hostNames、末三个 = delegateNames」。
+// 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。环境工具同理
+// （envNames，没有屏幕的构建不注册）。测试锁定「前段 = 有屏幕时 New(Deps{}) 的名、
+// 其后 = hostNames、末三个 = delegateNames」。
 func Names() []string {
 	all := allTools(Deps{})
-	out := make([]string, 0, len(all)+len(hostNames)+len(delegateNames))
+	out := make([]string, 0, len(all)+len(envNames)+len(hostNames)+len(delegateNames))
 	for _, t := range all {
 		out = append(out, t.Spec().Name)
 	}
+	out = append(out, envNames...)
 	out = append(out, hostNames...)
 	return append(out, delegateNames...)
 }

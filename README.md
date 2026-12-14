@@ -3,7 +3,7 @@
 </p>
 
 # Aquarius
-<!-- docs-sync: 2026-12-14 @ 3e3fa00 -->
+<!-- docs-sync: 2026-12-14 @ d57539e -->
 
 面向个人的 AI 助手。对话优先，支持图片、文档与语音输入，长期记忆以 markdown 文档存放，模型与工具均可替换。Go 编写，交付单个二进制。
 
@@ -36,14 +36,15 @@
 
 ## 构建
 
-需要 Go ≥ 1.27.5。Linux 下的 GUI 依赖 cgo 与 X11/Wayland 开发库。
+需要 Go ≥ 1.27.5。带界面的产物在 Linux 上依赖 cgo 与 X11/Wayland 开发库；服务器与运行端用 `-tags nogui` 编，不链 Gio，`CGO_ENABLED=0` 即可交叉编译、进没有图形库的镜像。
 
 ```bash
-go build ./cmd/aquarius        # 全量端，Windows 上产物为 aquarius.exe；-mode 可切角色
-go build ./cmd/aquarius-server # 服务器：固定角色，不认 -mode
-go build ./cmd/aquarius-ui     # 界面端：固定角色，要连远程服务器
-go build ./cmd/aquarius-runtime # 运行端：固定角色
-./aquarius -version         # 版本、平台、Go 版本与构建角色
+go build ./cmd/aquarius         # 全量端，Windows 上产物为 aquarius.exe；-mode 可切角色
+go build -tags nogui ./cmd/aquarius-server  # 服务器：固定角色，不认 -mode，不带界面
+go build ./cmd/aquarius-ui      # 界面端：固定角色，要连远程服务器
+go build -tags nogui ./cmd/aquarius-runtime # 运行端：固定角色，不带界面
+CGO_ENABLED=0 GOOS=linux go build -tags nogui ./cmd/aquarius-server  # 静态产物，直接进镜像
+./aquarius -version         # 版本、平台、Go 版本、角色与构建变体（gui / nogui）
 ./aquarius                  # 首次运行生成 ~/.aquarius/
 ./aquarius replay <会话ID>   # 看这个会话动过哪些文件、从历史里恢复（见开发指南）
 ./aquarius replay <ID> --run --repro   # 按原路径真复现整条工具链（含命令），默认关闭（见开发指南）

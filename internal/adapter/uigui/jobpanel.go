@@ -57,30 +57,6 @@ const (
 	jobReadGrace = 3 * time.Second
 )
 
-// JobsPanel 后台任务面板的数据面（P4-6，装配根注入 jobproc）。
-//
-// 四件事拆成四个既有小接口：列是内存表、日志读盘、停止要等进程树收尸、订阅只是登记
-// 一个通道——代价差着量级，合成一个方法表只会让每一处都以为自己能做全部。
-type JobsPanel interface {
-	port.JobReader
-	port.JobKiller
-	port.JobWatcher
-}
-
-// delegateStop 终止一次转交（DelegateRunner 的一个方法；面板只要这一条）。
-type delegateStop interface {
-	Kill(ctx context.Context, id port.DelegateID) error
-}
-
-// DelegatePanel 委派面板的数据面（P4-6，装配根注入 acpgate）：在跑与最近收尾的转交
-// 只读快照 + 停止 + 变更订阅。委派没有运行日志（报告在收尾时进会话），所以这里没有
-// 取日志这一条。
-type DelegatePanel interface {
-	port.DelegateRunReader
-	port.DelegateWatch
-	delegateStop
-}
-
 // jobRow 面板里的一行（任务或委派）：渲染与命中都用这份推导，不各算一遍。
 type jobRow struct {
 	key     string // 展开项的键（"j:<id>" / "d:<id>"）

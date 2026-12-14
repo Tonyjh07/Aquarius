@@ -22,45 +22,6 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// MCPAdmin MCP server 声明的管理面（装配根实现；线程安全——设置窗 goroutine 调用）。
-type MCPAdmin interface {
-	// Add 新增一条 config 声明：写盘 → 宿主登记 → 立即连接。
-	Add(d ServerDraft) error
-	// Update 改一条 config 来源的声明并重连（描述变了就重连，不比对差量）。
-	Update(name string, d ServerDraft) error
-	// Remove 删一条 config 来源的声明并断开，状态一并从 config 里清掉。
-	Remove(name string) error
-	// Probe 用草稿测一次连通（不保存、不登记）。**会真的起进程**：调用方必须走旁路
-	// goroutine，不能占界面循环。
-	Probe(d ServerDraft) (ServerProbe, error)
-	// Retrust 重新过一次信任门（撤销信任之后的回头路）。只对 plugins 目录来源有意义：
-	// config 来源不过信任门。
-	Retrust(name string) error
-}
-
-// ServerDraft 界面交上来的一条声明（尚未保存）：字段与 config `mcpServers.<name>` 一致。
-type ServerDraft struct {
-	Name         string
-	Transport    string // "stdio" | "streamable-http"
-	Command      string
-	Args         []string
-	Env          map[string]string // 值可写 secret:<环境变量名>，界面只当文本存
-	URL          string
-	Headers      map[string]string
-	Risk         string   // ""（= safe）| "safe" | "confirm"
-	Capabilities []string // 需要的能力声明（首次启用逐项确认）
-	// Launch 只给新增区用：stdio 的**整行命令**（含参数，含空白的参数加双引号）。
-	// 非空 = 由装配根按配置同一套规则拆成 Command/Args——拆引号的规则只在那里有一份；
-	// 编辑已有的 server 时填 Command 与 Args，不填这一项。
-	Launch string
-}
-
-// ServerProbe 一次连通测试的回执。
-type ServerProbe struct {
-	Tools   []string // tools/list 的工具名（服务端给序）
-	Prompts int      // prompts/list 条数
-}
-
 // mcpForm 一条 server 的编辑档（按名字 get-or-create；展开时从快照预填）。
 type mcpForm struct {
 	transport selectField

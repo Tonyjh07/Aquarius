@@ -16,11 +16,11 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // textSettings 设置窗文本键与全量分组页数据（config 文件即事实源）。D110②：
@@ -115,14 +115,14 @@ func effectiveThreshold(raw *textSettings) float64 {
 
 // readTextSettings 读 config 的设置窗文本键与全量分组页数据（运行态四键由调用方
 // 补；读失败/解析失败返回零值——快照容错不阻断开窗，Q10；RawJSON 原文照带）。
-func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
+func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 	var raw textSettings
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
-		return uigui.SettingsSnapshot{}
+		return uiapi.SettingsSnapshot{}
 	}
 	_ = json.Unmarshal(data, &raw) // 解析失败 = 快照零值 + 原文照呈（高级页手工修）
-	snap := uigui.SettingsSnapshot{
+	snap := uiapi.SettingsSnapshot{
 		SystemPrompt:     raw.SystemPrompt,
 		PromptModules:    promptViewsOf(raw.Prompts),
 		PromptPersona:    append([]string(nil), raw.Prompts.Persona...),
@@ -217,7 +217,7 @@ func readTextSettings(cfgPath string) uigui.SettingsSnapshot {
 
 // readContextOff 注入开关的现值（context.disabled）：读侧只回答「关没关」，词表与装配根的
 // 解析同一套名字（拼错的名字在那里启动报错，这里不重判）。
-func readContextOff(snap *uigui.SettingsSnapshot, raw *textSettings) {
+func readContextOff(snap *uiapi.SettingsSnapshot, raw *textSettings) {
 	snap.ContextOffNote = contextPartOff(raw.Context.Disabled, "note")
 	snap.ContextOffDate = contextPartOff(raw.Context.Disabled, "date_note")
 	snap.ContextOffBranch = contextPartOff(raw.Context.Disabled, "branch_note")
@@ -225,7 +225,7 @@ func readContextOff(snap *uigui.SettingsSnapshot, raw *textSettings) {
 
 // readSessionSnapshot 会话 / 文档 / 角色 / 目录 / 日志 / 三键的快照字段。都是装配期读的
 // 段，读侧给**生效值**（键缺失按启动期默认），页面因此不必各自再猜一遍缺省。
-func readSessionSnapshot(snap *uigui.SettingsSnapshot, raw *textSettings) {
+func readSessionSnapshot(snap *uiapi.SettingsSnapshot, raw *textSettings) {
 	snap.WarnAt = contextWarnText(raw.Context.Manage.WarnAt)
 	snap.TargetRatio = contextTargetText(raw.Context.Manage.Truncate.TargetRatio)
 	snap.CompactPromptFile = raw.Context.Manage.Compact.PromptFile
@@ -404,7 +404,7 @@ func decideThresholdText(v *float64, def float64) float64 {
 // 串行防丢更新）。
 // theme 先归一校验（"" → system），非法值拒写防写入磁盘；旋钮数值原样写入磁盘（UI 侧
 // clampWindowPx/clampKnobs 统一夹取，config 侧不重复校验）。
-func persistSettingsTextKeys(cfgPath string, p uigui.SettingsPatch) error {
+func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 	switch p.Theme {
 	case "":
 		p.Theme = "system"
@@ -500,7 +500,7 @@ func persistSettingsTextKeys(cfgPath string, p uigui.SettingsPatch) error {
 
 // applySettingsPatch 把设置窗的一段 patch 写进配置映射。抽出来只搬写回动作，
 // 归一、校验与整文件替换仍留在调用方：写盘顺序和 cfgWriteMu 的保护范围不能变。
-func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling samplingConfig) {
+func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling samplingConfig) {
 	uiSec, _ := generic["ui"].(map[string]any)
 	if uiSec == nil {
 		uiSec = map[string]any{}
@@ -706,7 +706,7 @@ func applySettingsPatch(generic map[string]any, p uigui.SettingsPatch, sampling 
 // 这几项各自有独立的「空 / 0 = 不改」语义，不该被「这次保存管不管档位」绑住。
 // warn_at 只对「不处理」档有意义、target_ratio 只对「截断」档有意义，但都照写——
 // 档位随时可能切回来，值不该丢。
-func applyManageExtras(generic map[string]any, p uigui.SettingsPatch) {
+func applyManageExtras(generic map[string]any, p uiapi.SettingsPatch) {
 	if p.WarnAt <= 0 && p.TargetRatio <= 0 && p.CompactPromptFile == nil {
 		return
 	}
@@ -751,7 +751,7 @@ func applyManageExtras(generic map[string]any, p uigui.SettingsPatch) {
 // applySessionPatch 会话标题、时间感知、文档解析、角色投影四组（「对话」「角色」两页）。
 // 都写显式值而不是删键：这几项的默认值是「开」或「发」，删键会被读成默认，用户关掉
 // 之后又被打开。lore 的两个数值 0 表示「按内置缺省」，所以只在 > 0 时才落键。
-func applySessionPatch(generic map[string]any, p uigui.SettingsPatch) {
+func applySessionPatch(generic map[string]any, p uiapi.SettingsPatch) {
 	if p.TitleEnabled != nil {
 		sec, _ := generic["title"].(map[string]any)
 		if sec == nil {
@@ -810,7 +810,7 @@ func applySessionPatch(generic map[string]any, p uigui.SettingsPatch) {
 
 // applyAudioPatch 写语音与语音输入两段。asr / tts 的空值语义只在这里用，
 // 所以连两个内部助手一起留在函数内，不提到包级；调用顺序仍由 applySettingsPatch 定。
-func applyAudioPatch(generic map[string]any, p uigui.SettingsPatch) {
+func applyAudioPatch(generic map[string]any, p uiapi.SettingsPatch) {
 	// 语音（D179/D222，恒全量写）：audio.asr / audio.tts 各自是一份完整配置——
 	// provider 空 = 不借任何条目；base_url 空 = 用借来的（即清掉自己的覆盖）。
 	// kind 不在此管理（高级页手写的值原样保留），voice/design/style/tags 清空 = 回到缺省。
@@ -899,7 +899,7 @@ func applyAudioPatch(generic map[string]any, p uigui.SettingsPatch) {
 // config 的 providers 列表；二元组不得重复；不得指向当前生效的 primary 当前模型。
 // 与启动期 modelConfig.normalize 同规则，只是运行在这里以「设置窗保存前」拦截
 // （否则写入磁盘即进入一份启动会被拒的配置）。
-func validateFallbackChain(cfgPath string, links []uigui.FallbackLink) error {
+func validateFallbackChain(cfgPath string, links []uiapi.FallbackLink) error {
 	cfg, err := loadConfig(cfgPath)
 	if err != nil {
 		return err
@@ -940,7 +940,7 @@ func validateFallbackChain(cfgPath string, links []uigui.FallbackLink) error {
 // provider，要么自己填端点；必填项按协议位判定（模型名 / 本地模型文件）。语种只认三档。
 // 与启动期的 normalizeAudio 共用同一套判定，只是提前到写入磁盘前——否则写进去的是一份
 // 启动会拒的配置。密钥能不能取到不在这里拦（启动时警告并让该能力不可用，其余照常）。
-func validateAudioSettings(cfgPath string, p uigui.SettingsPatch) error {
+func validateAudioSettings(cfgPath string, p uiapi.SettingsPatch) error {
 	cfg, err := loadConfig(cfgPath)
 	if err != nil {
 		return err
@@ -978,10 +978,10 @@ func validateAudioSettings(cfgPath string, p uigui.SettingsPatch) error {
 }
 
 // fallbackLinksOf 降级链配置 → 设置窗快照项（model 空 = 该 provider 的缺省模型）。
-func fallbackLinksOf(fbs []fallbackEntry) []uigui.FallbackLink {
-	out := make([]uigui.FallbackLink, 0, len(fbs))
+func fallbackLinksOf(fbs []fallbackEntry) []uiapi.FallbackLink {
+	out := make([]uiapi.FallbackLink, 0, len(fbs))
 	for _, fb := range fbs {
-		out = append(out, uigui.FallbackLink{Provider: fb.Provider, Model: fb.Model})
+		out = append(out, uiapi.FallbackLink{Provider: fb.Provider, Model: fb.Model})
 	}
 	return out
 }
@@ -1003,7 +1003,7 @@ func writeRawConfig(cfgPath, raw string) error {
 
 // settingsCommands 内核命令计划：patch 与运行态快照 diff 才发命令（无变更不进
 // 转写区）。空值语义：空模型名 = 保持当前不发；空档位 = 清除（/effort off，D34）。
-func settingsCommands(cur uigui.SettingsSnapshot, p uigui.SettingsPatch) []port.Command {
+func settingsCommands(cur uiapi.SettingsSnapshot, p uiapi.SettingsPatch) []port.Command {
 	var cmds []port.Command
 	if p.Permission != "" && p.Permission != cur.Permission {
 		cmds = append(cmds, port.Command{Name: "permission", Args: []string{p.Permission}})
@@ -1039,7 +1039,7 @@ func settingsCommands(cur uigui.SettingsSnapshot, p uigui.SettingsPatch) []port.
 // validateContextPatch 上下文管理几项与启动期同一套词表：存得进去的值必定过得了下次
 // 启动的校验（与 theme / lang / tools.mode 同一条规矩）。档位与策略拼错会变成「以为选了
 // 其实还在原档」，所以这里拒写而不是静默归默认。
-func validateContextPatch(p uigui.SettingsPatch) error {
+func validateContextPatch(p uiapi.SettingsPatch) error {
 	if !p.ContextSet {
 		return nil
 	}
@@ -1063,7 +1063,7 @@ func validateContextPatch(p uigui.SettingsPatch) error {
 // 全按启动期同一套判定（clockMode / filesOptions / contextManage / loreOptions /
 // ptcLimits / logging.ParseLevel / uicommon.ParseKeyBindings）：存得进去的值必定过得了
 // 下次启动，不会出现「设置窗能存、重启却起不来」。
-func validateSessionPatch(cfgPath string, p uigui.SettingsPatch) error {
+func validateSessionPatch(cfgPath string, p uiapi.SettingsPatch) error {
 	switch p.ClockMode {
 	case "", "off", "live", "tree":
 	default:
@@ -1132,7 +1132,7 @@ func validateSessionPatch(cfgPath string, p uigui.SettingsPatch) error {
 
 // validateDeferPatch 折叠名单里的空白名字是写坏了，不是「全部不折叠」——与启动期
 // `tools.defer` 对空白键的判定同一口径。
-func validateDeferPatch(p uigui.SettingsPatch) error {
+func validateDeferPatch(p uiapi.SettingsPatch) error {
 	if !p.DeferSet {
 		return nil
 	}
@@ -1149,7 +1149,7 @@ func validateDeferPatch(p uigui.SettingsPatch) error {
 // validateToolsPatch 工具页两组装配期配置的写前校验（呈现模式与 decide；词表与区间
 // 与启动期归一化同规则——config_decide.go 的 decideOptions / toolsConfig.toolsMode），
 // 写进去的值必须过得了下次启动的校验。
-func validateToolsPatch(p uigui.SettingsPatch) error {
+func validateToolsPatch(p uiapi.SettingsPatch) error {
 	if p.ToolsMode != "" {
 		switch p.ToolsMode {
 		case "native", "ptc":
@@ -1200,7 +1200,7 @@ func validateToolsPatch(p uigui.SettingsPatch) error {
 // 高级页；数值 0 = 不改；布尔带指针才写；api_key 非空才写，只写不回显、留空 = 保持
 // 原引用）。decide 段不存在即创建；DecideSet 才动这一段——没改过的保存不得顺手创建
 // 段（段缺失 = 实验功能「不存在」的默认形态）。
-func writeToolsSection(generic map[string]any, p uigui.SettingsPatch) {
+func writeToolsSection(generic map[string]any, p uiapi.SettingsPatch) {
 	if p.ToolsMode != "" {
 		tSec, _ := generic["tools"].(map[string]any)
 		if tSec == nil {

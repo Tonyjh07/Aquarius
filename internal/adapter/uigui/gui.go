@@ -59,19 +59,6 @@ var (
 	_ port.Asker     = (*UI)(nil)
 )
 
-// Status 状态行数据（浮层底栏生成时经回调现取）。自 D82 起与 uitui.Status 形状分叉：
-// GUI 额外携带 logo 事实卡（§15.1/S1-1g）要的 profile 与会话事实快照（port.SessionFacts，
-// app 侧原子发布零值安全）——tooltip 按 roadmap 只做 GUI（同 Q15 规则），TUI 不扩展。
-type Status struct {
-	Model      string
-	Level      string
-	Effort     string            // D34：推理档位（think off 时为空——effort 不显示）
-	Mode       string            // MODE-2：工作档位 A|B|C（输入栏 chip）
-	Unattended bool              // D185：无人值守开（状态行常驻标记；回来才明白为何一串「已拒绝」）
-	Profile    string            // D82：当前 profile 名（D110 起装配根传真值）
-	Facts      port.SessionFacts // D82：会话展示事实（零值 = 未就绪，事实卡回退启动提示）
-}
-
 // Options 装配选项（装配根注入）。
 type Options struct {
 	// Perms 权限档热切换（D331）：确认卡选档与菜单改档直接走这里，不等命令通道
@@ -239,14 +226,6 @@ type Options struct {
 	Version string
 	// Logs 运行日志读侧（§7.13/D305）：设置窗「日志」页的数据面。nil = 本页只读占位。
 	Logs port.LogReader
-}
-
-// PromptTemplatePatch 人格模板的窄写回（D154；与 SettingsPatch 分开：全量 patch 带
-// 主题/限额等无关字段，跨窗同时编辑会互相覆盖）。
-type PromptTemplatePatch struct {
-	SystemPrompt string             // 默认人格（= 内置 @default 正文；空 = 内置默认）
-	Modules      []PromptModuleView // 模块树（空名行已跳过）
-	Persona      []string           // 有序引用（拼接顺序）
 }
 
 // zoomKnobs 双缩放旋钮（D90/§15.8）：元素缩放 × 正文字号，原子槽整体换存（成对生效）。

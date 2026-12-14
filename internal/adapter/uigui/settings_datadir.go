@@ -21,16 +21,6 @@ import (
 // wipeConfirmWord 输入确认词（区分大小写）：输入框内容与它完全一致才执行删除。
 const wipeConfirmWord = "DELETE"
 
-// DataDirAdmin 数据目录管理面（装配根实现；线程安全——次窗 goroutine 调用）。
-type DataDirAdmin interface {
-	// Path 数据根的磁盘位置（提示文案里原样展示）。
-	Path() string
-	// RequestWipe 标记「退出时删除整个数据目录」；返回即已生效，调用方随后走退出
-	// 路径（应用按正常流程收尾，进程结束前删目录）。删除尽力而为：被占用的文件
-	// 留在原处，不阻断退出。
-	RequestWipe() error
-}
-
 // dataWipeRow 存储区末行的删除入口：初始态一行按钮 + 说明；点「删除」展开确认区
 // （夹宽输入框单独一行 + 确认/取消与说明一行）。未接线（dataDir == nil）时按钮禁用、
 // 说明照常展示。

@@ -39,7 +39,9 @@ func parseFlags(args []string, stderr io.Writer, role Role) (f bootFlags, code i
 			return bootFlags{}, 2, true
 		}
 	}
-	flags := flag.NewFlagSet("aquarius", flag.ContinueOnError)
+	// 集合名用产物名：`-h` 的输出第一行是「Usage of aquarius-server:」，用户拿错产物时
+	// 一眼能看出自己在跑哪一份。
+	flags := flag.NewFlagSet(role.artifact(), flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&f.data, "data", "", i18n.T("cmd.boot.flag.data"))
 	flags.StringVar(&f.profile, "profile", "", i18n.T("cmd.boot.flag.profile"))

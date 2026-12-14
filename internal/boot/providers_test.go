@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // writeProvidersConfig 双 provider 模板（fallback 链 + 无关键探测）。
@@ -80,11 +80,11 @@ func TestProviderManagerApply(t *testing.T) {
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: os.Stderr}
 
 	// 改名 a→a2（保 Orig 密钥与无关键）+ 删除 b + 新增 c。
-	err := m.Apply("a2", []uigui.ProviderPatch{
+	err := m.Apply("a2", []uiapi.ProviderPatch{
 		{Orig: "a", Name: "a2", BaseURL: "http://a2/v1", Tokenizer: "", Unsupported: "reasoning_effort",
-			Models: []uigui.ProviderModelPatch{{Name: "m1"}, {Name: "m2"}}},
-		{Orig: "", Name: "c", BaseURL: "http://c/v1", Keys: []uigui.ProviderKeyPatch{{Value: "secret:KC"}},
-			Models: []uigui.ProviderModelPatch{{Name: "mc"}}},
+			Models: []uiapi.ProviderModelPatch{{Name: "m1"}, {Name: "m2"}}},
+		{Orig: "", Name: "c", BaseURL: "http://c/v1", Keys: []uiapi.ProviderKeyPatch{{Value: "secret:KC"}},
+			Models: []uiapi.ProviderModelPatch{{Name: "mc"}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -121,9 +121,9 @@ func TestProviderManagerApply(t *testing.T) {
 	}
 
 	// 密钥值空 = 保持原值（只写不回显：Keys 槽位不带 Value）。
-	if err := m.Apply("c", []uigui.ProviderPatch{
-		{Orig: "a2", Name: "a2", BaseURL: "http://a2/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
-		{Orig: "c", Name: "c", BaseURL: "http://c/v1", Models: []uigui.ProviderModelPatch{{Name: "mc"}}},
+	if err := m.Apply("c", []uiapi.ProviderPatch{
+		{Orig: "a2", Name: "a2", BaseURL: "http://a2/v1", Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "c", Name: "c", BaseURL: "http://c/v1", Models: []uiapi.ProviderModelPatch{{Name: "mc"}}},
 	}); err != nil {
 		t.Fatalf("Apply2: %v", err)
 	}
@@ -161,14 +161,14 @@ func TestProviderManagerApplyKeyPoolAndCaps(t *testing.T) {
 	// 三个槽：第 0 槽填明文（沿用 KA 名）、第 1 槽留空（保持 secret:KB）、第 2 槽新增明文。
 	caps := []string{"tools", "vision"}
 	win := 123456
-	err := m.Apply("a", []uigui.ProviderPatch{{
+	err := m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Keys: []uigui.ProviderKeyPatch{
+		Keys: []uiapi.ProviderKeyPatch{
 			{Value: "sk-new-0", Label: "主"},
 			{},
 			{Value: "sk-new-2", Label: "备用"},
 		},
-		Models: []uigui.ProviderModelPatch{{Name: "m1", Caps: &caps, ContextWindow: win}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1", Caps: &caps, ContextWindow: win}},
 	}})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -201,10 +201,10 @@ func TestProviderManagerApplyKeyPoolAndCaps(t *testing.T) {
 	}
 
 	// 再 Apply：能力位「未动」= Caps nil 保留原声明（含显式形态）；窗口空 = 不再声明。
-	err = m.Apply("a", []uigui.ProviderPatch{{
+	err = m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Keys:   []uigui.ProviderKeyPatch{{}, {}, {}}, // 全留空 = 全保持
-		Models: []uigui.ProviderModelPatch{{Name: "m1"}},
+		Keys:   []uiapi.ProviderKeyPatch{{}, {}, {}}, // 全留空 = 全保持
+		Models: []uiapi.ProviderModelPatch{{Name: "m1"}},
 	}})
 	if err != nil {
 		t.Fatalf("Apply2: %v", err)
@@ -218,10 +218,10 @@ func TestProviderManagerApplyKeyPoolAndCaps(t *testing.T) {
 		t.Fatalf("窗口空应清除声明: %+v", e)
 	}
 	// 删到只剩一槽：只留第 0 槽。
-	err = m.Apply("a", []uigui.ProviderPatch{{
+	err = m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Keys:   []uigui.ProviderKeyPatch{{}},
-		Models: []uigui.ProviderModelPatch{{Name: "m1"}},
+		Keys:   []uiapi.ProviderKeyPatch{{}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1"}},
 	}})
 	if err != nil {
 		t.Fatalf("Apply3: %v", err)
@@ -257,9 +257,9 @@ func TestProviderManagerEnabledFlag(t *testing.T) {
 	}
 
 	// 关掉 m2：只给这一条加键，m1 仍是缺省形态。
-	if err := m.Apply("a", []uigui.ProviderPatch{{
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Models: []uigui.ProviderModelPatch{{Name: "m1"}, {Name: "m2", Disabled: true}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1"}, {Name: "m2", Disabled: true}},
 	}}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -279,18 +279,18 @@ func TestProviderManagerEnabledFlag(t *testing.T) {
 	}
 
 	// 全部关掉：拒绝（写出去的配置会过不了启动校验）。
-	err := m.Apply("a", []uigui.ProviderPatch{{
+	err := m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Models: []uigui.ProviderModelPatch{{Name: "m1", Disabled: true}, {Name: "m2", Disabled: true}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1", Disabled: true}, {Name: "m2", Disabled: true}},
 	}})
 	if err == nil || err.Error() != i18n.Tf("cmd.provider.err.none_enabled", "name", strconv.Quote("a")) {
 		t.Fatalf("全部未启用 = %v, want 拒绝", err)
 	}
 
 	// 再打开：键删掉，回到缺省形态。
-	if err := m.Apply("a", []uigui.ProviderPatch{{
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Models: []uigui.ProviderModelPatch{{Name: "m1"}, {Name: "m2"}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1"}, {Name: "m2"}},
 	}}); err != nil {
 		t.Fatalf("Apply2: %v", err)
 	}
@@ -304,22 +304,22 @@ func TestProviderManagerApplyValidation(t *testing.T) {
 	t.Parallel()
 	cfgPath, _ := writeProvidersConfig(t)
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: os.Stderr}
-	ok := func(name, base, models string) uigui.ProviderPatch {
-		return uigui.ProviderPatch{Orig: name, Name: name, BaseURL: base,
-			Models: []uigui.ProviderModelPatch{{Name: models}}}
+	ok := func(name, base, models string) uiapi.ProviderPatch {
+		return uiapi.ProviderPatch{Orig: name, Name: name, BaseURL: base,
+			Models: []uiapi.ProviderModelPatch{{Name: models}}}
 	}
 	for _, tc := range []struct {
 		name    string
 		primary string
-		patches []uigui.ProviderPatch
+		patches []uiapi.ProviderPatch
 		want    string
 	}{
 		{"空列表", "a", nil, "至少保留一个"},
-		{"名字为空", "a", []uigui.ProviderPatch{{Name: "", BaseURL: "http://x", Models: []uigui.ProviderModelPatch{{Name: "m"}}}}, "名字不可为空"},
-		{"名字重复", "a", []uigui.ProviderPatch{ok("a", "http://a", "m"), {Name: "a", BaseURL: "http://x", Models: []uigui.ProviderModelPatch{{Name: "m"}}}}, "重复"},
-		{"base_url 空", "a", []uigui.ProviderPatch{{Name: "a", BaseURL: " ", Models: []uigui.ProviderModelPatch{{Name: "m"}}}}, "base_url 不可为空"},
-		{"models 空", "a", []uigui.ProviderPatch{{Name: "a", BaseURL: "http://a"}}, "models 不可为空"},
-		{"primary 未命中", "zz", []uigui.ProviderPatch{ok("a", "http://a", "m")}, "不在 provider 列表"},
+		{"名字为空", "a", []uiapi.ProviderPatch{{Name: "", BaseURL: "http://x", Models: []uiapi.ProviderModelPatch{{Name: "m"}}}}, "名字不可为空"},
+		{"名字重复", "a", []uiapi.ProviderPatch{ok("a", "http://a", "m"), {Name: "a", BaseURL: "http://x", Models: []uiapi.ProviderModelPatch{{Name: "m"}}}}, "重复"},
+		{"base_url 空", "a", []uiapi.ProviderPatch{{Name: "a", BaseURL: " ", Models: []uiapi.ProviderModelPatch{{Name: "m"}}}}, "base_url 不可为空"},
+		{"models 空", "a", []uiapi.ProviderPatch{{Name: "a", BaseURL: "http://a"}}, "models 不可为空"},
+		{"primary 未命中", "zz", []uiapi.ProviderPatch{ok("a", "http://a", "m")}, "不在 provider 列表"},
 	} {
 		if err := m.Apply(tc.primary, tc.patches); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: err = %v, want 含 %q", tc.name, err, tc.want)
@@ -348,9 +348,9 @@ func TestProviderManagerApplyCost(t *testing.T) {
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: io.Discard}
 
 	// m1 填两个单价、m2 留空（= 不声明）。
-	if err := m.Apply("a", []uigui.ProviderPatch{{
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Models: []uigui.ProviderModelPatch{
+		Models: []uiapi.ProviderModelPatch{
 			{Name: "m1", CostIn: 0.15, CostOut: 0.6},
 			{Name: "m2"},
 		},
@@ -387,9 +387,9 @@ func TestProviderManagerApplyCost(t *testing.T) {
 	}
 
 	// 清空：键删掉（回到「未声明」这个形态，不落一个假的 0）。
-	if err := m.Apply("a", []uigui.ProviderPatch{{
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Models: []uigui.ProviderModelPatch{{Name: "m1"}, {Name: "m2"}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1"}, {Name: "m2"}},
 	}}); err != nil {
 		t.Fatalf("Apply2: %v", err)
 	}
@@ -399,9 +399,9 @@ func TestProviderManagerApplyCost(t *testing.T) {
 	}
 
 	// 负数：拒绝（与启动期 normalize 同规则）。
-	err = m.Apply("a", []uigui.ProviderPatch{{
+	err = m.Apply("a", []uiapi.ProviderPatch{{
 		Orig: "a", Name: "a", BaseURL: "http://a/v1",
-		Models: []uigui.ProviderModelPatch{{Name: "m1", CostIn: -1}},
+		Models: []uiapi.ProviderModelPatch{{Name: "m1", CostIn: -1}},
 	}})
 	if err == nil {
 		t.Fatal("负单价应被拒绝")
@@ -418,10 +418,10 @@ func TestProviderManagerApplyStoresPlaintext(t *testing.T) {
 	m := &providerManager{cfgPath: cfgPath, secrets: ch, bin: bin, stderr: io.Discard, onStore: func() { stores++ }}
 
 	// 改名 a→a2 并填新明文：键名沿用原引用名 KA（改名不 churn 引用）。
-	err := m.Apply("a2", []uigui.ProviderPatch{
-		{Orig: "a", Name: "a2", BaseURL: "http://a2/v1", Keys: []uigui.ProviderKeyPatch{{Value: "sk-typed-plain-1"}},
-			Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
-		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "mb"}}},
+	err := m.Apply("a2", []uiapi.ProviderPatch{
+		{Orig: "a", Name: "a2", BaseURL: "http://a2/v1", Keys: []uiapi.ProviderKeyPatch{{Value: "sk-typed-plain-1"}},
+			Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uiapi.ProviderModelPatch{{Name: "mb"}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -449,10 +449,10 @@ func TestProviderManagerApplyStoresPlaintext(t *testing.T) {
 	}
 
 	// 新 provider 从空起步 + 填明文：键名按 provider 名派生。
-	if err := m.Apply("a2", []uigui.ProviderPatch{
-		{Orig: "a2", Name: "a2", BaseURL: "http://a2/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
-		{Orig: "", Name: "My-API", BaseURL: "http://my/v1", Keys: []uigui.ProviderKeyPatch{{Value: "sk-typed-plain-2"}},
-			Models: []uigui.ProviderModelPatch{{Name: "m2"}}},
+	if err := m.Apply("a2", []uiapi.ProviderPatch{
+		{Orig: "a2", Name: "a2", BaseURL: "http://a2/v1", Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "", Name: "My-API", BaseURL: "http://my/v1", Keys: []uiapi.ProviderKeyPatch{{Value: "sk-typed-plain-2"}},
+			Models: []uiapi.ProviderModelPatch{{Name: "m2"}}},
 	}); err != nil {
 		t.Fatalf("Apply2: %v", err)
 	}
@@ -471,9 +471,9 @@ func TestProviderManagerApplyStoresPlaintext(t *testing.T) {
 	// 库未接线：填明文即报错，且 config 不被改动。
 	before, _ := os.ReadFile(cfgPath)
 	mNoBin := &providerManager{cfgPath: cfgPath, secrets: ch, stderr: io.Discard}
-	if err := mNoBin.Apply("a2", []uigui.ProviderPatch{
-		{Orig: "a2", Name: "a2", BaseURL: "http://a2/v1", Keys: []uigui.ProviderKeyPatch{{Value: "sk-typed-plain-3"}},
-			Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
+	if err := mNoBin.Apply("a2", []uiapi.ProviderPatch{
+		{Orig: "a2", Name: "a2", BaseURL: "http://a2/v1", Keys: []uiapi.ProviderKeyPatch{{Value: "sk-typed-plain-3"}},
+			Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
 	}); err == nil {
 		t.Fatal("库未接线时填明文应报错（不得静默退回明文）")
 	}
@@ -498,7 +498,7 @@ func TestProviderManagerTest(t *testing.T) {
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: os.Stderr}
 
 	// 原密钥（密钥值空按 Orig 取 config 值）+ 真实最小请求（假 server）。
-	if err := m.Test(uigui.ProviderPatch{Orig: "a", Name: "a", BaseURL: srv.URL}); err != nil {
+	if err := m.Test(uiapi.ProviderPatch{Orig: "a", Name: "a", BaseURL: srv.URL}); err != nil {
 		t.Fatalf("Test: %v", err)
 	}
 	// 显式密钥 + 失败路径。
@@ -506,17 +506,17 @@ func TestProviderManagerTest(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(bad.Close)
-	if err := m.Test(uigui.ProviderPatch{Name: "x", BaseURL: bad.URL, Keys: []uigui.ProviderKeyPatch{{Value: "secret:NOPE"}}}); err == nil {
+	if err := m.Test(uiapi.ProviderPatch{Name: "x", BaseURL: bad.URL, Keys: []uiapi.ProviderKeyPatch{{Value: "secret:NOPE"}}}); err == nil {
 		t.Fatal("401 应报错")
 	}
 	// base_url 非法。
-	if err := m.Test(uigui.ProviderPatch{Name: "x", BaseURL: "not-a-url", Keys: []uigui.ProviderKeyPatch{{Value: "k"}}}); err == nil || !errors.Is(err, err) {
+	if err := m.Test(uiapi.ProviderPatch{Name: "x", BaseURL: "not-a-url", Keys: []uiapi.ProviderKeyPatch{{Value: "k"}}}); err == nil || !errors.Is(err, err) {
 		t.Fatal("非法 base_url 应报错")
 	}
 	// 密钥环境变量缺失 → 指名报因。
 	t.Setenv("NOPE2", "")
 	t.Setenv("AQ_MISSING", "")
-	if err := m.Test(uigui.ProviderPatch{Name: "x", BaseURL: srv.URL, Keys: []uigui.ProviderKeyPatch{{Value: "secret:AQ_MISSING"}}}); err == nil {
+	if err := m.Test(uiapi.ProviderPatch{Name: "x", BaseURL: srv.URL, Keys: []uiapi.ProviderKeyPatch{{Value: "secret:AQ_MISSING"}}}); err == nil {
 		t.Fatal("缺失密钥环境变量应报错")
 	}
 	_ = context.Background()
@@ -558,7 +558,7 @@ func TestProviderManagerTestRespectsKind(t *testing.T) {
 	t.Setenv("KA", "k-an")
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: os.Stderr}
 
-	got, err := m.Models(uigui.ProviderPatch{Orig: "an", Name: "an", Kind: "anthropic", BaseURL: srv.URL})
+	got, err := m.Models(uiapi.ProviderPatch{Orig: "an", Name: "an", Kind: "anthropic", BaseURL: srv.URL})
 	if err != nil {
 		t.Fatalf("Models: %v", err)
 	}
@@ -591,7 +591,7 @@ func TestProviderManagerModels(t *testing.T) {
 	t.Setenv("KA", "k")
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: os.Stderr}
 
-	got, err := m.Models(uigui.ProviderPatch{Orig: "a", Name: "a", BaseURL: srv.URL})
+	got, err := m.Models(uiapi.ProviderPatch{Orig: "a", Name: "a", BaseURL: srv.URL})
 	if err != nil {
 		t.Fatalf("Models: %v", err)
 	}
@@ -610,7 +610,7 @@ func TestProviderManagerModels(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(bad.Close)
-	if _, err := m.Models(uigui.ProviderPatch{Name: "x", BaseURL: bad.URL, Keys: []uigui.ProviderKeyPatch{{Value: "k"}}}); err == nil {
+	if _, err := m.Models(uiapi.ProviderPatch{Name: "x", BaseURL: bad.URL, Keys: []uiapi.ProviderKeyPatch{{Value: "k"}}}); err == nil {
 		t.Fatal("401 应报错")
 	}
 }
@@ -623,9 +623,9 @@ func TestProviderApplyKeepsModelInNewPrimary(t *testing.T) {
 	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: io.Discard}
 
 	// 换主到 b：m1 不在 b 的声明里 → name 落到 b 的缺省模型。
-	err := m.Apply("b", []uigui.ProviderPatch{
-		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
-		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "mb"}}},
+	err := m.Apply("b", []uiapi.ProviderPatch{
+		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uiapi.ProviderModelPatch{{Name: "mb"}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -641,9 +641,9 @@ func TestProviderApplyKeepsModelInNewPrimary(t *testing.T) {
 	// 两家都声明同名模型：名字留着不动（用户选的就是这个名字）。
 	cfgPath2, _ := writeProvidersConfig(t)
 	m2 := &providerManager{cfgPath: cfgPath2, secrets: testSecrets(t), stderr: io.Discard}
-	err = m2.Apply("b", []uigui.ProviderPatch{
-		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
-		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}, {Name: "mb"}}},
+	err = m2.Apply("b", []uiapi.ProviderPatch{
+		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uiapi.ProviderModelPatch{{Name: "m1"}, {Name: "mb"}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -658,9 +658,9 @@ func TestProviderApplyKeepsModelInNewPrimary(t *testing.T) {
 	// 主家没变：名字一律不动——未声明的运行时模型名是合法用法。
 	cfgPath3, _ := writeProvidersConfig(t)
 	m3 := &providerManager{cfgPath: cfgPath3, secrets: testSecrets(t), stderr: io.Discard}
-	err = m3.Apply("a", []uigui.ProviderPatch{
-		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uigui.ProviderModelPatch{{Name: "m1"}}},
-		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uigui.ProviderModelPatch{{Name: "mb"}}},
+	err = m3.Apply("a", []uiapi.ProviderPatch{
+		{Orig: "a", Name: "a", BaseURL: "http://a/v1", Models: []uiapi.ProviderModelPatch{{Name: "m1"}}},
+		{Orig: "b", Name: "b", BaseURL: "http://b/v1", Models: []uiapi.ProviderModelPatch{{Name: "mb"}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)

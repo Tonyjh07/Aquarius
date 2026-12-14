@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // builtinModuleLabels 内置模块说明（展示用；名集以 app.BuiltinModuleNames 为准——契约，
@@ -49,32 +49,32 @@ func builtinModuleLabels() map[string]string {
 }
 
 // builtinModuleViews 内置只读模块展示清单（设置窗展示 + 一键引用）。
-func builtinModuleViews() []uigui.BuiltinModuleView {
+func builtinModuleViews() []uiapi.BuiltinModuleView {
 	names := app.BuiltinModuleNames()
 	labels := builtinModuleLabels()
-	out := make([]uigui.BuiltinModuleView, 0, len(names))
+	out := make([]uiapi.BuiltinModuleView, 0, len(names))
 	for _, n := range names {
 		label := labels[n]
 		if label == "" {
 			label = i18n.T("cmd.prompt.mod.builtin_fallback")
 		}
-		out = append(out, uigui.BuiltinModuleView{Name: n, Label: label})
+		out = append(out, uiapi.BuiltinModuleView{Name: n, Label: label})
 	}
 	return out
 }
 
 // promptViewsOf config `prompts.modules` → 设置窗模块视图（按名排序：JSON map 无序，展示
 // 须确定；模块间无顺序语义——顺序只在 persona 引用与 children 列表里）。
-func promptViewsOf(p promptsConfig) []uigui.PromptModuleView {
+func promptViewsOf(p promptsConfig) []uiapi.PromptModuleView {
 	names := make([]string, 0, len(p.Modules))
 	for name := range p.Modules {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	out := make([]uigui.PromptModuleView, 0, len(names))
+	out := make([]uiapi.PromptModuleView, 0, len(names))
 	for _, name := range names {
 		m := p.Modules[name]
-		out = append(out, uigui.PromptModuleView{Name: name, Text: m.Text, Children: append([]string(nil), m.Children...)})
+		out = append(out, uiapi.PromptModuleView{Name: name, Text: m.Text, Children: append([]string(nil), m.Children...)})
 	}
 	return out
 }
@@ -96,7 +96,7 @@ func cleanRefs(refs []string) []string {
 
 // validatePromptModules 用户模块名校验（S7/D144）：空名行跳过（未填完的新增行）；非空名
 // 不得以 `@` 开头（保留给内置）、不得重复。
-func validatePromptModules(mods []uigui.PromptModuleView) error {
+func validatePromptModules(mods []uiapi.PromptModuleView) error {
 	seen := map[string]bool{}
 	for _, m := range mods {
 		name := strings.TrimSpace(m.Name)
@@ -117,7 +117,7 @@ func validatePromptModules(mods []uigui.PromptModuleView) error {
 
 // previewPrompts 组合预览（S7/D144）：设置窗当前（未保存）模块树 + 引用 → 最终 system 文本。
 // 与新建会话同规则（环境事实取本次装配、日期取当天），仅纯计算、不写入磁盘。
-func (w *wiring) previewPrompts(mods []uigui.PromptModuleView, persona []string, legacy string) string {
+func (w *wiring) previewPrompts(mods []uiapi.PromptModuleView, persona []string, legacy string) string {
 	spec := app.PromptSpec{Persona: cleanRefs(persona), Legacy: legacy, UserName: w.cfg.Prompts.UserName}
 	if len(mods) > 0 {
 		spec.Modules = make(map[string]app.PromptModule, len(mods))
@@ -136,7 +136,7 @@ func (w *wiring) previewPrompts(mods []uigui.PromptModuleView, persona []string,
 // applyPromptTemplate 人格模板窄写回（D154）：只改 config 的 system_prompt 与 prompts
 // 两键。历史窗遮罩的「默认模板」页签走这条路——不进全量 SettingsPatch，免得把同时开着的
 // 设置窗刚改的主题/限额用旧快照盖回去。校验规则与设置页保存一致（模块名校验）。
-func (w *wiring) applyPromptTemplate(p uigui.PromptTemplatePatch) error {
+func (w *wiring) applyPromptTemplate(p uiapi.PromptTemplatePatch) error {
 	if err := validatePromptModules(p.Modules); err != nil {
 		return err
 	}

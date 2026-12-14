@@ -19,54 +19,6 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// SecretsAdmin 密钥库管理面（装配根实现；线程安全——次窗 goroutine 调用）。
-type SecretsAdmin interface {
-	// Snapshot 原子快照（含 Revision，任何变更递增）：条目按名字排序，只给名字与掩码。
-	Snapshot() SecretsSnapshot
-	// Put 写入/覆盖一条密钥；值永不回显，同名即覆盖。
-	Put(name, value string) error
-	// Delete 删除一条；名字不存在报错（不静默成功）。
-	Delete(name string) error
-	// SetModelUsable 切换「模型可用」位（SEC-1）：只改授权，不动值。
-	SetModelUsable(name string, usable bool) error
-	// ClearModelCreated 删除全部 `m/` 条目（SEC-7 的模型自建），返回删除条数。
-	// 用户条目一条都不碰；没有可删的返回 0、不改文件。
-	ClearModelCreated() (int, error)
-	// Import 一键把「旧处的密钥」收进密钥库：config 里仍是明文的 api_key（收库后把 config
-	// 改写成 `secret:<名>` 引用），以及「库里没有、只存在于同名环境变量里」的引用值。
-	// 同步执行（本地小文件 IO + 一次配置改写）。**库解不开时拒绝**——写库会从空表起步，
-	// 那等于把库里已有条目整份丢掉。返回结果只含键名与说明，永不含值。
-	Import() (SecretsImportResult, error)
-}
-
-// SecretsImportResult 一键导入的结果（只报条数与键名，永不含值）。
-type SecretsImportResult struct {
-	// Imported 已存入密钥库的键名（按名字排序）。
-	Imported []string
-	// Rewritten 其中配置里原为明文、已改写为 `secret:` 引用的键名（按名字排序）。
-	Rewritten []string
-	// Skipped 两处（密钥库与环境变量）都取不到的引用名（按名字排序）——没有可收的来源，
-	// 不是错误；列出来是让用户知道哪些引用还空着。
-	Skipped []string
-	// Failed 未能导入的说明（点名 provider 与引用名，不含值）。
-	Failed []string
-}
-
-// SecretsSnapshot 密钥库页的原子快照。
-type SecretsSnapshot struct {
-	Revision int64
-	Path     string        // 库文件路径（展示用，不含任何值）
-	Entries  []SecretEntry // 按名字排序
-}
-
-// SecretEntry 一条密钥的展示项（值永不回显）。
-type SecretEntry struct {
-	Name        string // 键名（`secret:<名>` 里的 <名>）
-	Mask        string // 掩码：•••••• + 尾 4 位（值短于 8 位则整条打码）
-	ModelUsable bool   // 模型可引用（SEC-1）
-	Source      string // 来源：`user`（用户建的）/ `model`（模型建的 m/ 条目，SEC-7）
-}
-
 // syncSecretsSnapshot 密钥库快照同步（Revision 变了才重建行/按钮；同工具页规则）。
 // 帧首调用一次（settingsFrame）；测试可直接调以铺好行表。
 func (f *settingsForm) syncSecretsSnapshot() {

@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // newSkillsWiring 造一份最小 wiring：profileDir + 可写的 config.json + 真实清单/安装器。
@@ -71,8 +71,8 @@ func writeSkill(t *testing.T, dir, name, desc string) string {
 
 // diskStates 只看磁盘上的技能：内置技能（HOST-3）恒在快照最前，而这些用例关心的是
 // 安装副本与外部根的归属，把内置段算进去只会让每条断言先减同一个常数。
-func diskStates(list []uigui.SkillState) []uigui.SkillState {
-	out := make([]uigui.SkillState, 0, len(list))
+func diskStates(list []uiapi.SkillState) []uiapi.SkillState {
+	out := make([]uiapi.SkillState, 0, len(list))
 	for _, s := range list {
 		if !s.Builtin {
 			out = append(out, s)
@@ -332,7 +332,7 @@ func TestSetHiddenWritesConfigAndHides(t *testing.T) {
 	}
 
 	snap := a.Snapshot()
-	var hidden *uigui.SkillState
+	var hidden *uiapi.SkillState
 	for i := range snap.Skills {
 		if snap.Skills[i].Name == name {
 			hidden = &snap.Skills[i]
@@ -394,7 +394,7 @@ func TestSetHiddenDiskSkill(t *testing.T) {
 			t.Fatal("隐藏的磁盘技能还在候选名里")
 		}
 	}
-	var row *uigui.SkillState
+	var row *uiapi.SkillState
 	snap := a.Snapshot()
 	for i := range snap.Skills {
 		if snap.Skills[i].Name == "disk-only" {

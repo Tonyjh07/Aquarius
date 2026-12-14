@@ -85,8 +85,9 @@ func (f *fakeJobs) Wait(_ context.Context, id port.JobID) (port.Job, error) {
 }
 
 // newAllTools 用脚本任务管理器注册全部内置工具（测试缺省；无沙盒提示）。
+// newAllTools 全量工具（带截屏端口：环境工具要它才注册）。
 func newAllTools(mem port.MemoryStore, pathOf PathOf) []port.Tool {
-	return New(Deps{Memory: mem, PathOf: pathOf, Jobs: &fakeJobs{}})
+	return New(Deps{Memory: mem, PathOf: pathOf, Jobs: &fakeJobs{}, Capture: &fakeCapture{}})
 }
 
 // ---------------------------------------------------------------------------

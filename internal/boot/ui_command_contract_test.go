@@ -1,3 +1,5 @@
+//go:build !nogui
+
 package boot
 
 // UI 命令名对账锁：内核静态命令表的正本在 internal/app，界面投递点只认

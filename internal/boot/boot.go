@@ -495,8 +495,8 @@ type wiring struct {
 	sampling atomic.Pointer[samplingTables]
 }
 
-// applyRole 把 -mode 落到进程角色（只有全量构建注册了这个键），并挡下尚未提供的
-// 两态。返回非零 = 该退出；调用点不再自己写参数校验。
+// applyRole 把 -mode 落到进程角色（只有全量构建注册了这个键）。返回非零 = 该退出；
+// 调用点不再自己写参数校验。
 func applyRole(mode string, stderr io.Writer) (int, bool) {
 	if mode != "" {
 		r, ok := parseMode(mode)
@@ -506,8 +506,12 @@ func applyRole(mode string, stderr io.Writer) (int, bool) {
 		}
 		procRole = r
 	}
-	// 界面端与运行端要连远程服务器，这一版还没有协议端点：先说清「还没提供」，
-	// 不让进程带着一个跑不起来的角色空转。
+	return 0, false
+}
+
+// rolePending 挡下还没实现的两态：界面端与运行端要连远程服务器，这一版还没有协议端点。
+// 排在「打印完就退出」之后——`-version` 是发版冒烟路径，四份产物都得能报出版本。
+func rolePending(stderr io.Writer) (int, bool) {
 	if procRole == RoleUI || procRole == RoleRuntime {
 		fmt.Fprintln(stderr, i18n.Tf("cmd.boot.err.mode_pending", "role", procRole.roleName()))
 		return 2, true
@@ -515,7 +519,7 @@ func applyRole(mode string, stderr io.Writer) (int, bool) {
 	return 0, false
 }
 
-// preflight 启动前的三件事：解析参数、落角色、跑「打印完就退出」的模式。
+// preflight 启动前的几件事：解析参数、落角色、跑「打印完就退出」的模式、挡下未实现角色。
 // 单独成函数是为了让 run 的体积守住上限，顺序本身是契约（参数错先于版本打印）。
 func preflight(args []string, stdout, stderr io.Writer) (f bootFlags, code int, done bool) {
 	f, code, done = parseFlags(args, stderr, procRole)
@@ -526,6 +530,9 @@ func preflight(args []string, stdout, stderr io.Writer) (f bootFlags, code int, 
 		return f, code, true
 	}
 	if code, done := f.early(stdout, stderr); done {
+		return f, code, true
+	}
+	if code, done := rolePending(stderr); done {
 		return f, code, true
 	}
 	return f, 0, false

@@ -21,8 +21,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // TestMain 把所有测试的界面语言钉成 zh（D275）：`ui.lang` 缺省是 auto，读的是本机系统
@@ -129,9 +129,9 @@ func writeConfig(t *testing.T, dir, baseURL, name string) {
 }
 
 // swapSetupWindowRunner 换向导窗宿主并返回还原函数（D141）：首跑/缺密钥路径的测试
-// 不得真开窗（真宿主 = uigui.RunSetupWindow，会阻塞在事件循环上）。仓库先例：
+// 不得真开窗（真宿主 = uiapi.RunSetupWindow，会阻塞在事件循环上）。仓库先例：
 // messageBox / notifySenderImpl 的包级可注入实现。
-func swapSetupWindowRunner(fake func(uigui.SetupRequest) (uigui.SetupOutcome, error)) func() {
+func swapSetupWindowRunner(fake func(uiapi.SetupRequest) (uiapi.SetupOutcome, error)) func() {
 	prev := setupWindowRunner
 	setupWindowRunner = fake
 	return func() { setupWindowRunner = prev }
@@ -156,12 +156,15 @@ func TestVersionFlag(t *testing.T) {
 // 模板配置。模板 ui.kind=gui ⇒ **不再「写模板即退出」**：改开欢迎向导窗（此处换假宿主），
 // 用户取消 ⇒ 退出 0、不写 welcomed 标记（配置仍不完整，下次再来）。
 func TestRunFirstTimeGeneratesConfig(t *testing.T) {
+	if !buildHasGUI {
+		t.Skip("nogui 构建不走向导窗")
+	}
 	dir := t.TempDir()
 	t.Setenv("DEEPSEEK_API_KEY", "") // 模板密钥引用取不到 ⇒ 判「配置不完整」，必走向导
-	var got []uigui.SetupRequest
-	defer swapSetupWindowRunner(func(req uigui.SetupRequest) (uigui.SetupOutcome, error) {
+	var got []uiapi.SetupRequest
+	defer swapSetupWindowRunner(func(req uiapi.SetupRequest) (uiapi.SetupOutcome, error) {
 		got = append(got, req)
-		return uigui.SetupCancelled, nil // 取消：不写盘
+		return uiapi.SetupCancelled, nil // 取消：不写盘
 	})()
 	var out, errBuf bytes.Buffer
 	if code := run([]string{"-data", dir}, strings.NewReader(""), &out, &errBuf); code != 0 {

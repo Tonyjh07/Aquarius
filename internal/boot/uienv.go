@@ -2,7 +2,6 @@ package boot
 
 import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/repl"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uitui"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
@@ -17,9 +16,10 @@ import (
 
 // uiEnvironment 当前前端的快照（零值 = 还没造出前端）。
 func (w *wiring) uiEnvironment() v1.UIEnvironment {
-	switch ui := w.ui.(type) {
-	case *uigui.UI:
-		return toV1UIEnvironment(ui.Environment())
+	if env, ok := guiEnvironment(w.ui); ok {
+		return env
+	}
+	switch w.ui.(type) {
 	case *uitui.UI:
 		return v1.UIEnvironment{Frontend: v1.FrontendTUI, Scale: 1}
 	case *repl.UI:

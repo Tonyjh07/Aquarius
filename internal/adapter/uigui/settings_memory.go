@@ -14,14 +14,6 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// MemoryOptions 记忆来源的现状与候选（装配根实现数据面）。Plugins 只含已启用的记忆插件。
-type MemoryOptions struct {
-	Source   string   // off / builtin / plugin:<名>
-	Active   string   // 实际回答者（选中插件不可用时为 builtin）
-	Fallback bool     // 选了插件但它不可用
-	Plugins  []string // 已启用的记忆插件
-}
-
 // MemoryAdmin 记忆来源选择面。未接线时本页只显示说明，不提供切换。
 type MemoryAdmin interface {
 	MemoryOptions() MemoryOptions

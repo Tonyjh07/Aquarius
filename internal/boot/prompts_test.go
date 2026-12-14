@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // TestPromptsRoundTrip config prompts 段读写往返：空名行跳过、children/persona 清洗去重
@@ -24,9 +24,9 @@ func TestPromptsRoundTrip(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		SystemPrompt: "LEGACY",
-		PromptModules: []uigui.PromptModuleView{
+		PromptModules: []uiapi.PromptModuleView{
 			{Name: " house ", Text: "HOUSE:", Children: []string{"identity", " identity ", "", "style"}},
 			{Name: "identity", Text: "IDENT"},
 			{Name: "empty-group", Children: []string{"identity"}}, // 纯组：无 text 键
@@ -95,7 +95,7 @@ func TestPromptsRoundTrip(t *testing.T) {
 	}
 
 	// 二次往返（读回的快照原样写回）应逐键稳定——设置窗「打开 → 保存」不改动未编辑内容。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		SystemPrompt: s.SystemPrompt, PromptModules: s.PromptModules, PromptPersona: s.PromptPersona,
 	}); err != nil {
 		t.Fatalf("二次写回: %v", err)
@@ -119,11 +119,11 @@ func TestPersistPromptsValidation(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		mods  []uigui.PromptModuleView
+		mods  []uiapi.PromptModuleView
 		match string
 	}{
-		{"内置前缀", []uigui.PromptModuleView{{Name: "@mine", Text: "X"}}, "保留"},
-		{"重名", []uigui.PromptModuleView{{Name: "a", Text: "A"}, {Name: " a ", Text: "B"}}, "重复"},
+		{"内置前缀", []uiapi.PromptModuleView{{Name: "@mine", Text: "X"}}, "保留"},
+		{"重名", []uiapi.PromptModuleView{{Name: "a", Text: "A"}, {Name: " a ", Text: "B"}}, "重复"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -131,7 +131,7 @@ func TestPersistPromptsValidation(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 				t.Fatalf("写模板: %v", err)
 			}
-			err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{PromptModules: tc.mods})
+			err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{PromptModules: tc.mods})
 			if err == nil {
 				t.Fatalf("%v 应报错", tc.name)
 			}
@@ -162,7 +162,7 @@ func TestPromptModeRoundTrip(t *testing.T) {
 	if s.PromptMode != "b" || s.PromptModeForm != "resident" {
 		t.Fatalf("键缺失读回 = %q / %q, want b / resident", s.PromptMode, s.PromptModeForm)
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{PromptMode: " C ", PromptModeForm: "Inline"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{PromptMode: " C ", PromptModeForm: "Inline"}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
 	}
 	// 写进 prompts 段的必须是小写代号（启动期解析同一词表）。
@@ -184,13 +184,13 @@ func TestPromptModeRoundTrip(t *testing.T) {
 		t.Errorf("读回 = %q / %q, want c / inline", s.PromptMode, s.PromptModeForm)
 	}
 	// 窄写回（空 = 不管）：只交人格时档位保持原样。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{PromptPersona: []string{"@default"}}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{PromptPersona: []string{"@default"}}); err != nil {
 		t.Fatalf("窄写回: %v", err)
 	}
 	if s = readTextSettings(cfgPath); s.PromptMode != "c" || s.PromptModeForm != "inline" {
 		t.Errorf("窄写回后档位 = %q / %q, want c / inline（空 = 不该改这两项）", s.PromptMode, s.PromptModeForm)
 	}
-	for _, p := range []uigui.SettingsPatch{{PromptMode: "d"}, {PromptModeForm: "sometimes"}} {
+	for _, p := range []uiapi.SettingsPatch{{PromptMode: "d"}, {PromptModeForm: "sometimes"}} {
 		if err := persistSettingsTextKeys(cfgPath, p); err == nil {
 			t.Errorf("词表外取值 %+v 应拒写", p)
 		}
@@ -252,7 +252,7 @@ func TestPreviewPromptsCompose(t *testing.T) {
 		sandboxDir:  t.TempDir(), // 绝对路径（跨平台）才附沙盒行
 		toolTimeout: 60 * time.Second,
 	}
-	got := w.previewPrompts([]uigui.PromptModuleView{
+	got := w.previewPrompts([]uiapi.PromptModuleView{
 		{Name: "house", Text: "HOUSE:", Children: []string{"identity", "style"}},
 		{Name: "identity", Text: "IDENT"},
 		{Name: "style", Text: "STYLE"},
@@ -272,7 +272,7 @@ func TestPreviewPromptsCompose(t *testing.T) {
 	}
 
 	// 未保存的新增空名行不进预览（与保存同规则）；persona 空 = 默认引用（@default + @env）。
-	got = w.previewPrompts([]uigui.PromptModuleView{{Name: "  ", Text: "DRAFT"}}, nil, "LEGACY")
+	got = w.previewPrompts([]uiapi.PromptModuleView{{Name: "  ", Text: "DRAFT"}}, nil, "LEGACY")
 	if !strings.HasPrefix(got, "LEGACY") {
 		t.Errorf("默认引用应从 @default（= system_prompt 正文）起: %q", got)
 	}

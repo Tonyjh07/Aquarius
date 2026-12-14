@@ -265,7 +265,7 @@ func TestSkillMetaLine(t *testing.T) {
 			"手工放置 · /d · " + i18n.T("ui.settings.skill.meta.hidden")},
 	}
 	for _, c := range cases {
-		if got := c.st.metaLine(); got != c.want {
+		if got := skillMetaLine(c.st); got != c.want {
 			t.Errorf("metaLine = %q, want %q", got, c.want)
 		}
 	}
@@ -276,10 +276,10 @@ func TestSkillMetaLine(t *testing.T) {
 func TestSkillDirFallbackLabel(t *testing.T) {
 	t.Parallel()
 	d := SkillDir{Path: "/profile/skills", Fallback: true}
-	if want := i18n.Tf("ui.settings.skill.dir_fallback", "path", "/profile/skills"); d.skillDirLabel() != want {
-		t.Fatalf("兜底根文案 = %q, want %q", d.skillDirLabel(), want)
+	if want := i18n.Tf("ui.settings.skill.dir_fallback", "path", "/profile/skills"); skillDirLabel(d) != want {
+		t.Fatalf("兜底根文案 = %q, want %q", skillDirLabel(d), want)
 	}
-	if got := (SkillDir{Path: "/extra"}).skillDirLabel(); got != "/extra" {
+	if got := skillDirLabel(SkillDir{Path: "/extra"}); got != "/extra" {
 		t.Fatalf("额外根不该标兜底：%q", got)
 	}
 }

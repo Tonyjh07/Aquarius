@@ -233,7 +233,7 @@ func (f *settingsForm) charItemRow(gtx layout.Context, th *material.Theme, st Ch
 						return material.Body1(th, st.Display).Layout(gtx)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(th, paperMicroSp(th), st.metaLine())
+						l := material.Label(th, paperMicroSp(th), charMetaLine(st))
 						l.Color = paperOf().text3
 						l.MaxLines = 1
 						return l.Layout(gtx)

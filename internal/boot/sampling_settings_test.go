@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // samplingCfgPath 一份最小可启动配置（chat 协议，两个模型，逐模型覆盖一份）。
@@ -114,7 +114,7 @@ func TestSamplingFormRange(t *testing.T) {
 func TestSamplingSettingsWriteBack(t *testing.T) {
 	t.Parallel()
 	cfgPath := samplingCfgPath(t, "")
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme: "system", SamplingSet: true,
 		SamplingTemperature: "0", SamplingTopP: "0.9", SamplingMaxTokens: "256",
 		SamplingStop: `["\n","END"]`,
@@ -143,7 +143,7 @@ func TestSamplingSettingsWriteBack(t *testing.T) {
 	}
 
 	// 窄写回（不设 SamplingSet）：采样段原封不动。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark"}); err != nil {
 		t.Fatalf("窄写回: %v", err)
 	}
 	cfg, _ = loadConfig(cfgPath)
@@ -152,7 +152,7 @@ func TestSamplingSettingsWriteBack(t *testing.T) {
 	}
 
 	// 全空 = 删段（回到「全不发送」）。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark", SamplingSet: true}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark", SamplingSet: true}); err != nil {
 		t.Fatalf("清空: %v", err)
 	}
 	cfg, _ = loadConfig(cfgPath)
@@ -179,7 +179,7 @@ func TestSamplingSettingsRejectBadConfig(t *testing.T) {
 		!strings.Contains(err.Error(), "temperature") {
 		t.Fatalf("Anthropic 温度 1.5 = %v, want 报因", err)
 	}
-	err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", SamplingSet: true, SamplingTemperature: "1.5",
 	})
 	if err == nil {
@@ -209,7 +209,7 @@ func TestSamplingRefreshHotApply(t *testing.T) {
 	}
 
 	// 保存新的整链缺省 → 热生效。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", SamplingSet: true,
 		SamplingTemperature: "0.3", SamplingMaxTokens: "512",
 	}); err != nil {

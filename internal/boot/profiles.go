@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
-// profilesManager uigui.ProfilesManager 的装配根实现（D110③）。
+// profilesManager uiapi.ProfilesManager 的装配根实现（D110③）。
 type profilesManager struct {
 	dataDir    string // <data> 根（指针与 profiles/ 所在）
 	current    string // 本次启动生效的 profile 名（含 --profile 覆盖）
@@ -24,8 +24,8 @@ type profilesManager struct {
 }
 
 // Snapshot profile 区数据面（设置窗开窗与动作后现取）。
-func (m *profilesManager) Snapshot() uigui.ProfilesSnapshot {
-	return uigui.ProfilesSnapshot{Current: m.current, Items: listProfiles(m.dataDir)}
+func (m *profilesManager) Snapshot() uiapi.ProfilesSnapshot {
+	return uiapi.ProfilesSnapshot{Current: m.current, Items: listProfiles(m.dataDir)}
 }
 
 // Create 以模板 config 新建 profile（同名拒建防覆盖）。

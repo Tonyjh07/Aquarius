@@ -207,6 +207,9 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # 依赖漏洞体检（D
 
 ```
 cmd/aquarius/        入口薄壳（version 注入、pluginext 编译期接入口、Windows 资源）
+cmd/aquarius-server/ 服务器产物入口（固定 server 角色，用 `-tags nogui` 编）
+cmd/aquarius-ui/     界面端入口（固定 ui 角色，带 GUI，等远程协议）
+cmd/aquarius-runtime/ 运行端入口（固定 runtime 角色，用 `-tags nogui` 编）
 cmd/iconify/         开发工具：图标集生成（多尺寸 PNG / ICO / ICNS，纯 Go 无三方依赖）
 cmd/linuxgate/       开发工具：非 Windows 门禁（WSL 内跑 linux 目标 build + vet，D119）
 cmd/ci/              开发工具：本机门禁编排（fast / default / full 三档，pre-push hook）
@@ -216,6 +219,8 @@ pluginapi/v1/        对外稳定契约（Tier-1 插件唯一依赖；独立 go.
 internal/domain/     conversation（会话树/Part/Revise）、tool（Spec/Call/Result）、perm（权限矩阵）
 internal/port/       全部端口契约（逐个端口的权威说明见 docs/contracts.md §5；此行不逐个罗列，
                      罗列过的清单已经落后于现实两次）
+internal/uiapi/      界面契约类型的中性包（设置窗快照/补丁、工具页、欢迎页等）；`uigui` 用类型
+                     别名复用同名。带 GUI 与不带 GUI 的构建共用这一份，别往里加渲染实现
 internal/boot/       装配根包（wiring：config → bootstrap → 端口装配含装饰器 → 插件宿主 → UI
                      启动与主循环；对外只暴露 Run 与 Opts，职责与边界见 development.md）
 internal/app/        agent（Turn 循环）、prompt（装配/水位）、session（命令/摄取分派）、

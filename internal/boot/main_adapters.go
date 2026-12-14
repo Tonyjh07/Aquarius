@@ -8,13 +8,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // terminalSuspend 可选前端能力：交出/收回终端（TUI 前端实现，/memory 系统编辑器
@@ -248,7 +248,7 @@ type jobPanels struct {
 // （与 sessionTree 同一套规则）。槽空 = 还没有任务表，按空表答复。
 type jobsPanel struct{ p *atomic.Value }
 
-var _ uigui.JobsPanel = jobsPanel{}
+var _ uiapi.JobsPanel = jobsPanel{}
 
 // snapshot 取当前发布的快照；未发布返回 ok=false。
 func (q jobsPanel) snapshot() (jobPanels, bool) {
@@ -309,7 +309,7 @@ func (q jobsPanel) Watch(ch chan<- struct{}) (cancel func()) {
 // delegatePanel 委派面板数据面的装配侧代理（与 jobsPanel 同规则）。
 type delegatePanel struct{ p *atomic.Value }
 
-var _ uigui.DelegatePanel = delegatePanel{}
+var _ uiapi.DelegatePanel = delegatePanel{}
 
 func (d delegatePanel) runs() (jobPanels, bool) {
 	v, _ := d.p.Load().(jobPanels)

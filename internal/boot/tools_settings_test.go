@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // toolsCfgPath 最小可启动配置 + 可选预置段。
@@ -36,14 +36,14 @@ func writeTestFile(path, content string) error {
 
 func TestToolsModePersist(t *testing.T) {
 	cfgPath := toolsCfgPath(t, "")
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark", ToolsMode: "ptc"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark", ToolsMode: "ptc"}); err != nil {
 		t.Fatalf("写回: %v", err)
 	}
 	if snap := readTextSettings(cfgPath); snap.ToolsMode != "ptc" {
 		t.Fatalf("快照 ToolsMode = %q, want ptc", snap.ToolsMode)
 	}
 	// 非法值拒写，原值保留。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark", ToolsMode: "wild"}); err == nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark", ToolsMode: "wild"}); err == nil {
 		t.Fatal("词表外值应拒写")
 	}
 	if snap := readTextSettings(cfgPath); snap.ToolsMode != "ptc" {
@@ -53,7 +53,7 @@ func TestToolsModePersist(t *testing.T) {
 
 func TestDecidePersistCreatesSection(t *testing.T) {
 	cfgPath := toolsCfgPath(t, "")
-	p := uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "shadow",
+	p := uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "shadow",
 		DecideBaseURL: "http://127.0.0.1:11434", DecideModel: "clef-flash",
 		DecideTimeoutMS: 2000, DecideTaskChars: 120,
 		DecideWarmup: boolPtr(false), DecideDenyEnabled: boolPtr(true),
@@ -74,7 +74,7 @@ func TestDecidePersistCreatesSection(t *testing.T) {
 	}
 	// 明文键形态标记。
 	cfgPath2 := toolsCfgPath(t, "")
-	if err := persistSettingsTextKeys(cfgPath2, uigui.SettingsPatch{Theme: "dark",
+	if err := persistSettingsTextKeys(cfgPath2, uiapi.SettingsPatch{Theme: "dark",
 		DecideSet: true, DecideMode: "off", DecideKey: "plaintext-key"}); err != nil {
 		t.Fatalf("明文写回: %v", err)
 	}
@@ -85,12 +85,12 @@ func TestDecidePersistCreatesSection(t *testing.T) {
 
 func TestDecidePersistKeepsKeyOnEmpty(t *testing.T) {
 	cfgPath := toolsCfgPath(t, "")
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark",
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark",
 		DecideSet: true, DecideMode: "shadow", DecideKey: "secret:KEEP"}); err != nil {
 		t.Fatalf("首写: %v", err)
 	}
 	// 留空 = 保持原引用。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark",
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark",
 		DecideSet: true, DecideMode: "on"}); err != nil {
 		t.Fatalf("二写: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestDecidePersistKeepsKeyOnEmpty(t *testing.T) {
 
 func TestDecidePersistNoSetLeavesSectionAbsent(t *testing.T) {
 	cfgPath := toolsCfgPath(t, "")
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark"}); err != nil {
 		t.Fatalf("写回: %v", err)
 	}
 	snap := readTextSettings(cfgPath)
@@ -114,15 +114,15 @@ func TestDecidePersistNoSetLeavesSectionAbsent(t *testing.T) {
 func TestDecidePersistRejectsBadValues(t *testing.T) {
 	cases := []struct {
 		label string
-		patch uigui.SettingsPatch
+		patch uiapi.SettingsPatch
 	}{
-		{"mode 词表外", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "wild"}},
-		{"timeout 越下界", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideTimeoutMS: 100}},
-		{"timeout 越上界", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideTimeoutMS: 20000}},
-		{"task_chars 越界", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideTaskChars: 500}},
-		{"risk 越界", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideRiskBelow: 3}},
-		{"human 越界", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideHumanBelow: 1.5}},
-		{"deny above 越界", uigui.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideHumanAbove: 1.5}},
+		{"mode 词表外", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "wild"}},
+		{"timeout 越下界", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideTimeoutMS: 100}},
+		{"timeout 越上界", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideTimeoutMS: 20000}},
+		{"task_chars 越界", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideTaskChars: 500}},
+		{"risk 越界", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideRiskBelow: 3}},
+		{"human 越界", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideHumanBelow: 1.5}},
+		{"deny above 越界", uiapi.SettingsPatch{Theme: "dark", DecideSet: true, DecideMode: "off", DecideHumanAbove: 1.5}},
 	}
 	for _, tc := range cases {
 		cfgPath := toolsCfgPath(t, "")

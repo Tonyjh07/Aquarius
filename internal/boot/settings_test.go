@@ -9,55 +9,55 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // TestSettingsCommands 命令计划：diff 才发命令、空模型名跳过、空档位 = off 清除、
 // 文本键（provider/base_url/api_key/hotkey/theme）不进命令计划。
 func TestSettingsCommands(t *testing.T) {
 	t.Parallel()
-	cur := uigui.SettingsSnapshot{
+	cur := uiapi.SettingsSnapshot{
 		Permission: "strict",
 		Model:      "m1", Think: true, Effort: "medium", Hotkey: "", Theme: "system",
 	}
-	base := func() uigui.SettingsPatch {
-		return uigui.SettingsPatch{
+	base := func() uiapi.SettingsPatch {
+		return uiapi.SettingsPatch{
 			Permission: "strict",
 			Model:      "m1", Think: true, Effort: "medium", Theme: "system",
 		}
 	}
 	cases := []struct {
 		name string
-		mut  func(*uigui.SettingsPatch)
+		mut  func(*uiapi.SettingsPatch)
 		want []string // "name arg..."；nil = 不发命令
 	}{
 		{"无变更不发命令", nil, nil},
-		{"权限切换", func(p *uigui.SettingsPatch) { p.Permission = "permissive" },
+		{"权限切换", func(p *uiapi.SettingsPatch) { p.Permission = "permissive" },
 			[]string{"permission permissive"}},
-		{"无人值守开启", func(p *uigui.SettingsPatch) { p.Unattended = true },
+		{"无人值守开启", func(p *uiapi.SettingsPatch) { p.Unattended = true },
 			[]string{"unattended on"}},
-		{"无人值守关闭", func(p *uigui.SettingsPatch) { p.Unattended = false },
+		{"无人值守关闭", func(p *uiapi.SettingsPatch) { p.Unattended = false },
 			nil /* cur 已 false */},
-		{"模型切换", func(p *uigui.SettingsPatch) { p.Model = "m2" },
+		{"模型切换", func(p *uiapi.SettingsPatch) { p.Model = "m2" },
 			[]string{"model m2"}},
-		{"空模型名保持当前", func(p *uigui.SettingsPatch) { p.Model = "" }, nil},
-		{"思考关闭", func(p *uigui.SettingsPatch) { p.Think = false },
+		{"空模型名保持当前", func(p *uiapi.SettingsPatch) { p.Model = "" }, nil},
+		{"思考关闭", func(p *uiapi.SettingsPatch) { p.Think = false },
 			[]string{"think off"}},
-		{"思考开启", func(p *uigui.SettingsPatch) { p.Think = true },
+		{"思考开启", func(p *uiapi.SettingsPatch) { p.Think = true },
 			nil /* cur 已 true */},
-		{"档位清除", func(p *uigui.SettingsPatch) { p.Effort = "" },
+		{"档位清除", func(p *uiapi.SettingsPatch) { p.Effort = "" },
 			[]string{"effort off"}},
-		{"档位切换", func(p *uigui.SettingsPatch) { p.Effort = "high" },
+		{"档位切换", func(p *uiapi.SettingsPatch) { p.Effort = "high" },
 			[]string{"effort high"}},
-		{"多键并发变更", func(p *uigui.SettingsPatch) {
+		{"多键并发变更", func(p *uiapi.SettingsPatch) {
 			p.Permission = "full-access"
 			p.Model = "m2"
 			p.Think = false
 			p.Effort = "low"
 		}, []string{"permission full-access", "model m2", "think off", "effort low"}},
-		{"文本键不进命令计划", func(p *uigui.SettingsPatch) {
+		{"文本键不进命令计划", func(p *uiapi.SettingsPatch) {
 			p.Hotkey = "Ctrl+B"
 			p.Theme = "dark"
 		}, nil},
@@ -94,7 +94,7 @@ func TestPersistReadTextSettingsRoundTrip(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Permission: "permissive", Model: "m9",
 		Hotkey: "Ctrl+Alt+K", Theme: "dark",
 		Notify: true, TTS: false,
@@ -226,14 +226,14 @@ func TestPersistSettingsTextKeysTheme(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: ""}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: ""}); err != nil {
 		t.Fatalf("空 theme 应归一为 system: %v", err)
 	}
 	if s := readTextSettings(cfgPath); s.Theme != "system" {
 		t.Errorf("theme 写入磁盘 = %q, want system", s.Theme)
 	}
 	before, _ := os.ReadFile(cfgPath)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "blue"}); err == nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "blue"}); err == nil {
 		t.Fatal("枚举外主题档应拒写")
 	}
 	after, _ := os.ReadFile(cfgPath)
@@ -256,9 +256,9 @@ func TestPersistFallbackChainRoundTrip(t *testing.T) {
 		t.Fatalf("预置配置: %v", err)
 	}
 
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme:    "system",
-		Fallback: []uigui.FallbackLink{{Provider: "mimo", Model: "mimo-v2.6-flash"}, {Provider: "mimo"}},
+		Fallback: []uiapi.FallbackLink{{Provider: "mimo", Model: "mimo-v2.6-flash"}, {Provider: "mimo"}},
 	}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestPersistFallbackChainRoundTrip(t *testing.T) {
 	}
 
 	// nil = 不管链（高级页/其它窄写路径），原链保持不变。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark"}); err != nil {
 		t.Fatalf("nil 链写回: %v", err)
 	}
 	cfg, _ = loadConfig(cfgPath)
@@ -285,7 +285,7 @@ func TestPersistFallbackChainRoundTrip(t *testing.T) {
 	}
 
 	// 空链 = 清空（键存在但为空数组语义）。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark", Fallback: []uigui.FallbackLink{}}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark", Fallback: []uiapi.FallbackLink{}}); err != nil {
 		t.Fatalf("清空链: %v", err)
 	}
 	cfg, _ = loadConfig(cfgPath)
@@ -309,20 +309,20 @@ func TestFallbackChainValidation(t *testing.T) {
 	}
 	cases := []struct {
 		name  string
-		links []uigui.FallbackLink
+		links []uiapi.FallbackLink
 		want  string // "" = 通过
 	}{
-		{"正常", []uigui.FallbackLink{{Provider: "b", Model: "mb"}}, ""},
-		{"空 provider", []uigui.FallbackLink{{Provider: "", Model: "x"}}, "提供者"},
-		{"未知 provider", []uigui.FallbackLink{{Provider: "zz", Model: "x"}}, "不在 provider 列表内"},
-		{"指向 primary 当前模型", []uigui.FallbackLink{{Provider: "openai", Model: "m1"}}, "当前生效"},
-		{"重复项", []uigui.FallbackLink{{Provider: "b", Model: "mb"}, {Provider: "b", Model: "mb"}}, "重复"},
+		{"正常", []uiapi.FallbackLink{{Provider: "b", Model: "mb"}}, ""},
+		{"空 provider", []uiapi.FallbackLink{{Provider: "", Model: "x"}}, "提供者"},
+		{"未知 provider", []uiapi.FallbackLink{{Provider: "zz", Model: "x"}}, "不在 provider 列表内"},
+		{"指向 primary 当前模型", []uiapi.FallbackLink{{Provider: "openai", Model: "m1"}}, "当前生效"},
+		{"重复项", []uiapi.FallbackLink{{Provider: "b", Model: "mb"}, {Provider: "b", Model: "mb"}}, "重复"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			cfgPath := base(t)
 			before, _ := os.ReadFile(cfgPath)
-			err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "system", Fallback: c.links})
+			err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system", Fallback: c.links})
 			if c.want == "" {
 				if err != nil {
 					t.Fatalf("应通过但报错: %v", err)
@@ -364,7 +364,7 @@ func TestPersistReadTextSettingsZoomKnobs(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", Scale: 1.5, FontSize: 20,
 		WindowWidth: 304, WindowHeight: 920,
 	}); err != nil {
@@ -392,7 +392,7 @@ func TestPersistAudioSettingsRoundTrip(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme:       "system",
 		ASRProvider: "deepseek", ASRModel: "mimo-v2.5-asr", ASRLang: "zh",
 		TTSProvider: "deepseek", TTSModel: "mimo-v2.5-tts", TTSVoice: "冰糖",
@@ -431,7 +431,7 @@ func TestPersistAudioSettingsKeepsKindAndValidates(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(raw), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", ASRProvider: "deepseek", ASRModel: "mimo-v2.5-asr", ASRLang: "auto",
 	}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
@@ -446,16 +446,16 @@ func TestPersistAudioSettingsKeepsKindAndValidates(t *testing.T) {
 
 	cases := []struct {
 		name string
-		mut  func(*uigui.SettingsPatch)
+		mut  func(*uiapi.SettingsPatch)
 		want string
 	}{
-		{"失联的提供者", func(p *uigui.SettingsPatch) { p.ASRProvider = "nope" }, "provider 列表"},
-		{"有服务无模型", func(p *uigui.SettingsPatch) { p.TTSProvider = "deepseek"; p.TTSModel = "" }, "模型名"},
-		{"非法语种", func(p *uigui.SettingsPatch) { p.ASRLang = "ja" }, "语种"},
+		{"失联的提供者", func(p *uiapi.SettingsPatch) { p.ASRProvider = "nope" }, "provider 列表"},
+		{"有服务无模型", func(p *uiapi.SettingsPatch) { p.TTSProvider = "deepseek"; p.TTSModel = "" }, "模型名"},
+		{"非法语种", func(p *uiapi.SettingsPatch) { p.ASRLang = "ja" }, "语种"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			p := uigui.SettingsPatch{Theme: "system"}
+			p := uiapi.SettingsPatch{Theme: "system"}
 			c.mut(&p)
 			err := persistSettingsTextKeys(cfgPath, p)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -474,7 +474,7 @@ func TestPersistAudioKindAndModelPath(t *testing.T) {
 		t.Fatalf("写模板: %v", err)
 	}
 	modelPath := filepath.Join(t.TempDir(), "ggml-base-q5_1.bin")
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme:        "system",
 		ASRKind:      "whisper",
 		ASRModelPath: modelPath,
@@ -512,19 +512,19 @@ func TestPersistAudioRejectsBadKind(t *testing.T) {
 	}
 	cases := []struct {
 		name string
-		p    uigui.SettingsPatch
+		p    uiapi.SettingsPatch
 		want string
 	}{
-		{"识别侧写了合成协议", uigui.SettingsPatch{
+		{"识别侧写了合成协议", uiapi.SettingsPatch{
 			Theme: "system", ASRKind: "vits", ASRBaseURL: "https://x", ASRModel: "m",
 		}, "audio.asr.kind"},
-		{"合成侧写了识别协议", uigui.SettingsPatch{
+		{"合成侧写了识别协议", uiapi.SettingsPatch{
 			Theme: "system", TTSKind: "funasr", TTSBaseURL: "https://x",
 		}, "audio.tts.kind"},
-		{"whisper 缺模型路径", uigui.SettingsPatch{
+		{"whisper 缺模型路径", uiapi.SettingsPatch{
 			Theme: "system", ASRKind: "whisper",
 		}, "model_path"},
-		{"选了协议却没端点", uigui.SettingsPatch{
+		{"选了协议却没端点", uiapi.SettingsPatch{
 			Theme: "system", ASRKind: "openai", ASRModel: "whisper-1",
 		}, "端点"},
 	}
@@ -549,7 +549,7 @@ func TestPersistAudioEndpointRoundTrip(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(raw), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme:      "system",
 		ASRBaseURL: "https://asr.example.com/v1", ASRModel: "m1", ASRKey: "", // 留空 = 保持
 		TTSBaseURL: "https://tts.example.com/v1", TTSModel: "m2", TTSKey: "secret:NEW_TTS",
@@ -572,7 +572,7 @@ func TestPersistAudioEndpointRoundTrip(t *testing.T) {
 		t.Fatalf("新引用未写入磁盘，得 %q", cfg.Audio.TTS.APIKey)
 	}
 	// 只填端点也能通过保存前校验（不借任何 provider）。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme:      "system",
 		ASRBaseURL: "https://asr2.example.com/v1", ASRModel: "m3",
 	}); err != nil {
@@ -588,7 +588,7 @@ func TestPersistSettingsTextKeysLang(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
 		t.Fatalf("写模板: %v", err)
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "system", Lang: "en"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system", Lang: "en"}); err != nil {
 		t.Fatalf("写 en: %v", err)
 	}
 	if s := readTextSettings(cfgPath); s.Lang != "en" {
@@ -602,14 +602,14 @@ func TestPersistSettingsTextKeysLang(t *testing.T) {
 		t.Fatalf("config ui.lang = %q, want en", cfg.UI.Lang)
 	}
 	// 空串 = auto（与 config 键缺失同档），不是「保持原值」——语言档没有留空语义。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "system"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system"}); err != nil {
 		t.Fatalf("空 lang 应归一为 auto: %v", err)
 	}
 	if s := readTextSettings(cfgPath); s.Lang != "auto" {
 		t.Fatalf("空 lang 写入磁盘 = %q, want auto", s.Lang)
 	}
 	before, _ := os.ReadFile(cfgPath)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "system", Lang: "fr"}); err == nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system", Lang: "fr"}); err == nil {
 		t.Fatal("枚举外语言应拒写")
 	}
 	after, _ := os.ReadFile(cfgPath)
@@ -627,7 +627,7 @@ func TestPersistSettingsTextKeysPlaceholder(t *testing.T) {
 		t.Fatalf("写模板: %v", err)
 	}
 	// 多行输入折成一行：占位是灰字，换行会把输入胶囊撑变形（单行档在界面侧已挡，配置面兜底）。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", Placeholder: "  随便问\n或 /help  ",
 	}); err != nil {
 		t.Fatalf("写占位: %v", err)
@@ -643,7 +643,7 @@ func TestPersistSettingsTextKeysPlaceholder(t *testing.T) {
 		t.Fatalf("config ui.input_placeholder = %q", cfg.UI.InputPlaceholder)
 	}
 	// 清空 = 清掉自定义（与语言档同理：这条设置最常用的操作之一就是恢复默认）。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "system"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system"}); err != nil {
 		t.Fatalf("清空占位: %v", err)
 	}
 	if s := readTextSettings(cfgPath); s.Placeholder != "" {
@@ -651,7 +651,7 @@ func TestPersistSettingsTextKeysPlaceholder(t *testing.T) {
 	}
 	// 超长拒写：存得进去的值必须过得了下次启动的同一条归一（启动路径会截断，写回路径不许）。
 	before, _ := os.ReadFile(cfgPath)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", Placeholder: strings.Repeat("x", port.SettingsPlaceholderMax+1),
 	}); err == nil {
 		t.Fatal("超长占位应拒写")
@@ -661,7 +661,7 @@ func TestPersistSettingsTextKeysPlaceholder(t *testing.T) {
 		t.Error("拒写后文件应保持不变")
 	}
 	// 正好到上限应放行（边界属于可用区间）。
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", Placeholder: strings.Repeat("x", port.SettingsPlaceholderMax),
 	}); err != nil {
 		t.Fatalf("上限值应可保存: %v", err)

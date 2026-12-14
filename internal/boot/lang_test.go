@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // TestUiLangSetting 覆盖顺序：环境变量非空（去空白后）压过配置；空则回落到配置原样
@@ -33,11 +33,14 @@ func TestUiLangSetting(t *testing.T) {
 // TestUILangEnvSelectsEnglish 首跑（还没有配置文件，也没有 ui.lang）时，界面语言由环境
 // 变量定：这是「测试不依赖本机语言」的唯一把手，也是便携安装临时换语言的入口。
 func TestUILangEnvSelectsEnglish(t *testing.T) {
+	if !buildHasGUI {
+		t.Skip("nogui 构建不走向导窗")
+	}
 	dir := t.TempDir()
 	t.Setenv("DEEPSEEK_API_KEY", "") // 模板密钥取不到 ⇒ 配置不完整 ⇒ 走向导窗
 	t.Setenv("AQUARIUS_UI_LANG", "en")
-	defer swapSetupWindowRunner(func(uigui.SetupRequest) (uigui.SetupOutcome, error) {
-		return uigui.SetupCancelled, nil // 取消：不写盘，退出 0
+	defer swapSetupWindowRunner(func(uiapi.SetupRequest) (uiapi.SetupOutcome, error) {
+		return uiapi.SetupCancelled, nil // 取消：不写盘，退出 0
 	})()
 
 	var out, errBuf bytes.Buffer

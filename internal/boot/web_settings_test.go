@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // webCfg 一份带两个对话 provider 的配置（deepseek 供联网借用，mimo 备用）。
@@ -86,14 +86,14 @@ func TestReadTextSettingsWeb(t *testing.T) {
 func TestPersistWebSettingsRoundTrip(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme: "system",
-		WebSearchProviders: []uigui.WebProviderPatch{
+		WebSearchProviders: []uiapi.WebProviderPatch{
 			{Kind: "deepseek", From: "mimo", Count: 5},
 			{Kind: "brave", Country: "US", Lang: "en"}, // Key 留空 = 保持原引用
 		},
 		WebSearchCount:     12,
-		WebFetchProviders:  []uigui.WebProviderPatch{{Kind: "deepseek", From: "deepseek"}, {Kind: "local"}},
+		WebFetchProviders:  []uiapi.WebProviderPatch{{Kind: "deepseek", From: "deepseek"}, {Kind: "local"}},
 		WebFetchMaxChars:   9000,
 		WebFetchProxy:      "",
 		WebFetchUserAgent:  "Aquarius/2.0",
@@ -153,10 +153,10 @@ func TestPersistWebKeepsUnknownKeys(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme:              "system",
-		WebSearchProviders: []uigui.WebProviderPatch{{Kind: "brave"}},
-		WebFetchProviders:  []uigui.WebProviderPatch{{Kind: "local"}},
+		WebSearchProviders: []uiapi.WebProviderPatch{{Kind: "brave"}},
+		WebFetchProviders:  []uiapi.WebProviderPatch{{Kind: "local"}},
 		WebFetchRobots:     true,
 	}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
@@ -175,7 +175,7 @@ func TestPersistWebKeepsUnknownKeys(t *testing.T) {
 func TestPersistWebNarrowWriteLeavesWebAlone(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{Theme: "dark"}); err != nil {
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "dark"}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
 	}
 	s := readTextSettings(cfgPath)
@@ -192,9 +192,9 @@ func TestPersistWebNarrowWriteLeavesWebAlone(t *testing.T) {
 func TestPersistWebPartialWriteTouchesOneSide(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme:              "system",
-		WebSearchProviders: []uigui.WebProviderPatch{{Kind: "brave"}},
+		WebSearchProviders: []uiapi.WebProviderPatch{{Kind: "brave"}},
 	}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
 	}
@@ -211,10 +211,10 @@ func TestPersistWebPartialWriteTouchesOneSide(t *testing.T) {
 func TestPersistWebEmptyListClears(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
-	if err := persistSettingsTextKeys(cfgPath, uigui.SettingsPatch{
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme:              "system",
-		WebSearchProviders: []uigui.WebProviderPatch{},
-		WebFetchProviders:  []uigui.WebProviderPatch{},
+		WebSearchProviders: []uiapi.WebProviderPatch{},
+		WebFetchProviders:  []uiapi.WebProviderPatch{},
 	}); err != nil {
 		t.Fatalf("persistSettingsTextKeys: %v", err)
 	}
@@ -241,36 +241,36 @@ func loadConfig2Normalize(cfgPath string) error {
 func TestValidateWebSettings(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
-	base := func() uigui.SettingsPatch {
-		return uigui.SettingsPatch{
+	base := func() uiapi.SettingsPatch {
+		return uiapi.SettingsPatch{
 			Theme:              "system",
-			WebSearchProviders: []uigui.WebProviderPatch{{Kind: "deepseek"}},
-			WebFetchProviders:  []uigui.WebProviderPatch{{Kind: "local"}},
+			WebSearchProviders: []uiapi.WebProviderPatch{{Kind: "deepseek"}},
+			WebFetchProviders:  []uiapi.WebProviderPatch{{Kind: "local"}},
 		}
 	}
 	cases := []struct {
 		name string
-		mut  func(*uigui.SettingsPatch)
+		mut  func(*uiapi.SettingsPatch)
 		want string
 	}{
-		{"未知搜索类型", func(p *uigui.SettingsPatch) {
-			p.WebSearchProviders = []uigui.WebProviderPatch{{Kind: "google"}}
+		{"未知搜索类型", func(p *uiapi.SettingsPatch) {
+			p.WebSearchProviders = []uiapi.WebProviderPatch{{Kind: "google"}}
 		}, "不认识"},
-		{"抓取侧写了 brave", func(p *uigui.SettingsPatch) {
-			p.WebFetchProviders = []uigui.WebProviderPatch{{Kind: "brave"}}
+		{"抓取侧写了 brave", func(p *uiapi.SettingsPatch) {
+			p.WebFetchProviders = []uiapi.WebProviderPatch{{Kind: "brave"}}
 		}, "不认识"},
-		{"搜索借用失联服务", func(p *uigui.SettingsPatch) {
-			p.WebSearchProviders = []uigui.WebProviderPatch{{Kind: "deepseek", From: "nope"}}
+		{"搜索借用失联服务", func(p *uiapi.SettingsPatch) {
+			p.WebSearchProviders = []uiapi.WebProviderPatch{{Kind: "deepseek", From: "nope"}}
 		}, "不在 provider 列表内"},
-		{"抓取借用失联服务", func(p *uigui.SettingsPatch) {
-			p.WebFetchProviders = []uigui.WebProviderPatch{{Kind: "deepseek", From: "nope"}}
+		{"抓取借用失联服务", func(p *uiapi.SettingsPatch) {
+			p.WebFetchProviders = []uiapi.WebProviderPatch{{Kind: "deepseek", From: "nope"}}
 		}, "不在 provider 列表内"},
-		{"单条条数越界", func(p *uigui.SettingsPatch) {
-			p.WebSearchProviders = []uigui.WebProviderPatch{{Kind: "brave", Count: 21}}
+		{"单条条数越界", func(p *uiapi.SettingsPatch) {
+			p.WebSearchProviders = []uiapi.WebProviderPatch{{Kind: "brave", Count: 21}}
 		}, "超出范围"},
-		{"缺省条数越界", func(p *uigui.SettingsPatch) { p.WebSearchCount = 21 }, "超出范围"},
-		{"正文上限越界", func(p *uigui.SettingsPatch) { p.WebFetchMaxChars = 100 }, "超出范围"},
-		{"超时越界", func(p *uigui.SettingsPatch) { p.WebFetchTimeoutSec = 601 }, "超出范围"},
+		{"缺省条数越界", func(p *uiapi.SettingsPatch) { p.WebSearchCount = 21 }, "超出范围"},
+		{"正文上限越界", func(p *uiapi.SettingsPatch) { p.WebFetchMaxChars = 100 }, "超出范围"},
+		{"超时越界", func(p *uiapi.SettingsPatch) { p.WebFetchTimeoutSec = 601 }, "超出范围"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

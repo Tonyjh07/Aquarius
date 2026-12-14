@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // TestRunPermissionSwitchStaysInSession /permission 切换（CFGSC）：档位写进**本会话**，
@@ -189,12 +189,15 @@ func TestRunPlaintextKeyWarns(t *testing.T) {
 // TestRunRelativeDataDirBecomesAbsolute -data 相对路径启动即锚定为绝对：
 // 首跑输出的配置路径可直接复制使用，沙盒提示也因此恒为绝对路径。
 func TestRunRelativeDataDirBecomesAbsolute(t *testing.T) {
+	if !buildHasGUI {
+		t.Skip("nogui 构建不走向导窗")
+	}
 	tmp := t.TempDir()
 	t.Chdir(tmp) // 测试内改 cwd，结束自动还原
 	t.Setenv("DEEPSEEK_API_KEY", "")
 	// D141：模板 ui.kind=gui ⇒ 首跑会开向导窗；这里换假宿主并取消（配置仍不完整）。
-	defer swapSetupWindowRunner(func(uigui.SetupRequest) (uigui.SetupOutcome, error) {
-		return uigui.SetupCancelled, nil
+	defer swapSetupWindowRunner(func(uiapi.SetupRequest) (uiapi.SetupOutcome, error) {
+		return uiapi.SetupCancelled, nil
 	})()
 	var out, errBuf bytes.Buffer
 	if code := run([]string{"-data", "data"}, strings.NewReader(""), &out, &errBuf); code != 0 {

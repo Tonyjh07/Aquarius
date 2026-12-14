@@ -14,16 +14,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // webProviderViewsOf config 里的提供商列表 → 设置窗视图（密钥只带形态，D35）。
-func webProviderViewsOf(ps []webProvider) []uigui.WebProviderView {
-	out := make([]uigui.WebProviderView, 0, len(ps))
+func webProviderViewsOf(ps []webProvider) []uiapi.WebProviderView {
+	out := make([]uiapi.WebProviderView, 0, len(ps))
 	for _, p := range ps {
-		v := uigui.WebProviderView{
+		v := uiapi.WebProviderView{
 			Kind:    p.Kind,
 			From:    p.From,
 			BaseURL: p.BaseURL,
@@ -49,7 +49,7 @@ func webProviderViewsOf(ps []webProvider) []uigui.WebProviderView {
 // validateWebSettings 联网配置保存前校验（D200/D222）：与 normalizeWeb 同规则——未知
 // kind、抓取侧写了只做搜索的 kind、deepseek 借的条目不存在且端点也没自己填、数值越界。
 // 密钥缺失不在这里拦（启动时警告并跳过该家，其余提供商照常可用）。
-func validateWebSettings(cfgPath string, p uigui.SettingsPatch) error {
+func validateWebSettings(cfgPath string, p uiapi.SettingsPatch) error {
 	cfg, err := loadConfig(cfgPath)
 	if err != nil {
 		return err
@@ -59,7 +59,7 @@ func validateWebSettings(cfgPath string, p uigui.SettingsPatch) error {
 		known[pc.Name] = true
 	}
 	// checkEndpoint 端点要么自己填，要么借一个存在的条目（D222）。
-	checkEndpoint := func(side webSide, i int, wp uigui.WebProviderPatch) error {
+	checkEndpoint := func(side webSide, i int, wp uiapi.WebProviderPatch) error {
 		if strings.TrimSpace(wp.BaseURL) != "" {
 			return nil // 端点自己填了：借不到密钥只让这家不可用，不阻断保存
 		}
@@ -126,7 +126,7 @@ func validateWebSettings(cfgPath string, p uigui.SettingsPatch) error {
 // 两个非 nil 列表（空表单 = 空切片），而窄写回（人格模板等）给的是零值 —— 后者不该
 // 顺手把用户的联网配置抹平。同一侧的其他键也只在该侧列表非 nil 时写：只改搜索的
 // patch 不该把抓取的代理与开关按零值覆盖。
-func writeWebSection(generic map[string]any, p uigui.SettingsPatch) {
+func writeWebSection(generic map[string]any, p uiapi.SettingsPatch) {
 	if p.WebSearchProviders == nil && p.WebFetchProviders == nil {
 		return
 	}
@@ -178,7 +178,7 @@ func writeWebSection(generic map[string]any, p uigui.SettingsPatch) {
 // （`AQUARIUS_DEEPSEEK_SEARCH_API_KEY` / `_FETCH_`）——对话 provider 已经占着
 // `AQUARIUS_DEEPSEEK_API_KEY`，两侧也不能共用一格（想给搜索和抓取配不同钥匙是合理的）。
 // `local` 没有密钥，跳过。
-func (w *wiring) storeWebKeys(p *uigui.SettingsPatch) error {
+func (w *wiring) storeWebKeys(p *uiapi.SettingsPatch) error {
 	if w.secretsBin == nil {
 		return nil // 库未接线：保持旧行为（明文照写，启动警告提示），不因存不了库而拒绝保存
 	}
@@ -224,7 +224,7 @@ func (s webSide) secretSuffix() string {
 }
 
 // storeWebKeysSide 一侧（搜索/抓取）的逐条入库；原地改写 patch 里的 Key 为引用。
-func (w *wiring) storeWebKeysSide(ps []uigui.WebProviderPatch, olds []webProvider, side webSide) error {
+func (w *wiring) storeWebKeysSide(ps []uiapi.WebProviderPatch, olds []webProvider, side webSide) error {
 	orig := webOrigRefs(olds, ps)
 	for i := range ps {
 		typed := strings.TrimSpace(ps[i].Key)
@@ -263,7 +263,7 @@ func webKeyService(kind string, side webSide) (string, bool) {
 //
 // 为什么按能力而不是按 provider：同一家 provider 的对话、识别、合成往往是三把不同的
 // 钥匙（音频模型与对话模型分开计费），共用一个槽位会让后填的覆盖先填的。
-func (w *wiring) storeAudioKeys(p *uigui.SettingsPatch) error {
+func (w *wiring) storeAudioKeys(p *uiapi.SettingsPatch) error {
 	if w.secretsBin == nil {
 		return nil // 库未接线：保持旧行为（明文照写，启动警告提示），不因存不了库而拒绝保存
 	}
@@ -291,7 +291,7 @@ func (w *wiring) storeAudioKeys(p *uigui.SettingsPatch) error {
 
 // webOrigRefs 按 kind 对齐地取出各条旧的密钥引用（与 webProviderEntries 同一对齐规则：
 // 用户插一条、删一条都不会让引用贴错条目）。
-func webOrigRefs(olds []webProvider, ps []uigui.WebProviderPatch) []string {
+func webOrigRefs(olds []webProvider, ps []uiapi.WebProviderPatch) []string {
 	used := make([]bool, len(olds))
 	out := make([]string, len(ps))
 	for i, p := range ps {
@@ -315,7 +315,7 @@ func webOrigRefs(olds []webProvider, ps []uigui.WebProviderPatch) []string {
 // brave 的密钥引用贴到新插入的 deepseek 条目上（那条根本不用自己的密钥）。同类型多条时
 // 按出现顺序依次认领，认领过的旧条目不再复用。改类型视为换了一家，旧条目的私有字段不再
 // 跟着走。
-func webProviderEntries(oldVal any, ps []uigui.WebProviderPatch) []any {
+func webProviderEntries(oldVal any, ps []uiapi.WebProviderPatch) []any {
 	old, _ := oldVal.([]any)
 	used := make([]bool, len(old))
 	out := make([]any, 0, len(ps))

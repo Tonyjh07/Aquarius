@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 // webWiring 搭一个带密钥库的装配根（只填联网保存用得到的字段）。
@@ -34,8 +34,8 @@ func TestStoreWebKeysBravePlaintext(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{
-		WebSearchProviders: []uigui.WebProviderPatch{{Kind: "brave", Key: "sk-brave-PLAIN-1234"}},
+	p := uiapi.SettingsPatch{
+		WebSearchProviders: []uiapi.WebProviderPatch{{Kind: "brave", Key: "sk-brave-PLAIN-1234"}},
 	}
 	if err := w.storeWebKeys(&p); err != nil {
 		t.Fatalf("storeWebKeys: %v", err)
@@ -68,9 +68,9 @@ func TestStoreWebKeysDeepSeekOwnKey(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{
-		WebSearchProviders: []uigui.WebProviderPatch{{Kind: "deepseek", Key: "sk-search-1111"}},
-		WebFetchProviders:  []uigui.WebProviderPatch{{Kind: "deepseek", Key: "sk-fetch-2222"}},
+	p := uiapi.SettingsPatch{
+		WebSearchProviders: []uiapi.WebProviderPatch{{Kind: "deepseek", Key: "sk-search-1111"}},
+		WebFetchProviders:  []uiapi.WebProviderPatch{{Kind: "deepseek", Key: "sk-fetch-2222"}},
 	}
 	if err := w.storeWebKeys(&p); err != nil {
 		t.Fatalf("storeWebKeys: %v", err)
@@ -99,8 +99,8 @@ func TestStoreWebKeysSkipsLocal(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{
-		WebFetchProviders: []uigui.WebProviderPatch{{Kind: "local", Key: "sk-should-not-be-stored"}},
+	p := uiapi.SettingsPatch{
+		WebFetchProviders: []uiapi.WebProviderPatch{{Kind: "local", Key: "sk-should-not-be-stored"}},
 	}
 	if err := w.storeWebKeys(&p); err != nil {
 		t.Fatalf("storeWebKeys: %v", err)
@@ -122,8 +122,8 @@ func TestStoreWebKeysKeepsExistingRefs(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{
-		WebSearchProviders: []uigui.WebProviderPatch{
+	p := uiapi.SettingsPatch{
+		WebSearchProviders: []uiapi.WebProviderPatch{
 			{Kind: "brave", Key: "secret:CUSTOM_BRAVE"}, // 引用：照写
 			{Kind: "brave"}, // 留空：保持
 		},
@@ -149,8 +149,8 @@ func TestStoreWebKeysUnwiredKeepsPlaintext(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w := &wiring{cfgPath: cfgPath}
-	p := uigui.SettingsPatch{
-		WebSearchProviders: []uigui.WebProviderPatch{{Kind: "brave", Key: "sk-plain-keep"}},
+	p := uiapi.SettingsPatch{
+		WebSearchProviders: []uiapi.WebProviderPatch{{Kind: "brave", Key: "sk-plain-keep"}},
 	}
 	if err := w.storeWebKeys(&p); err != nil {
 		t.Fatalf("库未接线不该报错: %v", err)
@@ -166,7 +166,7 @@ func TestStoreAudioKeysPlaintext(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{ASRKey: "sk-asr-1111", TTSKey: "sk-tts-2222"}
+	p := uiapi.SettingsPatch{ASRKey: "sk-asr-1111", TTSKey: "sk-tts-2222"}
 	if err := w.storeAudioKeys(&p); err != nil {
 		t.Fatalf("storeAudioKeys: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestStoreAudioKeysKeepsRefAndSkipsEmpty(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{ASRKey: "secret:MY_ASR", TTSKey: ""}
+	p := uiapi.SettingsPatch{ASRKey: "secret:MY_ASR", TTSKey: ""}
 	if err := w.storeAudioKeys(&p); err != nil {
 		t.Fatalf("storeAudioKeys: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestStoreAudioKeysUnwiredKeepsPlaintext(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeWebCfg(t)
 	w := &wiring{cfgPath: cfgPath}
-	p := uigui.SettingsPatch{ASRKey: "sk-plain-keep"}
+	p := uiapi.SettingsPatch{ASRKey: "sk-plain-keep"}
 	if err := w.storeAudioKeys(&p); err != nil {
 		t.Fatalf("库未接线不该报错: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestStoreAudioKeysReusesExistingRef(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, bin := webWiring(t, cfgPath)
-	p := uigui.SettingsPatch{ASRKey: "sk-asr-new"}
+	p := uiapi.SettingsPatch{ASRKey: "sk-asr-new"}
 	if err := w.storeAudioKeys(&p); err != nil {
 		t.Fatalf("storeAudioKeys: %v", err)
 	}

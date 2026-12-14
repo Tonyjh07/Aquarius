@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
 func boolp(b bool) *bool { return &b }
@@ -29,7 +29,7 @@ func TestSessionWriteBack(t *testing.T) {
 	}
 	hours, cat := 24, 500
 	pinned := []string{"builtin:read_file"}
-	p := uigui.SettingsPatch{
+	p := uiapi.SettingsPatch{
 		Theme:        "system",
 		TitleEnabled: boolp(false), ClockMode: "tree",
 		FilesSet: true, FilesPurpose: "rich_layout_recognition", FilesTTLHours: &hours,
@@ -135,26 +135,26 @@ func TestSessionPatchRejects(t *testing.T) {
 	badTTL, badCat := port.SettingsFilesTTLHoursMax+1, port.SettingsCatalogTokensMax+1
 	cases := []struct {
 		name string
-		p    uigui.SettingsPatch
+		p    uiapi.SettingsPatch
 		want string
 	}{
-		{"clock", uigui.SettingsPatch{Theme: "system", ClockMode: "auto"},
+		{"clock", uiapi.SettingsPatch{Theme: "system", ClockMode: "auto"},
 			i18n.Tf("cmd.config.err.clock_mode", "value", `"auto"`)},
-		{"files-purpose", uigui.SettingsPatch{Theme: "system", FilesSet: true, FilesPurpose: "ocr"},
+		{"files-purpose", uiapi.SettingsPatch{Theme: "system", FilesSet: true, FilesPurpose: "ocr"},
 			i18n.Tf("cmd.config.files.bad_purpose", "value", "ocr")},
-		{"files-ttl", uigui.SettingsPatch{Theme: "system", FilesSet: true, FilesPurpose: "text_recognition",
+		{"files-ttl", uiapi.SettingsPatch{Theme: "system", FilesSet: true, FilesPurpose: "text_recognition",
 			FilesTTLHours: &badTTL},
 			i18n.Tf("cmd.config.files.bad_ttl", "value", badTTL*3600)},
-		{"warn", uigui.SettingsPatch{Theme: "system", WarnAt: 1.2},
+		{"warn", uiapi.SettingsPatch{Theme: "system", WarnAt: 1.2},
 			i18n.Tf("cmd.config.err.context_ratio", "key", "warn_at", "value", 1.2)},
-		{"lore-scan", uigui.SettingsPatch{Theme: "system", CharacterSet: true, LoreScanDepth: port.SettingsLoreScanMax + 1},
+		{"lore-scan", uiapi.SettingsPatch{Theme: "system", CharacterSet: true, LoreScanDepth: port.SettingsLoreScanMax + 1},
 			i18n.T("cmd.config.err_lore_scan_depth")},
-		{"catalog", uigui.SettingsPatch{Theme: "system", CatalogTokens: &badCat},
+		{"catalog", uiapi.SettingsPatch{Theme: "system", CatalogTokens: &badCat},
 			i18n.Tf("cmd.config.err.ptc_limits", "key", "catalog_tokens",
 				"value", badCat, "lo", 0, "hi", port.SettingsCatalogTokensMax)},
-		{"log-level", uigui.SettingsPatch{Theme: "system", LogLevel: "trace"},
+		{"log-level", uiapi.SettingsPatch{Theme: "system", LogLevel: "trace"},
 			i18n.Tf("cmd.settings.err.log_level", "value", `"trace"`)},
-		{"prompt-file", uigui.SettingsPatch{Theme: "system", CompactPromptFile: strp("missing.md")},
+		{"prompt-file", uiapi.SettingsPatch{Theme: "system", CompactPromptFile: strp("missing.md")},
 			""},
 	}
 	for _, c := range cases {
