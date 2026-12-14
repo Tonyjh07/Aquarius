@@ -11,27 +11,23 @@ import (
 // 命令面四个具名端口的测试替身（P2-4）。放在非 _test 文件里会污染生产包，
 // 所以集中写在 _test 里；各替身只记调用、不碰 IO。
 
-// fakePerms app.PermissionSettings 替身：记录写回次序，可选地把开关同步回本地变量。
+// fakePerms app.PermissionSettings 替身：只记**部署级**写回。
+//
+// 会话那一半不在这个接口上了（档位与无人值守都是会话设置的一项，活值由 Session 自己
+// 留着）——要看会话的活值，读 s.LevelNow() / s.UnattendedNow()。
 type fakePerms struct {
-	unattended bool
-	levels     []perm.Level
-	unattend   []bool
-	err        error
-	// live 活等级（D331）：真实实现把档位落在装配根的持有者上，Session 经 func 读它。
-	// 替身也得有一份，否则「切换后报告」看到的是从未变过的缺省档。
-	live perm.Level
+	levels   []perm.Level
+	unattend []bool
+	err      error
 }
 
 var _ PermissionSettings = (*fakePerms)(nil)
-
-func (f *fakePerms) Unattended() bool { return f.unattended }
 
 func (f *fakePerms) PersistUnattended(on bool) error {
 	if f.err != nil {
 		return f.err
 	}
 	f.unattend = append(f.unattend, on)
-	f.unattended = on
 	return nil
 }
 
@@ -40,23 +36,7 @@ func (f *fakePerms) PersistLevel(level perm.Level) error {
 		return f.err
 	}
 	f.levels = append(f.levels, level)
-	f.live = level
 	return nil
-}
-
-// SetLiveLevel 会话级改档只切活值（CFGSC）：不记进 levels——那份记录的是「写回 config」
-// 的次数，会话级改动不该出现在里面。
-func (f *fakePerms) SetLiveLevel(level perm.Level) { f.live = level }
-
-// SetLiveUnattended 同上。
-func (f *fakePerms) SetLiveUnattended(on bool) { f.unattended = on }
-
-// Level 活等级读侧（注入 SessionDeps.Level）。
-func (f *fakePerms) Level() perm.Level {
-	if f.live == "" {
-		return perm.DefaultLevel
-	}
-	return f.live
 }
 
 // fakeWatchCancel app.WatcherCanceller 替身：记录被撤销的会话。

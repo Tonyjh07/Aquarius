@@ -68,10 +68,11 @@ type Deps struct {
 	Persist func(map[string]State) error
 	// Log 运行日志（D276）：级别 / 事件 / 行动按 key 给，上下文固定 plugin；nil = 丢弃。
 	Log port.Log
-	// Unattended 无人值守是否开着（热态，每次授权前现问）；nil = 当作关。
+	// Unattended 没人可批准的模式是否开着（热态，每次授权前现问）；nil = 当作关。
 	// 开着时信任门与能力授权**不问也不放行**：没人能批准，直接不启动并留一条日志
 	// ——与工具链同一条规则，但走这里而不是装饰器，因为日志要说清「不是用户拒的」。
-	Unattended func() bool
+	// 收 ctx 是因为它按会话判：授权由哪个会话触发，就按那个会话的开关答。
+	Unattended func(ctx context.Context) bool
 	// OnChange 启停/状态变化回调（装配根刷新工具与动态命令面）；锁外触发。
 	OnChange func()
 }
@@ -88,9 +89,9 @@ func (h *Host) logf(lv port.LogLevel, event, act string, kv ...any) {
 	h.log(lv, logCtx, event, act, kv...)
 }
 
-// unattendedNow 无人值守是否开着；没注入探针时当作关（缺省行为与以前一致）。
-func (h *Host) unattendedNow() bool {
-	return h.unattended != nil && h.unattended()
+// unattendedNow 没人可批准的模式是否开着；没注入探针时当作关（缺省行为与以前一致）。
+func (h *Host) unattendedNow(ctx context.Context) bool {
+	return h.unattended != nil && h.unattended(ctx)
 }
 
 // Host 插件宿主（§6.4）：发现 → 校验 → 授权 → 生命周期 → 可观测。
@@ -102,7 +103,7 @@ type Host struct {
 	persist    func(map[string]State) error
 	log        port.Log
 	onChange   func()
-	unattended func() bool
+	unattended func(ctx context.Context) bool
 	closed     chan struct{}
 
 	mu      sync.Mutex
@@ -257,7 +258,7 @@ func (h *Host) trustGate(ctx context.Context, d Decl) bool {
 		return true // 已信任且启动描述未变
 	}
 	h.mu.Unlock()
-	if h.unattendedNow() {
+	if h.unattendedNow(ctx) {
 		// 没人能批准，就别把启动挂在等人上：不启动、不落指纹，下次交互启动再问。
 		h.logf(port.LogInfo, "log.plugin.trust_unattended", "log.act.deny", "name", d.Name)
 		return false
@@ -308,7 +309,7 @@ func (h *Host) grant(ctx context.Context, d Decl) bool {
 	if len(pending) == 0 {
 		return true
 	}
-	if h.unattendedNow() {
+	if h.unattendedNow(ctx) {
 		// 与信任门同一条规则：不阻塞、不授予、下次交互启动再问。
 		h.logf(port.LogInfo, "log.plugin.grant_unattended", "log.act.deny",
 			"name", d.Name, "caps", pending)

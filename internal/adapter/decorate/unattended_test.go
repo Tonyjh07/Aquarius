@@ -39,7 +39,7 @@ func (a *countingAsker) Ask(_ context.Context, _ port.AskRequest) (port.AskAnswe
 // TestUnattendedDeniesWithoutInner 开启时不调内层、返回拒绝 + 稳定原因。
 func TestUnattendedDeniesWithoutInner(t *testing.T) {
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: true}}
-	c := Unattended(inner, func() bool { return true })
+	c := Unattended(inner, func(context.Context) bool { return true })
 	ans, err := c.Confirm(context.Background(), port.ConfirmRequest{Prompt: "delete 3 files?"})
 	if err != nil {
 		t.Fatalf("Confirm: %v", err)
@@ -64,7 +64,7 @@ func TestUnattendedDeniesWithoutInner(t *testing.T) {
 // TestUnattendedPassThrough 关闭时原样透传（含内层错误）。
 func TestUnattendedPassThrough(t *testing.T) {
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: true}}
-	c := Unattended(inner, func() bool { return false })
+	c := Unattended(inner, func(context.Context) bool { return false })
 	ans, err := c.Confirm(context.Background(), port.ConfirmRequest{Prompt: "p"})
 	if err != nil || !ans.Allow {
 		t.Fatalf("透传 = %+v, %v", ans, err)
@@ -80,7 +80,7 @@ func TestUnattendedPassThrough(t *testing.T) {
 	}
 	// 内层错误原样上抛。
 	boom := errors.New("boom")
-	_, err = Unattended(&countingConf{err: boom}, func() bool { return false }).Confirm(context.Background(), port.ConfirmRequest{Prompt: "p"})
+	_, err = Unattended(&countingConf{err: boom}, func(context.Context) bool { return false }).Confirm(context.Background(), port.ConfirmRequest{Prompt: "p"})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want %v", err, boom)
 	}
@@ -90,7 +90,7 @@ func TestUnattendedPassThrough(t *testing.T) {
 func TestUnattendedContextFirst(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	ans, err := Unattended(&countingConf{}, func() bool { return true }).Confirm(ctx, port.ConfirmRequest{Prompt: "p"})
+	ans, err := Unattended(&countingConf{}, func(context.Context) bool { return true }).Confirm(ctx, port.ConfirmRequest{Prompt: "p"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -99,7 +99,7 @@ func TestUnattendedContextFirst(t *testing.T) {
 	}
 	// 关闭态同款：取消也不该落到内层。
 	inner := &countingConf{}
-	_, err = Unattended(inner, func() bool { return false }).Confirm(ctx, port.ConfirmRequest{Prompt: "p"})
+	_, err = Unattended(inner, func(context.Context) bool { return false }).Confirm(ctx, port.ConfirmRequest{Prompt: "p"})
 	if !errors.Is(err, context.Canceled) || inner.calls != 0 {
 		t.Fatalf("err = %v, calls = %d", err, inner.calls)
 	}
@@ -107,7 +107,7 @@ func TestUnattendedContextFirst(t *testing.T) {
 
 // TestUnattendedNoInnerFailClosed 无内层且关闭：报错而非静默放行。
 func TestUnattendedNoInnerFailClosed(t *testing.T) {
-	if _, err := Unattended(nil, func() bool { return false }).Confirm(context.Background(), port.ConfirmRequest{Prompt: "p"}); err == nil {
+	if _, err := Unattended(nil, func(context.Context) bool { return false }).Confirm(context.Background(), port.ConfirmRequest{Prompt: "p"}); err == nil {
 		t.Fatal("无内层确认器应报错（fail-closed）")
 	}
 }
@@ -115,7 +115,7 @@ func TestUnattendedNoInnerFailClosed(t *testing.T) {
 // TestUnattendedAskerAway 开启时回填 Away（不是 Dismissed——规则六）。
 func TestUnattendedAskerAway(t *testing.T) {
 	inner := &countingAsker{answer: port.AskAnswer{Answers: [][]string{{"A"}}}}
-	a := UnattendedAsker(inner, func() bool { return true })
+	a := UnattendedAsker(inner, func(context.Context) bool { return true })
 	ans, err := a.Ask(context.Background(), port.AskRequest{})
 	if err != nil {
 		t.Fatalf("Ask: %v", err)
@@ -134,16 +134,16 @@ func TestUnattendedAskerAway(t *testing.T) {
 // TestUnattendedAskerPassThrough 关闭/取消/无内层三条旁路。
 func TestUnattendedAskerPassThrough(t *testing.T) {
 	inner := &countingAsker{answer: port.AskAnswer{Answers: [][]string{{"A"}}}}
-	ans, err := UnattendedAsker(inner, func() bool { return false }).Ask(context.Background(), port.AskRequest{})
+	ans, err := UnattendedAsker(inner, func(context.Context) bool { return false }).Ask(context.Background(), port.AskRequest{})
 	if err != nil || len(ans.Answers) != 1 || inner.calls != 1 {
 		t.Fatalf("透传 = %+v, %v, calls=%d", ans, err, inner.calls)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := UnattendedAsker(&countingAsker{}, func() bool { return true }).Ask(ctx, port.AskRequest{}); !errors.Is(err, context.Canceled) {
+	if _, err := UnattendedAsker(&countingAsker{}, func(context.Context) bool { return true }).Ask(ctx, port.AskRequest{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
-	if _, err := UnattendedAsker(nil, func() bool { return false }).Ask(context.Background(), port.AskRequest{}); err == nil {
+	if _, err := UnattendedAsker(nil, func(context.Context) bool { return false }).Ask(context.Background(), port.AskRequest{}); err == nil {
 		t.Fatal("无内层提问器应报错（fail-closed）")
 	}
 }

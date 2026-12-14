@@ -35,7 +35,7 @@ func TestToolChannelsUnattendedScopedToTools(t *testing.T) {
 	t.Parallel()
 	front := &stubFront{}
 	on := true
-	tc := toolChannelsFor(front, func() bool { return on }, nil)
+	tc := toolChannelsFor(front, func(context.Context) bool { return on }, nil)
 
 	ans, err := tc.toolConfirmer.Confirm(context.Background(), port.ConfirmRequest{Prompt: "delete?"})
 	if err != nil {
@@ -72,7 +72,7 @@ func TestToolChannelsUnattendedHot(t *testing.T) {
 	t.Parallel()
 	front := &stubFront{}
 	on := false
-	tc := toolChannelsFor(front, func() bool { return on }, nil)
+	tc := toolChannelsFor(front, func(context.Context) bool { return on }, nil)
 	if ans, err := tc.toolConfirmer.Confirm(context.Background(), port.ConfirmRequest{Prompt: "p"}); err != nil || ans.Reason != "from-ui" {
 		t.Fatalf("关闭态应透传前端: %+v, %v", ans, err)
 	}
@@ -85,7 +85,7 @@ func TestToolChannelsUnattendedHot(t *testing.T) {
 // TestToolChannelsNilUI 无前端：用户面留空（nil），模型链关闭态 fail-closed 报错。
 func TestToolChannelsNilUI(t *testing.T) {
 	t.Parallel()
-	tc := toolChannelsFor(nil, func() bool { return false }, nil)
+	tc := toolChannelsFor(nil, func(context.Context) bool { return false }, nil)
 	if tc.confirmer != nil || tc.asker != nil {
 		t.Fatal("无前端时用户面应为 nil")
 	}
@@ -102,7 +102,7 @@ func TestToolChannelsCancelled(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	tc := toolChannelsFor(&stubFront{}, func() bool { return true }, nil)
+	tc := toolChannelsFor(&stubFront{}, func(context.Context) bool { return true }, nil)
 	if _, err := tc.toolConfirmer.Confirm(ctx, port.ConfirmRequest{Prompt: "p"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -118,7 +118,7 @@ func TestToolChannelsDeciderInsideUnattended(t *testing.T) {
 		wrapCalls++
 		return autoAllow{inner: inner}
 	}
-	tc := toolChannelsFor(front, func() bool { return true }, wrap)
+	tc := toolChannelsFor(front, func(context.Context) bool { return true }, wrap)
 	if wrapCalls != 1 || tc.toolConfirmer == nil {
 		t.Fatalf("wrap 调用 %d 次", wrapCalls)
 	}

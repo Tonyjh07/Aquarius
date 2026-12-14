@@ -121,7 +121,7 @@ func TestToolsAdminSetBuiltinEnabled(t *testing.T) {
 	}
 	runner := toolrun.New(toolrun.Options{
 		Tools: []port.Tool{thinkStub()},
-		Level: func() perm.Level { return perm.Strict },
+		Level: func(context.Context) perm.Level { return perm.Strict },
 	})
 	w := &wiring{
 		disabledTools: newDisabledHolder(map[string]bool{"think": true}),

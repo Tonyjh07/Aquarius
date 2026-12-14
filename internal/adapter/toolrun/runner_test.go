@@ -111,7 +111,9 @@ func c(name, args string) tool.Call {
 	return tool.Call{ID: tool.CallID("c1"), Name: name, Args: json.RawMessage(args)}
 }
 
-func levelFn(l perm.Level) func() perm.Level { return func() perm.Level { return l } }
+func levelFn(l perm.Level) func(context.Context) perm.Level {
+	return func(context.Context) perm.Level { return l }
+}
 
 // ---------------------------------------------------------------------------
 // 查找与回填
@@ -524,7 +526,7 @@ func TestLevelSwitchLive(t *testing.T) {
 	conf := &scriptConf{}
 	r := New(Options{
 		Tools:     []port.Tool{&stubTool{spec: tool.Spec{Name: "fw", Risk: tool.Confirm}}},
-		Confirmer: conf, Level: func() perm.Level { return cur },
+		Confirmer: conf, Level: func(context.Context) perm.Level { return cur },
 	})
 	// strict → 询问（脚本走尽即报错，先给一个答案）
 	conf.answers = []bool{true}
@@ -1367,5 +1369,42 @@ func TestSecretPersistWritesSecretKey(t *testing.T) {
 	// 写进去的是 secret 条目，不是 run：策略表里没有 run 的放行，下一次照样问。
 	if ov, ok := (perm.Overrides{got}).Resolve(perm.OriginTool, "run", ""); ok {
 		t.Fatalf("不该命中命令位：%+v", ov)
+	}
+}
+
+// TestLevelFollowsSessionInCtx 档位按 ctx 里的会话取：同一份 Runner 服务两个会话时各判
+// 各的——一个调到 full-access 不该让另一个的调用也免问（档位是会话级设置）。
+func TestLevelFollowsSessionInCtx(t *testing.T) {
+	t.Parallel()
+	conf := &scriptConf{}
+	r := New(Options{
+		Tools:     []port.Tool{execTool("fw", tool.Confirm, "ok")},
+		Confirmer: conf,
+		Level: func(ctx context.Context) perm.Level {
+			id, _ := port.SessionIDFrom(ctx)
+			switch string(id) {
+			case "a":
+				return perm.FullAccess
+			case "b":
+				return perm.Strict
+			}
+			return perm.DefaultLevel
+		},
+	})
+
+	// full-access 那个会话：确认级工具直接放行，不问。
+	if _, err := r.Execute(port.WithSessionID(context.Background(), "a"), c("fw", `{}`)); err != nil {
+		t.Fatalf("full-access: %v", err)
+	}
+	if len(conf.asked) != 0 {
+		t.Fatalf("full-access 下不该问：%v", conf.asked)
+	}
+	// strict 那个会话：同一次调用要问。
+	conf.answers = []bool{true}
+	if _, err := r.Execute(port.WithSessionID(context.Background(), "b"), c("fw", `{}`)); err != nil {
+		t.Fatalf("strict: %v", err)
+	}
+	if len(conf.asked) != 1 {
+		t.Fatalf("strict 下应当问一次，问了 %d 次", len(conf.asked))
 	}
 }

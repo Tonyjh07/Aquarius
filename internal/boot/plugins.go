@@ -187,7 +187,7 @@ func (a hostAdmin) Logs(name string) (string, error) {
 type pluginSurfaces struct {
 	mu         sync.Mutex
 	runner     toolRunnerAdder
-	session    **app.Session // 装配后期才赋值（先建 host 再建 session）
+	session    func() *app.Session // 现取焦点会话（多实例：命令总落到用户正看的那个）
 	ready      func() map[string]plugin.Session
 	callCtx    context.Context
 	ioTimeout  time.Duration // 单次 tools/prompts 拉取上限（<=0 = 默认 10s）
@@ -291,10 +291,10 @@ func (p *pluginSurfaces) refresh() {
 
 	// 动态命令 /mcp:<server>:<prompt>（渲染后作为用户输入走完整 Turn）；
 	// prompt 清单取"上次成功"，本轮拉取失败不清空。
-	if *p.session == nil {
+	if p.session() == nil {
 		return // session 尚未建好（Start 前的回调）
 	}
-	sess := *p.session
+	sess := p.session()
 	dyn := make(map[string]app.CommandHandler)
 	meta := make(map[string]port.CommandInfo, len(dyn)) // D103：清单元数据（描述进 /help 与补全浮层）
 	for _, name := range names {
@@ -358,7 +358,7 @@ func (w *wiring) newPluginHost(ctx context.Context, confirmer port.Confirmer) {
 	})
 	surfaces := &pluginSurfaces{
 		runner:  w.runner,
-		session: &w.sess,
+		session: func() *app.Session { return w.sessPtr.Load() },
 		ready: func() map[string]plugin.Session {
 			if w.host == nil {
 				return nil
@@ -381,7 +381,7 @@ func (w *wiring) newPluginHost(ctx context.Context, confirmer port.Confirmer) {
 		Persist:       w.persist.persistPlugins,
 		Log:           w.logFrom,
 		// 无人值守下信任门与能力授权直接不启动（没人能批准），而不是把启动挂在等人上。
-		Unattended: w.unattended.Get,
+		Unattended: w.unattendedFor,
 		// S6/D143：宿主状态变化 → 刷新工具面 + 递增工具快照 Revision（设置窗据此重建行）。
 		OnChange: func() {
 			surfaces.refresh()

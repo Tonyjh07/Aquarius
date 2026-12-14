@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
@@ -47,6 +48,10 @@ type UI struct {
 	inDelta  bool // 上一事件是流式增量：写非增量行前先补换行
 	thinking bool // 思维链行进行中（D34：[thinking] 前缀已打，等正文/事件收尾）
 	prompted bool // 已打过输入提示符、尚未被任何输出消费（避免唤醒空转时多打一个 "> "）
+	// mu 串行化「写 stdout + 上面几个输出状态」。多实例之后输出有两条来路：主循环打
+	// 提示符、会话 goroutine 写增量与回执（Say/Emit）。不串行的话，提示符会和回答
+	// 搅在同一行，状态位也会被两边各写一次（-race 会直接报出来）。
+	mu sync.Mutex
 }
 
 // New 创建 REPL UI。
@@ -114,13 +119,17 @@ func (u *UI) inputFromLine(r lineResult, ok bool) (port.UserInput, error) {
 	if r.err != nil {
 		return port.UserInput{}, fmt.Errorf("repl: %s: %w", i18n.T("err.read_input"), r.err)
 	}
+	u.mu.Lock()
 	u.prompted = false // 消费了一行真实输入，下一轮重新打提示符
+	u.mu.Unlock()
 	return uicommon.ParseInput(r.text), nil
 }
 
 // Prompt 打印输入提示符（先断开未完的流式行）；已打过且未被输出消费时不再重复。
 func (u *UI) Prompt() {
-	u.flushDelta()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.flushDeltaLocked()
 	if u.prompted {
 		return
 	}
@@ -133,7 +142,9 @@ func (u *UI) Say(text string) {
 	if text == "" {
 		return
 	}
-	u.flushDelta()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.flushDeltaLocked()
 	u.prompted = false
 	_, _ = fmt.Fprint(u.out, text+"\n")
 }
@@ -145,10 +156,16 @@ func (u *UI) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Confirm
 	if err := ctx.Err(); err != nil {
 		return port.ConfirmAnswer{}, err
 	}
-	u.flushDelta()
-	if _, err := fmt.Fprint(u.out, req.Prompt+" [y/N] "); err != nil {
-		return port.ConfirmAnswer{}, fmt.Errorf("repl: %s: %w", i18n.T("err.repl_confirm_write"), err)
+	u.mu.Lock()
+	u.flushDeltaLocked()
+	u.prompted = false
+	_, werr := fmt.Fprint(u.out, req.Prompt+" [y/N] ")
+	u.mu.Unlock()
+	if werr != nil {
+		return port.ConfirmAnswer{}, fmt.Errorf("repl: %s: %w", i18n.T("err.repl_confirm_write"), werr)
 	}
+	// 等她回答这一段不持锁：会话 goroutine 可能同时往 stdout 写（后台会话的报错、
+	// 别的会话的回执），持锁等输入会把那些输出一直堵着。
 	for {
 		select {
 		case r, ok := <-u.lines:
@@ -158,7 +175,9 @@ func (u *UI) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Confirm
 			if r.err != nil {
 				return port.ConfirmAnswer{}, fmt.Errorf("repl: %s: %w", i18n.T("err.repl_confirm_read"), r.err)
 			}
+			u.mu.Lock()
 			u.prompted = false
+			u.mu.Unlock()
 			switch strings.ToLower(strings.TrimSpace(r.text)) {
 			case "y", "yes":
 				return port.ConfirmAnswer{Allow: true}, nil
@@ -178,8 +197,11 @@ func (u *UI) SetInterrupt(func()) {}
 // Close 前端收尾（前端接口同形）：REPL 无终端态需要恢复（no-op）。
 func (u *UI) Close() error { return nil }
 
-// Emit 呈现 Turn 事件。
+// Emit 呈现 Turn 事件。整个方法持锁：事件来自会话 goroutine，与主循环打提示符并发，
+// 而它既要写 stdout 也要改行状态（inDelta / thinking / prompted）。
 func (u *UI) Emit(_ context.Context, ev port.Event) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
 	u.prompted = false // 有输出发生，下一轮 Prompt 重新打提示符
 	switch e := ev.(type) {
 	case port.DeltaEvent:
@@ -216,7 +238,7 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		return err
 
 	case port.ToolCallEvent:
-		u.flushDelta()
+		u.flushDeltaLocked()
 		if p := preview(e.Call.Args); p != "" {
 			_, err := fmt.Fprintf(u.out, "[tool] %s %s\n", e.Call.Name, p)
 			return err
@@ -225,7 +247,7 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		return err
 
 	case port.ToolResultEvent:
-		u.flushDelta()
+		u.flushDeltaLocked()
 		status, detail := "ok", e.Result.Output
 		if !e.Result.OK {
 			status, detail = "failed", e.Result.Err
@@ -234,7 +256,7 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		return err
 
 	case port.CommittedEvent:
-		u.flushDelta()
+		u.flushDeltaLocked()
 		var b strings.Builder
 		if e.Message.Outcome != conversation.OutcomeDone {
 			fmt.Fprintf(&b, "[%s]\n", e.Message.Outcome)
@@ -250,22 +272,22 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 
 	case port.HistoryEvent:
 		// 启动历史回放（D40/§7.4）：与 TUI 同语义逐节点打印。
-		u.flushDelta()
+		u.flushDeltaLocked()
 		return u.history(e.Message)
 
 	case port.ErrorEvent:
-		u.flushDelta()
+		u.flushDeltaLocked()
 		_, err := fmt.Fprintf(u.out, "error: %s\n", sanitizeControl(e.Err.Error()))
 		return err
 
 	case port.NoticeEvent:
-		u.flushDelta()
+		u.flushDeltaLocked()
 		_, err := fmt.Fprintf(u.out, "[notice] %s\n", e.Text)
 		return err
 
 	case port.ClearEvent:
 		// 转写重开（D75：/switch、/new）：行式输出无法真清屏，打标记行分隔。
-		u.flushDelta()
+		u.flushDeltaLocked()
 		_, err := fmt.Fprint(u.out, "[clear]\n")
 		return err
 
@@ -278,14 +300,14 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		return nil
 
 	default:
-		u.flushDelta()
+		u.flushDeltaLocked()
 		_, err := fmt.Fprintf(u.out, "%v\n", ev)
 		return err
 	}
 }
 
-// flushDelta 若刚写过流式增量或思维链行则补换行断行。
-func (u *UI) flushDelta() {
+// flushDeltaLocked 若刚写过流式增量或思维链行则补换行断行。调用方持 u.mu。
+func (u *UI) flushDeltaLocked() {
 	if u.inDelta || u.thinking {
 		_, _ = io.WriteString(u.out, "\n")
 		u.inDelta = false

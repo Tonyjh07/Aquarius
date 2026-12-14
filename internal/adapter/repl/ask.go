@@ -45,7 +45,8 @@ func (u *UI) askOne(ctx context.Context, idx, total int, q port.AskQuestion) (pi
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	u.flushDelta()
+	u.mu.Lock()
+	u.flushDeltaLocked()
 	var b strings.Builder
 	if total > 1 {
 		b.WriteString(i18n.Tf("ask.counter", "n", strconv.Itoa(idx+1), "total", strconv.Itoa(total)))
@@ -68,10 +69,12 @@ func (u *UI) askOne(ctx context.Context, idx, total int, q port.AskQuestion) (pi
 		b.WriteString("  " + i18n.T("ask.hint.number_skip") + "\n")
 	}
 	b.WriteString("> ")
-	if _, err := fmt.Fprint(u.out, b.String()); err != nil {
-		return nil, false, fmt.Errorf("repl: %s: %w", i18n.T("err.repl_ask_write"), err)
-	}
+	_, werr := fmt.Fprint(u.out, b.String())
 	u.prompted = true // 提示符已打，等这一行回答
+	u.mu.Unlock()     // 等回答这一段不持锁：别的会话可能同时往 stdout 写
+	if werr != nil {
+		return nil, false, fmt.Errorf("repl: %s: %w", i18n.T("err.repl_ask_write"), werr)
+	}
 	for {
 		select {
 		case r, ok := <-u.lines:
@@ -82,7 +85,9 @@ func (u *UI) askOne(ctx context.Context, idx, total int, q port.AskQuestion) (pi
 			if r.err != nil {
 				return nil, false, fmt.Errorf("repl: %s: %w", i18n.T("err.repl_ask_read"), r.err)
 			}
+			u.mu.Lock()
 			u.prompted = false
+			u.mu.Unlock()
 			line := strings.TrimSpace(r.text)
 			switch {
 			case line == "/dismiss" || strings.EqualFold(line, "dismiss"):

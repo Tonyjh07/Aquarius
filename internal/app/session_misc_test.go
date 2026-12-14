@@ -164,7 +164,6 @@ func TestSessionPermissionCommand(t *testing.T) {
 		Clock:       fixedClock{testTime},
 		SandboxPath: "/data/sandbox",
 		Perms:       perms,
-		Level:       perms.Level,
 	})
 	if err != nil {
 		t.Fatalf("new session: %v", err)
@@ -195,8 +194,8 @@ func TestSessionPermissionCommand(t *testing.T) {
 		t.Fatalf("switch = %q, %v", out, err)
 	}
 	// CFGSC：档位落在**本会话**，不再写 config（perms.levels 记的是 config 写回）。
-	if got := s.Current().Settings.Permission; got != string(perm.Permissive) || perms.live != perm.Permissive {
-		t.Fatalf("session permission = %q, live = %q, want permissive", got, perms.live)
+	if got := s.Current().Settings.Permission; got != string(perm.Permissive) || s.LevelNow() != perm.Permissive {
+		t.Fatalf("session permission = %q, live = %q, want permissive", got, s.LevelNow())
 	}
 	if len(perms.levels) != 0 {
 		t.Fatalf("会话级改档不该写 config: %v", perms.levels)
@@ -249,8 +248,8 @@ func TestSessionUnattendedCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("toggle on: %v", err)
 	}
-	if st := s.Current().Settings; !perms.unattended || st.Unattended == nil || !*st.Unattended {
-		t.Fatalf("切换后 on=%v session=%v", perms.unattended, st.Unattended)
+	if st := s.Current().Settings; !s.UnattendedNow() || st.Unattended == nil || !*st.Unattended {
+		t.Fatalf("切换后 on=%v session=%v", s.UnattendedNow(), st.Unattended)
 	}
 	if len(perms.unattend) != 0 {
 		t.Fatalf("会话级开关不该写 config: %v", perms.unattend)
@@ -269,8 +268,8 @@ func TestSessionUnattendedCommand(t *testing.T) {
 	}
 	// 显式关闭。
 	out, err = run("off")
-	if st := s.Current().Settings; err != nil || perms.unattended || st.Unattended == nil || *st.Unattended {
-		t.Fatalf("off = %q, %v, on=%v", out, err, perms.unattended)
+	if st := s.Current().Settings; err != nil || s.UnattendedNow() || st.Unattended == nil || *st.Unattended {
+		t.Fatalf("off = %q, %v, on=%v", out, err, s.UnattendedNow())
 	}
 	if want := i18n.T("session.unattended.off"); !strings.Contains(out, want) {
 		t.Fatalf("关闭回执缺 %q: %q", want, out)
@@ -283,8 +282,8 @@ func TestSessionUnattendedCommand(t *testing.T) {
 	if want := i18n.Tf("session.unattended.already", "state", i18n.T("common.off")); !strings.Contains(out, want) {
 		t.Fatalf("同值时回执应说明已是该状态: want %q, got %q", want, out)
 	}
-	if perms.unattended || len(perms.unattend) != 0 {
-		t.Fatalf("同值不应写回: on=%v persisted=%v", perms.unattended, perms.unattend)
+	if s.UnattendedNow() || len(perms.unattend) != 0 {
+		t.Fatalf("同值不应写回: on=%v persisted=%v", s.UnattendedNow(), perms.unattend)
 	}
 	if _, err := run("maybe"); err == nil {
 		t.Fatal("非法值应报错")

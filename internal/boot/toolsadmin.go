@@ -117,9 +117,7 @@ var _ uigui.ToolsAdmin = (*toolsAdmin)(nil)
 // Snapshot 原子快照：内置清单（词表 + 禁用态）+ 插件清单（host.List 投影）。
 func (a *toolsAdmin) Snapshot() uigui.ToolsSnapshot {
 	s := uigui.ToolsSnapshot{Revision: a.w.toolsRev.Load()}
-	if a.w.lvl != nil {
-		s.Level = a.w.lvl.Get().String()
-	}
+	s.Level = a.w.focusLevel().String()
 	// 例外表按来源摊开：本地工具落到各自行上，外部代理是整来源的一条；带目录的
 	// （D282「以后都允许」）不参与工具行——那是另一条更窄的规则，单独列。
 	perTool := map[string]string{}

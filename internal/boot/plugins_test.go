@@ -80,7 +80,7 @@ func TestPluginSurfacesRefresh(t *testing.T) {
 	}
 	s := &pluginSurfaces{
 		runner:     runner,
-		session:    &sess,
+		session:    func() *app.Session { return sess },
 		ready:      func() map[string]plugin.Session { return ready },
 		callCtx:    context.Background(),
 		log:        func(port.LogLevel, string, string, string, ...any) {},
@@ -205,7 +205,7 @@ func TestPluginSurfacesToolDiff(t *testing.T) {
 	ready := map[string]plugin.Session{"a": fake}
 	s := &pluginSurfaces{
 		runner:     runner,
-		session:    &sess,
+		session:    func() *app.Session { return sess },
 		ready:      func() map[string]plugin.Session { return ready },
 		callCtx:    context.Background(),
 		log:        func(port.LogLevel, string, string, string, ...any) {},
@@ -272,7 +272,7 @@ func TestPluginSurfacesFetchTimeout(t *testing.T) {
 	ready := map[string]plugin.Session{"a": fake}
 	s := &pluginSurfaces{
 		runner:     runner,
-		session:    &sess,
+		session:    func() *app.Session { return sess },
 		ready:      func() map[string]plugin.Session { return ready },
 		callCtx:    context.Background(),
 		ioTimeout:  50 * time.Millisecond,

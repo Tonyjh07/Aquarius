@@ -782,7 +782,7 @@ func itoa(n int) string {
 // TestHostUnattendedSkipsApproval 无人值守下信任门与能力授权都**不问也不放行**：
 // 没人能批准，插件本次不启动，状态不写入磁盘（下次交互启动重新问）。
 func TestHostUnattendedSkipsApproval(t *testing.T) {
-	unattended := func() bool { return true }
+	unattended := func(context.Context) bool { return true }
 
 	t.Run("能力授权", func(t *testing.T) {
 		dial := &fakeDial{}

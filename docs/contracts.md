@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-14 @ c6ba494 -->
+<!-- docs-sync: 2026-12-14 @ f7f883e -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2753,8 +2753,7 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 ### 7.16 多实例寻址（MA1 第一步）
 
 一个进程里跑多个会话，先得让两条事实成立：**每个会话能被单独打开**、**每条事件知道自己属于
-哪个会话**。本节只记这两条；宿主与并发（谁持有实例、焦点怎么切）、按会话的活值下沉还没做，
-见 [plan.md](plan.md)。
+哪个会话**。本节只记这两条；谁持有实例、焦点怎么切、按会话的活值见 §7.17。
 
 **按 ID 打开**：`app.NewSessionFor(ctx, id, deps)` 打开指定的那一个，`id` 为空等同
 `NewSession`。两个入口共用一份构造，只差「选哪个会话」。`NewSession` 的「恢复最近」是启动
@@ -2782,6 +2781,45 @@ goroutine 之外调用，直接读 `s.cur` 会与切会话抢同一块内存。
 **前端不改**：uigui / uitui / repl 一行不动，多会话过滤全在装配根做完。界面此刻仍只有一份
 转写区——焦点门做的是「只显示焦点会话」，不是「并排显示」（后者属 MA3）。
 
+### 7.17 多实例宿主与并发（MA1 第二步）
+
+**形状**（`internal/boot/sessionhost.go`）：`sessionHost` = 槽表（`map[conversation.ID]*sessionRunner`）
++ 焦点 + 控制通道。`sessionRunner` = 一条队列（容量 16）+ 一个 goroutine + 一轮一把
+（`cancel` / `running`）。每槽一份 `Agent`、一份 `Scoped` presenter、一份 `app.Session`；
+`sessionParts` 是启动期备一次、各槽复用的只读依赖。
+
+**三条规则**：
+
+1. **一个会话同时只有一个执行槽。** 树变更只发生在 `Handle` 内（§7.5），同一会话两路并发
+   就是两套 `Parent` 指针。
+2. **焦点只决定三件事**：输入投给谁、增量进不进转写区（焦点门，§7.16）、停止键取消谁。
+   它不决定谁能跑——正在跑的会话不会因为失焦而停下。
+3. **换会话由执行槽自己 `adopt`，随后重新登记**：`afterTurn` 比对 `LiveID()` 与登记键，
+   变了就把槽搬到新 ID 并接焦点。`/switch` `/fork` `/load` 等十几处 `adopt` 调用点因此
+   一处不用改，也不会出现「换了门庭的实例还在替旧会话跑」。
+
+**控制通道**：只有 `/switch` 与 `/new` 在焦点槽忙时绕开队列执行——排在那一轮后面等于
+「切不过去」。树编辑未退出时不绕（那要先问保存还是放弃，问不了就先排在队尾）。
+
+**懒建与退役**：会话第一次被打开时建槽；切走不回收。`retire` = 取消在跑的轮 → 关 `stop` →
+等 goroutine 退出 → 把没跑到的队列项退账 → `FlushMode` / `FlushSettings`。
+
+**退出收尾**：`shutdown` 在 `run()` 里最后登记（因此最先收），先停会话再关插件宿与前端。
+`active` 计账 + `waitIdle` 保证「前端读到 EOF」不等于「别做了」：排队的活要跑完、落盘再退。
+行式前端（`uiSerial()` 为真）在一轮跑完之前不去读下一行——确认回答与普通输入共用一路，
+抢着读会把 `y` 当成一条新消息。前端要能承受跨 goroutine 的输出：uigui 走 `post` 队列，
+repl 的输出状态自带互斥。
+
+**工具面**：`context_compact` 只注册一份（`app.CompactTool`），执行时按 `ctx` 里的会话 ID
+派发到那份 `Agent` 的树。每会话各注册一份会让后注册的覆盖先注册的，A 调一下就压了 B 的树。
+
+**按会话的活值**：权限档与无人值守读会话自己那一份（§7.15 的生效值快照，`LevelNow()` /
+`UnattendedNow()`）。工具判定（`toolrun.Options.Level`）、确认与提问链
+（`decorate.Unattended`）、插件授权（`plugin.Deps.Unattended`）都按 `ctx` 里的会话 ID 取
+（`boot.levelFor` / `unattendedFor`）；状态行、设置窗、菜单勾选按焦点取
+（`focusLevel` / `focusUnattended`）。部署那一份（`w.lvl` / `w.unattended`）退为「还没有
+会话时的兜底」，不再是工具判定的来源。
+
 ## 9. 权限与安全模型
 
 **权限等级矩阵（D22，取代 D6）**：`config.permissions.level` 四档预设，默认 `strict`。
@@ -2804,7 +2842,7 @@ goroutine 之外调用，直接读 `s.cur` 会与切会话抢同一块内存。
 - 判定顺序：**等级矩阵（免确认）→ 矩阵外 ask（`Confirmer`）**；deny 面由"矩阵不覆盖的能力
   不开放"体现（network/secret 见下表）。
 - 策略是纯函数（等级 × 路径格 × Risk → Allow/Ask），落 `domain/perm`；执行接入在
-  `adapter/toolrun`（每次执行现读等级，切换即时生效）。
+  `adapter/toolrun`（每次执行按 `ctx` 里的会话现读那一档，切换即时生效；档位是会话级设置的一项，见 §7.15）。
 - capability 表：`fs-*` 与 `exec` 由上述矩阵/工具列接管；`network`/`secret` 属插件与密钥授权流
   （§6.4、按名 allowlist），**不随等级变化**：
 
@@ -2816,18 +2854,20 @@ goroutine 之外调用，直接读 `s.cur` 会与切会话抢同一块内存。
 | `network` | 网络访问 | 首次 ask 进 allowlist（不变） | MCP 插件声明；内置 `web_*` 工具按配置启用（不逐次确认，D197） |
 | `secret` | 读取密钥（插件声明） | 按名 allowlist（不变） | 仅经 `Secrets` 注入，不回显进上下文；内置命令里的引用不看这一行，走上面的密钥引用位 |
 
-- `/permission <level>` 切换**写回 config.json 的 `permissions.level`**（保留其余配置键、仅重排格式），
-  立即生效、下次启动沿用；无参则展示当前等级 + 矩阵 + sandbox 路径。
-- **无人值守**（D185）：`permissions.unattended`（config，缺省 false；`/unattended [on|off]`
-  与球/托盘菜单勾选、设置窗「常规」→「权限」开关写回 `config.json` 的 `permissions.unattended`，
-  热生效）。开启时 `Confirmer` 被 `decorate.Unattended` 装饰：
+- `/permission <level>` 改的是**本会话**的档位（落会话文件的 `settings.permission`），立即生效、
+  切回该会话仍在；部署默认档（config `permissions.level`）只决定新会话的初值。无参则展示当前
+  等级 + 矩阵 + sandbox 路径。
+- **无人值守**（D185）：**会话级设置的一项**（`settings.unattended`）。`/unattended [on|off]`、
+  球/托盘菜单勾选、设置窗「常规」→「权限」开关走的都是这条，落会话文件、热生效；config 的
+  `permissions.unattended` 只剩「新会话的初值」。开关按会话判：确认链、提问链、插件授权都按
+  这一轮属于谁现取（§7.17）。开启时 `Confirmer` 被 `decorate.Unattended` 装饰：
   **矩阵外的确认不调内层、直接拒绝**并回传「没人能批准，别重试，在权限允许的范围内继续，
   把需要批准的事列出来」（`decorate.UnattendedReason`）——**权限边界不变**，只是不再阻塞等人。
   - 只包**模型发起**的那条链（`toolrun`）；`/rm`、`/rmconv` 等用户亲手输入的命令确认照常
     询问——人就在键盘前。
-  - **插件授权同一套规则，但不在装饰器里**：宿主自己问 `Deps.Unattended`。开着时信任门与能力
-    授权都不问也不放行（不启动、不落 `Trusted`/`Granted`），日志写明「不是用户拒的」——
-    插件由程序在启动时替自己发起，不是用户键入的命令。
+  - **插件授权同一套规则，但不在装饰器里**：宿主自己问 `Deps.Unattended`（同样按 `ctx` 里的
+    会话取）。开着时信任门与能力授权都不问也不放行（不启动、不落 `Trusted`/`Granted`），日志写明
+    「不是用户拒的」——插件由程序在启动时替自己发起，不是用户键入的命令。
   - `Asker` 同款（`decorate.UnattendedAsker`）：立即回填「用户不在」（`AskAnswer.Away`），提问不阻塞轮次。
   - 开启期间状态行常驻「无人值守」标记，否则用户回来只看到一串「已拒绝」会当成 bug。
 - **转交出去的边界**（D244，§5.18）：`delegate` 工具是 `Risk=Confirm`——批准一次转交 = 批准那个

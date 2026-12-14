@@ -429,6 +429,15 @@ func (w *wiring) focusID() conversation.ID {
 	return ""
 }
 
+// injector 注入端口的现取：交给外壳按目标会话挑槽（多实例），外壳未就绪时没有可用
+// 会话——三个后台观察者都在装配早期就把这个闭包收了去，只能惰性取。
+func (w *wiring) injector() port.Injector {
+	if h := w.sessHostPtr.Load(); h != nil {
+		return h
+	}
+	return nil
+}
+
 // buildPresenter 装配输出器扇出（D28/D14）：Presenter 装饰器包住实际 UI，仅
 // output.notify 开启时装配；app 与 repl 均不感知输出器，Deliver 失败只记日志（§5.7）。
 func (w *wiring) buildPresenter() {
@@ -465,8 +474,9 @@ func (w *wiring) buildPresenter() {
 				"log.act.dropped", "err", err)
 		},
 	}
-	// 会话出口：盖 ID 的那层（每会话一份，这里先建好给 Agent 与会话共用）。
-	w.scopedUI = decorate.Scoped(w.presenter, w.focusID)
+	// 会话出口：盖 ID 的那层**每会话一份**，由 sessionHost 造槽时建（共用一份就只能
+	// 盖焦点会话的 ID，后台会话的增量会被焦点门认成自己的）。顺序仍是契约：
+	// scoped → outputs → focusGate → 界面。
 	// 上次崩过就在这里说一声：提示一次即记账，同一个报告不会每次启动都弹（D299）。
 	w.noticePendingCrash(context.Background())
 }
@@ -719,14 +729,9 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	// D189：任务收尾观察者阻塞在 JobManager.Wait 上（完成事件，不轮询），终态注入 + 唤醒；
 	// 注入端口延迟取（会话在工具装配之后才建好），Wake 走 UI 的空闲唤醒通道。
 	w.jobWatch = app.NewJobWatcher(app.JobWatcherOptions{
-		Jobs: jobs,
-		Injector: func() port.Injector {
-			if s := w.sessPtr.Load(); s != nil {
-				return s
-			}
-			return nil
-		},
-		Wake: w.uiWake,
+		Jobs:     jobs,
+		Injector: w.injector,
+		Wake:     w.uiWake,
 		// D264：报告送达并写入磁盘后才销账。销早了，退出时那一段「已结束、报告在路上」
 		// 就成了既没有报告、也没有对账的静默丢失。
 		Landed: func(id port.JobID) {
@@ -745,15 +750,10 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	prober := probe.New()
 	prober.Secrets = w.modelSecrets()
 	w.watcher = app.NewWatcher(app.WatcherOptions{
-		Prober: prober,
-		Injector: func() port.Injector {
-			if s := w.sessPtr.Load(); s != nil {
-				return s
-			}
-			return nil
-		},
-		Wake: w.uiWake,
-		Log:  w.logFrom,
+		Prober:   prober,
+		Injector: w.injector,
+		Wake:     w.uiWake,
+		Log:      w.logFrom,
 	})
 	toolTimeout := time.Duration(w.cfg.Limits.ToolTimeoutSec) * time.Second
 	if w.cfg.Limits.ToolTimeoutSec <= 0 {
@@ -858,7 +858,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		Tools:         builtinTools,
 		Disabled:      w.disabledTools.snapshot(),
 		Confirmer:     confirmer,
-		Level:         w.lvl.Get,
+		Level:         w.levelFor,
 		Overrides:     w.policy.Get,
 		Permit:        w.permitOverride,
 		Sensitive:     w.sensitiveRoots(),
@@ -945,15 +945,10 @@ func (w *wiring) assembleDelegates(ctx context.Context, confirmer port.Confirmer
 	w.delegateMgr = mgr
 	w.delegateWatch = app.NewDelegateWatcher(app.DelegateWatcherOptions{
 		Delegates: mgr,
-		Injector: func() port.Injector {
-			if s := w.sessPtr.Load(); s != nil {
-				return s
-			}
-			return nil
-		},
-		Wake:   w.uiWake,
-		Settle: mgr.Settle,
-		Log:    logf,
+		Injector:  w.injector,
+		Wake:      w.uiWake,
+		Settle:    mgr.Settle,
+		Log:       logf,
 	})
 	w.delegates = app.NewWatchingDelegates(mgr, w.delegateWatch)
 	w.delegateAgents = mgr.Available(ctx)
@@ -1020,28 +1015,69 @@ func (c modelCatalog) Resolve(name string) (port.ModelRef, error) {
 // Apply 把运行态位置切过去（provider 链头 + 请求模型）。名字已经由 Resolve 校验过。
 func (c modelCatalog) Apply(r port.ModelRef) { c.w.setRunModel(r.Provider, r.Model) }
 
-// permSettings 实现 app.PermissionSettings（`/permission` 与 `/unattended` 的写回）。
-// 与 modelCatalog 同理：两项写的是同一段 config、改的是同一条执行链。
+// levelFor 这一轮该用哪一档权限：按 ctx 里的会话 ID 找它的活槽，取不到退回焦点会话，
+// 再取不到用部署默认档（宿主还没建起来的启动期）。
+//
+// 为什么按 ctx：档位是会话级设置，而判定发生在某一轮里。读进程级的那一份，两个会话
+// 各改一档就互相盖掉——A 调到 full-access，B 的调用也按 full-access 判。
+func (w *wiring) levelFor(ctx context.Context) perm.Level {
+	if h := w.sessHostPtr.Load(); h != nil {
+		if s := h.sessionFor(ctx); s != nil {
+			return s.LevelNow()
+		}
+	}
+	return w.defaultLevel()
+}
+
+// unattendedFor 同一条规则，管的是无人值守开关（确认链与提问链现取）。
+func (w *wiring) unattendedFor(ctx context.Context) bool {
+	if h := w.sessHostPtr.Load(); h != nil {
+		if s := h.sessionFor(ctx); s != nil {
+			return s.UnattendedNow()
+		}
+	}
+	return w.unattended != nil && w.unattended.Get()
+}
+
+// focusLevel / focusUnattended 焦点会话的活值（状态行、设置窗、菜单勾选读它）。
+//
+// 与 levelFor 只差「不看 ctx」：界面没有请求级上下文，看的就是用户眼前这个会话。
+// 后台会话改了档不该改掉眼前这一行——状态行写的是「你现在手上这个会话是什么档」。
+func (w *wiring) focusLevel() perm.Level {
+	if s := w.sessPtr.Load(); s != nil {
+		return s.LevelNow()
+	}
+	return w.defaultLevel()
+}
+
+// defaultLevel 部署那一档的活值（未接线时按内置默认档，与 levelFor 的兜底同源）。
+func (w *wiring) defaultLevel() perm.Level {
+	if w.lvl == nil {
+		return perm.DefaultLevel
+	}
+	return w.lvl.Get()
+}
+
+func (w *wiring) focusUnattended() bool {
+	if s := w.sessPtr.Load(); s != nil {
+		return s.UnattendedNow()
+	}
+	return w.unattended != nil && w.unattended.Get()
+}
+
+// permSettings 实现 app.PermissionSettings（部署级 `permissions` 段的写回）与
+// uigui.LevelSwitcher（界面侧的改档热路径）。
+//
+// 两种写回不是一层：PersistLevel / PersistUnattended 改的是**部署默认**（新建会话照
+// 那份来）；会话内的改档落在会话文件里，活值由会话自己留着（见 app.Session.LevelNow），
+// 不经过这个类型。
 type permSettings struct{ w *wiring }
 
 var _ app.PermissionSettings = permSettings{}
 
-func (p permSettings) Unattended() bool { return p.w.unattended != nil && p.w.unattended.Get() }
-
 func (p permSettings) PersistUnattended(on bool) error { return p.w.persist.persistUnattended(on) }
 
-// SetLiveLevel 只切活等级、不写 config（CFGSC 之后 `/permission` 与确认态选档走这条）：
-// 档位是会话级设置，落盘落在会话文件里，与部署配置无关。
-func (p permSettings) SetLiveLevel(level perm.Level) { p.w.lvl.Set(level) }
-
-// SetLiveUnattended 同上，只切活开关（装饰器每次调用现取）。
-func (p permSettings) SetLiveUnattended(on bool) {
-	if p.w.unattended != nil {
-		p.w.unattended.Set(on)
-	}
-}
-
-// PersistLevel 部署级档位的写回点：设置窗「默认」作用域保存走这里（改的是新会话的初值）。
+// PersistLevel 部署级档位的写回点：改的是新会话的初值，不是任何活会话的档位。
 // 会话内的改档不再经过它——那条路径落在会话文件里，见 app.Session.SetSessionSettings。
 func (p permSettings) PersistLevel(level perm.Level) error {
 	err := p.w.persist.persistLevel(level)
@@ -1053,18 +1089,31 @@ func (p permSettings) PersistLevel(level perm.Level) error {
 var _ uigui.LevelSwitcher = permSettings{}
 
 // SetLevel 界面侧的改档热路径（D331）：确认卡选档与运行中的菜单改档直接调这里。
-// 走的是与 `/permission` 同一条写回（先切活等级再落盘），区别只在不经命令通道——
-// 命令要等主循环回到取用边界才执行，而运行中改档等的就是这一次。
+//
+// 改的是**焦点会话**的档位，走与 `/permission` 同一条写回（先落会话设置再生效），
+// 区别只在不经命令通道——命令要等主循环回到取用边界才执行，而运行中改档等的就是
+// 这一次。落盘与会话侧其它热路径同规则：攒待写值，由会话 goroutine 写（UI 线程直接
+// 写整棵树会和 Append 抢节点表）。
 func (p permSettings) SetLevel(level string) (string, error) {
 	lv, err := perm.Parse(level)
 	if err != nil {
 		return "", err
 	}
-	if lv == p.w.lvl.Get() {
+	sess := p.w.sessPtr.Load()
+	if sess == nil {
+		return "", errors.New(i18n.T("mode.err.no_session"))
+	}
+	if lv == sess.LevelNow() {
 		return i18n.Tf("session.permission.already", "level", lv), nil
 	}
-	if err := p.w.persist.persistLevel(lv); err != nil {
-		return i18n.Tf("session.permission.switched_unsaved", "level", lv, "err", err.Error()), nil
+	raw := string(lv)
+	if err := sess.SetSessionSettingsHot(app.SessionSettingsPatch{Permission: &raw}); err != nil {
+		return "", err
+	}
+	// 部署上限压下来的时候要说明：不作声的话，用户会以为「切到 full-access 没生效」。
+	if eff := sess.EffectiveSettings(); eff.Permission != lv {
+		return i18n.Tf("session.permission.clamped", "level", eff.Permission, "want", lv,
+			"max", eff.PermCeiling), nil
 	}
 	return i18n.Tf("session.permission.switched", "level", lv), nil
 }

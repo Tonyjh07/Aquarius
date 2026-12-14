@@ -183,13 +183,10 @@ func (s *Session) resolve(st conversation.Settings) EffectiveSettings {
 
 // applyResolved 把生效值落到活的 Agent 与权限面上（不开销、不写盘）。
 //
-// 顺序按「谁会立刻被读到」排：权限档最先（下一行之后工具判定就按新档），预算与阈值
-// 随后（下一次装配读），模型与推理参数最后（下一轮请求读）。
+// 顺序按「谁会立刻被读到」排：先整份存进 s.eff（权限档与无人值守读它，工具判定下一次
+// 调用就按新档），预算与阈值随后（下一次装配读），模型与推理参数最后（下一轮请求读）。
 func (s *Session) applyResolved(r EffectiveSettings) {
-	if s.perms != nil {
-		s.perms.SetLiveLevel(r.Permission)
-		s.perms.SetLiveUnattended(r.Unattended)
-	}
+	s.eff.Store(&r)
 	s.agent.setBudget(r.MaxCtxTokens, r.Threshold)
 	s.applyModel(r.Model)
 	s.agent.setThink(r.Think)

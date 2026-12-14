@@ -426,9 +426,6 @@ type wiring struct {
 	client    port.LLM
 	ui        uiFrontend
 	presenter *outputsPresenter
-	// scopedUI 会话出口的事件装饰器（Scoped → presenter）：Agent 与会话都往这里发，
-	// 每条事件因此带上「属于哪个会话」。w.presenter 仍留着具体类型，输出器增删要用。
-	scopedUI port.Presenter
 
 	// assembleAudio 填充（D179）：录音/播放恒在，识别与合成按配置现建；mic 是
 	// /mic 与界面语音键共用的摄取器。
@@ -456,6 +453,11 @@ type wiring struct {
 	// goroutine 经原子槽并发读（-race 必须）。
 	agentPtr atomic.Pointer[app.Agent]
 	sessPtr  atomic.Pointer[app.Session]
+	// sessHostPtr 多实例外壳的原子槽：任务观察器/观察器在注入时要按目标会话挑槽，
+	// 而那些 goroutine 早于宿主构造（装配顺序），只能惰性现取。
+	sessHostPtr atomic.Pointer[sessionHost]
+	// sessHost 当前外壳（会话装配之后才有）；启动期的少数几处直接用它。
+	sessHost *sessionHost
 
 	// jobPanels 任务面板数据面的原子槽（P4-6）：理由同 sessPtr——UI 构造早于工具装配，
 	// 那时 jobproc/acpgate 还没建出来。存的是 jobPanels 值（不可变快照），空槽 = 面板
@@ -566,7 +568,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	w.stage("audit")
 	w.buildDecider()
 	// 逐次确认（§5.11 Confirmer 矩阵）与提问通道（D184）：默认都走前端交互面。
-	tc := toolChannelsFor(w.ui, w.unattended.Get, w.wrapDecide)
+	tc := toolChannelsFor(w.ui, w.unattendedFor, w.wrapDecide)
 	w.stage("decide")
 	if err := w.assembleTools(ctx, tc.toolConfirmer, tc.toolAsker); err != nil {
 		return w.abort("%v", err)
@@ -615,42 +617,32 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return w.abort("%v", err)
 	}
 	w.stage("decorators")
-	agent, err := app.New(
-		app.Deps{
-			LLM: gen, UI: w.scopedUI, IDs: ids, Clock: systemClock{},
-			Tools: auditedRunner, Memory: w.memRoute, Blobs: w.blobs,
-			Characters: w.characters, // D294：世界书条目按会话绑的 slug 现取
-		},
-		app.Config{
-			Model: w.cfg.Model.Name, Persona: ps.agent, MaxTurns: w.cfg.Limits.MaxTurns,
-			CompactThreshold: manage.Threshold, MaxContextTokens: w.maxContextBudget(), // D177：取小
-			Manage:          manage,                                                          // context.manage：三态与参数（新键优先，旧阈值退为别名）
-			ToolOutputChars: w.cfg.Limits.ToolOutputChars,                                    // tool_first 据此再压一档
-			Think:           w.cfg.Model.Think, ReasoningEffort: w.cfg.Model.ReasoningEffort, // D34 初值
-			EchoThinking: w.cfg.Model.EchoThinking == nil || *w.cfg.Model.EchoThinking, // D42：键缺失 = 回传
-			Caps:         w.cfg.Model.chainCaps(),                                      // D173：降级链取与
-			// D307/D309：服务端能力同样取与；端点不认就不发那一项，免得首轮撞 400。
-			ServerCaps:   w.cfg.Model.chainServerCaps(),
-			TitleEnabled: w.cfg.titleEnabled(),   // D309：标题由模型顺带生成（键缺失 = 开）
-			ClockMode:    clockMode,              // D317：装配根显式传（app 零值 = off）
-			ModeTier:     ps.modeTier,            // MODE-1：默认工作档位（app 零值 = b）
-			ModeForm:     ps.modeForm,            // MODE-1：判据落位（app 零值 = resident）
-			ContextOff:   contextOff,             // context.disabled：键缺失 = 全开
-			ReadURL:      w.cfg.readURLEnabled(), // D310：本地抓不到正文时改由服务端读
-			// §5.17/D247：会话尾部指令（卡的 post_history_instructions）是否随每轮装配发出。
-			ApplyPostHistory: w.cfg.applyPostHistory(),
-			// §5.17/D294：世界书按关键词激活（缺省开；卡里写了触发词就是想让世界书生效）。
-			Lore: w.lore,
-			// D204：采样参数走原子快照——整链缺省 + 逐模型覆盖；设置窗保存后换掉整份即热生效。
-			Sampling:    w.cfg.Model.Sampling.toSampling(),
-			SamplingFor: w.samplingFor,
-		},
-	)
-	if err != nil {
-		return w.abort("%v", err)
+	// 每会话一份 Agent：model / think / 档位 / 上下文预算都是会话态，共用一份
+	// `/model` 会串台（多实例的实测结论）。这里只备好「每个会话都一样」的那份配置。
+	agentCfg := app.Config{
+		Model: w.cfg.Model.Name, Persona: ps.agent, MaxTurns: w.cfg.Limits.MaxTurns,
+		CompactThreshold: manage.Threshold, MaxContextTokens: w.maxContextBudget(), // D177：取小
+		Manage:          manage,                                                          // context.manage：三态与参数（新键优先，旧阈值退为别名）
+		ToolOutputChars: w.cfg.Limits.ToolOutputChars,                                    // tool_first 据此再压一档
+		Think:           w.cfg.Model.Think, ReasoningEffort: w.cfg.Model.ReasoningEffort, // D34 初值
+		EchoThinking: w.cfg.Model.EchoThinking == nil || *w.cfg.Model.EchoThinking, // D42：键缺失 = 回传
+		Caps:         w.cfg.Model.chainCaps(),                                      // D173：降级链取与
+		// D307/D309：服务端能力同样取与；端点不认就不发那一项，免得首轮撞 400。
+		ServerCaps:   w.cfg.Model.chainServerCaps(),
+		TitleEnabled: w.cfg.titleEnabled(),   // D309：标题由模型顺带生成（键缺失 = 开）
+		ClockMode:    clockMode,              // D317：装配根显式传（app 零值 = off）
+		ModeTier:     ps.modeTier,            // MODE-1：默认工作档位（app 零值 = b）
+		ModeForm:     ps.modeForm,            // MODE-1：判据落位（app 零值 = resident）
+		ContextOff:   contextOff,             // context.disabled：键缺失 = 全开
+		ReadURL:      w.cfg.readURLEnabled(), // D310：本地抓不到正文时改由服务端读
+		// §5.17/D247：会话尾部指令（卡的 post_history_instructions）是否随每轮装配发出。
+		ApplyPostHistory: w.cfg.applyPostHistory(),
+		// §5.17/D294：世界书按关键词激活（缺省开；卡里写了触发词就是想让世界书生效）。
+		Lore: w.lore,
+		// D204：采样参数走原子快照——整链缺省 + 逐模型覆盖；设置窗保存后换掉整份即热生效。
+		Sampling:    w.cfg.Model.Sampling.toSampling(),
+		SamplingFor: w.samplingFor,
 	}
-	w.agentPtr.Store(agent)                  // TUI 状态行回调读取（atomic，避免与构造竞争）
-	w.runner.Add(agent.ContextCompactTool()) // 装配期注册（agent 依赖 runner，反向补注册）
 
 	// 插件宿主（M4，§6.4）：面刷新先备好（host 与 session 互依，经闭包后绑定）。
 	w.stage("agent")
@@ -666,8 +658,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if ferr != nil {
 		return w.abort("%v", ferr)
 	}
-	w.sess, err = app.NewSession(ctx, w.sessionDeps(agent, ids, ps.sess, tc.confirmer,
-		filesUp, filesPurpose, filesTTL, w.version))
+	// 多实例外壳（MA1）：先立外壳再开第一个会话——「每个会话一份 Agent/Session」由它
+	// 统一造，启动这条与后来的 /switch、/new 走同一条路径（少一条路径就少一处不一致）。
+	w.sessHost = w.newSessionHost(sessionParts{
+		llm: gen, ids: ids, tools: auditedRunner, persona: ps.sess,
+		confirmer: tc.confirmer, filesUp: filesUp, filesPurpose: filesPurpose,
+		filesTTL: filesTTL, version: w.version, cfg: agentCfg,
+	})
+	w.sessHostPtr.Store(w.sessHost)
+	// 工具面里唯一那份 context_compact：真正干活的 Agent 由这一轮的会话决定
+	// （每会话一份 Agent，按名字注册会互相覆盖）。
+	w.runner.Add(w.sessHost.compactTool())
+	r0, err := w.sessHost.open(ctx, "") // 空 = 启动语义：恢复最近，没有就新建
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0 // 启动期 Ctrl+C：ctx 早于主循环创建，按取消干净收尾（不报错退出）
@@ -677,10 +679,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if ctx.Err() != nil {
 		return 0
 	}
-	w.sessPtr.Store(w.sess) // D80/§7.5：会话就绪后发布只读树视图（UI 侧分叉条数据面）
-	// 退出前把热路径攒下的值落盘（MODE-4 的切档 + CFGSC 的会话设置）：界面只攒待写值，
-	// 这里是最后一道保险。写失败也照常退出——收尾不该拦住进程结束。
-	defer w.flushHotState()
+	w.sess = r0.sess
 
 	// 插件宿主启动（发现 + 授权 + 连接，软启动：单插件失败只记状态）；
 	// 退出时优雅关闭（§6.4 #4）。OnChange 已在 Start 内把工具/动态命令同步到位。
@@ -704,6 +703,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if w.cfg.UI.Kind != "gui" {
 		w.finishStartup() // 没有首帧可等：进主循环前就是「能用了」
 	}
+	// 最后登记的 defer = 最先收：先停会话（取消在跑的轮次、等 goroutine 退出、落盘热值），
+	// 再关插件宿与前端。反过来收，可能在插件已经断开、窗口已经销毁之后还有一轮在跑。
+	defer w.sessHost.shutdown()
 	return w.mainLoop(ctx)
 }
 
@@ -745,19 +747,32 @@ func (w *wiring) reconcileAndReplay(ctx context.Context) {
 
 // sessionDeps Session 的装配参数（§7.3）：字面量收进来一处——run() 已在长度上限，
 // 新字段（如 D315 的 files 三件）在这里加，别再拉长 run。
-func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.PersonaComposer,
-	confirmer port.Confirmer, filesUp port.FileUploader, filesPurpose string, filesTTL time.Duration,
-	version string) app.SessionDeps {
+// newSessionAgent 造一份会话级 Agent。每会话一份是硬要求：model / think / 档位 /
+// 上下文预算都挂在 Agent 上，共享一份就是「A 切了模型，B 也跟着变」。
+func (w *wiring) newSessionAgent(p sessionParts, ui port.Presenter) (*app.Agent, error) {
+	return app.New(app.Deps{
+		LLM: p.llm, UI: ui, IDs: p.ids, Clock: systemClock{},
+		Tools: p.tools, Memory: w.memRoute, Blobs: w.blobs,
+		Characters: w.characters, // D294：世界书条目按会话绑的 slug 现取
+	}, p.cfg)
+}
+
+// sessionDeps Session 的装配参数（§7.3）：字面量收进来一处——run() 已在长度上限，
+// 新字段（如 D315 的 files 三件）在这里加，别再拉长 run。
+//
+// ui 逐实例传：事件盖 ID 的那层每会话一份（共用一份只能盖焦点会话的 ID，后台会话的
+// 增量会被认成别人的）。
+func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts) app.SessionDeps {
 	return app.SessionDeps{
 		Store:       w.store,
 		Agent:       agent,
-		IDs:         ids,
+		IDs:         p.ids,
 		Clock:       systemClock{},
-		Persona:     sessPersona,
-		Level:       w.lvl.Get, // D331：直接读活等级，改档后 /permission 报告立刻跟着变
+		Persona:     p.persona,
+		Level:       w.lvl.Get, // 部署默认档：只在会话还没裁决过自己的档位时兜底（D331）
 		SandboxPath: w.sandboxDir,
 		Perms:       permSettings{w: w},
-		Confirmer:   confirmer,
+		Confirmer:   p.confirmer,
 		Jobs:        w.jobs,
 		Delegate:    w.delegates,
 		Watches:     w.watcher,
@@ -766,7 +781,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		WatchCancel: watchCancel{w: w},
 		Log:         w.logFrom,
 		Ingestors:   []port.Ingestor{ingestfile.New(w.blobs), ingestclip.New(w.blobs), w.mic, w.pluginIngest()}, // 尾位 = 插件摄取器集合（内置优先，D356）
-		UI:          w.scopedUI,
+		UI:          ui,
 		Wake:        w.uiWake,
 		Memories:    memoryOpener{w: w},
 		MemoryState: w.memoryState, // D372：/context 头部与 /memory 无参读的来源状态
@@ -788,7 +803,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		ImportSourcesDir: filepath.Join(w.profileDir, "import-sources"),
 		TrashDir:         w.trashDir,
 		AuditPath:        filepath.Join(w.profileDir, "audit.log"),
-		Version:          version,
+		Version:          p.version,
 		Doctor:           healthProbe{w: w},
 		// 图错回写（MERMAID-2）：体检器只在需要时才解析，不占启动时间。
 		DiagramLint:      diagram.NewLinter(),
@@ -796,10 +811,10 @@ func (w *wiring) sessionDeps(agent *app.Agent, ids port.IDGen, sessPersona *app.
 		Characters:       w.characters,
 		CharacterAdmin:   w.characters,
 		CharacterOpts:    w.cfg.characterOptions(),
-		Blobs:            w.blobs,      // D315：上传时按引用取原文
-		Files:            filesUp,      // nil = 未接入，文档只走本地解析
-		FilesPurpose:     filesPurpose, // 空 = 不上传
-		FilesTTL:         filesTTL,     // 0 = 服务端不过期
+		Blobs:            w.blobs,        // D315：上传时按引用取原文
+		Files:            p.filesUp,      // nil = 未接入，文档只走本地解析
+		FilesPurpose:     p.filesPurpose, // 空 = 不上传
+		FilesTTL:         p.filesTTL,     // 0 = 服务端不过期
 	}
 }
 
@@ -813,64 +828,52 @@ func auditClient(w *wiring) string {
 	return w.cfg.UI.Kind
 }
 
+// uiSerial 输入与确认是否共用一路。
+//
+// 行式与 TUI：确认（`[y/N]`）读的是与输入同一条流/同一个通道，所以主循环在一轮跑着
+// 的时候不能去读下一行——否则用户的 "y" 会被当成一条新消息。GUI 的确认是弹层，回答
+// 不从输入通道来，因此可以在生成中继续取输入（多实例切焦点靠的就是这一点）。
+func (w *wiring) uiSerial() bool {
+	return w.cfg != nil && uiKindDefault(w.cfg.UI.Kind) != "gui"
+}
+
 // mainLoop 是 run() 的主输入循环。抽出来只搬循环本身：装配期登记的 defer 全部留在
 // run() 里，退出时的后进先出顺序（先停前端、再收后台观察者）才不会被打乱。
-
+//
+// 循环里不再有「跑一轮」：那一轮在会话执行槽自己的 goroutine 里跑（多实例），这里只
+// 负责取输入、分派、等退出。输入取用与轮次解耦之后，「A 正在跑，用户切到 B」才可能。
 func (w *wiring) mainLoop(ctx context.Context) int {
-	var replay string
+	// 输入这一侧单独一个可取消的 ctx：/quit 可能发生在主循环正阻塞等输入的时候，
+	// 置标志它看不见，得把等待打断（轮次用的是外层 ctx，不受这里影响）。
+	loopCtx, stopWaiting := context.WithCancel(ctx)
+	defer stopWaiting()
+	w.sessHost.armQuit(stopWaiting)
+	serial := w.uiSerial()
 	for {
-		var in port.UserInput
-		if replay != "" {
-			in = port.UserInput{Text: replay}
-			replay = ""
-		} else {
-			w.ui.Prompt()
-			var err error
-			in, err = w.ui.Next(ctx)
-			if err != nil {
-				if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
-					return 0 // 收尾换行由 ui.Close 后的 defer 统一处理
-				}
-				w.note(logging.LevelError, logging.UI, "log.ui.input_failed",
-					"log.act.exit", "err", err)
-				return 1
-			}
+		if serial {
+			// 行式前端（repl / TUI）的确认回答与普通输入共用一路：这一轮没跑完就去读
+			// 下一行，会把确认的 y 当成一条用户消息吃掉（工具因此被判成拒绝）。提示符
+			// 也一样等这一轮写完再打——打在一句话中间，读起来就是「> 回答」。
+			w.sessHost.waitIdle(loopCtx)
 		}
-		out, herr := func() (string, error) {
-			// 每轮独立 ctx（§10 取消语义）：TUI 的 Ctrl+C 经 SetInterrupt 取消本轮；
-			// repl 的 os.Interrupt 仍由外层 signal ctx 传导到本 ctx。
-			hctx, hcancel := context.WithCancel(ctx)
-			// 停止键：取消本轮的同时静音（D179：正在播报的回答不该继续念）。
-			w.ui.SetInterrupt(func() {
-				hcancel()
-				w.silence()
-			})
-			defer func() {
-				hcancel()
-				w.ui.SetInterrupt(nil)
-			}()
-			return w.sess.Handle(hctx, in)
-		}()
-		if out != "" {
-			w.ui.Say(out)
-		}
-		if errors.Is(herr, app.ErrQuit) {
-			return 0
-		}
-		// 停止键中断，而嘴边还有一句引导（D274）：不把这次中断当成「本轮出错」，直接拿这句
-		// 重新起一轮——用户按停止的意思是「先别跑这个，听我说这句话」，不是「我要走」。
-		if ctx.Err() == nil && w.sess.Stopped() {
-			if text, ok := w.sess.TakeSteer(); ok {
-				w.ui.Say(i18n.T("cmd.boot.steer_retry"))
-				replay = text
-				continue
-			}
-		}
-		if herr != nil {
-			_ = w.ui.Emit(ctx, port.ErrorEvent{Err: herr})
-			if ctx.Err() != nil {
+		w.ui.Prompt()
+		in, err := w.ui.Next(loopCtx)
+		if err != nil {
+			if w.sessHost.quitting() {
 				return 0
 			}
+			if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+				// 输入没有了，但排着队的活还要干完（一轮回答可能正跑着）：等它们收尾，
+				// 否则最后一句问了也白问。外部取消（Ctrl+C / 信号）时不等。
+				w.sessHost.waitIdle(ctx)
+				return 0 // 收尾换行由 ui.Close 后的 defer 统一处理
+			}
+			w.note(logging.LevelError, logging.UI, "log.ui.input_failed",
+				"log.act.exit", "err", err)
+			return 1
+		}
+		if err := w.sessHost.route(ctx, in); err != nil {
+			_ = w.ui.Emit(ctx, port.ErrorEvent{Err: err})
 		}
 	}
 }

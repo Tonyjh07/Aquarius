@@ -425,23 +425,25 @@ func providerSection(generic map[string]any, name string) map[string]any {
 }
 
 // cfgWriter 把 UI/命令面触发的 config 写回收拢为一处（S4a）：path 即当前 profile
-// 的 config.json，lvl 供 persistLevel 写回成功后同步活等级。
+// 的 config.json，lvl 供 persistLevel 写回成功后同步部署活档位。
 type cfgWriter struct {
 	path       string
 	lvl        *levelHolder
 	unattended *unattendedHolder
-	// defLevel 部署默认档（= config 里那个值，与活等级分开）：活等级会被会话级的
-	// 档位覆盖，而「新会话的默认档」「跟随默认」要读的始终是部署这一份。
+	// defLevel 部署默认档（= config 里那个值，与活档位分开）：活档位是「没有会话时的
+	// 兜底」，而「新会话的默认档」「跟随默认」要读的始终是部署这一份。
 	defLevel *levelHolder
 }
 
-// persistLevel 实现 /permission 写回 config（D22）：运行态**先**切，再写盘（D331）。
+// persistLevel 写回 config 的 permissions.level：部署默认档（D22）。
 //
-// 顺序反过来的话，运行中改档要等写盘回来才生效——而写盘在轮内可能根本轮不到
-// （命令通道只在轮次边界被读）。写完失败也只影响下次启动的缺省档，本进程已按新档
-// 判定；调用方据返回值把这一点说清楚。
+// 会话内的改档不走这里——档位是会话级设置的一项，落在会话文件里，活值由会话自己
+// 留着（app.Session.LevelNow）。这一条管的是「之后新建的会话继承哪一档」。
+//
+// 顺序是运行态**先**切、再写盘（D331）：写盘失败只影响下次启动的默认档，本进程
+// 已经按新值走；调用方据返回值把这一点说清楚。
 func (c *cfgWriter) persistLevel(l perm.Level) error {
-	c.lvl.Set(l) // 工具链的活等级（D22 执行接入）：先切，下一次判定立刻用新档
+	c.lvl.Set(l) // 部署活档位：没有会话时工具判定与界面兜底读它
 	if c.defLevel != nil {
 		c.defLevel.Set(l) // 部署默认档同步：之后新建的会话物化的就是新值
 	}
@@ -455,8 +457,8 @@ func (c *cfgWriter) persistLevel(l perm.Level) error {
 	})
 }
 
-// persistUnattended 实现 /unattended 与菜单/设置窗开关写回 config 的
-// permissions.unattended（D185 规则四）：成功后同步活开关，工具与提问路径即时生效。
+// persistUnattended 写回 config 的 permissions.unattended：部署默认开关（D185 规则四）。
+// 成功后同步部署活开关——会话自己的那份由会话级设置给（见 sessionHost.unattendedFor）。
 func (c *cfgWriter) persistUnattended(on bool) error {
 	if err := persistConfig(c.path, func(generic map[string]any) {
 		perms, _ := generic["permissions"].(map[string]any)

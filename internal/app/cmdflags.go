@@ -91,7 +91,13 @@ func lookupFlag(decls []flagDecl, tok string) (flagDecl, bool) {
 
 // joinArgs 把参数按单空格拼回正文并去掉首尾空白：命令面的文本参数一律这么拼
 // （「改 这个词」与「改 这个词 」是同一句话）。
-func joinArgs(args []string) string {
+func joinArgs(args []string) string { return JoinArgs(args) }
+
+// JoinArgs 把命令参数拼回一段文本（/new 的标题、/title 的标题）。
+//
+// 导出是为了让装配根也能拼：多实例下 `/new` 由宿主直接建会话（焦点那个会话还在跑，
+// 命令排不进它的队列），拼法只该有一份。
+func JoinArgs(args []string) string {
 	return strings.TrimSpace(strings.Join(args, " "))
 }
 

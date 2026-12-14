@@ -41,7 +41,9 @@ type Options struct {
 	// Confirmer 逐次确认；nil 且判定为 Ask 时执行报错（fail-closed，不静默放行）。
 	Confirmer port.Confirmer
 	// Level 当前权限等级（func 以支持 /permission 运行时切换）；nil = perm.DefaultLevel。
-	Level func() perm.Level
+	// 取 ctx 是因为档位是**会话级**设置：同一份 Runner 服务多个会话，判定要按「这一轮
+	// 属于谁」现取，读进程级活值会让 A 改档改到 B 头上。
+	Level func(ctx context.Context) perm.Level
 	// Overrides 放行策略例外（D280）；nil = 全按矩阵。优先级：例外 > 矩阵 > 缺省 ask。
 	Overrides func() perm.Overrides
 	// Permit 把一条「以后都允许」写进策略表并落审计（D282）：范围由本包按
@@ -94,7 +96,7 @@ type Runner struct {
 	// 回传的短名换回全名再查表。同一把 mu 保护；集合没变的轮次里重复计算结果一致。
 	aliases   map[string]string
 	conf      port.Confirmer
-	level     func() perm.Level
+	level     func(ctx context.Context) perm.Level
 	overrides func() perm.Overrides
 	permit    func(perm.Override, port.ConfirmRequest)
 	sensitive []string
@@ -147,7 +149,7 @@ func New(opts Options) *Runner {
 		r.pinned = append([]string(nil), toolsearch.DefaultPinned...)
 	}
 	if r.level == nil {
-		r.level = func() perm.Level { return perm.DefaultLevel }
+		r.level = func(context.Context) perm.Level { return perm.DefaultLevel }
 	}
 	for _, t := range opts.Tools {
 		r.Add(t)
@@ -733,9 +735,9 @@ func specDeclaresTimeout(spec tool.Spec) bool {
 	return ok
 }
 
-// decide 权限判定：按当前权限档判（/permission 切换后即刻生效）。
+// decide 权限判定：按这一轮的权限档判（/permission 切换后即刻生效）。
 func (r *Runner) decide(ctx context.Context, t port.Tool, call tool.Call) (perm.Decision, string, perm.Op, bool) {
-	return r.decideAt(ctx, t, call, r.level())
+	return r.decideAt(ctx, t, call, r.level(ctx))
 }
 
 // persistAllow 把「以后都允许」交给装配根（D282）：范围由 perm.AutoAllow 算——执行类

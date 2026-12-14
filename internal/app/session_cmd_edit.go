@@ -393,11 +393,21 @@ func countAttachmentParts(parts []conversation.Part) int {
 // 前缀命中多个时报歧义（会话列表按时间降序，命中序确定）。
 // 匹配策略与任务/观察器/节点共用 port.MatchPrefix（§2.1），这里只负责中文措辞。
 func (s *Session) resolveConversation(ctx context.Context, arg string) (conversation.ID, error) {
+	return ResolveConversationID(ctx, s.store, s.cur.ID, arg)
+}
+
+// ResolveConversationID 按唯一前缀解析会话 ID（空参 = current）。
+//
+// 抽成包级函数是为了让装配根也能解析：多实例下「切到哪个会话」由宿主发起，而它手里
+// 恰恰没有任何 Session（正是要去打开那一个）。前缀规则只该有一份——解析在命令里和在
+// 宿主里给出不同答案，是最难查的那类错。
+func ResolveConversationID(ctx context.Context, store port.ConversationStore,
+	current conversation.ID, arg string) (conversation.ID, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
-		return s.cur.ID, nil
+		return current, nil
 	}
-	list, err := s.store.List(ctx)
+	list, err := store.List(ctx)
 	if err != nil {
 		return "", wrapSession("err.list_conversations", err)
 	}

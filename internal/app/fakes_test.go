@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -206,22 +207,21 @@ func (c fixedClock) Now() time.Time { return c.t }
 
 // seqCounter 测试内全局递增计数器：模拟真实 ULID 的进程级唯一
 // （不同 IDGen 实例、不同"进程重启"间也不重复）。
-var seqCounter int
+//
+// 原子：并行的用例共用这一个计数器（-race 抓过普通 int 的读写竞争）。
+var seqCounter atomic.Int64
 
 // seqIDs 递增 ID 生成器。
 type seqIDs struct{}
 
 func (g *seqIDs) ConversationID() conversation.ID {
-	seqCounter++
-	return conversation.ID(fmt.Sprintf("C%d", seqCounter))
+	return conversation.ID(fmt.Sprintf("C%d", seqCounter.Add(1)))
 }
 func (g *seqIDs) MessageID() conversation.MessageID {
-	seqCounter++
-	return conversation.MessageID(fmt.Sprintf("M%d", seqCounter))
+	return conversation.MessageID(fmt.Sprintf("M%d", seqCounter.Add(1)))
 }
 func (g *seqIDs) CallID() tool.CallID {
-	seqCounter++
-	return tool.CallID(fmt.Sprintf("K%d", seqCounter))
+	return tool.CallID(fmt.Sprintf("K%d", seqCounter.Add(1)))
 }
 
 // ulidIDs 与 domain 同源的 ULID 生成器（golden 回放用：ID 恒 26 字符、无前缀特例，

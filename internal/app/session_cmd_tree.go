@@ -142,10 +142,7 @@ func (s *Session) execSwitch(ctx context.Context, cmd port.Command) (string, err
 		s.adopt(next)
 	}
 	// 清屏后回放目标会话可见历史（目标即当前时等价重载，D75）。
-	if err := s.emitClear(ctx); err != nil {
-		return "", err
-	}
-	if _, err := s.replayHistory(ctx, "replay.verb.switched"); err != nil {
+	if err := s.Reopen(ctx); err != nil {
 		return "", err
 	}
 	if note := s.dropPendingNote(); note != "" { // D272：切走即丢，留一行提示

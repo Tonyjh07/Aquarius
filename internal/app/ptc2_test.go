@@ -123,7 +123,7 @@ func TestPTC2UnattendedScriptCalls(t *testing.T) {
 		Tools: []port.Tool{&writingTool{}, echo},
 		PTC:   true,
 		// 外层 run_code 放行（脚本照常跑），脚本内的工具调用交给无人值守拦截。
-		Confirmer: allowRunCode{inner: decorate.Unattended(&scriptConfirmer{t: t}, func() bool { return true })},
+		Confirmer: allowRunCode{inner: decorate.Unattended(&scriptConfirmer{t: t}, func(context.Context) bool { return true })},
 	})
 	r.Add(starlarkrun.New(starlarkrun.Deps{
 		Inner: r,

@@ -9,6 +9,8 @@ package boot
 // 装配段里靠「跑一次真程序」验证。
 
 import (
+	"context"
+
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -32,7 +34,7 @@ type toolChannels struct {
 //
 // ui 为 nil（测试/无交互装配）时用户面留空：模型链在关闭态下 fail-closed 报错，
 // 而不是静默放行。
-func toolChannelsFor(ui uiFrontend, unattendedOn func() bool,
+func toolChannelsFor(ui uiFrontend, unattendedOn func(context.Context) bool,
 	wrap func(port.Confirmer) port.Confirmer) toolChannels {
 	var confirmer port.Confirmer
 	var asker port.Asker

@@ -9,22 +9,17 @@ import (
 // 只有一两处，但每个都带着「nil 时这条命令报什么错」的隐含契约。收成接口后，
 // 判断变成 `if s.x == nil` 一处、实现由装配根一次性提供，而不是散在每条命令里。
 
-// PermissionSettings 权限面（`/permission` 与 `/unattended`，D22/D185）。
-// 两项合成一个接口：这两项写的是同一段 config（`permissions`），改的是同一条执行链，
-// 拆开只会让装配根把同一个 cfgWriter 适配两遍。
+// PermissionSettings 权限面的**部署级**写回：改的是 config 里 `permissions` 那一段，
+// 影响的是「之后新建的会话继承什么」。
+//
+// 会话级的那一半不在这个接口上：档位与无人值守都是会话设置的一项，生效值由 Session
+// 自己留着（applyResolved → s.eff，读取见 LevelNow / UnattendedNow）。接口留着是因为
+// 它是「权限面已接线」的标志（两个命令在没接线时报错），也留了部署那一层的落点。
 type PermissionSettings interface {
-	// Unattended 无人值守当前是否开着。未接线时由调用方按「关」处理，
-	// 所以这里不设「没接线」的第三态。
-	Unattended() bool
-	// PersistUnattended 把开关写回 config；成功后由实现方同步活开关。
+	// PersistUnattended 把开关写回 config（新的部署默认值）。
 	PersistUnattended(on bool) error
-	// PersistLevel 把权限等级写回 config；成功后由实现方同步活等级。
+	// PersistLevel 把权限等级写回 config（新的部署默认档）。
 	PersistLevel(level perm.Level) error
-	// SetLiveLevel 只切活等级、不写 config（CFGSC：会话级改档走这条）。
-	// 与 PersistLevel 的分工就是「这一层是不是部署级」。
-	SetLiveLevel(level perm.Level)
-	// SetLiveUnattended 同上，只切活开关。
-	SetLiveUnattended(on bool)
 }
 
 // SessionAudit 会话级设置的留痕（CFGSC）：kind=session，一行一个字段。

@@ -24,7 +24,7 @@ func ptcFixture(t *testing.T, denyTool string, lim Limits) (*toolrun.Runner, *co
 	c := &countConf{denyTool: denyTool}
 	r := toolrun.New(toolrun.Options{
 		Confirmer: c,
-		Level:     func() perm.Level { return perm.DefaultLevel },
+		Level:     func(context.Context) perm.Level { return perm.DefaultLevel },
 		Tools: []port.Tool{
 			stubFromSpec(tool.Spec{
 				Name:        "writer",

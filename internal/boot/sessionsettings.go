@@ -8,7 +8,6 @@ package boot
 //   - 留痕（`Audit`）：kind=session，一行一个字段。
 
 import (
-	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -99,18 +98,6 @@ func (w *wiring) actorAttribution() (string, string) {
 		client = w.cfg.UI.Kind
 	}
 	return auditActor, client
-}
-
-// flushHotState 退出收尾：把热路径攒下的值落进会话文件——MODE-4 的工作档位与 CFGSC 的
-// 会话级设置都只攒待写值，等轮末或退出时才写。两件事一起收，是因为它们同源（界面改了
-// 运行态、落盘交给会话 goroutine），漏掉任何一件都会让「改完就退出」丢设置。
-func (w *wiring) flushHotState() {
-	if w.sess == nil {
-		return
-	}
-	ctx := context.Background()
-	_ = w.sess.FlushMode(ctx)
-	_ = w.sess.FlushSettings(ctx)
 }
 
 // ── 设置窗「本会话」页（CFGSC 的界面那一半） ───────────────────────────────

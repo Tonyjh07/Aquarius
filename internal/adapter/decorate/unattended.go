@@ -10,7 +10,8 @@ package decorate
 //   - **不抢占交互面**——不开窗、不闪、不进输入栏，纯粹是一个同步返回。
 //
 // 开关是**热态**：`on` 每次调用现问，所以 `/unattended on|off`、菜单勾选、设置窗开关
-// 都即时生效，不需要重启也不需要重新包一层。
+// 都即时生效，不需要重启也不需要重新包一层。`on` 收 ctx 是因为开关是**会话级**的：
+// 同一份装饰器罩着所有会话，开没开要按这一轮属于谁判。
 
 import (
 	"context"
@@ -32,13 +33,13 @@ var errNoConfirmer = errors.New("decorate: no confirmer is configured")
 // unattendedConfirmer 确认端口的无人值守装饰器；on == nil 视为关闭。
 type unattendedConfirmer struct {
 	inner port.Confirmer
-	on    func() bool
+	on    func(context.Context) bool
 }
 
 // Unattended 包装确认器：开启时立即返回「拒绝 + 原因」，不调内层、不留等待；
 // 关闭时原样透传。ctx 取消优先于开关判定——用户中断的轮次不该变成一次「拒绝」
 // 结论（toolrun 会把 ctx 取消归类为取消）。
-func Unattended(inner port.Confirmer, on func() bool) port.Confirmer {
+func Unattended(inner port.Confirmer, on func(context.Context) bool) port.Confirmer {
 	return unattendedConfirmer{inner: inner, on: on}
 }
 
@@ -46,7 +47,7 @@ func (u unattendedConfirmer) Confirm(ctx context.Context, req port.ConfirmReques
 	if err := ctx.Err(); err != nil {
 		return port.ConfirmAnswer{}, err
 	}
-	if u.on != nil && u.on() {
+	if u.on != nil && u.on(ctx) {
 		return port.ConfirmAnswer{Allow: false, Reason: UnattendedReason}, nil
 	}
 	if u.inner == nil {
@@ -58,13 +59,13 @@ func (u unattendedConfirmer) Confirm(ctx context.Context, req port.ConfirmReques
 // unattendedAsker 提问端口的无人值守装饰器（规则六）。
 type unattendedAsker struct {
 	inner port.Asker
-	on    func() bool
+	on    func(context.Context) bool
 }
 
 // UnattendedAsker 包装提问通道：开启时立即回填 `Away`（没人可问是事实，不是用户
 // 选了「你自己看着办」——与 `Dismissed` 分开，回填模型的话术也不同）；关闭时透传。
 // 提问同样不能把无人值守的轮次卡死在面板上，所以该装饰器与确认器同款热态。
-func UnattendedAsker(inner port.Asker, on func() bool) port.Asker {
+func UnattendedAsker(inner port.Asker, on func(context.Context) bool) port.Asker {
 	return unattendedAsker{inner: inner, on: on}
 }
 
@@ -72,7 +73,7 @@ func (u unattendedAsker) Ask(ctx context.Context, req port.AskRequest) (port.Ask
 	if err := ctx.Err(); err != nil {
 		return port.AskAnswer{}, err
 	}
-	if u.on != nil && u.on() {
+	if u.on != nil && u.on(ctx) {
 		return port.AskAnswer{Away: true}, nil
 	}
 	if u.inner == nil {

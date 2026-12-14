@@ -355,6 +355,10 @@ type Session struct {
 	settingsLive atomic.Pointer[conversation.Settings]
 	// pendingSettings 界面热路径改设置后的待落盘值；排空点同 pendingMode。
 	pendingSettings atomic.Pointer[conversation.Settings]
+	// eff 最近一次裁决出的生效值（CFGSC）。权限档与无人值守要在这里留一份：它们是
+	// **本会话**的活值，工具判定与确认链按「这一轮属于谁」读它——读进程级的那一份，
+	// 两个会话各改一档就会互相盖掉。
+	eff atomic.Pointer[EffectiveSettings]
 	// audit 会话级设置的留痕面（kind=session）；nil = 不记（测试与最小装配）。
 	// actor/client 是留痕里的「谁改的、从哪个端改的」——权限下放之后，这两个字段是
 	// 「这个会话为什么放行得比别人宽」能不能查到的最后一步。
@@ -603,20 +607,51 @@ func (s *Session) restoreOrCreate(ctx context.Context) error {
 
 // newConversation 建会话：Root + persona 首节点（system 角色，D20），Head 落在 persona。
 func (s *Session) newConversation(title string) (*conversation.Conversation, error) {
-	c := conversation.New(s.ids.ConversationID(), title)
+	return NewConversation(NewConversationDeps{
+		IDs:      s.ids,
+		Clock:    s.clock,
+		Persona:  s.persona,
+		Settings: s.settingsNow(), // CFGSC：物化的那一份（建会话时的 profile 值）
+		Title:    title,
+	})
+}
+
+// NewConversationDeps 建会话需要的全部输入。刻意逐项要，不从 Session 取：多实例下
+// 「开着 A 再新建 B」由宿主发起，而此时没有任何实例代表 B。
+type NewConversationDeps struct {
+	IDs     port.IDGen
+	Clock   port.Clock
+	Persona *PersonaComposer
+	// Settings 物化进新会话的会话级设置（空 = 全部跟随默认）。
+	Settings conversation.Settings
+	Title    string
+}
+
+// NewConversation 建一个空会话：Root + persona 首节点，Head 落在 persona。
+//
+// 建好**还没落盘**——先 Save 再 adopt 是调用方的次序（写完才让界面看见一个磁盘上
+// 不存在的会话）。
+func NewConversation(d NewConversationDeps) (*conversation.Conversation, error) {
+	if strings.TrimSpace(d.Title) == "" {
+		d.Title = defaultTitle() // 空标题 = 没命名（/new 不带参数时的口径）
+	}
+	if d.Persona == nil { // nil = 空规格默认人格（与 newSession 同一条缺省）
+		d.Persona = NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, nil)
+	}
+	c := conversation.New(d.IDs.ConversationID(), d.Title)
 	// CFGSC：把 profile 的那几项**物化**拷进来，之后不随 profile 变动。改 profile 只影响
 	// 新会话、正在跑的一个都不动——这是「不要静默影响别人的会话」的唯一自洽解。
-	c.Settings = s.settingsNow().Clone()
-	prompt, _ := s.persona.Compose() // D144/S7：人格模块树展开（@env.date = 会话创建当天）
+	c.Settings = d.Settings.Clone()
+	prompt, _ := d.Persona.Compose() // D144/S7：人格模块树展开（@env.date = 会话创建当天）
 	if strings.TrimSpace(prompt) == "" {
 		prompt = defaultSystem
 	}
 	persona := conversation.Message{
-		ID:        s.ids.MessageID(),
+		ID:        d.IDs.MessageID(),
 		Parent:    conversation.MessageID(c.ID),
 		Role:      conversation.RoleSystem,
 		Content:   []conversation.Part{{Kind: conversation.PartText, Text: prompt}},
-		CreatedAt: s.clock.Now(),
+		CreatedAt: d.Clock.Now(),
 	}
 	if err := c.AppendCommitted(persona); err != nil {
 		return nil, wrapSession("session.err.persona", err)
@@ -648,6 +683,20 @@ func (s *Session) ReplayHistory(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	return s.replayHistory(ctx, "replay.verb.restored")
+}
+
+// Reopen 把当前会话重新铺到屏幕上：清屏 + 按「切过来」回放（D75）。
+//
+// /switch 与装配根共用一份：多实例下换焦点由宿主发起，它没有命令面可走，但屏幕的
+// 换法必须与 /switch 逐字一致（先清后回放，否则上一个会话的内容会垫在下面）。
+func (s *Session) Reopen(ctx context.Context) error {
+	if err := s.emitClear(ctx); err != nil {
+		return err
+	}
+	if _, err := s.replayHistory(ctx, "replay.verb.switched"); err != nil {
+		return err
+	}
+	return nil
 }
 
 // replayHistory 回放当前会话的可见历史（D40/§7.4 规则：水位 → Head，persona 不回放），
@@ -911,8 +960,15 @@ func (s *Session) cancelWatchersFor(id conversation.ID) {
 	}
 }
 
-// levelNow 当前权限档（读装配根持有的活值，D331）。
+// levelNow 当前会话的权限档（读本会话最近一次裁决的生效值，D331）。
+//
+// 退回 levelFn（装配根的部署默认档）只在还没裁决过的时候发生——比如刚构造、设置尚未
+// 应用。工具判定那一侧另有入口：装配根按 ctx 里的会话 ID 找同一个值（见 boot 的
+// levelFor），两处读到的是同一份。
 func (s *Session) levelNow() perm.Level {
+	if p := s.eff.Load(); p != nil && p.Permission != "" {
+		return p.Permission
+	}
 	if s.levelFn == nil {
 		return perm.DefaultLevel
 	}
@@ -920,6 +976,17 @@ func (s *Session) levelNow() perm.Level {
 		return lv
 	}
 	return perm.DefaultLevel
+}
+
+// LevelNow 当前会话的权限档（装配根按会话派发判定时读它）。
+func (s *Session) LevelNow() perm.Level { return s.levelNow() }
+
+// UnattendedNow 当前会话是否无人值守（装配根罩确认链时读它）。
+func (s *Session) UnattendedNow() bool {
+	if p := s.eff.Load(); p != nil {
+		return p.Unattended
+	}
+	return false
 }
 
 // execCommand 命令分发（§7.3）：静态注册表 → 动态命令 → 未知。

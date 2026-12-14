@@ -574,13 +574,15 @@ func (w *wiring) applyDisabled() {
 // 模型面消失、/memory 从命令清单与分派里消失。记忆交还后原样回来，不需要重启。
 func (w *wiring) syncMemorySurfaces() {
 	w.applyDisabled()
-	if w.sess != nil {
-		var hidden []string
-		// 只藏 /memory 编辑器：关闭模型面（off）时用户的整理入口要留着（D372 决策 4）。
-		if w.memRoute != nil && w.memRoute.EditorHidden() {
-			hidden = []string{"memory"}
-		}
-		w.sess.SetHiddenCommands(hidden)
+	var hidden []string
+	// 只藏 /memory 编辑器：关闭模型面（off）时用户的整理入口要留着（D372 决策 4）。
+	if w.memRoute != nil && w.memRoute.EditorHidden() {
+		hidden = []string{"memory"}
+	}
+	// 交给外壳：它替每一个活着的会话换（新建的会话也按这份设，否则 /new 之后
+	// 刚藏起来的命令又回来了）。
+	if h := w.sessHostPtr.Load(); h != nil {
+		h.setHidden(hidden)
 	}
 	w.toolsRev.Add(1)
 }

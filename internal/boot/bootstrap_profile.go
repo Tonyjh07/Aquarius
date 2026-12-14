@@ -235,8 +235,8 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 			return err
 		}
 	}
-	// 权限等级活状态（D22 执行接入）：persistLevel 先切这里再落盘（D331），ToolRunner 与
-	// 命令面报告都经 func 读这一处——不再另存一份，免得改档后两处不一致。
+	// 权限等级活状态（D22）：部署那一档。工具判定按会话取（会话自己留着生效值，见
+	// boot.levelFor），这一份是「没有会话时的兜底」与界面未接线时的显示值。
 	// atomic 存取（审查修复）：TUI 状态行在事件循环 goroutine 读、/permission 在主
 	// goroutine 写——D33 之后"单 goroutine"前提不再成立。
 	w.lvl = newLevelHolder(level)
@@ -247,7 +247,7 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 	}
 	w.policy = newPolicyHolder(overrides)
 	w.unattended = newUnattendedHolder(cfg.Permissions.Unattended)
-	// 部署默认档单独一份（CFGSC）：活等级会被会话覆盖，用它当新会话的初值会把
+	// 部署默认档单独一份（CFGSC）：活档位会被会话覆盖，用它当新会话的初值会把
 	// 「上一个会话选的档」静默带进下一个会话。
 	w.defLevel = newLevelHolder(level)
 	w.persist = &cfgWriter{path: cfgPath, lvl: w.lvl, unattended: w.unattended, defLevel: w.defLevel}

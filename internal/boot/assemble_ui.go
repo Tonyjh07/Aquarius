@@ -75,8 +75,8 @@ func (w *wiring) previewVoice(req port.SpeechRequest) error {
 // 运行态（等级活槽与 Agent 访问器，同状态行规则）。
 func (w *wiring) settingsSnapshot() uigui.SettingsSnapshot {
 	s := readTextSettings(w.cfgPath)
-	s.Permission = w.lvl.Get().String()
-	s.Unattended = w.unattended.Get()
+	s.Permission = w.focusLevel().String()
+	s.Unattended = w.focusUnattended()
 	if agent := w.agentPtr.Load(); agent != nil {
 		s.Model = agent.CurrentModel()
 		s.Think = agent.ThinkOn()
@@ -162,9 +162,9 @@ func (w *wiring) uiStatus() uigui.Status {
 	}
 	st := uigui.Status{
 		Model:      agent.CurrentModel(),
-		Level:      w.lvl.Get().String(),
+		Level:      w.focusLevel().String(),
 		Effort:     agent.CurrentEffort(), // D34：effort 档位（off 时为空）
-		Unattended: w.unattended.Get(),    // D185：状态行常驻标记 + 菜单勾选源
+		Unattended: w.focusUnattended(),   // D185：状态行常驻标记 + 菜单勾选源
 		// D82：logo 事实卡（§15.1/S1-1g）——D110 起为真实 profile 名，
 		// 会话事实取 app 侧发布快照（无锁原子读，§15.5 同规则）。
 		Profile: w.profileName,
@@ -254,9 +254,9 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 				if agent := w.agentPtr.Load(); agent != nil {
 					return uitui.Status{
 						Model:      agent.CurrentModel(),
-						Level:      w.lvl.Get().String(),
+						Level:      w.focusLevel().String(),
 						Effort:     agent.CurrentEffort(), // D34：effort 档位（off 时为空）
-						Unattended: w.unattended.Get(),    // D185：状态行常驻标记
+						Unattended: w.focusUnattended(),   // D185：状态行常驻标记
 					}
 				}
 				return uitui.Status{}

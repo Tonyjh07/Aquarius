@@ -72,8 +72,8 @@ func (s *Session) execUnattended(ctx context.Context, args []string) (string, er
 	return i18n.T("session.unattended.on"), nil
 }
 
-// unattendedOn 无人值守当前是否开着；未接线 = 关（与装饰器同规则）。
-func (s *Session) unattendedOn() bool { return s.perms != nil && s.perms.Unattended() }
+// unattendedOn 无人值守当前是否开着（本会话的生效值；未裁决过 = 关，与装饰器同规则）。
+func (s *Session) unattendedOn() bool { return s.UnattendedNow() }
 
 // onOff 布尔的短写（命令回执用；两种语言各一份，见 i18n 的 common.on / common.off）。
 func onOff(on bool) string {
