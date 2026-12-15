@@ -7,6 +7,7 @@ package uiapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -861,6 +862,34 @@ type Status struct {
 	Unattended bool              // D185：无人值守开（状态行常驻标记；回来才明白为何一串「已拒绝」）
 	Profile    string            // D82：当前 profile 名（D110 起装配根传真值）
 	Facts      port.SessionFacts // D82：会话展示事实（零值 = 未就绪，事实卡回退启动提示）
+}
+
+// UpdateManager 关于页的版本检查数据面（消费方定义；装配根实现）。
+//
+// 方法只有一条且**会阻塞**：调用方在自己的 goroutine 里调，结果再回投帧循环（与设置窗
+// 存储页的扫描同一套规矩，帧循环不碰网络）。并发安全由实现负责——点按钮与启动检查可能
+// 同时进来。
+type UpdateManager interface {
+	// Check 查一次发布源。force=false 时实现可按自己的缓存周期决定要不要真联网。
+	Check(ctx context.Context, force bool) (UpdateState, error)
+}
+
+// UpdateState 一次版本检查的结果（字段都是给人看的）。
+type UpdateState struct {
+	// Current 当前构建的版本号；开发构建为 `dev`。
+	Current string
+	// Latest 发布源报的最新版本号；空 = 还没查到过。
+	Latest string
+	// CheckedAt 这份结果的时间（缓存命中时是上次成功的时间）。
+	CheckedAt time.Time
+	// Available Latest 比 Current 新。
+	Available bool
+	// Notes 发布说明（可空）。
+	Notes string
+	// URL 查看或下载地址（可空）。
+	URL string
+	// Dev 当前构建是开发构建：不检查、不提示。
+	Dev bool
 }
 
 // WelcomeManager 欢迎窗数据面（消费方定义；装配根实现）。

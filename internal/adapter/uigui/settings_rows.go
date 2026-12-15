@@ -259,6 +259,8 @@ const (
 	// 关于页：版本、运行环境、项目主页与版权，只展示不写配置（D208）。
 	rowAboutHero      // 图标 + 名字 + 一句话（不落卡）
 	rowAboutVersion   // 构建版本
+	rowAboutUpdate    // 版本检查（结果 + 检查按钮）
+	rowAboutPlugins   // 内嵌插件警告（只在带插件的构建里出现）
 	rowAboutRuntime   // 运行环境（平台 · Go 版本）
 	rowAboutProject   // 项目主页（链接全文 + 打开 / 复制链接）
 	rowAboutCopyright // 版权

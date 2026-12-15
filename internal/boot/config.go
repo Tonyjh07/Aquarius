@@ -64,6 +64,8 @@ type fileConfig struct {
 	Decide decideConfig `json:"decide"`
 	// Title 会话标题由模型顺带生成（D309）。
 	Title titleConfig `json:"title"`
+	// Update 版本检查（UPDATE）：`enabled` 键缺失 = 开；`endpoint` 换发布源（镜像或内网）。
+	Update updateConfig `json:"update"`
 	// MCPServers MCP server 声明（D30/D31，M4 启用；校验见 plugin.MCPServer.Validate）。
 	MCPServers map[string]plugin.MCPServer `json:"mcpServers"`
 	// Plugins 启停与授权状态（D31，config 与 plugin.json 两种发现源共用）。
@@ -80,6 +82,29 @@ type titleConfig struct {
 // titleEnabled 会话标题开关（D309）：键缺失 = 开。
 func (c *fileConfig) titleEnabled() bool {
 	return c.Title.Enabled == nil || *c.Title.Enabled
+}
+
+// updateConfig 版本检查（UPDATE）。
+//
+// `enabled` 键缺失 = 开：版本提示的价值恰在于「用户不知道有没有新版」，默认关掉就等于
+// 没有这项能力；不想让它联网的人显式写 false。`endpoint` 是清单地址，换镜像或内网源
+// 只改这一处，代码不必动。
+type updateConfig struct {
+	Enabled  *bool  `json:"enabled,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"`
+}
+
+// updateEnabled 版本检查开关：键缺失 = 开。
+func (c *fileConfig) updateEnabled() bool {
+	return c.Update.Enabled == nil || *c.Update.Enabled
+}
+
+// updateEndpoint 清单地址：空 = 内置缺省（项目 Releases 上的 latest.json）。
+func (c *fileConfig) updateEndpoint() string {
+	if s := strings.TrimSpace(c.Update.Endpoint); s != "" {
+		return s
+	}
+	return defaultUpdateEndpoint
 }
 
 // clockConfig Agent 时间感知（D317）：mode 词表 off | live | tree，键缺失 = live。

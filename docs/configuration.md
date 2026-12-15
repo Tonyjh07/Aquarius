@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-15 @ 1832617 -->
+<!-- docs-sync: 2026-12-15 @ 1d62291 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -740,6 +740,31 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
   `unsupported_server_caps`，此后不再发——不必自己去关这个开关。
 - 拿到后收拾成一行的规则：去首尾引号与换行、超过 24 字截断。
 
+### update（版本检查）
+
+不写这一段就是开。启动后与打开设置窗「关于」页时会向发布源取一份版本清单，只做提示、
+不下载、不替换。清单是一次 GET，不上传任何本机信息。
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `update.enabled` | bool | `true` | 关掉后在启动与关于页都不联网，「关于」页显示「本构建没有接版本检查」 |
+| `update.endpoint` | string | 项目 Releases 的 `latest.json` | 清单地址。换镜像、内网源或测试桩只改这一处 |
+
+- **清单形状**（一个静态 JSON）：
+
+  ```json
+  { "version": "v1.6.0", "published": "2026-12-15T10:00:00Z", "notes": "…", "url": "…" }
+  ```
+
+  只有 `version` 是必需的（语义版本，允许 `v` 前缀）；缺了它这份清单视为无效。
+- **24 小时一次**：成功的结果落在 profile 的 `update.json` 里，24 小时内不再联网；点「检查更新」
+  才强制重查。版本号变了（换了构建）缓存自动作废。
+- **开发构建不联网**：`-version` 是 `dev` 时完全不查，关于页也明说「开发构建，不检查新版本」。
+- **失败静默**：启动时查不到什么都不说；关于页里手动查失败会就地报原因，并保留上次成功的结论。
+- **内嵌插件的构建会提示**：Tier-1 插件是编译进二进制的，换一个程序文件等于换掉插件集合。
+  关于页在有插件时列出它们并提示「更新要重新构建才能保留」——这条在自动更新（U2）落地时会
+  变成硬拦截：带插件的构建不做一键替换。
+
 ### web.read_url（服务端读链接）
 
 不写这一段就是开。开了之后，`web_fetch` 抓到的是「壳子」（正文不到 200 字，典型是反爬页、纯前端
@@ -1017,6 +1042,7 @@ profile 配置 `<data>/profiles/default/config.json`：
   "characters": { "prefer_system_prompt": false, "apply_post_history": true,
                   "inject_constant_book": true, "inject_examples": true },
   "title": { "enabled": true },
+  "update": { "enabled": true },
   "backup": { "keep": 3 },
   "input": { "language": "auto" },
   "audio": { "asr": {}, "tts": {}, "vad": { "enabled": true } },

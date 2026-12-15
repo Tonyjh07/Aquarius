@@ -4,10 +4,12 @@ package uigui
 // （打开走平台、复制走剪贴板）、失败反馈与图标加载。全走无窗口路径（§15.5）。
 
 import (
+	"context"
 	"errors"
 	"image"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/input"
 	"gioui.org/layout"
@@ -48,7 +50,7 @@ func TestAboutPageRows(t *testing.T) {
 	if rows[0].kind != rowTitle || rows[0].text != pageName(pageAbout) {
 		t.Fatalf("首行 = %+v, want 页标题「关于」", rows[0])
 	}
-	want := []rowKind{rowTitle, rowAboutHero, rowSection, rowAboutVersion, rowAboutRuntime,
+	want := []rowKind{rowTitle, rowAboutHero, rowSection, rowAboutVersion, rowAboutUpdate, rowAboutRuntime,
 		rowSection, rowAboutProject, rowSection, rowAboutCopyright, rowAboutLicense, rowAboutNote}
 	if len(rows) != len(want) {
 		t.Fatalf("行数 = %d, want %d（%+v）", len(rows), len(want), rows)
@@ -81,7 +83,7 @@ func TestAboutPageRows(t *testing.T) {
 			t.Errorf("行型 %v 不应落卡", k)
 		}
 	}
-	for _, k := range []rowKind{rowAboutVersion, rowAboutRuntime, rowAboutProject, rowAboutCopyright, rowAboutLicense} {
+	for _, k := range []rowKind{rowAboutVersion, rowAboutUpdate, rowAboutRuntime, rowAboutProject, rowAboutCopyright, rowAboutLicense} {
 		if !rowInCard(k) {
 			t.Errorf("行型 %v 应落卡", k)
 		}
@@ -218,5 +220,138 @@ func TestAboutPageHasNoEditors(t *testing.T) {
 	_, f := aboutPageUI(t, "v0.1.0")
 	if ed := (aboutPage{}).FirstEditor(f); ed != nil {
 		t.Fatal("关于页不应有编辑档（开窗不抢焦点）")
+	}
+}
+
+// fakeUpdate 版本检查的测试替身：按设定返回一次结果，并记下调用次数与 force。
+type fakeUpdate struct {
+	st    UpdateState
+	err   error
+	calls int
+	force bool
+}
+
+func (f *fakeUpdate) Check(_ context.Context, force bool) (UpdateState, error) {
+	f.calls++
+	f.force = force
+	return f.st, f.err
+}
+
+// aboutUpdateUI 装一个带版本检查数据面的关于页表单。
+func aboutUpdateUI(t *testing.T, mgr UpdateManager, plugins []string) (*UI, *settingsForm) {
+	t.Helper()
+	u := newHeadless(t, Options{Version: "v1.6.0", Update: mgr, BuildPlugins: plugins})
+	f := newSettingsForm(u)
+	f.page = pageAbout
+	return u, f
+}
+
+// waitUpdate 等后台那趟回来（回投留在通道里，交给 drain 认领）。
+func waitUpdate(t *testing.T, f *settingsForm) {
+	t.Helper()
+	select {
+	case out := <-f.upd.res:
+		f.upd.res <- out
+	case <-time.After(2 * time.Second):
+		t.Fatal("版本检查没回来")
+	}
+}
+
+// TestAboutUpdateEnterUsesCache 进入本页只会顺手看一眼（force=false）；点按钮才强制联网。
+func TestAboutUpdateEnterUsesCache(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	mgr := &fakeUpdate{st: UpdateState{Current: "v1.6.0", Latest: "v1.6.0"}}
+	u, f := aboutUpdateUI(t, mgr, nil)
+
+	(aboutPage{}).OnEnter(u, f)
+	waitUpdate(t, f)
+	if mgr.calls != 1 || mgr.force {
+		t.Fatalf("进页检查 = (%d 次, force=%v)，want 一次且不强制", mgr.calls, mgr.force)
+	}
+	// 已有结果时再进页不重复查（窗口在本页反复重绘不该反复联网）。
+	f.drainUpdateResult()
+	f.upd.have = true
+	(aboutPage{}).OnEnter(u, f)
+	if mgr.calls != 1 {
+		t.Fatalf("已有结果仍发起了检查（%d 次）", mgr.calls)
+	}
+
+	var ops op.Ops
+	aboutFrame(new(input.Router), u, f, &ops) // 首帧建立按钮
+	f.upd.check.Click()
+	ops = op.Ops{}
+	aboutFrame(new(input.Router), u, f, &ops)
+	waitUpdate(t, f)
+	if mgr.calls != 2 || !mgr.force {
+		t.Fatalf("点按钮 = (%d 次, force=%v)，want 强制再查一次", mgr.calls, mgr.force)
+	}
+}
+
+// TestAboutUpdateStatusText 四种结果各自成句：有新版本 / 已是最新 / 开发构建 / 失败。
+func TestAboutUpdateStatusText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		out   updateOutcome
+		want  string
+		isErr bool
+	}{
+		{"有新版本", updateOutcome{st: UpdateState{Current: "v1.6.0", Latest: "v1.7.0", Available: true}},
+			i18n.Tf("ui.page.about.check_new", "version", "v1.7.0"), false},
+		{"已是最新", updateOutcome{st: UpdateState{Current: "v1.6.0", Latest: "v1.6.0"}},
+			i18n.Tf("ui.page.about.check_latest", "version", "v1.6.0"), false},
+		{"开发构建", updateOutcome{st: UpdateState{Current: "dev", Dev: true}},
+			i18n.T("ui.page.about.check_dev"), false},
+		{"失败", updateOutcome{err: errors.New("network down")},
+			i18n.Tf("ui.page.about.check_failed", "err", "network down"), true},
+	}
+	for _, c := range cases {
+		_, f := aboutUpdateUI(t, &fakeUpdate{}, nil)
+		f.upd.res = make(chan updateOutcome, 1)
+		f.upd.res <- c.out
+		f.drainUpdateResult()
+		if f.upd.status != c.want || f.upd.err != c.isErr {
+			t.Errorf("%s：状态 = (%q, err=%v)，want (%q, err=%v)", c.name, f.upd.status, f.upd.err, c.want, c.isErr)
+		}
+		if f.upd.busy {
+			t.Errorf("%s：结果回来之后不该还在忙", c.name)
+		}
+	}
+}
+
+// TestAboutPluginsRow 只有带内嵌插件的构建才多出警告行（无插件时这行不占位置）。
+func TestAboutPluginsRow(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	_, f := aboutUpdateUI(t, nil, nil)
+	for _, r := range f.pageRows(pageAbout) {
+		if r.kind == rowAboutPlugins {
+			t.Fatal("没有内嵌插件时不应出现警告行")
+		}
+	}
+
+	_, f = aboutUpdateUI(t, nil, []string{"sample", "other"})
+	found := false
+	for _, r := range f.pageRows(pageAbout) {
+		if r.kind == rowAboutPlugins {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("带内嵌插件时应出现警告行")
+	}
+}
+
+// TestAboutUpdateUnwired 未接数据面：说明句改成「本构建没有接版本检查」，不出现检查按钮。
+func TestAboutUpdateUnwired(t *testing.T) {
+	t.Parallel()
+	_, f := aboutUpdateUI(t, nil, nil)
+	if got := aboutUpdateHint(f); got != i18n.T("ui.page.about.update_unwired") {
+		t.Fatalf("未接线说明 = %q", got)
+	}
+	_, f = aboutUpdateUI(t, &fakeUpdate{}, nil)
+	if got := aboutUpdateHint(f); got != i18n.T("ui.page.about.update_hint") {
+		t.Fatalf("接线后说明 = %q", got)
 	}
 }

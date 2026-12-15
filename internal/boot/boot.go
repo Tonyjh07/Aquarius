@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,6 +40,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolrun"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -353,9 +355,12 @@ type wiring struct {
 	sandboxDir  string
 	cfgPath     string
 	cfg         *fileConfig
-	primary     *providerConfig
-	lvl         *levelHolder // 权限档活值（唯一事实源，D331）
-	defLevel    *levelHolder // 部署默认档（CFGSC：新会话的初值，不被会话覆盖）
+	// 版本检查（UPDATE）：惰性创建一次，跨「关于页」与启动检查共用同一份缓存。
+	updateOnce sync.Once
+	updateChk  *update.Checker
+	primary    *providerConfig
+	lvl        *levelHolder // 权限档活值（唯一事实源，D331）
+	defLevel   *levelHolder // 部署默认档（CFGSC：新会话的初值，不被会话覆盖）
 	// settingsDefault 建会话时物化的那一份（CFGSC）：启动期算好，运行期只有权限档与
 	// 无人值守两项会从 holder 现取（设置窗能在跑着的时候改它们）。
 	settingsDefault conversation.Settings
@@ -618,6 +623,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// 审计要先于确认链就位：决策模型的判定落在同一条 audit.log（D290）。开不出来只降级，
 	// 不拦启动——审计是旁路记录，进不去比少记几行严重得多。
 	w.stage("presenter")
+	// 版本提示（UPDATE）：presenter 就位之后才发得出通知；后台跑，不挡启动。
+	w.checkUpdateOnStartup()
 	w.openAudit()
 	defer w.audit.Close()
 	// 模型辅助决策（D290）：只在模型发起的那条链上，`off` / 没配全时原样透传。

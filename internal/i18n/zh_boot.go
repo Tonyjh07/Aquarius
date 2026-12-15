@@ -10,4 +10,7 @@ var zhBootTexts = map[string]string{
 	"cmd.crash.saved":        "程序异常退出，崩溃报告已写入：{path}",
 	"cmd.crash.write_failed": "程序异常退出，崩溃报告写入失败：{error}",
 	"cmd.crash.notice":       "上次运行异常退出，崩溃报告：{path}（发出去前先看一眼，里面可能有对话内容）",
+
+	// 版本提示（UPDATE）：启动时查到新版本，指路到关于页
+	"ui.notice.update_available": "有新版本 {version}；在「设置 › 关于」里查看。",
 }

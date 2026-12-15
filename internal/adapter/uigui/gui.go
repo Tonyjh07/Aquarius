@@ -224,6 +224,12 @@ type Options struct {
 	// Version 构建版本号（装配根注入 `-ldflags -X main.version` 的那个值）：只给设置窗
 	// 「关于」页展示，空 或 "dev" = 开发构建。不参与任何行为分支。
 	Version string
+	// Update 版本检查数据面（UPDATE）：设置窗「关于」页的「检查更新」。nil = 本页只显示
+	// 版本号，不给检查入口（未接线或发布源未定）。
+	Update UpdateManager
+	// BuildPlugins 编译进这份二进制的 Tier-1 插件名（cmd/aquarius 的 pluginext 供给）。
+	// 非空时关于页提示：更新会替换整个程序，这些插件要重新构建才能保留。
+	BuildPlugins []string
 	// Logs 运行日志读侧（§7.13/D305）：设置窗「日志」页的数据面。nil = 本页只读占位。
 	Logs port.LogReader
 }

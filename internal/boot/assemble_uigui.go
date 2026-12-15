@@ -74,6 +74,8 @@ func (w *wiring) newGUIUI(stdin io.Reader, stdout io.Writer) uiFrontend {
 		Blobs:               w.blobs,                                                                                                                                                        // D187：Ctrl+V 贴图直入附件库（nil = 禁用该入口）
 		Storage:             blobAdmin{store: w.store, blobs: w.blobFS},                                                                                                                     // BLOBGC：设置窗「存储」页的占用与清理（扫全量会话，故装配在这一层）
 		Version:             w.version,                                                                                                                                                      // 设置窗「关于」页的构建版本（-ldflags 注入；dev = 开发构建）
+		Update:              w.updateManager(),                                                                                                                                              // UPDATE：关于页的「检查更新」（nil = 开关关掉或没有来源）
+		BuildPlugins:        buildPluginNames(),                                                                                                                                             // 带插件的构建：关于页提示「更新会替换整个程序」
 		Logs:                logReader{dir: logging.Dir(w.profileDir)},                                                                                                                      // 设置窗「日志」页：按天切分的那几个文件（D305）
 	})
 	// D141：`ui.welcomed` 缺失 → 启动后自动开一次欢迎窗；完成或显式关闭即置位。

@@ -362,6 +362,13 @@ type settingsForm struct {
 	aboutStatus  string
 	aboutErr     bool
 
+	// 关于页的版本检查（UPDATE）：数据面取 Options.Update，nil = 不给检查入口。
+	// 检查走后台 goroutine、结果回投帧循环（与存储页扫描同一套规矩）；aboutPlugins
+	// 是编译进本二进制的插件名，非空时页面要提示「更新会丢掉它们」。
+	aboutUpdate  UpdateManager
+	aboutPlugins []string
+	upd          updateState
+
 	// 日志页（D305）：logs 取 Options.Logs；文件清单在进入本页时现取（logsLoaded 去重，
 	// 刷新按钮重取）。动作按钮按文件名缓存，点击时读那一份的末尾。
 	logs       port.LogReader
@@ -471,8 +478,10 @@ func newSettingsFormState() *settingsForm {
 func newSettingsForm(u *UI) *settingsForm {
 	f := newSettingsFormState()
 	f.aboutVersion = u.opts.Version // 关于页的构建版本（空/dev = 开发构建）
-	f.logs = u.opts.Logs            // 日志页的读侧（D305；nil = 只读占位）
-	f.storage = u.opts.Storage      // 存储页的占用与清理面（nil = 本页只读占位）
+	f.aboutUpdate = u.opts.Update   // 关于页的版本检查（nil = 不给检查入口）
+	f.aboutPlugins = u.opts.BuildPlugins
+	f.logs = u.opts.Logs       // 日志页的读侧（D305；nil = 只读占位）
+	f.storage = u.opts.Storage // 存储页的占用与清理面（nil = 本页只读占位）
 	f.readOnly = u.opts.ApplySettings == nil
 	if u.opts.Profiles != nil {
 		f.profiles = u.opts.Profiles.Snapshot() // D110③：profile 区数据面

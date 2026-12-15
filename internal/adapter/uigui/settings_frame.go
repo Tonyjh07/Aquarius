@@ -50,6 +50,7 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 		f.win.Invalidate()
 	}
 	f.drainStorageResults() // 存储页：占用扫描 / 清理结果（后台 goroutine 回投）
+	f.drainUpdateResult()   // 关于页：版本检查结果（后台 goroutine 回投）
 	f.drainModelPick()      // 模型候选的远端结果（D383：弹层开着就顺带刷新行）
 	f.drainSkillPicks(u)    // 技能导入选择框结果（只填来源框，不直接写入磁盘）
 	f.drainCharPicks(u)     // 角色卡选择框结果（只填来源框，不直接写入磁盘）

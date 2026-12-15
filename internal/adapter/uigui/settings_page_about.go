@@ -11,6 +11,7 @@ package uigui
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/png"
 	"io"
@@ -62,14 +63,22 @@ func (aboutPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowAboutHero},
 		sec(i18n.T("ui.page.about.section_build")),
 		{kind: rowAboutVersion},
-		{kind: rowAboutRuntime},
-		sec(i18n.T("ui.page.about.section_project")),
-		{kind: rowAboutProject},
-		sec(i18n.T("ui.page.about.section_legal")),
-		{kind: rowAboutCopyright},
-		{kind: rowAboutLicense},
-		{kind: rowAboutNote},
+		{kind: rowAboutUpdate},
 	}
+	// 内嵌插件只在「这份构建带着它们」时出现：没有插件时这行不占位置，免得每次开关于页
+	// 都被一句与己无关的警告挡一下。
+	if len(f.aboutPlugins) > 0 {
+		rows = append(rows, rowDesc{kind: rowAboutPlugins})
+	}
+	rows = append(rows,
+		rowDesc{kind: rowAboutRuntime},
+		sec(i18n.T("ui.page.about.section_project")),
+		rowDesc{kind: rowAboutProject},
+		sec(i18n.T("ui.page.about.section_legal")),
+		rowDesc{kind: rowAboutCopyright},
+		rowDesc{kind: rowAboutLicense},
+		rowDesc{kind: rowAboutNote},
+	)
 	if f.aboutStatus != "" {
 		// 打开 / 复制的反馈排在末尾；空串不占行（免得页尾留一块空白）。
 		rows = append(rows, rowDesc{kind: rowAboutStatus})
@@ -89,6 +98,10 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		return f.fieldRow(gtx, th, i18n.T("ui.page.about.runtime_label"), func(gtx layout.Context) layout.Dimensions {
 			return aboutValue(gtx, th, aboutRuntimeText())
 		}), true
+	case rowAboutUpdate:
+		return aboutUpdateRow(gtx, th, f), true
+	case rowAboutPlugins:
+		return aboutPluginsRow(gtx, th, f), true
 	case rowAboutProject:
 		return aboutProjectRow(gtx, th, f), true
 	case rowAboutCopyright:
@@ -114,6 +127,9 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 }
 
 func (aboutPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
+	for f.upd.check.Clicked(gtx) {
+		f.startUpdateCheck(u, true)
+	}
 	for f.aboutOpen.Clicked(gtx) {
 		f.aboutStatus, f.aboutErr = "", false
 		if u.plat == nil {
@@ -136,6 +152,15 @@ func (aboutPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 		})
 		f.aboutStatus = i18n.T("ui.page.about.copied")
 	}
+}
+
+// OnEnter 进入本页时顺手看一眼（走实现的缓存周期：24 小时内不再联网）。用户主动点
+// 「检查更新」才强制联网——开窗这个动作不该被理解成「再查一次」。
+func (aboutPage) OnEnter(u *UI, f *settingsForm) {
+	if f.aboutUpdate == nil || f.upd.busy || f.upd.have {
+		return
+	}
+	f.startUpdateCheck(u, false)
 }
 
 // FirstEditor 本页无编辑档（没有可手输的字段，开窗不抢焦点）。
@@ -184,6 +209,153 @@ func aboutProjectRow(gtx layout.Context, th *material.Theme, f *settingsForm) la
 						}),
 					)
 				})
+			}),
+		)
+	})
+}
+
+// updateState 关于页版本检查的帧态（仅设置窗 goroutine 读写；res 是后台回投，带缓冲）。
+//
+// 与存储页扫描同一套规矩：检查走 goroutine（联网），结果按代数认领，帧循环不碰网络；
+// 上一趟没回来时按钮画成不可用，连点由代数兜住。
+type updateState struct {
+	have   bool // 有过一次真实结果
+	busy   bool // 有一趟在跑
+	gen    int
+	st     UpdateState
+	status string // 结果文案（空 = 还没查过，显示说明那一行）
+	err    bool
+	res    chan updateOutcome
+	check  widget.Clickable
+}
+
+// updateOutcome 后台一趟的回投。
+type updateOutcome struct {
+	gen int
+	st  UpdateState
+	err error
+}
+
+// startUpdateCheck 交一趟后台检查。force=true 一定联网（用户主动点的按钮），false 走
+// 实现的缓存周期（开关于页时顺手看一眼）。
+func (f *settingsForm) startUpdateCheck(u *UI, force bool) {
+	up := &f.upd
+	if f.aboutUpdate == nil || up.busy {
+		return
+	}
+	if up.res == nil {
+		up.res = make(chan updateOutcome, 4)
+	}
+	up.busy = true
+	up.gen++
+	gen := up.gen
+	mgr := f.aboutUpdate
+	ch := up.res
+	win := f.win // 在 UI goroutine 上取好：goroutine 里只调 Invalidate（本身并发安全）
+	go func() {
+		st, err := mgr.Check(context.Background(), force)
+		ch <- updateOutcome{gen: gen, st: st, err: err}
+		if win != nil {
+			win.Invalidate()
+		}
+	}()
+}
+
+// drainUpdateResult 帧首认领版本检查的回投。
+func (f *settingsForm) drainUpdateResult() {
+	up := &f.upd
+	for {
+		select {
+		case out := <-up.res:
+			up.busy = false
+			if out.gen != up.gen {
+				continue // 过期结果：之后又发起过一趟
+			}
+			up.st = out.st
+			up.have = up.have || out.err == nil
+			if out.err != nil {
+				// 失败不抹掉上一次的结论：只说这次没查成。
+				up.status, up.err = i18n.Tf("ui.page.about.check_failed", "err", out.err), true
+				continue
+			}
+			up.err = false
+			switch {
+			case out.st.Dev:
+				up.status = i18n.T("ui.page.about.check_dev")
+			case out.st.Latest == "":
+				up.status = i18n.T("ui.page.about.check_never")
+			case out.st.Available:
+				up.status = i18n.Tf("ui.page.about.check_new", "version", out.st.Latest)
+			default:
+				up.status = i18n.Tf("ui.page.about.check_latest", "version", out.st.Current)
+			}
+		default:
+			return
+		}
+	}
+}
+
+// aboutUpdateRow 版本检查行：结果文案 + 说明 + 「检查更新」按钮。
+//
+// 未接线（Options.Update 为 nil）时整行只留一句「本机不检查」——发布源还没定的时候，
+// 给一个点了没反应的按钮比不给入口更糟。
+func aboutUpdateRow(gtx layout.Context, th *material.Theme, f *settingsForm) layout.Dimensions {
+	up := &f.upd
+	return f.fieldRow(gtx, th, i18n.T("ui.page.about.update_label"), func(gtx layout.Context) layout.Dimensions {
+		lines := []layout.FlexChild{}
+		text := up.status
+		if text == "" {
+			text = i18n.T("ui.page.about.check_never")
+		}
+		if up.busy {
+			text = i18n.T("ui.page.about.checking")
+		}
+		lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Body1(th, text)
+			l.Color = paperOf().text
+			if up.err {
+				l.Color = paperOf().danger
+			}
+			return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, l.Layout)
+		}))
+		if up.have && !up.st.CheckedAt.IsZero() {
+			lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(2)}.Layout(gtx, paperNote(th,
+					i18n.Tf("ui.page.about.checked_at", "time", up.st.CheckedAt.Local().Format("2006-01-02 15:04"))))
+			}))
+		}
+		lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, paperNote(th, aboutUpdateHint(f)))
+		}))
+		if f.aboutUpdate != nil {
+			lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, paperButton(th, &up.check, i18n.T("ui.page.about.check_update"), paperBtnSecondary, !up.busy))
+			}))
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
+	})
+}
+
+// aboutUpdateHint 说明句：这一版只提示，替换程序是用户的动作。
+func aboutUpdateHint(f *settingsForm) string {
+	if f.aboutUpdate == nil {
+		return i18n.T("ui.page.about.update_unwired")
+	}
+	return i18n.T("ui.page.about.update_hint")
+}
+
+// aboutPluginsRow 内嵌插件警告：这份构建把插件编译进了二进制，换一个新的程序文件就等于
+// 换掉插件集合。行只在有插件时出现（见 Rows）。
+func aboutPluginsRow(gtx layout.Context, th *material.Theme, f *settingsForm) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.about.plugins_label"), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, material.Body1(th,
+					strings.Join(f.aboutPlugins, i18n.T("ui.page.about.plugins_sep"))).Layout)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, paperNote(th,
+					i18n.Tf("ui.page.about.plugins_warn", "n", len(f.aboutPlugins))))
 			}),
 		)
 	})

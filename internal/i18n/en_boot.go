@@ -10,4 +10,7 @@ var enBootTexts = map[string]string{
 	"cmd.crash.saved":        "The program crashed; the report was written to: {path}",
 	"cmd.crash.write_failed": "The program crashed and the report could not be written: {error}",
 	"cmd.crash.notice":       "The last run crashed; report: {path} (give it a look before sending it out - it may contain conversation text)",
+
+	// update notice (UPDATE): a newer version was found at startup
+	"ui.notice.update_available": "Version {version} is available; see Settings > About.",
 }
