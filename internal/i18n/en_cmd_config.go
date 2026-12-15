@@ -204,6 +204,9 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.boot.flag.log_format": `Run log format (text | json; this run only)`,
 	"cmd.boot.flag.mode": `Run mode (full | server | ui | runtime; default full; ` +
 		`only the full build accepts this key)`,
+	"cmd.boot.flag.listen": `Server listen address (default 127.0.0.1:8765; ` +
+		`loopback-only needs no token)`,
+	"cmd.boot.flag.token":   `Server access token (required when not listening on loopback)`,
 	"cmd.boot.flag.version": `Print the version and exit`,
 	"cmd.boot.flag.doctor": `Run the health check and exit (no UI, writes nothing; ` +
 		`exit code 1 when an item fails)`,

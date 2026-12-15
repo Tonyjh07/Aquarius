@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-14 @ 3e3fa00 -->
+<!-- docs-sync: 2026-12-15 @ 1832617 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -31,7 +31,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 
 | 来源 | 项 |
 |---|---|
-| flag | `-data`（数据目录）、`-profile`（profile 选择）、`-model`（覆盖 model.name，可写 `provider/model` 顺带换主 provider）、`-base-url`（覆盖 **primary provider** 的 base_url——调试逃生口）、`-log-level`（覆盖 `ui.log_level`）、`-log-format`（`text` / `json`，只影响本次运行）、`-mode`（进程角色，只有全量产物 `aquarius` 认这个键：`full`（默认）/ `server` / `ui` / `runtime`；`aquarius-server` 等固定角色产物不注册它，传了按参数错退出） |
+| flag | `-data`（数据目录）、`-profile`（profile 选择）、`-model`（覆盖 model.name，可写 `provider/model` 顺带换主 provider）、`-base-url`（覆盖 **primary provider** 的 base_url——调试逃生口）、`-log-level`（覆盖 `ui.log_level`）、`-log-format`（`text` / `json`，只影响本次运行）、`-mode`（进程角色，只有全量产物 `aquarius` 认这个键：`full`（默认）/ `server` / `ui` / `runtime`；`aquarius-server` 等固定角色产物不注册它，传了按参数错退出）、`-listen`（服务器监听地址，默认 `127.0.0.1:8765`，只有服务器产物与 `-mode=server` 用得上）、`-token`（服务器访问令牌，非回环监听必填） |
 | 环境变量 | `AQUARIUS_MODEL`（覆盖 model.name，同上）、`AQUARIUS_BASE_URL`（同 `-base-url`）、`AQUARIUS_UI_LANG`（覆盖 `ui.lang`，测试与便携安装用）、`AQUARIUS_LOG_LEVEL`（覆盖 `ui.log_level`）；以及各把密钥引用（`secret:<名>`）指向的同名环境变量 |
 | config | 下表全部字段 |
 

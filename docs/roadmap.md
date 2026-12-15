@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-14 @ d57539e -->
+<!-- docs-sync: 2026-12-15 @ 1832617 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -344,6 +344,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.5.0-SCREEN | 主窗跨屏拖动：夹取判据从「窗口中心在哪台屏」改为「锚点整体仍在桌面内」，多屏取工作区并集、跨接缝不算出桌面，整块滑出所有屏才夹回最近屏；重启恢复同规则。原先锚点一贴屏边、中心就永远留在原屏 | 已完成 2026-12-14 |
 | v1.5.0-EOL | 行尾门禁（D395）：v1.4.0 收尾时从 tag 干净 clone 重构建、哈希对不上（同提交、同命令、同 go1.27.5，产物差 512 字节），根因是 `assets/data-readme/{zh,en}.md` 在工作副本里被写成 CRLF，而这两个文件由 `go:embed` 打进二进制；`.gitattributes` 的 `eol=lf` 只在 checkout 与 commit 两个方向归一，管不到「checkout 之后被谁改回来」，所以 `git status` 报干净。检查落 `internal/arch/eol_test.go`（清单走 `git ls-files`、判据落工作副本、NUL 判二进制、留一张空的允许表），门禁项 `cmd/ci` 的 `eol` 进 fast 档——这类错只在推送之前还有救；同批把 `decide/testdata/corpus.json` 的 461 处 CRLF 改回 LF | 已完成 2026-12-12 |
 | v1.6.0-SRV2 | 构建期拆分与服务器产物：`boot` 加 `Role`（full / server / ui / runtime）与 `artifact` 映射，只有全量构建注册 `-mode`，固定角色收到它按未知参数退出 2 并指出该用哪份产物；`cmd/aquarius-{server,ui,runtime}` 三份入口，`-version` 第二行打 `role: X (build: gui\|nogui)`。界面契约类型（设置窗快照与补丁、欢迎页、工具页等 58 个）从 `uigui` 抽到中性的 `internal/uiapi`，`uigui` 留 `type X = uiapi.X` 别名，boot 的 180 处引用改认 `uiapi`；GUI 装配段按 `-tags nogui` 切四处（`assemble_uigui` / `uienv_gui` / `welcome_setup` / `capture_gui`，各配一份 nogui 版），`buildHasGUI` 拆成两份常量。无图形产物给 nil 截屏端口，`envTools` 因此不注册 `window_list` / `screen_capture`（名字仍在 `Names()` 里）。`CGO_ENABLED=0 GOOS=linux -tags nogui` 编出静态产物（WSL 实测 `ldd` 报 not a dynamic executable），无 X 环境下起得来、跑到 repl 提示符 | 已完成 2026-12-14 |
+| v1.6.0-SRV3A | 服务器前端与线格式 v1（第一切片）：`internal/wire` 定协议信封 `{seq, session, type, payload}`、`ErrorEvent` 投影成 `{code, message, transient}`、大帧切块（32 KiB/块）；新增 `internal/adapter/httplink`，把内核的 Presenter / Prompter / Confirmer 接到 `GET /events`（SSE）、`POST /input`、`POST /command`、`POST /confirm`、`POST /cancel`、`GET /snapshot`，页面 `page.html` 随二进制分发（`go:embed`）。确认广播给所有在线端、先答者生效、后到者 409，挂起中的确认随握手补发；监听参数走命令行 `-listen` / `-token`，非回环缺令牌拒绝启动。服务器角色改用这套前端（不看 `ui.kind`），`uiSerial` 对服务器为 false（确认与输入两条路）。按实测流量补了三处：连续增量按 40 ms 窗口合批（序号改在发帧时分配、空转首帧不等窗口）、工具输出在线上只走头 8 KiB 与尾 4 KiB（`tool_result` 与 `committed` 共用同一个投影函数）、退出与切换命令走独立短队列。WSL 无显示环境实测：页面 200、`/snapshot` 带会话与版本、`/events` 握手出 hello、`/input` 进内核跑完一轮并把错误事件推回下行 | 已完成 2026-12-15 |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /

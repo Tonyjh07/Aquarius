@@ -67,6 +67,7 @@ var enLogTexts = map[string]string{
 	"log.act.boot_continue":     "continue assembly",
 	"log.act.boot_ready":        "ready for input",
 	"log.boot.stage":            "startup reached {stage}: {ms}ms",
+	"log.boot.listening":        "server listening on {addr}",
 	"log.boot.startup":          "startup complete: {total}ms (slowest {slowest})",
 	"log.boot.persona_missing": "persona module tree has missing references {missing} " +
 		"(check prompts.modules / prompts.persona)",

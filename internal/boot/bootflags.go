@@ -25,6 +25,8 @@ type bootFlags struct {
 	logLevel string // 覆盖 ui.log_level
 	logFmt   string // 运行日志形态
 	mode     string // 进程角色（只有全量构建认这个键）
+	listen   string // 服务器监听地址（服务器角色与 -mode=server 用）
+	token    string // 服务器访问令牌
 	version  bool   // 打印版本后退出
 	doctor   bool   // 命令行体检后退出
 }
@@ -51,6 +53,11 @@ func parseFlags(args []string, stderr io.Writer, role Role) (f bootFlags, code i
 	flags.StringVar(&f.logFmt, "log-format", "", i18n.T("cmd.boot.flag.log_format"))
 	if role == RoleFull {
 		flags.StringVar(&f.mode, "mode", "", i18n.T("cmd.boot.flag.mode"))
+	}
+	// 服务器监听与令牌：服务器产物与全量构建（-mode=server）用得上，其余角色不注册。
+	if role == RoleFull || role == RoleServer {
+		flags.StringVar(&f.listen, "listen", "", i18n.T("cmd.boot.flag.listen"))
+		flags.StringVar(&f.token, "token", "", i18n.T("cmd.boot.flag.token"))
 	}
 	flags.BoolVar(&f.version, "version", false, i18n.T("cmd.boot.flag.version"))
 	flags.BoolVar(&f.doctor, "doctor", false, i18n.T("cmd.boot.flag.doctor"))

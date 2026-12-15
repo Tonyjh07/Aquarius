@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/repl"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
 )
 
 // TestModeFlagRejectedInFixedRole 固定角色产物收到 -mode 时按参数错退出，
@@ -81,11 +81,18 @@ func TestRoleArtifactAndVersionLine(t *testing.T) {
 	}
 }
 
-// TestServerRoleForcesHeadlessFrontend 服务器角色不看 ui.kind：配置写着 gui 也不开窗。
+// TestServerRoleForcesHeadlessFrontend 服务器角色不看 ui.kind：配置写着 gui 也不开窗，
+// 起的是 HTTP + SSE 端点（协议 v1）。
 func TestServerRoleForcesHeadlessFrontend(t *testing.T) {
-	w := &wiring{role: RoleServer, cfg: &fileConfig{UI: uiConfig{Kind: "gui"}}}
-	w.newUI(strings.NewReader(""), &bytes.Buffer{})
-	if _, ok := w.ui.(*repl.UI); !ok {
-		t.Fatalf("服务器前端 = %T, want *repl.UI", w.ui)
+	w := &wiring{role: RoleServer, cfg: &fileConfig{UI: uiConfig{Kind: "gui"}}, listenAddr: "127.0.0.1:0"}
+	if err := w.newUI(strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	srv, ok := w.ui.(*httplink.Server)
+	if !ok {
+		t.Fatalf("服务器前端 = %T, want *httplink.Server", w.ui)
+	}
+	if err := srv.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

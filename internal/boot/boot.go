@@ -325,6 +325,9 @@ type wiring struct {
 	extFactories []v1.Factory
 	// role 本次进程的角色：服务器与运行端不开图形界面，界面端只做呈现与输入。
 	role Role
+	// listenAddr / token 服务器角色的监听参数（命令行给；空 = 只用回环缺省端口）。
+	listenAddr string
+	token      string
 
 	// log 运行日志（D276/§7.9）：bootstrap 之后开，全量写入磁盘、warn 以上同时上 stderr。
 	// pendingLog 是开日志之前攒下的启动告警，Open 之后按序补记（见 note）。
@@ -557,7 +560,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// 顺序骨架：profile 解析 → 端口装配 → UI → 工具/装饰器 → Agent/插件宿主/Session
 	// → 主循环；各段实现见 bootstrap_profile.go / assemble_ports.go / assemble_ui.go。
 	w := &wiring{stdin: stdin, stdout: stdout, stderr: stderr,
-		version: version, role: procRole, extFactories: extFactories}
+		version: version, role: procRole, extFactories: extFactories,
+		listenAddr: f.listen, token: f.token}
 	// 注册为第一个 defer（后进先出 = 最后跑）：设置窗标记的「退出时删数据目录」
 	//（datadiradmin.go）必须等日志句柄、密钥库全部关完才动目录。
 	defer w.runPendingWipe()
@@ -600,7 +604,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return w.abort("%v", err)
 	}
 	w.stage("llm")
-	w.newUI(w.stdin, w.stdout) // D114：bootstrap 恢复控制台后可能已重绑（脱离→AllocConsole）
+	if err := w.newUI(w.stdin, w.stdout); err != nil { // D114：bootstrap 恢复控制台后可能已重绑（脱离→AllocConsole）
+		return w.abort("%v", err)
+	}
 	defer func() {
 		// 先停前端事件循环再写收尾换行：TUI 渲染器写同一 stdout，直接 Fprintln 会与
 		// 其并发竞争（-race 复现）；走 w.stdout（D114：恢复路径重绑后的控制台流）。
@@ -884,6 +890,11 @@ func auditClient(w *wiring) string {
 // 的时候不能去读下一行——否则用户的 "y" 会被当成一条新消息。GUI 的确认是弹层，回答
 // 不从输入通道来，因此可以在生成中继续取输入（多实例切焦点靠的就是这一点）。
 func (w *wiring) uiSerial() bool {
+	// 服务器角色的确认与输入走两条 HTTP 路（确认不是「输入流里的一行」），生成期间
+	// 照常可以取输入——与 GUI 同一种结构。
+	if w.role == RoleServer {
+		return false
+	}
 	return w.cfg != nil && uiKindDefault(w.cfg.UI.Kind) != "gui"
 }
 

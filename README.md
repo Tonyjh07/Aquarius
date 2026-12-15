@@ -3,7 +3,7 @@
 </p>
 
 # Aquarius
-<!-- docs-sync: 2026-12-14 @ d57539e -->
+<!-- docs-sync: 2026-12-15 @ 1832617 -->
 
 面向个人的 AI 助手。对话优先，支持图片、文档与语音输入，长期记忆以 markdown 文档存放，模型与工具均可替换。Go 编写，交付单个二进制。
 
@@ -51,6 +51,19 @@ CGO_ENABLED=0 GOOS=linux go build -tags nogui ./cmd/aquarius-server  # 静态产
 ```
 
 发版构建与质量门禁见[开发指南](docs/development.md)。
+
+## 服务器模式（试运行）
+
+`aquarius-server` 不带界面，起的是 HTTP + SSE 端点（协议 v1），浏览器打开监听地址就是界面：
+
+```bash
+./aquarius-server -data ~/aq-data                    # 只听 127.0.0.1:8765，本机免令牌
+./aquarius-server -listen 0.0.0.0:8765 -token <口令>  # 出回环必须给令牌，否则拒绝启动
+```
+
+浏览器打开 `http://<地址>:8765/`：发消息、看流式、答确认、停止本轮都在这一页。第三方客户端接
+同样几个端点即可：`GET /events`（下行）、`POST /input|/command|/confirm|/cancel`、
+`GET /snapshot`。第一版只在这些端点上做「用」，服务器配置与密钥仍在受信入口（命令行与配置文件）。
 
 ## 使用
 

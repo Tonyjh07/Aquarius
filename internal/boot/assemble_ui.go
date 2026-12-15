@@ -10,10 +10,13 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/draftfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/repl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uitui"
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/inhistory"
+	"github.com/Tonyjh07/Aquarius/internal/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
@@ -172,7 +175,12 @@ func (w *wiring) uiStatus() uiapi.Status {
 	return st
 }
 
-func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
+func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) error {
+	// 服务器角色：界面在浏览器里，进程只起 HTTP + SSE 端点（协议 v1）。不开窗口、
+	// 不依赖显示，`CGO_ENABLED=0` 的产物照样能跑。
+	if w.role == RoleServer {
+		return w.newServerUI()
+	}
 	kind := uiKindDefault(w.cfg.UI.Kind)
 	// 服务器与其余固定角色不开图形界面：没有可依赖的显示，界面端要等远程协议。
 	// 行式前端给出「能跑一轮」的最小入口，日志照常落盘。
@@ -205,6 +213,32 @@ func (w *wiring) newUI(stdin io.Reader, stdout io.Writer) {
 	default:
 		w.ui = repl.New(stdin, stdout)
 	}
+	return nil
+}
+
+// newServerUI 服务器角色的界面端：起 HTTP + SSE 端点（协议 v1），界面在浏览器里。
+//
+// 监听地址来自命令行（-listen / -token）；非回环监听缺令牌由适配器直接拒绝启动——
+// 这个进程能读写文件、起子进程，不能靠「忘了配」放行。
+func (w *wiring) newServerUI() error {
+	srv, err := httplink.New(httplink.Options{
+		Addr:  w.listenAddr,
+		Token: w.token,
+		Page:  httplink.Page(),
+		Session: func() conversation.ID {
+			if s := w.sessPtr.Load(); s != nil {
+				return s.LiveID()
+			}
+			return ""
+		},
+	})
+	if err != nil {
+		return err
+	}
+	w.ui = srv
+	// 起来这件事要留一行日志：部署脚本与服务管理器据此判断「已经在听」。
+	w.note(logging.LevelInfo, logging.Boot, "log.boot.listening", "log.act.start", "addr", srv.Addr())
+	return nil
 }
 
 // draftStore 输入草稿的磁盘存储（`<profile>/drafts/`，D397）。惰性建：newUI 之后只有

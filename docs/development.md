@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-14 @ d57539e -->
+<!-- docs-sync: 2026-12-15 @ 1832617 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -131,6 +131,31 @@ go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含
   按 `Deps.Capture == nil` 不注册）；这两个名字仍在 `Names()` 里，管理页可见。
 - 忘了加 `-tags nogui` 会得到一份仍链 Gio 的产物：`-version` 第二行报 `build: gui`，
   用它区分。
+
+### 服务器前端与线格式（协议 v1）
+
+服务器角色（`aquarius-server`，或 `aquarius -mode=server`）不开本地界面，起 HTTP + SSE：
+
+- `internal/wire`：线格式的唯一真源。信封 `{seq, session, type, payload}`，`ErrorEvent` 投影成
+  `{code, message, transient}`，大帧按 `wire.Split` 切成 base64 块（单块 32 KiB 上限）。改字段只增不改。
+- `internal/adapter/httplink`：把内核的 Presenter / Prompter / Confirmer 接到 HTTP 上，页面是
+  `page.html`（`go:embed`）。确认广播给所有在线客户端，先答者生效，后到者收 409；
+  挂起中的确认随 `/events` 握手补发。
+- 监听参数走命令行（`-listen` / `-token`），不进配置：非回环缺令牌在 `New` 就拒绝启动。
+- 下行断了不补播：客户端重连后拉 `/snapshot`（最近 40 条节点 + 待答确认 + 会话 ID）。
+
+两处与流量有关的约定，改之前先看这行的理由：
+
+- **增量合批（40 ms 窗口）**。一条增量一帧时，正文只占一帧的 3%–10%，其余是信封与字段名；
+  400 token/s 下客户端那 64 帧缓冲只够 0.16 秒，网络抖一下就断流。合批把帧率钉成跟墙钟走
+  （30 / 100 / 400 token/s 都落在 25 帧/秒上下），首字延迟最多 40 ms。两条配套规则：序号在
+  发帧时分配（否则客户端把合批当丢帧），空转后的第一个 token 不等窗口（久无输出再开口不慢）。
+  非增量事件到达前必先冲刷，顺序不能乱。
+- **工具输出摘帽**。`wire.ClipOutput` 只留头 8 KiB 与尾 4 KiB，中间记成 `omitted` 字节数。
+  理由是一次 100 KB 的输出会被 `tool_result` 与 `committed` 各搬一遍，超阈值还要 base64 再涨
+  三成；两头都留是因为退出码与报错末行在末尾。切点退回 rune 边界，半个字符会变成替换字符。
+- **控制命令走独立短队列**（`quit` / `switch` / `new`）：内核忙正是人想切会话或退出的时刻，
+  那条命令不该排在 32 条输入后面，更不该吃 503。停止不走这里，它有 `POST /cancel` 直连。
 
 ## 代码分层速查
 

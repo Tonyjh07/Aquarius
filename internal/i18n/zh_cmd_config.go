@@ -191,6 +191,8 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.boot.flag.log_level":  `运行日志级别（debug | info | warn | error；默认取 ui.log_level）`,
 	"cmd.boot.flag.log_format": `运行日志形态（text | json；只影响本次运行）`,
 	"cmd.boot.flag.mode":       `进程角色（full | server | ui | runtime；默认 full，只有全量构建认这个键）`,
+	"cmd.boot.flag.listen":     `服务器监听地址（默认 127.0.0.1:8765；只听回环时免令牌）`,
+	"cmd.boot.flag.token":      `服务器访问令牌（非回环监听必填）`,
 	"cmd.boot.flag.version":    `打印版本并退出`,
 	"cmd.boot.flag.doctor":     `跑一遍体检并退出（不开界面、不写盘；有异常项时退出码为 1）`,
 
