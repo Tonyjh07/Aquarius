@@ -28,6 +28,9 @@
   .meta { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .notice { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
   .notice.attention { color: var(--fg); }
+  .think { color: var(--muted); font-size: 13px; margin: 0 0 12px; padding-left: 10px;
+           border-left: 2px solid var(--border); white-space: pre-wrap; word-break: break-word; }
+  .think summary { cursor: pointer; margin-bottom: 4px; }
   .error { color: #d33; }
   footer { position: fixed; inset: auto 0 0 0; background: var(--bg); border-top: 1px solid var(--border);
            padding: 12px 16px; }
@@ -81,7 +84,9 @@
 
   const client = { id: '', name: 'web' };
   const chunks = new Map();
-  let current = null;              // 正在流式的那条回答
+  // 正在流式的草稿，按 message_id 分开存：摘要流与回答流会交替到达，用单个「当前消息」
+  // 会被来回打断成一串空气泡。摘要流（summary）根本不进转写区，见 delta 分支。
+  const drafts = new Map();
   let pendingConfirm = null;       // 当前要答的确认（request_id）
 
   const el = (tag, cls, text) => {
@@ -112,24 +117,37 @@
   }
 
   function resetDraft() {
-    current = null;
+    drafts.clear();
   }
 
   function handleEnvelope(env) {
     const p = env.payload || {};
     switch (env.type) {
       case 'delta': {
-        if (!current || current.dataset.mid !== p.message_id) {
-          const body = addMessage('assistant', '');
-          body.parentElement.dataset.mid = p.message_id;
-          current = body;
+        // summary 是压缩/摘要生成流，不是回答：混进转写区就是一段没头没尾的正文。
+        if (p.summary) break;
+        // 思维链单独一个弱化块，不并进回答正文——否则推理文字被读成了答案。
+        const mid = p.message_id + (p.reasoning ? ':r' : '');
+        let body = drafts.get(mid);
+        if (!body) {
+          if (p.reasoning) {
+            const think = el('details', 'think');
+            think.append(el('summary', '', '思考'));
+            body = el('div', '', '');
+            think.append(body);
+            log.append(think);
+            scroll(true);
+          } else {
+            body = addMessage('assistant', '');
+            body.parentElement.dataset.mid = p.message_id;
+          }
+          drafts.set(mid, body);
         }
-        current.textContent += p.text || '';
+        body.textContent += p.text || '';
         scroll(true);
         break;
       }
       case 'tool_call': {
-        resetDraft();
         addNotice('调用工具 ' + (p.name || '') + ' …', false, 'tool');
         break;
       }
@@ -140,12 +158,16 @@
         break;
       }
       case 'committed': {
-        resetDraft();
-        // 节点已在流式里显示过：这里只补「空节点」与用户消息，避免重复一段回答。
+        // 节点已经在流式里显示过（drafts 里留着那个气泡）：不要去重，否则同一段回答
+        // 会再出现一遍。没流过的节点（别的设备发起的、轮内插话的用户消息）才补画。
         const parts = p.parts || [];
         const text = parts.filter(x => x.kind === 'text').map(x => x.text).join('');
+        const streamed = drafts.has(p.id) || drafts.has(p.id + ':r');
+        drafts.delete(p.id);
+        drafts.delete(p.id + ':r');
+        if (streamed) break;
         if (p.role === 'user') addMessage('user', text);
-        else if (p.role === 'assistant' && !current && text) addMessage('assistant', text);
+        else if (p.role === 'assistant' && text) addMessage('assistant', text);
         break;
       }
       case 'history': {

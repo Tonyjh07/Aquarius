@@ -282,18 +282,19 @@ func (s *Server) flushLoop() {
 	}
 }
 
-// deltaOf 判定一条事件是不是流式增量。sig 是合批的分组键：会话 + 消息 + 是否摘要流。
+// deltaOf 判定一条事件是不是流式增量。sig 是合批的分组键：会话 + 消息 + 是否摘要流 +
+// 是否思维链。四者任一变化都另起一帧——把推理和正文拼进同一帧，前端就分不开了。
 func deltaOf(ev port.Event) (d wire.Delta, session, sig string, ok bool) {
 	switch e := ev.(type) {
 	case port.DeltaEvent:
-		d = wire.Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary}
+		d = wire.Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary, Reasoning: e.Delta.Reasoning}
 	case *port.DeltaEvent:
-		d = wire.Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary}
+		d = wire.Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary, Reasoning: e.Delta.Reasoning}
 	default:
 		return wire.Delta{}, "", "", false
 	}
 	session = string(port.SessionOf(ev))
-	return d, session, fmt.Sprintf("%s/%s/%t", session, d.MessageID, d.Summary), true
+	return d, session, fmt.Sprintf("%s/%s/%t/%t", session, d.MessageID, d.Summary, d.Reasoning), true
 }
 
 // Next 取一条上行输入（Prompter）。控制命令优先：内核跑着正是用户按停止的时刻，

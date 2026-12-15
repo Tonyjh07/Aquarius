@@ -146,6 +146,37 @@ func TestChunkSplitJoin(t *testing.T) {
 	}
 }
 
+// TestDeltaKeepsReasoningApart 思维链与正文必须能分开：合成一条流，前端就只能把推理
+// 当成回答显示。
+func TestDeltaKeepsReasoningApart(t *testing.T) {
+	env, ok, err := FromEvent(1, port.DeltaEvent{
+		MessageID: "m1",
+		Delta:     port.Delta{Text: "先想一下", Reasoning: true},
+	})
+	if err != nil || !ok {
+		t.Fatalf("投影失败：%v", err)
+	}
+	var d Delta
+	if err := json.Unmarshal(env.Payload, &d); err != nil {
+		t.Fatal(err)
+	}
+	if !d.Reasoning || d.Text != "先想一下" {
+		t.Fatalf("思维链增量 = %+v", d)
+	}
+
+	env, _, err = FromEvent(2, port.DeltaEvent{MessageID: "m1", Delta: port.Delta{Text: "答案"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answer Delta
+	if err := json.Unmarshal(env.Payload, &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Reasoning {
+		t.Fatal("正文被标成了思维链；摘要流与正文靠这个字段与推理分家")
+	}
+}
+
 // TestClipOutput 工具输出摘帽：短的原样，长的留头尾并记下省略字节数。
 func TestClipOutput(t *testing.T) {
 	short := strings.Repeat("a", outputHead+outputTail)

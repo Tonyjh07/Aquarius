@@ -61,6 +61,9 @@ type Delta struct {
 	Text      string `json:"text"`
 	// Summary 这段增量属于摘要生成，不是回答。
 	Summary bool `json:"summary,omitempty"`
+	// Reasoning 这段增量是思维链（port.Delta.Reasoning）。前端要能把它和正文分开：
+	// 混在一起显示，推理文字就被读成了回答。
+	Reasoning bool `json:"reasoning,omitempty"`
 }
 
 // ToolCall 一次工具调用。
@@ -183,9 +186,9 @@ func FromEvent(seq int64, ev port.Event) (env Envelope, ok bool, err error) {
 	}
 	switch e := ev.(type) {
 	case port.DeltaEvent:
-		return build(TypeDelta, Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary})
+		return build(TypeDelta, Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary, Reasoning: e.Delta.Reasoning})
 	case *port.DeltaEvent:
-		return build(TypeDelta, Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary})
+		return build(TypeDelta, Delta{MessageID: string(e.MessageID), Text: e.Delta.Text, Summary: e.Summary, Reasoning: e.Delta.Reasoning})
 	case port.ToolCallEvent:
 		return build(TypeToolCall, ToolCall{MessageID: string(e.MessageID), Name: e.Call.Name, Args: e.Call.Args})
 	case *port.ToolCallEvent:
