@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
+<!-- docs-sync: 2026-12-15 @ d806616 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -47,7 +47,7 @@
 | 版本 | 形态与机制 | 当前形态就能用上 | 状态 |
 |---|---|---|---|
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
-| 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2 已完成）；CU 第一批（`computer_read` + `invoke`/`setValue`） | 进行中（SRV2、SRV3a、UPDATE 已完成） |
+| 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2 已完成）；CU 第一批（`computer_read` + `invoke`/`setValue`） | 进行中（SRV2、SRV3a、UPDATE 已完成；CU 是 1.6 最后一块） |
 | 1.7 | SRV3b、MA3a、MA3c、CTL | PERSONA 多套用户人设；NOTIFY 通知改进程气泡；CU 第二批（坐标输入） | 未开始 |
 | 1.8 | SRV4b、SRV5、SRV6、MA3b | BACKUP 备份增量与加密；EXPORT 导出文件输出器 | 未开始 |
 | 1.9 | PERM、BUDGET、BUS、AUTO、CONNFIX | THEME 多颜色主题预设 | 未开始 |
@@ -261,10 +261,10 @@ helper 出去）；把私有符号当必需依赖（缺失就降级，能力里�
 **范围分两笔，第一笔交付就算这条做完**：
 
 - **U1 提示（已完成 2026-12-15）**：关于页「版本检查」行 + 启动时一条通知，比较语义版本，
-  `dev` 构建不查，断网静默。发布源是 `latest.json`（一个静态文件），24 小时一次，配置
-  `update.enabled` 可关、`update.endpoint` 可换源。带内嵌插件的构建额外列出插件名并提示
+  `dev` 构建不查，断网静默。24 小时一次，配置 `update.enabled` 可关、`update.repo` 可换源
+  （发布源与挑包规则见下文）。带内嵌插件的构建额外列出插件名并提示
   「更新要重新构建才能保留」。
-- **U2 自动更新（已完成 2026-12-15）**：下载到 `<profile>/update/`、校验 sha256、复制成
+- **U2 自动更新（已完成 2026-12-15）**：下载到 `<profile>/update/`、校验 sha256、解出主文件成
   `<exe>.new`，由下一次启动的最早期改名生效（日志打开之后、主循环之前；失败就回滚到旧文件
   并记一条可见日志）。默认关闭（`update.auto`），开启要显式勾选；**带内嵌插件的构建不给
   按钮**，只把那句原因摆在关于页上。
