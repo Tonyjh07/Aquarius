@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-15 @ d806616 -->
+<!-- docs-sync: 2026-12-15 @ b8ad16a -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -47,8 +47,8 @@
 | 版本 | 形态与机制 | 当前形态就能用上 | 状态 |
 |---|---|---|---|
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
-| 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2 已完成）；CU 第一批（`computer_read` + `invoke`/`setValue`） | 进行中（SRV2、SRV3a、UPDATE 已完成；CU 是 1.6 最后一块） |
-| 1.7 | SRV3b、MA3a、MA3c、CTL | PERSONA 多套用户人设；NOTIFY 通知改进程气泡；CU 第二批（坐标输入） | 未开始 |
+| 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2 已完成）；CU 骨架（S0 已完成） | 已完成，待发版 |
+| 1.7 | SRV3b、MA3a、MA3c、CTL | PERSONA 多套用户人设；NOTIFY 通知改进程气泡；CU 第二批（Windows 读 S1 + 坐标输入 S3） | 未开始 |
 | 1.8 | SRV4b、SRV5、SRV6、MA3b | BACKUP 备份增量与加密；EXPORT 导出文件输出器 | 未开始 |
 | 1.9 | PERM、BUDGET、BUS、AUTO、CONNFIX | THEME 多颜色主题预设 | 未开始 |
 | 1.10 | GOAL、MA4、MA5 | MEM 记忆第二提供者；TTSW 语音流式合成 | 未开始 |
@@ -112,7 +112,8 @@ MA1 与 MA2 已做完、已从下表删去，结论见 D399 / D400）：
 ### 主件：内置 Computer Use（CU，L）
 
 桌面操作现在只能靠外挂 MCP。这类工具最需要的东西恰好都在进程内：窗口列表、截屏、权限档、
-审计、会话与执行槽。用户 2026-12-14 拍板内置，不做外挂；2026-12-15 拍板**第一批提前到 1.6**。
+审计、会话与执行槽。用户 2026-12-14 拍板内置，不做外挂；2026-12-15 拍板**骨架提前到 1.6**；
+同日再拍板 **1.6 只做 S0**，Windows 读与坐标输入进 1.7，macOS 因手上没有机器**只做预留**。
 
 **原排 2.0 的两个理由，现在怎么算**：① 工具面词表在 PLGFACE（1.11）之后才稳定——第一批只用
 今天的 `Spec.Risk` 两档（`computer_read`=Safe、`computer_act`=Confirm），不新增权限语义，
@@ -131,23 +132,12 @@ PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 
 AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手时实现报能力，工具层按能力裁剪字段与
 错误提示。
 
-端口草案（S0 定稿）：
-
-```go
-type Computer interface {
-	Capabilities() Capabilities                       // 平台、权限、路由、键盘作用域、桌面可用性
-	Apps() ([]App, error)
-	Windows(app AppID) ([]Window, error)              // 含原生 bounds 与缩放
-	Snapshot(req SnapshotReq) (Snapshot, error)       // 树以行文本返回，元素 id 由实现发放
-	Act(snap SnapshotID, el ElementID, action string, arg any) (ActResult, error)
-	Screenshot(win WindowID) (Image, error)
-}
-```
-
-`Input`（坐标输入）与 `HeldInputs`/`ReleaseHeld`（账本）随 S3、S4 加进同一个端口。
+端口与它的判据（能力四态、错误码、id 时效、串行槽的位置）已随 S0 定稿并写进
+[contracts.md](contracts.md) §5.24，这里不重复。`Input`（坐标输入）与 `HeldInputs`/`ReleaseHeld`
+（账本）随 S3、S4 加进同一个端口。
 
 **桌面串行槽**：进程内只有一个权威槽。两个会话同时要操作时排队，不并发点鼠标；读与写也走同一
-条队列，避免读到的快照在写的间隙里过期。
+条队列，避免读到的快照在写的间隙里过期。S0 已落（`internal/computerqueue`，排队可被 ctx 取消）。
 
 **能力握手**——同一份工具对两台机器问出不同的可用面：
 
@@ -200,34 +190,36 @@ type Computer interface {
 上互等——这一类既不该做也不该给机会。两个平台各自怎么判断（Windows 比 PID，macOS 比
 `NSRunningApplication` 的进程）在后面统一成一条前置检查。
 
-**五块交付**：第一批是 S0 + S1 + S2，S3 排 1.7，S4 排 2.0。它们各自可验收，不是预先拆好的任务单。
+**五块交付**：S0 已交付（2026-12-15，见 [roadmap.md](roadmap.md)），S1 与 S3 排 1.7，
+S2 只做预留（手上没有 mac 机器），S4 排 2.0。它们各自可验收，不是预先拆好的任务单。
 
 | 期 | 排期 | 内容 | 验收 |
 |---|---|---|---|
-| S0 | 1.6 | 端口与能力握手、桌面串行槽、窗口列表、开关默认关闭、三份桩（Windows 未接、macOS 未接、其他平台）、桌面可用性探测 | 两个会话同时要求操作，串行且不死锁；关掉开关时两个工具都不注册；Windows、macOS、Linux 都编得过（后两者走桩） |
-| S1 | 1.6 | Windows 读：UIA 绑窗口读树、快照、元素 id；`invoke` 与 `setValue` | 读 1300 节点窗口 ≤1.5s、第二次读不重建会话；后台按下按钮而指针不动；旧元素 id 被拒；目标进程是本进程时拒绝 |
-| S2 | 1.6 | macOS 读：AX 读树与快照、`invoke`/`setValue`；两项 TCC 权限与引导、未授权时的报因 | 读 1300 节点窗口 ≤2s（cgo 与批量取值都要实测）；未授权时报 `PERMISSION_DENIED` 并给打开设置的动作；本进程拒绝 |
-| S3 | 1.7 | 坐标输入：点击、键入、按键、滚动、拖拽；截图像素与千分比映射；路由梯度（AX → 窗口消息 → 系统输入） | 后台往记事本（Windows）与 TextEdit（macOS）打字不抢焦点；映射后的落点与看到的像素一致 |
+| S1 | 1.7 | Windows 读：UIA 绑窗口读树、快照、元素 id；`invoke` 与 `setValue` | 读 1300 节点窗口 ≤1.5s、第二次读不重建会话；后台按下按钮而指针不动；旧元素 id 被拒；目标进程是本进程时拒绝 |
+| S2 | 预留 | macOS 读：AX 读树与快照、`invoke`/`setValue`；两项 TCC 权限与引导、未授权时的报因 | 一旦有 mac 机器：读 1300 节点窗口 ≤2s（cgo 与批量取值都要实测）；未授权时报 `PERMISSION_DENIED` 并给打开设置的动作；本进程拒绝 |
+| S3 | 1.7 | 坐标输入：点击、键入、按键、滚动、拖拽；截图像素与千分比映射；路由梯度（AX → 窗口消息 → 系统输入） | 后台往记事本（Windows）打字不抢焦点；映射后的落点与看到的像素一致 |
 | S4 | 2.0 | 治理：输入间隙闸、held inputs 跨调用释放、窗口活动提醒、`computer-use` 技能文本 | 用户正在打字时不插进去；按住 Ctrl 有提醒、取消后无残留按键；被拒后模型不原地重试 |
 
-**工作量提醒**：macOS 那条腿比 Windows 大。Windows 的 UIA 至少还有官方 COM 文档与既有 Go 绑定可
-抄；macOS 要自己写 cgo 绑定、属性批量取值与树遍历，还多一层权限形态问题（见下）。S2 若在 1.6 内
-排不下，先把 S1 单独发出去，S2 顺延到 1.7 与 S3 合并——两台机器都能跑之前，工具描述里要如实写
-「本机暂不支持」。
+**S2 为什么只做预留**：macOS 那条腿比 Windows 大——要自己写 cgo 绑定、属性批量取值与树遍历，
+还多一层权限形态问题。而这一切都要在真机上实测（见下面的实测第 2 条），手上没有机器就写不出
+能验收的东西。S0 的桩已经把平台差异收在能力握手一处，等有机器时按同一份端口补实现即可；
+在那之前 macOS 上两个工具不注册，工具描述也不必写「本机暂不支持」——它们根本不出现。
 
 **第一批开工前必须先落两条实测结论**（无代码）：
 
 1. **无交互桌面的会话里能不能用。** server 角色常跑在服务或断开的 RDP/SSH 会话中；结论进
-   `desktopAvailable` 三态（ok / no-desktop / locked）。要么工具在那种环境下明确报因，要么整批
-   推迟。这条不落，S0 的验收会变成「在我这台机器上能跑」。
+   `desktopAvailable` 三态（ok / no-desktop / locked）。**探测已随 S0 落地**（
+   `internal/adapter/computerwin` 的 `DesktopState`，本机桌面实测 `ok`），但「服务会话」与
+   「断开的 RDP」这两种形态还没真跑过——S1 接 UIA 之前要在一台服务形态的实例上验一次，
+   确认它报的是 `no-desktop` 而不是误报 `ok` 然后读到一堆空窗口。
 2. **macOS 的 TCC 授权落在谁身上。** TCC 按「负责进程」授权：从终端起的裸二进制，权限记在终端
    头上，换个终端或重编一次就再问一遍。要实测三种形态——终端里直跑、`.app` 包装、launchd 常驻——
    哪种能稳定拿到并保住辅助功能与屏幕录制。这条决定 macOS 的交付形态（可能要多一个 `.app` 壳，
-   与「单文件」有张力），必须在 S2 动工前落。
+   与「单文件」有张力），必须在 S2 动工前落。**S2 已因没有机器转为预留，这条随之等有机器时再做。**
 
 **依赖**：UIA 是 COM，本仓现在没有任何 COM 绑定（`screencap` 走的是 Win32 + GDI）。要么引
 `go-ole`（纯 Go，无 cgo，但要发号因为动了 `go.mod`），要么按现有风格手写 vtable。这一步的工作量
-占 S1 的大头，选哪条在 S0 开工时定。AX 侧没有这条选择：`ApplicationServices` 只有 C API。
+占 S1 的大头，**随 S1 进 1.7 时再定**。AX 侧没有这条选择：`ApplicationServices` 只有 C API。
 
 **模型侧还有一条不属于权限档的东西**：干扰梯度。能后台 `invoke` 就别抢焦点，能还原窗口就别调
 系统输入，最后才动鼠标键盘，并且要求从最小干扰开始。梯度就是上面那条路由枚举的使用顺序；写进

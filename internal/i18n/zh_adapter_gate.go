@@ -111,6 +111,8 @@ var zhAdapterGateTexts = map[string]string{
 	"tool.label.job_kill":       "终止任务",
 	"tool.label.window_list":    "窗口列表",
 	"tool.label.screen_capture": "屏幕截图",
+	"tool.label.computer_read":  "读取桌面",
+	"tool.label.computer_act":   "操作桌面",
 	"tool.label.watch_start":    "开始观察",
 	"tool.label.watch_list":     "观察列表",
 	"tool.label.watch_stop":     "停止观察",

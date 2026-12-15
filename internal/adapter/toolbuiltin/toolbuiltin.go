@@ -40,8 +40,13 @@ type Deps struct {
 	Blobs       port.AttachmentStore // 附件库：file_read 读图片时写入磁盘（nil = 图片不可用）
 	Vision      bool                 // 当前模型是否接受图片输入（D169/D173：装配根按整链 caps 取与；false 必须明确报因）
 	Capture     port.Capture         // 屏幕捕获（D178；nil = 截图工具明确报「本构建未提供」）
-	Asker       port.Asker           // 提问通道（D184；nil = ask_user 明确报「本构建未提供」）
-	Watches     port.WatchManager    // 观察器（D190）：watch_* 工具；nil = 明确报「本构建未提供」。
+	// Computer 桌面操作（§5.24）：nil 或能力协商报不可用（开关关、平台没实现、没有交互桌面）
+	// 时 computer_* 两个工具**不注册**——不给必然失败的入口。
+	//
+	// 装配层给它套过桌面串行槽（internal/computerqueue），工具不必知道队列存在。
+	Computer port.Computer
+	Asker    port.Asker        // 提问通道（D184；nil = ask_user 明确报「本构建未提供」）
+	Watches  port.WatchManager // 观察器（D190）：watch_* 工具；nil = 明确报「本构建未提供」。
 	// WebSearch / WebFetch 联网能力（D197）：nil = 未配置提供商，对应工具明确报因。
 	WebSearch port.WebSearch
 	WebFetch  port.WebFetch
@@ -102,6 +107,7 @@ func allTools(d Deps) []port.Tool {
 		&skillTool{skills: d.Skills},
 	}
 	base = append(base, envTools(d)...)
+	base = append(base, computerTools(d)...)
 	return append(append(base, hostTools(d)...), delegateTools(d)...)
 }
 
@@ -116,6 +122,23 @@ func envTools(d Deps) []port.Tool {
 		&screenCapture{capture: d.Capture, blobs: d.Blobs, vision: d.Vision},
 	}
 }
+
+// computerTools 桌面操作（§5.24）：读（Safe）与写（Confirm）分两个工具。
+//
+// 只有「这台机器今天真能操作」时才注册：端口缺失、开关关、平台没实现、没有交互桌面、
+// 读树没接——任一条成立就一个都不给。区别只在报因，模型面看到的结果一样：这两个工具有没有。
+func computerTools(d Deps) []port.Tool {
+	if d.Computer == nil || !d.Computer.Capabilities().Usable() {
+		return nil
+	}
+	return []port.Tool{
+		&computerRead{computer: d.Computer, blobs: d.Blobs, vision: d.Vision},
+		&computerAct{computer: d.Computer},
+	}
+}
+
+// computerNames 桌面操作工具名：与 envNames 同规则——管理页恒可见，不可用时模型面不出现。
+var computerNames = []string{"computer_read", "computer_act"}
 
 // hostTools host_help（HOST-2）：没有数据目录就没有可说的，连入口都不出现。
 func hostTools(d Deps) []port.Tool {
@@ -157,15 +180,17 @@ var envNames = []string{"window_list", "screen_capture"}
 //
 // 尾部 host_help 与三个 delegate* 恒在名单里，但不一定在工具表里（没有数据目录/零可用代理
 // 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。环境工具同理
-// （envNames，没有屏幕的构建不注册）。测试锁定「前段 = 有屏幕时 New(Deps{}) 的名、
-// 其后 = hostNames、末三个 = delegateNames」。
+// （envNames，没有屏幕的构建不注册），桌面操作同此（computerNames，开关关或平台没实现时
+// 不注册）。测试锁定「前段 = 有屏幕时 New(Deps{}) 的名、其后 = envNames、computerNames、
+// hostNames、末三个 = delegateNames」。
 func Names() []string {
 	all := allTools(Deps{})
-	out := make([]string, 0, len(all)+len(envNames)+len(hostNames)+len(delegateNames))
+	out := make([]string, 0, len(all)+len(envNames)+len(computerNames)+len(hostNames)+len(delegateNames))
 	for _, t := range all {
 		out = append(out, t.Spec().Name)
 	}
 	out = append(out, envNames...)
+	out = append(out, computerNames...)
 	out = append(out, hostNames...)
 	return append(out, delegateNames...)
 }
@@ -200,6 +225,8 @@ var displayNameKeys = map[string]string{
 	"job_kill":       "tool.label.job_kill",
 	"window_list":    "tool.label.window_list",
 	"screen_capture": "tool.label.screen_capture",
+	"computer_read":  "tool.label.computer_read",
+	"computer_act":   "tool.label.computer_act",
 	"watch_start":    "tool.label.watch_start",
 	"watch_list":     "tool.label.watch_list",
 	"watch_stop":     "tool.label.watch_stop",

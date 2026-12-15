@@ -141,6 +141,7 @@ func TestPortInterfacesStaySmall(t *testing.T) {
 		"ConversationStore": "会话持久化：存/取/列/删四面，cmd 与 app 各取所需",
 		"AttachmentStore":   "附件存储：取引用/读流/写/删，摄取与 blob 两方消费",
 		"JobReader":         "任务日志读取：状态、日志、剩余量、等待，job_* 工具整面消费",
+		"Computer":          "桌面操作：能力协商、列应用、列窗口、读树、动作、截图六件事共用一份快照状态（元素 id 只在一份快照里有效），切开会让「哪份快照」在两处各存一份；读与写已按工具分成两个消费方，端口本身不再细分",
 	}
 
 	entries, err := filepath.Glob(filepath.Join(dir, "*.go"))

@@ -107,6 +107,8 @@ var enAdapterGateTexts = map[string]string{
 	"tool.label.job_kill":       "End task",
 	"tool.label.window_list":    "Window list",
 	"tool.label.screen_capture": "Screen capture",
+	"tool.label.computer_read":  "Read desktop",
+	"tool.label.computer_act":   "Act on desktop",
 	"tool.label.watch_start":    "Start watching",
 	"tool.label.watch_list":     "Watcher list",
 	"tool.label.watch_stop":     "Stop watching",

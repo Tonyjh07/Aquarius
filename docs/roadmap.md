@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-15 @ d806616 -->
+<!-- docs-sync: 2026-12-15 @ b8ad16a -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -350,6 +350,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.6.0-UPDATE-U2 | 一键更新（U2）：`port.Release` 加 `Assets`（每项 `os` / `arch` / `url` / `sha256` / `size`），`releasefeed` 解析时丢弃缺哈希的条目。新适配器 `internal/adapter/upgrade`：`Pick` 选当前平台、`Download`（`.part` → 校验 sha256 → `.ready`，512 MiB 上限）、`Stage`（复制成 `<exe>.new` 再验一遍，写 `.new.json` 记版本与哈希）、`Apply`（启动最早期：旧文件改名 → 新文件就位 → 删旧的，第二步失败回滚；来历不明或哈希不符的 `.new` 直接删除）。关于页新增「一键更新」勾选（`update.auto`，默认关）与「下载并安装」按钮（未勾选不可用，结果三种文案：装好 / 已是最新 / 失败），开关写盘失败把勾退回原值；**带内嵌插件与开发构建不给按钮**，换成一句原因。启动路径在日志打开之后、主循环之前调 `Apply` 并留一行日志（换上 / 换不上都记）。界面契约 `uiapi.UpdateManager` 扩成 `Check` / `Install` / `Auto` / `SetAuto` / `Blocked` + `InstallState` | 已完成 2026-12-15 |
 
 | v1.6.0-RELPACK | 发布格式定稿与发版工具：附件名改成 `Aquarius[-<role>]-v<ver>-<os>-<arch>[.zip\|.exe]`，每个角色发两件（裸文件给人、压缩包给更新器，59.7 MB → 24.5 MB）；解析实现抽到叶子包 `internal/releaseasset`（发布工具与更新器共用）。版本来源换成 GitHub releases API（`internal/adapter/releasegh`，`tag_name` 当版本、附件 `digest` 当哈希），删除 `releasefeed` 与 `latest.json` 整套，配置键 `update.endpoint` 改为 `update.repo`。更新器只挑 `.zip`（新增 `upgrade.Extract` 抽单成员并 chmod 0755），`Pick` 增加角色匹配。新增 `cmd/release`：矩阵构建、约定命名、打 zip（含 `SHA256SUMS.txt` 与三个文本）、对本机产物跑 `-version` 自检、算哈希、打印 tag 与上传命令（不建 tag、不上传）。`docs/releases/README.md` 成为附件格式与发布流程的权威说明，development 的「发版构建」按它重写 | 已完成 2026-12-15 |
+| v1.6.0-CU-S0 | 桌面操作骨架：新增 `port.Computer`（六条方法：能力协商、列应用、列窗口、读树、动作、截图）与八条错误码，能力面报四态桌面状态（`ok`/`no-desktop`/`locked`/`unavailable`）与两项权限，`Usable()` 作为工具注册的唯一判据；`internal/computerqueue` 以装饰器提供进程内唯一的桌面串行槽（读写同一队列、排队可被 ctx 取消，实现不必自己加锁）。Windows 侧（`internal/adapter/computerwin`）只接桌面可用性探测：进程会话与控制台会话比对 + 输入桌面名判断锁屏，本机实测 `ok`；UIA 读树留到 S1。其他平台 `computerstub` 报 `unavailable`。新增两个工具 `computer_read`（Safe：apps / windows / tree / screenshot）与 `computer_act`（Confirm：`invoke` / `setValue`，确认框写「按什么、写什么」），不可用时一个都不注册、但恒在管理页清单里；旧元素 id 的报因直接指向「重读」。配置 `computer.enabled`（键缺失 = 关），`nogui` 产物恒给 nil。端口规格进 contracts §5.24 | 已完成 2026-12-15 |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /

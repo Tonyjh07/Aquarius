@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
+<!-- docs-sync: 2026-12-15 @ b8ad16a -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1647,6 +1647,42 @@ type ReleaseSource interface {
   解析实现，发布工具与更新器共用），权威说明在 [releases/README.md](releases/README.md)。
 - 线上形状（API 响应里用到的字段）见 `internal/adapter/releasegh` 文件头；地址可配置
   （`update.repo`），形状改动要发版说明。
+
+### 5.24 `computer.go` —— 桌面操作端口（CU）
+
+一句话：**这台机器上的窗口、元素树与动作**。六条方法，一份实现，一台机器一个实例。
+
+```go
+type Computer interface {
+    Capabilities() ComputerCapabilities
+    Apps(ctx context.Context) ([]ComputerApp, error)
+    Windows(ctx context.Context, app ComputerAppID) ([]ComputerWindow, error)
+    Snapshot(ctx context.Context, req ComputerSnapshotRequest) (ComputerSnapshot, error)
+    Act(ctx context.Context, snap ComputerSnapshotID, el ComputerElementID, action string, arg json.RawMessage) (ComputerActResult, error)
+    Screenshot(ctx context.Context, win ComputerWindowID) (Image, error)
+}
+```
+
+- **差异做申报，不做抹平**：`Capabilities` 报平台、桌面状态（`ok` / `no-desktop` /
+  `locked` / `unavailable`）、两项权限（辅助功能、屏幕录制）、可用路由与键盘作用域。
+  工具层按这些字段裁剪描述与报因，实现内部不按平台判断「要不要告诉模型」。
+- **`Usable()` 是两个工具注册的唯一判据**：有交互桌面且能读树才算可用。不可用时
+  `computer_read` / `computer_act` 一个都不注册——不给必然失败的入口。
+- **元素 id 与快照绑定**：`Snapshot` 发放的 id 只在那份快照里有效，换窗口或重读即作废。
+  旧 id 一律报 `ErrComputerStaleSnapshot`，**不回退成坐标点击**——id 复用是这类系统最常见的
+  误操作来源。
+- **错误码是协议**：`ErrComputerUnsupported` / `NoDesktop` / `Locked` / `Permission` /
+  `StaleSnapshot` / `WindowChanged` / `Self` / `Unresponsive` 八条。平台原生 HRESULT、
+  `AXError` 只进日志。
+- **串行槽不在端口里**：进程内只有一条权威队列，由 `internal/computerqueue` 以装饰器形式
+  套在实现外面（读写同一队列，排队可被 ctx 取消）。实现不必自己加锁，也拿不到「另一个会话
+  正在操作」这件事。
+- **端口不做权限与审计**：`Risk` 由工具声明（读 Safe、写 Confirm），确认与审计仍走
+  `ToolRunner`；端口只回答「这台机器能不能做、做了什么」。
+- **谁实现**：Windows 在 `internal/adapter/computerwin`（S0 只接桌面可用性探测，读树随
+  S1），其他平台 `internal/adapter/computerstub` 报 `unavailable`。macOS 只做预留：端口
+  形状已定，补一个同签名构造即可。
+- 开关 `computer.enabled` 键缺失 = 关；`nogui` 产物恒给 nil（服务器产物没有桌面可操作）。
 
 
 ## 6. 插件架构

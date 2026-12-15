@@ -64,8 +64,10 @@ type fileConfig struct {
 	Decide decideConfig `json:"decide"`
 	// Title 会话标题由模型顺带生成（D309）。
 	Title titleConfig `json:"title"`
-	// Update 版本检查（UPDATE）：`enabled` 键缺失 = 开；`endpoint` 换发布源（镜像或内网）。
+	// Update 版本检查（UPDATE）：`enabled` 键缺失 = 开；`repo` 换发布源（镜像或内网）。
 	Update updateConfig `json:"update"`
+	// Computer 桌面操作（§5.24）：`enabled` 键缺失 = 关。
+	Computer computerConfig `json:"computer"`
 	// MCPServers MCP server 声明（D30/D31，M4 启用；校验见 plugin.MCPServer.Validate）。
 	MCPServers map[string]plugin.MCPServer `json:"mcpServers"`
 	// Plugins 启停与授权状态（D31，config 与 plugin.json 两种发现源共用）。
@@ -100,6 +102,19 @@ type updateConfig struct {
 // updateEnabled 版本检查开关：键缺失 = 开。
 func (c *fileConfig) updateEnabled() bool {
 	return c.Update.Enabled == nil || *c.Update.Enabled
+}
+
+// computerConfig 桌面操作（§5.24）。
+//
+// `enabled` 键缺失 = 关：打开它就等于允许模型读写整台机器的桌面（看到别的窗口、按下按钮），
+// 这种事必须是用户明确要的，不能靠「没写就是开」默认发生。
+type computerConfig struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+// computerEnabled 桌面操作开关：键缺失 = 关。
+func (c *fileConfig) computerEnabled() bool {
+	return c.Computer.Enabled != nil && *c.Computer.Enabled
 }
 
 // updateRepo 发布源仓库：空 = 内置缺省（项目自己的仓库）。

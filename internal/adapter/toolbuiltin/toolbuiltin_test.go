@@ -133,12 +133,15 @@ func TestNewRegistersAllTools(t *testing.T) {
 }
 
 // TestNamesAndDisplayNames S6/D143：Names() 的前段与 New() 的 Spec 名一一对应（词表对照
-// 的单一事实源不漂移），其后是恒在名单里的 host_help 与 delegate*（没有数据目录/零代理时
-// 不注册，但管理页要看见），且中文词表覆盖全部内置工具。
+// 的单一事实源不漂移），其后是恒在名单里的几组工具——环境工具、桌面操作、host_help 与
+// delegate*（各自缺依赖时不注册，但管理页要看见），且中文词表覆盖全部内置工具。
 func TestNamesAndDisplayNames(t *testing.T) {
 	names := Names()
 	// 给截屏端口：环境工具要有屏幕才注册（envTools），词表覆盖的是「有屏幕时」的全集。
-	tools := New(Deps{Capture: &fakeCapture{}})
+	// 桌面操作同理给一份可用实现，否则那两名只在清单里、不在工具表里。
+	tools := New(Deps{Capture: &fakeCapture{}, Computer: usableFake()})
+	// 尾部只剩「缺依赖时也不从清单里消失」的两组：host_help 与 delegate*。环境工具与
+	// 桌面操作在上面已经给了依赖，落在前段里。
 	tail := append(append([]string{}, hostNames...), delegateNames...)
 	if len(names) != len(tools)+len(tail) {
 		t.Fatalf("Names() = %d, New() = %d（+%d 个恒在名单里的）, want 对得上",
