@@ -65,6 +65,15 @@ func (aboutPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowAboutVersion},
 		{kind: rowAboutUpdate},
 	}
+	// 一键更新（U2）：只有接了数据面、且这份构建允许替换程序本体时才出现。
+	// 带内嵌插件的构建换成一行原因——按钮摆在那里点不动，比不给按钮更让人困惑。
+	if f.aboutUpdate != nil {
+		if blocked := f.aboutUpdate.Blocked(); blocked != "" {
+			rows = append(rows, rowDesc{kind: rowAboutBlocked})
+		} else {
+			rows = append(rows, rowDesc{kind: rowAboutAuto}, rowDesc{kind: rowAboutInstall})
+		}
+	}
 	// 内嵌插件只在「这份构建带着它们」时出现：没有插件时这行不占位置，免得每次开关于页
 	// 都被一句与己无关的警告挡一下。
 	if len(f.aboutPlugins) > 0 {
@@ -100,6 +109,12 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		}), true
 	case rowAboutUpdate:
 		return aboutUpdateRow(gtx, th, f), true
+	case rowAboutAuto:
+		return aboutAutoRow(gtx, th, f), true
+	case rowAboutInstall:
+		return aboutInstallRow(gtx, th, f), true
+	case rowAboutBlocked:
+		return layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(4)}.Layout(gtx, paperNote(th, f.aboutUpdate.Blocked())), true
 	case rowAboutPlugins:
 		return aboutPluginsRow(gtx, th, f), true
 	case rowAboutProject:
@@ -129,6 +144,22 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 func (aboutPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	for f.upd.check.Clicked(gtx) {
 		f.startUpdateCheck(u, true)
+	}
+	for f.upd.installBtn.Clicked(gtx) {
+		f.startInstall(u)
+	}
+	// 勾选即写回（写盘失败就把勾退回原值，别让界面显示一个没生效的选择）。
+	//
+	// 判据是「与上次写回的值不同」而不是 widget.Bool.Update 的返回值：直接置位（复位、
+	// 测试）也要能落到配置上。
+	f.upd.auto.Update(gtx)
+	if f.aboutUpdate != nil && f.upd.auto.Value != f.upd.autoSaved {
+		if err := f.aboutUpdate.SetAuto(f.upd.auto.Value); err != nil {
+			f.upd.auto.Value = f.upd.autoSaved
+			f.upd.instStatus, f.upd.instErr = i18n.Tf("ui.page.about.auto_failed", "err", err), true
+		} else {
+			f.upd.autoSaved = f.upd.auto.Value
+		}
 	}
 	for f.aboutOpen.Clicked(gtx) {
 		f.aboutStatus, f.aboutErr = "", false
@@ -227,13 +258,24 @@ type updateState struct {
 	err    bool
 	res    chan updateOutcome
 	check  widget.Clickable
+
+	// 一键更新（U2）：勾选 = 允许替换程序本体；按钮只在勾选后可用。
+	auto       widget.Bool
+	autoSaved  bool // 上次写回配置的值（帧内比较，见 Events）
+	installing bool
+	installed  InstallState
+	instStatus string
+	instErr    bool
+	installBtn widget.Clickable
 }
 
-// updateOutcome 后台一趟的回投。
+// updateOutcome 后台一趟的回投（检查与安装共用一条通道，按 kind 区分）。
 type updateOutcome struct {
-	gen int
-	st  UpdateState
-	err error
+	gen     int
+	install bool
+	st      UpdateState
+	inst    InstallState
+	err     error
 }
 
 // startUpdateCheck 交一趟后台检查。force=true 一定联网（用户主动点的按钮），false 走
@@ -261,15 +303,55 @@ func (f *settingsForm) startUpdateCheck(u *UI, force bool) {
 	}()
 }
 
+// startInstall 交一趟后台下载与暂存。下载几十 MB，绝不能进帧循环。
+//
+// 只看两个前置条件：开关已勾选、没有被挡住（带内嵌插件的构建根本不提供这个按钮）。
+func (f *settingsForm) startInstall(u *UI) {
+	up := &f.upd
+	if f.aboutUpdate == nil || up.installing || !up.auto.Value {
+		return
+	}
+	if up.res == nil {
+		up.res = make(chan updateOutcome, 4)
+	}
+	up.installing = true
+	up.gen++
+	gen := up.gen
+	mgr := f.aboutUpdate
+	ch := up.res
+	win := f.win
+	go func() {
+		inst, err := mgr.Install(context.Background())
+		ch <- updateOutcome{gen: gen, install: true, inst: inst, err: err}
+		if win != nil {
+			win.Invalidate()
+		}
+	}()
+}
+
 // drainUpdateResult 帧首认领版本检查的回投。
 func (f *settingsForm) drainUpdateResult() {
 	up := &f.upd
 	for {
 		select {
 		case out := <-up.res:
-			up.busy = false
+			up.busy, up.installing = false, false
 			if out.gen != up.gen {
 				continue // 过期结果：之后又发起过一趟
+			}
+			if out.install {
+				if out.err != nil {
+					up.instStatus, up.instErr = i18n.Tf("ui.page.about.install_failed", "err", out.err), true
+					continue
+				}
+				if !out.inst.Staged {
+					up.instStatus, up.instErr = i18n.T("ui.page.about.no_newer"), false
+					continue
+				}
+				up.installed = out.inst
+				up.instErr = false
+				up.instStatus = i18n.Tf("ui.page.about.installed", "version", out.inst.Version)
+				continue
 			}
 			up.st = out.st
 			up.have = up.have || out.err == nil
@@ -358,6 +440,52 @@ func aboutPluginsRow(gtx layout.Context, th *material.Theme, f *settingsForm) la
 					i18n.Tf("ui.page.about.plugins_warn", "n", len(f.aboutPlugins))))
 			}),
 		)
+	})
+}
+
+// aboutAutoRow 一键更新开关。默认关：勾上等于「允许替换程序本体」，这句话就在勾选框下面。
+func aboutAutoRow(gtx layout.Context, th *material.Theme, f *settingsForm) layout.Dimensions {
+	up := &f.upd
+	return f.fieldRow(gtx, th, i18n.T("ui.page.about.auto_label"), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return material.CheckBox(th, &up.auto, i18n.T("ui.page.about.auto_check")).Layout(gtx)
+				})
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, paperNote(th, i18n.T("ui.page.about.auto_hint")))
+			}),
+		)
+	})
+}
+
+// aboutInstallRow 「下载并安装」按钮 + 结果。未勾选不可用。
+func aboutInstallRow(gtx layout.Context, th *material.Theme, f *settingsForm) layout.Dimensions {
+	up := &f.upd
+	return f.fieldRow(gtx, th, i18n.T("ui.page.about.install_label"), func(gtx layout.Context) layout.Dimensions {
+		lines := []layout.FlexChild{
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return paperButton(th, &up.installBtn, i18n.T("ui.page.about.install_action"), paperBtnPrimary, up.auto.Value && !up.installing)(gtx)
+				})
+			}),
+		}
+		status := up.instStatus
+		if up.installing {
+			status = i18n.T("ui.page.about.installing")
+		}
+		if status != "" {
+			lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				l := material.Body2(th, status)
+				l.Color = paperOf().text3
+				if up.instErr {
+					l.Color = paperOf().danger
+				}
+				return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, l.Layout)
+			}))
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
 	})
 }
 

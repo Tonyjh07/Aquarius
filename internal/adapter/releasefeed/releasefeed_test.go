@@ -16,7 +16,9 @@ func TestLatestOK(t *testing.T) {
 		if got := r.Header.Get("Accept"); !strings.Contains(got, "application/json") {
 			t.Errorf("Accept = %q", got)
 		}
-		_, _ = w.Write([]byte(`{"version":" v1.6.0 ","published":"2026-12-15T10:00:00Z","notes":"n","url":"u"}`))
+		_, _ = w.Write([]byte(`{"version":" v1.6.0 ","published":"2026-12-15T10:00:00Z","notes":"n","url":"u",
+			"assets":[{"os":"windows","arch":"amd64","url":"http://x/app.exe","sha256":"ABC","size":42},
+			          {"os":"linux","arch":"amd64","url":"http://x/app"}]}`))
 	}))
 	defer srv.Close()
 	rel, err := New(srv.URL, nil).Latest(context.Background())
@@ -28,6 +30,13 @@ func TestLatestOK(t *testing.T) {
 	}
 	if !rel.Published.Equal(time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("published = %v", rel.Published)
+	}
+	// 缺 sha256 的那条被丢掉（没有可校的哈希就不能自动替换）；哈希统一小写。
+	if len(rel.Assets) != 1 {
+		t.Fatalf("assets = %+v, want 只剩带哈希的那一条", rel.Assets)
+	}
+	if a := rel.Assets[0]; a.OS != "windows" || a.Arch != "amd64" || a.SHA256 != "abc" || a.Size != 42 {
+		t.Fatalf("asset = %+v", a)
 	}
 }
 

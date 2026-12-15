@@ -223,12 +223,19 @@ func TestAboutPageHasNoEditors(t *testing.T) {
 	}
 }
 
-// fakeUpdate 版本检查的测试替身：按设定返回一次结果，并记下调用次数与 force。
+// fakeUpdate 版本检查与一键更新的测试替身：按设定返回结果，并记下调用次数与 force。
 type fakeUpdate struct {
 	st    UpdateState
 	err   error
 	calls int
 	force bool
+
+	inst      InstallState
+	instErr   error
+	instCalls int
+	auto      bool
+	autoErr   error
+	blocked   string
 }
 
 func (f *fakeUpdate) Check(_ context.Context, force bool) (UpdateState, error) {
@@ -236,6 +243,23 @@ func (f *fakeUpdate) Check(_ context.Context, force bool) (UpdateState, error) {
 	f.force = force
 	return f.st, f.err
 }
+
+func (f *fakeUpdate) Install(context.Context) (InstallState, error) {
+	f.instCalls++
+	return f.inst, f.instErr
+}
+
+func (f *fakeUpdate) Auto() bool { return f.auto }
+
+func (f *fakeUpdate) SetAuto(on bool) error {
+	if f.autoErr != nil {
+		return f.autoErr
+	}
+	f.auto = on
+	return nil
+}
+
+func (f *fakeUpdate) Blocked() string { return f.blocked }
 
 // aboutUpdateUI 装一个带版本检查数据面的关于页表单。
 func aboutUpdateUI(t *testing.T, mgr UpdateManager, plugins []string) (*UI, *settingsForm) {
@@ -340,6 +364,118 @@ func TestAboutPluginsRow(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("带内嵌插件时应出现警告行")
+	}
+}
+
+// TestAboutInstallRows 一键更新两行：挡住时换成一行原因，可用时给出开关与按钮。
+func TestAboutInstallRows(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	kinds := func(f *settingsForm) []rowKind {
+		var out []rowKind
+		for _, r := range f.pageRows(pageAbout) {
+			out = append(out, r.kind)
+		}
+		return out
+	}
+
+	_, f := aboutUpdateUI(t, &fakeUpdate{}, nil)
+	if got := kinds(f); !containsKind(got, rowAboutAuto) || !containsKind(got, rowAboutInstall) {
+		t.Fatalf("可用时应出现开关与安装行：%v", got)
+	} else if containsKind(got, rowAboutBlocked) {
+		t.Fatalf("可用时不该出现原因行：%v", got)
+	}
+
+	blocked := i18n.T("ui.page.about.blocked_plugins")
+	_, f = aboutUpdateUI(t, &fakeUpdate{blocked: blocked}, []string{"sample"})
+	got := kinds(f)
+	if !containsKind(got, rowAboutBlocked) {
+		t.Fatalf("被挡住时应出现原因行：%v", got)
+	}
+	if containsKind(got, rowAboutAuto) || containsKind(got, rowAboutInstall) {
+		t.Fatalf("被挡住时不该给出开关与按钮：%v", got)
+	}
+	if rowInCard(rowAboutBlocked) {
+		t.Fatal("原因行不落卡（是一句说明，不是字段）")
+	}
+
+	// 未接数据面：既没有开关也没有原因行。
+	_, f = aboutUpdateUI(t, nil, nil)
+	got = kinds(f)
+	if containsKind(got, rowAboutAuto) || containsKind(got, rowAboutBlocked) {
+		t.Fatalf("未接线时不该有一键更新相关行：%v", got)
+	}
+}
+
+// containsKind 行计划里有没有这一种行。
+func containsKind(kinds []rowKind, k rowKind) bool {
+	for _, got := range kinds {
+		if got == k {
+			return true
+		}
+	}
+	return false
+}
+
+// TestAboutInstallFlow 勾选写回、按钮只在勾选后触发、结果两种文案（装好 / 已是最新）。
+func TestAboutInstallFlow(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	mgr := &fakeUpdate{inst: InstallState{Version: "v1.7.0", Staged: true}}
+	u, f := aboutUpdateUI(t, mgr, nil)
+	var ops op.Ops
+	aboutFrame(new(input.Router), u, f, &ops) // 首帧建立按钮
+
+	f.upd.installBtn.Click()
+	ops = op.Ops{}
+	aboutFrame(new(input.Router), u, f, &ops)
+	if mgr.instCalls != 0 {
+		t.Fatalf("没勾选就发起了安装（%d 次）", mgr.instCalls)
+	}
+
+	f.upd.auto.Value = true // 勾选（真实界面由复选框写回，这里直接置位）
+	ops = op.Ops{}
+	aboutFrame(new(input.Router), u, f, &ops) // 帧内写回 SetAuto
+	if !mgr.auto {
+		t.Fatal("勾选应写回 SetAuto")
+	}
+	f.upd.installBtn.Click()
+	ops = op.Ops{}
+	aboutFrame(new(input.Router), u, f, &ops)
+	waitUpdate(t, f)
+	f.drainUpdateResult()
+	if mgr.instCalls != 1 {
+		t.Fatalf("安装调用 = %d 次，want 1", mgr.instCalls)
+	}
+	if want := i18n.Tf("ui.page.about.installed", "version", "v1.7.0"); f.upd.instStatus != want || f.upd.instErr {
+		t.Fatalf("装好反馈 = (%q, err=%v)，want %q", f.upd.instStatus, f.upd.instErr, want)
+	}
+
+	// 没有更新的版本：零值结果 = 一句话，不是失败。
+	f.upd.res <- updateOutcome{gen: f.upd.gen, install: true}
+	f.drainUpdateResult()
+	if f.upd.instErr || f.upd.instStatus != i18n.T("ui.page.about.no_newer") {
+		t.Fatalf("已是最新反馈 = (%q, err=%v)", f.upd.instStatus, f.upd.instErr)
+	}
+
+	// 失败：红字带原因。
+	f.upd.res <- updateOutcome{gen: f.upd.gen, install: true, err: errors.New("checksum mismatch")}
+	f.drainUpdateResult()
+	if !f.upd.instErr || !strings.Contains(f.upd.instStatus, "checksum mismatch") {
+		t.Fatalf("失败反馈 = (%q, err=%v)", f.upd.instStatus, f.upd.instErr)
+	}
+}
+
+// TestAboutAutoInitialValue 开关初值取配置，不默认打开。
+func TestAboutAutoInitialValue(t *testing.T) {
+	t.Parallel()
+	_, f := aboutUpdateUI(t, &fakeUpdate{auto: true}, nil)
+	if !f.upd.auto.Value {
+		t.Fatal("配置开了开关，界面初值应为勾选")
+	}
+	_, f = aboutUpdateUI(t, &fakeUpdate{}, nil)
+	if f.upd.auto.Value {
+		t.Fatal("默认应不勾选")
 	}
 }
 

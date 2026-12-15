@@ -474,12 +474,23 @@ func newSettingsFormState() *settingsForm {
 	return f
 }
 
+// initAbout 关于页的注入点：构建版本、版本检查面、内嵌插件清单。
+//
+// 一键更新开关的初值在这里取一次（配置里默认关）；帧内只在用户改动时写回。
+func (f *settingsForm) initAbout(u *UI) {
+	f.aboutVersion = u.opts.Version // 空 / dev = 开发构建
+	f.aboutUpdate = u.opts.Update   // nil = 不给检查入口
+	f.aboutPlugins = u.opts.BuildPlugins
+	if f.aboutUpdate != nil {
+		f.upd.auto.Value = f.aboutUpdate.Auto()
+		f.upd.autoSaved = f.upd.auto.Value
+	}
+}
+
 // newSettingsForm 开窗现取快照填表：读回调缺失 = 空表单，写回调缺失 = 只读占位。
 func newSettingsForm(u *UI) *settingsForm {
 	f := newSettingsFormState()
-	f.aboutVersion = u.opts.Version // 关于页的构建版本（空/dev = 开发构建）
-	f.aboutUpdate = u.opts.Update   // 关于页的版本检查（nil = 不给检查入口）
-	f.aboutPlugins = u.opts.BuildPlugins
+	f.initAbout(u)             // 关于页：构建版本、版本检查与一键更新开关
 	f.logs = u.opts.Logs       // 日志页的读侧（D305；nil = 只读占位）
 	f.storage = u.opts.Storage // 存储页的占用与清理面（nil = 本页只读占位）
 	f.readOnly = u.opts.ApplySettings == nil

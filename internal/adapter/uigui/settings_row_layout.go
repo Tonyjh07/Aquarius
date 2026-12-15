@@ -218,7 +218,7 @@ func rowInCard(k rowKind) bool {
 		rowSkillEmpty, rowSkillNote, rowSkillRescan, rowSkillWarn, rowSkillStatus,
 		rowCharEmpty, rowCharWarn, rowCharNote, rowCharStatus,
 		rowToolsNote, rowToolsHard, rowToolsStatus,
-		rowAboutHero, rowAboutNote, rowAboutStatus,
+		rowAboutHero, rowAboutNote, rowAboutStatus, rowAboutBlocked,
 		rowLogNote, rowLogEmpty, rowLogAction, rowLogStatus,
 		rowStorageNote, rowStorageHeld, rowStorageEmpty, rowStorageTruncated, rowStorageAction,
 		rowStorageConfirm, rowStorageStatus,

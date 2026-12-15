@@ -224,5 +224,9 @@ var zhLogTexts = map[string]string{
 	"log.boot.audit_unavailable": "审计文件打不开，本次不记审计：{err}",
 	"log.boot.aborted":           "启动失败",
 	"log.act.audit_off":          "只丢事后可查，对话照常",
+	"log.boot.update_applied":    "已换上待更新的程序：{version}（旧文件已删除）",
+	"log.act.update_applied":     "本次启动用的是新版本",
+	"log.boot.update_failed":     "待更新的程序换不上，继续用旧版本：{err}",
+	"log.act.update_rolled_back": "旧文件未受影响",
 	"log.act.boot_aborted":       "已退出",
 }

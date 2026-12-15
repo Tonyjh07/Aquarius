@@ -260,6 +260,9 @@ const (
 	rowAboutHero      // 图标 + 名字 + 一句话（不落卡）
 	rowAboutVersion   // 构建版本
 	rowAboutUpdate    // 版本检查（结果 + 检查按钮）
+	rowAboutAuto      // 一键更新开关（勾选 = 允许替换程序本体）
+	rowAboutInstall   // 下载并安装 + 结果
+	rowAboutBlocked   // 一键更新不可用的原因（带内嵌插件 / 开发构建；不落卡）
 	rowAboutPlugins   // 内嵌插件警告（只在带插件的构建里出现）
 	rowAboutRuntime   // 运行环境（平台 · Go 版本）
 	rowAboutProject   // 项目主页（链接全文 + 打开 / 复制链接）

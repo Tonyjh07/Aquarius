@@ -47,11 +47,21 @@ func New(url string, hc *http.Client) *Feed {
 }
 
 // manifest 清单的线上形状。字段名是发布源的契约，改这里等于改发布流程。
+//
+// assets 是可选的：只有它齐全的平台才能一键更新，缺了就是「只提示、自己下」。多出来的
+// 字段（老客户端不认识的）一律忽略——协议只增不改。
 type manifest struct {
 	Version   string `json:"version"`
 	Published string `json:"published"`
 	Notes     string `json:"notes"`
 	URL       string `json:"url"`
+	Assets    []struct {
+		OS     string `json:"os"`
+		Arch   string `json:"arch"`
+		URL    string `json:"url"`
+		SHA256 string `json:"sha256"`
+		Size   int64  `json:"size"`
+	} `json:"assets"`
 }
 
 // Latest 取最新一条记录。非 200、超限、解法失败、版本号为空都报错。
@@ -85,6 +95,20 @@ func (f *Feed) Latest(ctx context.Context) (port.Release, error) {
 	}
 	if rel.Version == "" {
 		return port.Release{}, fmt.Errorf("release feed: manifest has no version")
+	}
+	for _, a := range m.Assets {
+		asset := port.Asset{
+			OS:     strings.TrimSpace(a.OS),
+			Arch:   strings.TrimSpace(a.Arch),
+			URL:    strings.TrimSpace(a.URL),
+			SHA256: strings.ToLower(strings.TrimSpace(a.SHA256)),
+			Size:   a.Size,
+		}
+		// 缺平台、缺地址、缺哈希的条目直接丢掉：留着只会在下载那一刻才失败。
+		if asset.OS == "" || asset.Arch == "" || asset.URL == "" || asset.SHA256 == "" {
+			continue
+		}
+		rel.Assets = append(rel.Assets, asset)
 	}
 	if m.Published != "" {
 		if at, err := time.Parse(time.RFC3339, m.Published); err == nil {

@@ -92,6 +92,8 @@ func (c *fileConfig) titleEnabled() bool {
 type updateConfig struct {
 	Enabled  *bool  `json:"enabled,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"`
+	// Auto 一键更新开关（默认关）：开 = 允许下载并替换程序本体。
+	Auto *bool `json:"auto,omitempty"`
 }
 
 // updateEnabled 版本检查开关：键缺失 = 开。

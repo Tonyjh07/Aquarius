@@ -872,6 +872,24 @@ type Status struct {
 type UpdateManager interface {
 	// Check 查一次发布源。force=false 时实现可按自己的缓存周期决定要不要真联网。
 	Check(ctx context.Context, force bool) (UpdateState, error)
+	// Install 下载最新版本、校验哈希、放到待换位置（`<exe>.new`）。**不动正在运行的程序
+	// 文件**：替换发生在下一次启动的最早期。同样在调用方 goroutine 里跑。
+	Install(ctx context.Context) (InstallState, error)
+	// Auto 一键更新开关（`update.auto`）。默认关闭：开启等于允许替换程序本体。
+	Auto() bool
+	// SetAuto 写回 `update.auto`。
+	SetAuto(on bool) error
+	// Blocked 一键更新不可用的原因（带内嵌插件、开发构建等）；空 = 可用。句子已按当前
+	// 界面语言取好，界面直接显示。
+	Blocked() string
+}
+
+// InstallState 一次安装的结果。
+type InstallState struct {
+	// Version 已放到待换位置的版本号。
+	Version string
+	// Staged 文件已就位，重启后生效。
+	Staged bool
 }
 
 // UpdateState 一次版本检查的结果（字段都是给人看的）。

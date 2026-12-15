@@ -220,5 +220,9 @@ var enLogTexts = map[string]string{
 	"log.boot.audit_unavailable": "the audit file cannot be opened; this run records no audit: {err}",
 	"log.boot.aborted":           "startup aborted",
 	"log.act.audit_off":          "only the audit trail is lost; the session goes on",
+	"log.boot.update_applied":    "installed the pending version: {version} (old file removed)",
+	"log.act.update_applied":     "this run uses the new version",
+	"log.boot.update_failed":     "the pending version could not be installed; staying on the old one: {err}",
+	"log.act.update_rolled_back": "the old file is untouched",
 	"log.act.boot_aborted":       "exiting",
 }

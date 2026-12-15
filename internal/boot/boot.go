@@ -39,6 +39,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolrun"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/upgrade"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
@@ -358,6 +359,8 @@ type wiring struct {
 	// 版本检查（UPDATE）：惰性创建一次，跨「关于页」与启动检查共用同一份缓存。
 	updateOnce sync.Once
 	updateChk  *update.Checker
+	updateSrc  port.ReleaseSource
+	updateInst *upgrade.Installer
 	primary    *providerConfig
 	lvl        *levelHolder // 权限档活值（唯一事实源，D331）
 	defLevel   *levelHolder // 部署默认档（CFGSC：新会话的初值，不被会话覆盖）
@@ -586,6 +589,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	defer w.log.Close()
 
+	// 换文件（UPDATE）：必须在任何东西碰这个 exe 之前、且日志已就位之后。此时旧镜像还没被
+	// 这个进程占住，rename 能成；换不上就继续用旧版本，不拦启动。
+	w.applyPendingUpdate()
+
 	// 端口装配：全部经端口契约注入（内置不享特权，D13）。
 	w.stage("log")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -761,8 +768,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	w.stage("tier1")
 	w.reconcileAndReplay(ctx)
-	// replay 停止键中断后立刻要发的那句引导（D274）：有这句引导就不等用户再敲一遍。
 	w.stage("loop")
+	return w.finishAndLoop(ctx)
+}
+
+// finishAndLoop 启动的最后一段：发启动提示、等首帧、进主循环。抽出来是因为 run() 贴着
+// 行数上限，而这四件事自成一段（都在主循环之前，都只跟「什么时候算能用了」有关）。
+func (w *wiring) finishAndLoop(ctx context.Context) int {
+	// 启动提示：GUI 做成 logo 悬浮 tips（§15.1，不入转写区、初始即空）；
+	// repl/TUI 照常一行。
+	if w.cfg.UI.Kind != "gui" {
+		w.ui.Say(i18n.T("cmd.boot.banner"))
+	}
 	if w.cfg.UI.Kind != "gui" {
 		w.finishStartup() // 没有首帧可等：进主循环前就是「能用了」
 	}

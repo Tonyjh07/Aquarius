@@ -58,6 +58,7 @@ type ToolsAdmin = uiapi.ToolsAdmin
 type ToolsSnapshot = uiapi.ToolsSnapshot
 type UpdateManager = uiapi.UpdateManager
 type UpdateState = uiapi.UpdateState
+type InstallState = uiapi.InstallState
 type WebProviderPatch = uiapi.WebProviderPatch
 type WebProviderView = uiapi.WebProviderView
 type WelcomeManager = uiapi.WelcomeManager

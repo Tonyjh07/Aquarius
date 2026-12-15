@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-15 @ 1d62291 -->
+<!-- docs-sync: 2026-12-15 @ 38519a7 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1638,6 +1638,10 @@ type ReleaseSource interface {
   网络不通不是特殊错误——只当「这次没查到」。
 - **`dev` 构建不调用**：这条判据在消费方（版本号是 `dev` 或空时直接返回），实现不必知道
   自己跑在什么构建里。
+- **`Release.Assets` 是一份候选清单**：每个条目是「某个平台的一份产物 + 它的 sha256」。缺
+  哈希的条目在实现层就被丢掉——一键更新把哈希当作下载的前提，没有它就没有可校对的东西。
+  端口只负责「照清单报」，挑哪一个、要不要挑，是消费方的判据（`internal/adapter/upgrade`
+  的 `Pick`）。
 - 线上形状（`latest.json` 的字段）是实现细节，见 `internal/adapter/releasefeed` 文件头与
   [configuration.md](configuration.md) 的 `update` 段；地址可配置，形状改动要发版说明。
 

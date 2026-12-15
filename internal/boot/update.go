@@ -33,6 +33,7 @@ func (w *wiring) updateChecker() *update.Checker {
 			return
 		}
 		src := releasefeed.New(w.cfg.updateEndpoint(), nil)
+		w.updateSrc = src
 		w.updateChk = update.New(src, filepath.Join(w.profileDir, "update.json"))
 	})
 	return w.updateChk
