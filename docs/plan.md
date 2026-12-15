@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-15 @ 60ed01a -->
+<!-- docs-sync: 2026-12-15 @ 5dbee13 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -118,7 +118,7 @@ MA1 与 MA2 已做完、已从下表删去，结论见 D399 / D400）：
 今天的 `Spec.Risk` 两档（`computer_read`=Safe、`computer_act`=Confirm），不新增权限语义，
 PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 的语义在 PERM（1.9）才立住——
 第一批的判定形状就是「静态风险档 + 现有矩阵」，等 PERM 落地再谈分档细化，那时改的是判定表
-不是工具面。**已知返工点**：S3 的治理（间隙闸、held inputs）要等 PERM 的判定形状，因此不进
+不是工具面。**已知返工点**：S4 的治理（间隙闸、held inputs）要等 PERM 的判定形状，因此不进
 第一批。
 
 **两个工具，不是一个。** `computer_read`（Safe：列窗口、读元素树、截图）与 `computer_act`
@@ -126,52 +126,130 @@ PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 
 读和写不能同档；也正因为按工具拆，第一版不需要「按调用申报风险」这种新能力，更不需要应用
 粒度授权——授权粒度就是工具本身。
 
-**形状**：
+**分三层，把平台差异登记成数据。** 工具层（`computer_read` / `computer_act`）只认平台无关的
+词表；中间是 `port.Computer`；底层一个 OS 一份实现（`windows` 走 UIA + Win32，`darwin` 走
+AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手时实现报能力，工具层按能力裁剪字段与
+错误提示。
 
-- 一个 `computer` 适配器，内含一条专用线程（`LockOSThread` + `CoInitializeEx` MTA）、一条请求
-  队列、一个 deadline。COM 套间是 per-thread 的、goroutine 会迁移，所以不能就地直调。
-- **桌面串行槽**：进程内只有一个权威槽。两个会话同时要操作时排队，不并发点鼠标。
-- **快照语义**：一次读产生一个 `snapshotId`，元素 id 只在那一份里有效，换窗口即作废；旧 id
-  不回退成坐标点击，直接报错让模型重读——元素 id 复用是这类系统最常见的误操作来源。
-- **坐标三态**：元素 id 优先，其次窗口内千分之坐标（0–999），最后截图像素。窗口 resize 作废
-  已有坐标，移动不作废。**第一批只做元素 id，坐标留给 S2。**
-- **超时双保险**：UIA 客户端设 `ConnectionTimeout=500ms` / `TransactionTimeout=2000ms`（后者默认
-  20 秒，必须压小），外面再套一层看门狗，到点向模型报「目标没响应」。
-- **不操作自己**：目标进程就是本进程时一律拒绝。同进程 provider 会让 COM 做直连调用，两边在
-  同一个 UI 线程上互等，这一类既不该做也不该给机会。
+端口草案（S0 定稿）：
 
-**四块交付**：第一批是 S0 + S1，S2 排 1.7，S3 排 2.0。它们各自可验收，不是预先拆好的任务单。
+```go
+type Computer interface {
+	Capabilities() Capabilities                       // 平台、权限、路由、键盘作用域、桌面可用性
+	Apps() ([]App, error)
+	Windows(app AppID) ([]Window, error)              // 含原生 bounds 与缩放
+	Snapshot(req SnapshotReq) (Snapshot, error)       // 树以行文本返回，元素 id 由实现发放
+	Act(snap SnapshotID, el ElementID, action string, arg any) (ActResult, error)
+	Screenshot(win WindowID) (Image, error)
+}
+```
+
+`Input`（坐标输入）与 `HeldInputs`/`ReleaseHeld`（账本）随 S3、S4 加进同一个端口。
+
+**桌面串行槽**：进程内只有一个权威槽。两个会话同时要操作时排队，不并发点鼠标；读与写也走同一
+条队列，避免读到的快照在写的间隙里过期。
+
+**能力握手**——同一份工具对两台机器问出不同的可用面：
+
+| 字段 | Windows | macOS | 别的平台 |
+|---|---|---|---|
+| `accessibility` 权限 | 恒 true（无此概念） | TCC 辅助功能，未授权只剩截图 | false |
+| `screenRecording` 权限 | 恒 true | TCC 屏幕录制 | false |
+| 路由 `accessibility` | UIA pattern | AX action | false |
+| 路由 `window` | `PostMessage` | 需 SkyLight 私有符号，缺失即降级 | false |
+| 路由 `system` | `SendInput` | `CGEventPost` | false |
+| 键盘作用域 | app / window | app（AX 焦点） | 空 |
+| `desktopAvailable` | `WTSQuerySessionInformation` | 会话字典 + 屏幕锁定 | unavailable |
+
+**归一到平台无关的六件事**：
+
+- **树投影成行文本**：UIA 与 AX 各写一份遍历，出口是同一份「缩进行 + 元素 id + role/name/value/
+  actions」。模型只读这份文本；元素 id 是实现发的不透明串，只在那一份快照里有效，换窗口即作废。
+  旧 id 不回退成坐标点击，直接报错让模型重读——id 复用是这类系统最常见的误操作来源。
+- **坐标归一**：模型只给两种坐标，截图像素与窗口内千分比（0–999）。实现只报 `nativeBounds` 与
+  `scale`，换算放在 Go 侧：macOS Retina 是 2 倍点像素、两套 API 的 Y 轴还相反，Windows 有 DPI
+  缩放，这些都在这一层吃掉。窗口尺寸变了才作废坐标，移动不作废。
+- **路由枚举**：`accessibility` → `window` → `system`，干扰梯度就是按这个顺序选，能走 pattern
+  就不发事件，能窗口内投递就不动系统指针。这是「能不能」之外的「该不该」，写进工具描述。
+- **held-input 账本与输入间隙放 Go 侧**：一次 down 必有一次 up，会话结束按逆序释放。实现只提供
+  原始动作与「用户最近一次物理输入」时间戳（Windows `GetLastInputInfo`，macOS `CGEventSource`
+  空闲时间）。S4 的治理因此只有一份实现，不按平台写两遍。
+- **错误码统一**：`STALE_SNAPSHOT` / `WINDOW_CHANGED` / `INPUT_BUSY` / `PERMISSION_DENIED` /
+  `DESKTOP_UNAVAILABLE` / `TARGET_UNRESPONSIVE`。HRESULT、`AXError` 只进日志。
+- **动作后采样前台变化**（`foregroundChanged`，Windows `GetForegroundWindow`、macOS 活动应用），
+  模型据此判断有没有抢走焦点。
+
+**Windows 实现要点**：COM 套间是 per-thread 的，goroutine 会迁移，因此一条专用线程
+（`LockOSThread` + `CoInitializeEx` MTA）、一条请求队列、一个 deadline，不就地直调。客户端超时压到
+`ConnectionTimeout=500ms` / `TransactionTimeout=2000ms`（后者默认 20 秒），外面再套看门狗，到点
+报「目标没响应」。管理员窗口受 UIPI 阻挡，报 `PERMISSION_DENIED`。
+
+**macOS 实现要点**：AX 是 C API，必须 cgo；树按进程读，属性要批量取（`AXUIElementCopyAttributeValues`
+一次一个属性会慢一个数量级）。`setValue` 走 `AXValue` 或 setter action，`invoke` 走 `AXPress`。
+`AXIsProcessTrusted()` 与 `CGPreflightScreenCaptureAccess()` 分别决定读树与截图能不能用，未授权时
+给一个「打开设置对应面板」的动作。后台窗口内输入靠 SkyLight 私有符号（`SLEventPostToPid`、
+`CGEventSetWindowLocation`），用 `dlopen` 动态取，取不到就降级成「AX action 或系统输入」，并在能力
+里如实报 false。
+
+**实现策略**：Windows 纯 Go（COM vtable 手写或引 `go-ole`，S0 定）。macOS 没有纯 Go 路径，
+`//go:build darwin && cgo` 链 `ApplicationServices` / `CoreGraphics` / `AppKit`；代价是 macOS 上
+`CGO_ENABLED=0` 静态构建不再可能——9.10 的 server 产物在 macOS 上带 cgo 编，仍是单文件、只依赖系统
+框架。私有符号只作增强，不作前提。别的平台与 `-tags nogui` 给桩，两个工具不注册。
+
+**不操作自己**：目标进程就是本进程时一律拒绝。同进程 provider 会做直连调用，两边在同一个 UI 线程
+上互等——这一类既不该做也不该给机会。两个平台各自怎么判断（Windows 比 PID，macOS 比
+`NSRunningApplication` 的进程）在后面统一成一条前置检查。
+
+**五块交付**：第一批是 S0 + S1 + S2，S3 排 1.7，S4 排 2.0。它们各自可验收，不是预先拆好的任务单。
 
 | 期 | 排期 | 内容 | 验收 |
 |---|---|---|---|
-| S0 | 1.6 | 适配器骨架、桌面串行槽、窗口列表接现有 `screencap`、开关默认关闭、非 Windows 与 `nogui` 的桩 | 两个会话同时要求操作，串行且不死锁；关掉开关时两个工具都不注册；`-tags nogui` 与非 Windows 编得过 |
-| S1 | 1.6 | UIA 读：绑窗口读树、快照、元素 id；`invoke` 与 `setValue` | 读 1300 节点窗口 ≤1.5s、第二次读不重建会话；后台按下按钮而指针不动；旧元素 id 被拒；目标进程是本进程时拒绝 |
-| S2 | 1.7 | 坐标输入：点击、键入、按键、滚动、拖拽；截图像素到客户区的映射 | 后台往记事本打字不抢焦点；映射后的落点与看到的像素一致 |
-| S3 | 2.0 | 治理：输入间隙闸、held inputs 跨调用释放、窗口活动提醒、`computer-use` 技能文本 | 用户正在打字时不插进去；按住 Ctrl 有提醒、取消后无残留按键；被拒后模型不原地重试 |
+| S0 | 1.6 | 端口与能力握手、桌面串行槽、窗口列表、开关默认关闭、三份桩（Windows 未接、macOS 未接、其他平台）、桌面可用性探测 | 两个会话同时要求操作，串行且不死锁；关掉开关时两个工具都不注册；Windows、macOS、Linux 都编得过（后两者走桩） |
+| S1 | 1.6 | Windows 读：UIA 绑窗口读树、快照、元素 id；`invoke` 与 `setValue` | 读 1300 节点窗口 ≤1.5s、第二次读不重建会话；后台按下按钮而指针不动；旧元素 id 被拒；目标进程是本进程时拒绝 |
+| S2 | 1.6 | macOS 读：AX 读树与快照、`invoke`/`setValue`；两项 TCC 权限与引导、未授权时的报因 | 读 1300 节点窗口 ≤2s（cgo 与批量取值都要实测）；未授权时报 `PERMISSION_DENIED` 并给打开设置的动作；本进程拒绝 |
+| S3 | 1.7 | 坐标输入：点击、键入、按键、滚动、拖拽；截图像素与千分比映射；路由梯度（AX → 窗口消息 → 系统输入） | 后台往记事本（Windows）与 TextEdit（macOS）打字不抢焦点；映射后的落点与看到的像素一致 |
+| S4 | 2.0 | 治理：输入间隙闸、held inputs 跨调用释放、窗口活动提醒、`computer-use` 技能文本 | 用户正在打字时不插进去；按住 Ctrl 有提醒、取消后无残留按键；被拒后模型不原地重试 |
 
-**第一批开工前必须先落一条实测结论**（无代码）：UIA 在无交互桌面的会话里能不能用——server
-角色常跑在服务/断开的 RDP 会话中，`CoInitializeEx` 与 `IUIAutomation` 都可能拿不到窗口。
-结论二选一：要么工具在那种环境下明确报因（「当前会话没有可交互桌面」），要么整批推迟。这条
-不落，S0 的验收会变成「在我这台机器上能跑」。
+**工作量提醒**：macOS 那条腿比 Windows 大。Windows 的 UIA 至少还有官方 COM 文档与既有 Go 绑定可
+抄；macOS 要自己写 cgo 绑定、属性批量取值与树遍历，还多一层权限形态问题（见下）。S2 若在 1.6 内
+排不下，先把 S1 单独发出去，S2 顺延到 1.7 与 S3 合并——两台机器都能跑之前，工具描述里要如实写
+「本机暂不支持」。
+
+**第一批开工前必须先落两条实测结论**（无代码）：
+
+1. **无交互桌面的会话里能不能用。** server 角色常跑在服务或断开的 RDP/SSH 会话中；结论进
+   `desktopAvailable` 三态（ok / no-desktop / locked）。要么工具在那种环境下明确报因，要么整批
+   推迟。这条不落，S0 的验收会变成「在我这台机器上能跑」。
+2. **macOS 的 TCC 授权落在谁身上。** TCC 按「负责进程」授权：从终端起的裸二进制，权限记在终端
+   头上，换个终端或重编一次就再问一遍。要实测三种形态——终端里直跑、`.app` 包装、launchd 常驻——
+   哪种能稳定拿到并保住辅助功能与屏幕录制。这条决定 macOS 的交付形态（可能要多一个 `.app` 壳，
+   与「单文件」有张力），必须在 S2 动工前落。
 
 **依赖**：UIA 是 COM，本仓现在没有任何 COM 绑定（`screencap` 走的是 Win32 + GDI）。要么引
 `go-ole`（纯 Go，无 cgo，但要发号因为动了 `go.mod`），要么按现有风格手写 vtable。这一步的工作量
-占 S1 的大头，选哪条在 S0 开工时定。
+占 S1 的大头，选哪条在 S0 开工时定。AX 侧没有这条选择：`ApplicationServices` 只有 C API。
 
 **模型侧还有一条不属于权限档的东西**：干扰梯度。能后台 `invoke` 就别抢焦点，能还原窗口就别调
-系统输入，最后才动鼠标键盘，并且要求从最小干扰开始。这写进工具描述与 `computer-use` 技能，
-不新增权限规则——权限回答「能不能」，梯度回答「该不该」。
+系统输入，最后才动鼠标键盘，并且要求从最小干扰开始。梯度就是上面那条路由枚举的使用顺序；写进
+工具描述与 `computer-use` 技能，不新增权限规则——权限回答「能不能」，梯度回答「该不该」。
 
 **不新增冻结项**：两个工具都属冻结清单第 4 项的「内核工具」；配置只多一个默认关闭的开关；
 第一版没有应用粒度授权，因此没有新的磁盘格式。
 
 **明确不做**：应用粒度授权（第一版整体按工具授权）；`cua_run_code` 那类常驻代码入口（本仓有
-`starlarkrun`，要不要把 `computer` 暴露进去等 S1 实测后再定）；`Windows.Graphics.Capture`
+`starlarkrun`，要不要把 `computer` 暴露进去等 S1 实测后再定）；sidecar 子进程（参照的 harness 用
+独立原生 helper + JSON 协议，本仓交付形态是单文件，两个平台都做进程内，macOS 用 cgo 而不是拉一个
+helper 出去）；把私有符号当必需依赖（缺失就降级，能力里如实报 false）；`Windows.Graphics.Capture`
 同款捕获——spike 实测现有三条路覆盖 8 类窗口含最小化，而 WGC 反而抓不到最小化窗口；提权
 （不在能力范围内）。
 
-**已知限制**（随功能一起写进用户文档）：不提权就操作不了管理员权限的窗口；跨进程操作受完整性
-级别约束；`ValuePattern` / `SelectionPattern` 尚未实测，只验过 `Invoke`。
+**已知限制**（随功能一起写进用户文档）：
+
+- Windows：不提权就操作不了管理员权限的窗口；跨进程操作受完整性级别约束；`ValuePattern` /
+  `SelectionPattern` 尚未实测，只验过 `Invoke`。
+- macOS：未授予辅助功能时只能截图、不能读树、不能发 action；屏幕录制未授权时不能截图；私有
+  符号缺失时窗口内后台输入降级成系统输入（会抢焦点）；macOS 上产物不能 `CGO_ENABLED=0`。
+- 两台机器共同的：没有交互桌面（服务会话、锁屏）时只有 `DESKTOP_UNAVAILABLE`，不尝试唤醒。
 
 ### 附带条目细目
 
