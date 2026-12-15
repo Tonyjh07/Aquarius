@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/atomicfile"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -134,7 +133,21 @@ func (c *Checker) save(f checkFile) {
 	if err != nil {
 		return
 	}
-	_ = atomicfile.WriteFile(c.path, data, 0o644)
+	_ = writeAtomic(c.path, data)
+}
+
+// writeAtomic 先写同目录临时文件再换名：进程中途退出时，缓存文件要么是旧的、要么是新的，
+// 不会是半份 JSON。（app 层不 import 适配器，所以这几行就地实现。）
+func writeAtomic(path string, data []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // IsNewer 判断 latest 是否比 current 新。任一解析不了都返回 false。

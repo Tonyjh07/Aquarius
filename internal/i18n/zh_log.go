@@ -227,6 +227,7 @@ var zhLogTexts = map[string]string{
 	"log.boot.update_applied":    "已换上待更新的程序：{version}（旧文件已删除）",
 	"log.act.update_applied":     "本次启动用的是新版本",
 	"log.boot.update_failed":     "待更新的程序换不上，继续用旧版本：{err}",
+	"log.boot.update_bad_repo":   "版本检查的仓库地址不认，本次不查新版本：{err}",
 	"log.act.update_rolled_back": "旧文件未受影响",
 	"log.act.boot_aborted":       "已退出",
 }

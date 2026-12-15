@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-15 @ 38519a7 -->
+<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1633,17 +1633,20 @@ type ReleaseSource interface {
 ```
 
 - **比较、缓存、要不要查都不在端口里**：那些是消费方的判据（`internal/app/update`），
-  换一个发布源只换实现，判据不动。
+  换一个发布源只换实现，判据不动。默认实现在 `internal/adapter/releasegh`：读 GitHub 的
+  releases API，`tag_name` 当版本、附件 `digest` 当哈希，所以发布侧不需要另造清单文件。
 - **超时与响应上限由实现自己负责**：调用方拿到的要么是一条记录，要么是一个能读懂的错误。
   网络不通不是特殊错误——只当「这次没查到」。
 - **`dev` 构建不调用**：这条判据在消费方（版本号是 `dev` 或空时直接返回），实现不必知道
   自己跑在什么构建里。
-- **`Release.Assets` 是一份候选清单**：每个条目是「某个平台的一份产物 + 它的 sha256」。缺
-  哈希的条目在实现层就被丢掉——一键更新把哈希当作下载的前提，没有它就没有可校对的东西。
+- **`Release.Assets` 是一份候选清单**：每个条目是「某个角色的某份产物 + 它的 sha256」。
+  缺哈希的条目在实现层就被丢掉——一键更新把哈希当作下载的前提，没有它就没有可校对的东西。
   端口只负责「照清单报」，挑哪一个、要不要挑，是消费方的判据（`internal/adapter/upgrade`
   的 `Pick`）。
-- 线上形状（`latest.json` 的字段）是实现细节，见 `internal/adapter/releasefeed` 文件头与
-  [configuration.md](configuration.md) 的 `update` 段；地址可配置，形状改动要发版说明。
+- **附件的角色与平台从名字读**：命名约定是跨层的协议（`internal/releaseasset` 是它唯一的
+  解析实现，发布工具与更新器共用），权威说明在 [releases/README.md](releases/README.md)。
+- 线上形状（API 响应里用到的字段）见 `internal/adapter/releasegh` 文件头；地址可配置
+  （`update.repo`），形状改动要发版说明。
 
 
 ## 6. 插件架构

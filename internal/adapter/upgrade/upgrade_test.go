@@ -3,6 +3,8 @@ package upgrade
 // upgrade_test.go 四条边界：平台选择、下载校验、暂存不动 exe、换文件可回滚。
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -33,19 +36,32 @@ func shaOf(b []byte) string {
 
 func TestPickPlatform(t *testing.T) {
 	rel := port.Release{Version: "v1.7.0", Assets: []port.Asset{
-		{OS: "linux", Arch: "amd64", URL: "http://x/l", SHA256: "aa"},
-		{OS: "windows", Arch: "amd64", URL: "http://x/w", SHA256: "bb"},
+		{Name: "Aquarius-server-v1.7.0-linux-amd64.zip", Role: "server", OS: "linux", Arch: "amd64", URL: "http://x/l", SHA256: "aa"},
+		{Name: "Aquarius-v1.7.0-windows-amd64.zip", OS: "windows", Arch: "amd64", URL: "http://x/w", SHA256: "bb"},
+		{Name: "Aquarius-v1.7.0-windows-amd64.exe", OS: "windows", Arch: "amd64", URL: "http://x/wx", SHA256: "cc"},
 	}}
-	a, err := Pick(rel, "windows", "amd64")
+	a, err := Pick(rel, "", "windows", "amd64")
 	if err != nil || a.URL != "http://x/w" {
 		t.Fatalf("pick = %+v, %v", a, err)
 	}
-	if _, err := Pick(rel, "darwin", "arm64"); err == nil {
-		t.Fatal("没有该平台产物时应报错")
+	// 角色决定取舍：服务器只接服务器包，全量端不接服务器包。
+	if a, err := Pick(rel, "server", "linux", "amd64"); err != nil || a.URL != "http://x/l" {
+		t.Fatalf("server pick = %+v, %v", a, err)
+	}
+	if _, err := Pick(rel, "server", "windows", "amd64"); err == nil {
+		t.Fatal("角色对不上时不应选中")
+	}
+	if _, err := Pick(rel, "ui", "windows", "amd64"); err == nil {
+		t.Fatal("没有 ui 角色的产物时应报错")
+	}
+	// 单文件产物（.exe）不参与一键更新：程序只吃压缩包。
+	rel.Assets = []port.Asset{{Name: "Aquarius-v1.7.0-windows-amd64.exe", OS: "windows", Arch: "amd64", URL: "http://x/wx", SHA256: "cc"}}
+	if _, err := Pick(rel, "", "windows", "amd64"); err == nil {
+		t.Fatal("只有 .exe 时不应被选中")
 	}
 	// 缺哈希的条目不参与（清单解析已经滤过，这里再挡一次）。
-	rel.Assets = []port.Asset{{OS: "windows", Arch: "amd64", URL: "http://x/w"}}
-	if _, err := Pick(rel, "windows", "amd64"); err == nil {
+	rel.Assets = []port.Asset{{Name: "Aquarius-v1.7.0-windows-amd64.zip", OS: "windows", Arch: "amd64", URL: "http://x/w"}}
+	if _, err := Pick(rel, "", "windows", "amd64"); err == nil {
 		t.Fatal("缺哈希的产物不应被选中")
 	}
 }
@@ -175,5 +191,78 @@ func TestApplyWithoutMeta(t *testing.T) {
 	}
 	if cur, _ := os.ReadFile(exe); string(cur) != "old-binary" {
 		t.Fatalf("exe 被改动了: %q", cur)
+	}
+}
+
+// makeZip 造一个发布形状的包：主文件在根，另有一个文档文件。
+func makeZip(t *testing.T, path, member string, payload []byte) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	if member != "" {
+		w, err := zw.Create(member)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := zw.Create("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("readme")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestExtract 从包里取出主文件：内容一致、权限 0755（Windows 打的包没有可执行位）。
+func TestExtract(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "pkg.zip")
+	payload := []byte("#!/bin/sh\necho hi\n")
+	makeZip(t, archive, "aquarius-server", payload)
+	dst := filepath.Join(dir, "bin")
+	if err := Extract(archive, "aquarius-server", dst); err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("内容 = %q, %v", got, err)
+	}
+	// 权限只在 Unix 上可观察：Windows 不支持 Unix 位，Chmod 只影响只读标记。
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(dst); err != nil || fi.Mode().Perm()&0o111 == 0 {
+			t.Fatalf("权限 = %v, %v（应可执行）", fi.Mode(), err)
+		}
+	}
+}
+
+// TestExtractMissingMember 包里没有那个成员就报错，且不留下空文件。
+func TestExtractMissingMember(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "pkg.zip")
+	makeZip(t, archive, "", nil)
+	dst := filepath.Join(dir, "bin")
+	if err := Extract(archive, "aquarius", dst); err == nil {
+		t.Fatal("缺成员应报错")
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Fatal("失败不应留下文件")
+	}
+	// 不是 zip 的文件也当失败（下载到一半的包不会走到这里，但接口要稳）。
+	bad := filepath.Join(dir, "bad.zip")
+	if err := os.WriteFile(bad, []byte("not a zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Extract(bad, "aquarius", dst); err == nil {
+		t.Fatal("坏包应报错")
 	}
 }

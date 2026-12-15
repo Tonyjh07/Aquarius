@@ -35,13 +35,13 @@ func TestUpdateEnabledDefault(t *testing.T) {
 	}
 }
 
-// TestUpdateEndpoint 空 = 内置缺省；写了就原样用（镜像 / 内网 / 测试地址）。
-func TestUpdateEndpoint(t *testing.T) {
-	if got := loadUpdateConfig(t, `{}`).updateEndpoint(); got != defaultUpdateEndpoint {
-		t.Errorf("缺省地址 = %q", got)
+// TestUpdateRepo 空 = 内置缺省仓库；写了就原样用（镜像 / 私有仓 / 测试地址）。
+func TestUpdateRepo(t *testing.T) {
+	if got := loadUpdateConfig(t, `{}`).updateRepo(); got != defaultUpdateRepo {
+		t.Errorf("缺省仓库 = %q", got)
 	}
-	if got := loadUpdateConfig(t, `{"update":{"endpoint":"  http://127.0.0.1:1/latest.json  "}}`).updateEndpoint(); got != "http://127.0.0.1:1/latest.json" {
-		t.Errorf("自定义地址 = %q（应去空白后原样使用）", got)
+	if got := loadUpdateConfig(t, `{"update":{"repo":"  https://github.com/o/r  "}}`).updateRepo(); got != "https://github.com/o/r" {
+		t.Errorf("自定义仓库 = %q（应去空白后原样使用）", got)
 	}
 }
 

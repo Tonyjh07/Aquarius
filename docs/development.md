@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-15 @ 98a4966 -->
+<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -456,25 +456,31 @@ aquarius replay <ID> --run --repro       # 真复现：原参数、原路径重�
 
 ## 发版构建
 
-发版命令只有这一条，参数照抄：
+一条命令出全部产物：
 
 ```bash
-go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=v0.1.0" -o aquarius.exe ./cmd/aquarius
+go run ./cmd/release -tag v1.6.0
 ```
 
-- **版本号只在这一处注入**，不注入时 `-version` 显示 `dev`。`aquarius.exe -version` 打印版本、
-  平台与 Go 版本后直接退出——发版冒烟与问题排查都用 `-version`。
-- **发布构建剥调试信息、不写本机路径**：`-s -w` 去掉符号表与 DWARF，`-trimpath` 把源码路径
-  换成模块相对路径，`-buildvcs=false` 不嵌版本库信息。Windows/amd64 上 64 MB 降到 45 MB，
-  启动不变慢。代价只有一个：崩溃栈只有函数名与地址，没有文件名和行号。日常开发用
-  `go build ./cmd/aquarius`（带调试信息），不要顺手加上这组参数。
+- **产物与命名**在 [releases/README.md](releases/README.md)（附件格式的唯一说明处）。名字不是
+  随手起的：更新器按它挑包，改命名等于改协议。
+- **工具做什么**：按矩阵构建（`-trimpath -buildvcs=false`，`-ldflags "-s -w -X main.version=<tag>"`；
+  服务器三个加 `-tags nogui` 与 `CGO_ENABLED=0`），按约定改名，打 zip（内含主文件 +
+  `SHA256SUMS.txt` + 三个文本），对本机平台的产物跑一次 `-version` **自检**（版本号与角色必须
+  对得上），最后打印 `git tag` / `gh release create` 两条命令。
+- **工具不做什么**：不建 tag、不推送、不上传。那些动作要凭据、会对外产生事实，网络不好时
+  还得能分步重试——留给人。
+- **前置**：`docs/releases/<tag>.md` 必须已写好（缺了工具直接报错，避免发出一个空说明的版本）。
+- **`-s -w` 剥调试信息**：Windows/amd64 上 83 MB 降到 60 MB，启动不变慢。代价是崩溃栈只有
+  函数名与地址。日常开发用 `go build ./cmd/aquarius`，不要顺手加上这组参数。
 - **Windows 资源版本**在 `cmd/aquarius/winres/winres.json`（`fixed` / `info` 两处），发版前与
   ldflags 同步改，再 `go generate ./cmd/aquarius` 重生成 `.syso` 并提交。
-- **发布物** = 单个二进制 + `README.md` / `LICENSE` / `THIRD-PARTY-NOTICES.md`（MPL-2.0 与
-  第三方署名义务）。依赖有增减时，先按 `THIRD-PARTY-NOTICES.md` 顶部命令核对清单再打包。
-- **发版前**：全量门禁（含 `-race` 与 `linuxgate`）+ `govulncheck`，并从一个**干净 clone**
-  用上面那条命令构建一次（排除工作区未跟踪文件与本地 `go.work` 的影响），再用 `-version`
-  确认注入生效。
+- **许可与署名**：MPL-2.0 与第三方署名义务靠包里那三个文本履行。依赖有增减时，先按
+  `THIRD-PARTY-NOTICES.md` 顶部命令核对清单再打包。
+- **发版前**：全量门禁（含 `-race` 与 `linuxgate`）+ `govulncheck`，再从一个**干净 clone**
+  跑一次 `cmd/release`（排除工作区未跟踪文件与本地 `go.work` 的影响）。
+- **发完核对**：`gh api repos/<owner>/<repo>/releases/latest` 的 `tag_name` 与各附件 `digest`
+  应与本地 sha256 一致。这一步抓「传错包」。
 - 发布说明放 `docs/releases/<tag>.md`，与 tag 一起提交；内容面向用户，不写内部决策编号。
 - **子模块 tag 同步打**：`pluginapi` 是独立 module，发版时另打一个 `pluginapi/vX.Y.Z`（与
   宿主版本同号），指向同一个 release 提交——插件作者 `go get …/pluginapi@vX.Y.Z` 拿到的

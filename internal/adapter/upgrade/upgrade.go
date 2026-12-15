@@ -13,6 +13,7 @@ package upgrade
 //   - **失败可回滚**：换文件的第二步失败就把旧文件改回去，程序照常启动。
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,12 +23,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/releaseasset"
 )
 
 const (
@@ -43,7 +46,7 @@ const (
 	timeout = 10 * time.Minute
 )
 
-// ErrNoAsset 清单里没有当前平台的产物（或那条产物缺哈希）。
+// ErrNoAsset 清单里没有当前平台与角色的产物（或那条产物缺哈希）。
 var ErrNoAsset = errors.New("upgrade: no asset for this platform")
 
 // Installer 下载器。dir 是暂存目录（`<profile>/update`），不与 exe 同目录。
@@ -57,13 +60,20 @@ func New(dir string) *Installer {
 	return &Installer{dir: dir, hc: &http.Client{Timeout: timeout}}
 }
 
-// Pick 选当前平台的产物。哈希为空的条目在清单解析时已被丢掉，这里再挡一次。
-func Pick(rel port.Release, goos, goarch string) (port.Asset, error) {
+// Pick 选当前平台与当前角色的产物。哈希为空的条目在清单解析时已被丢掉，这里再挡一次。
+//
+// 只挑压缩包：人手动下载时更愿意点裸文件，所以发布侧两种形状都发；程序这一侧固定用包
+// （体积小 60%，解压是一行代码的事）。角色必须对上——服务器换成带界面的包，在无图形
+// 环境的机器上根本起不来。
+func Pick(rel port.Release, role, goos, goarch string) (port.Asset, error) {
 	for _, a := range rel.Assets {
-		if a.OS != goos || a.Arch != goarch {
+		if a.Role != role || a.OS != goos || a.Arch != goarch {
 			continue
 		}
 		if a.URL == "" || a.SHA256 == "" {
+			continue
+		}
+		if n, ok := releaseasset.Split(a.Name); !ok || !n.Packed {
 			continue
 		}
 		return a, nil
@@ -71,10 +81,10 @@ func Pick(rel port.Release, goos, goarch string) (port.Asset, error) {
 	return port.Asset{}, ErrNoAsset
 }
 
-// Download 下载并校验，返回可交给 Stage 的文件路径。
+// Download 下载发布侧的压缩包并校验，返回包文件路径。
 //
-// 先写 `.part`，哈希对上才改名成 `.ready`：中途断掉或校验失败都不会留下一个看起来能用
-// 的文件。
+// 先写 `.part`，哈希对上才改名成 `.ready.zip`：中途断掉或校验失败都不会留下一个看起来
+// 能用的文件。解压是下一步（Extract）——整包哈希保证的是「这个包就是那个包」。
 func (i *Installer) Download(ctx context.Context, asset port.Asset, version string) (string, error) {
 	if i.dir == "" {
 		return "", errors.New("upgrade: no staging dir")
@@ -87,7 +97,7 @@ func (i *Installer) Download(ctx context.Context, asset port.Asset, version stri
 	}
 	base := safeName(version) + "-" + safeName(asset.OS) + "-" + safeName(asset.Arch)
 	part := filepath.Join(i.dir, base+".part")
-	ready := filepath.Join(i.dir, base+".ready")
+	ready := filepath.Join(i.dir, base+".ready.zip")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
 	if err != nil {
 		return "", fmt.Errorf("upgrade: %w", err)
@@ -127,6 +137,59 @@ func (i *Installer) Download(ctx context.Context, asset port.Asset, version stri
 		return "", fmt.Errorf("upgrade: %w", err)
 	}
 	return ready, nil
+}
+
+// Extract 从压缩包里取出主文件写到 dst。
+//
+// 整包哈希在下载时已经校过，这里只负责挑文件与设权限：Windows 打的 zip 不保留 Unix
+// 可执行位，解出来默认不可执行，所以写完显式 chmod 0755。
+//
+// 只认一个成员名（`aquarius[-role][.exe]`）：包里有别的文件一概不看，包内路径也不参与
+// 拼接——省掉「路径穿越」这一整类担心。
+func Extract(archive, member, dst string) error {
+	if archive == "" || member == "" || dst == "" {
+		return errors.New("upgrade: extract needs an archive, a member and a target")
+	}
+	r, err := zip.OpenReader(archive)
+	if err != nil {
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	defer func() { _ = r.Close() }()
+	for _, f := range r.File {
+		if path.Base(f.Name) != member || f.FileInfo().IsDir() {
+			continue
+		}
+		return writeMember(f, dst)
+	}
+	return fmt.Errorf("upgrade: %s is not in the archive", member)
+}
+
+// writeMember 解出单个成员。失败不留半成品。
+func writeMember(f *zip.File, dst string) error {
+	in, err := f.Open()
+	if err != nil {
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	if _, err := io.Copy(out, io.LimitReader(in, maxDownload+1)); err != nil {
+		_ = out.Close()
+		_ = os.Remove(dst)
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(dst)
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	// 权限显式给：zip 里的 mode 位在 Windows 上打包时不存在，Unix 上也可能是 0644。
+	if err := os.Chmod(dst, 0o755); err != nil {
+		_ = os.Remove(dst)
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	return nil
 }
 
 // meta 待换文件的元数据。启动时凭它判断「这份 .new 是谁、校验对不对」。

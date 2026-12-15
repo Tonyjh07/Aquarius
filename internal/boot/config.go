@@ -90,8 +90,9 @@ func (c *fileConfig) titleEnabled() bool {
 // 没有这项能力；不想让它联网的人显式写 false。`endpoint` 是清单地址，换镜像或内网源
 // 只改这一处，代码不必动。
 type updateConfig struct {
-	Enabled  *bool  `json:"enabled,omitempty"`
-	Endpoint string `json:"endpoint,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+	// Repo 发布源仓库（`https://github.com/<owner>/<repo>`）；空 = 内置缺省。
+	Repo string `json:"repo,omitempty"`
 	// Auto 一键更新开关（默认关）：开 = 允许下载并替换程序本体。
 	Auto *bool `json:"auto,omitempty"`
 }
@@ -101,12 +102,12 @@ func (c *fileConfig) updateEnabled() bool {
 	return c.Update.Enabled == nil || *c.Update.Enabled
 }
 
-// updateEndpoint 清单地址：空 = 内置缺省（项目 Releases 上的 latest.json）。
-func (c *fileConfig) updateEndpoint() string {
-	if s := strings.TrimSpace(c.Update.Endpoint); s != "" {
+// updateRepo 发布源仓库：空 = 内置缺省（项目自己的仓库）。
+func (c *fileConfig) updateRepo() string {
+	if s := strings.TrimSpace(c.Update.Repo); s != "" {
 		return s
 	}
-	return defaultUpdateEndpoint
+	return defaultUpdateRepo
 }
 
 // clockConfig Agent 时间感知（D317）：mode 词表 off | live | tree，键缺失 = live。

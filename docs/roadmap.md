@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-15 @ 38519a7 -->
+<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -348,6 +348,8 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | v1.6.0-UPDATE-U1 | 版本提示（U1）：新增 `port.ReleaseSource`（一条方法 `Latest`）与 `internal/adapter/releasefeed`（GET 一份 `latest.json`，只认 200、截 64 KiB、无版本号即无效）；`internal/app/update` 收比较与缓存——`IsNewer` 是纯函数（数字段 + 预发布后缀，`dev` 与解析失败的版本一律不比它新），成功结果落 profile 的 `update.json`，24 小时内不再联网、换构建自动作废、失败保留上次结论，`dev` 构建完全不联网。设置窗「关于」页新增「版本检查」行（结果文案、上次检查时间、说明、「检查更新」按钮；异步回投 + 代数认领，帧循环不碰网络），进页只走缓存、点按钮才强制联网；带内嵌插件时（`cmd/aquarius` 的 pluginext 工厂非空）多一行警告：更新会替换整个程序，插件要重新构建才能保留。启动后台查一次，有新版本发一条通知指路关于页。配置 `update.enabled`（键缺失 = 开）与 `update.endpoint`；关于页隐私文案相应改成「只在检查新版本时取一份清单」 | 已完成 2026-12-15 |
 
 | v1.6.0-UPDATE-U2 | 一键更新（U2）：`port.Release` 加 `Assets`（每项 `os` / `arch` / `url` / `sha256` / `size`），`releasefeed` 解析时丢弃缺哈希的条目。新适配器 `internal/adapter/upgrade`：`Pick` 选当前平台、`Download`（`.part` → 校验 sha256 → `.ready`，512 MiB 上限）、`Stage`（复制成 `<exe>.new` 再验一遍，写 `.new.json` 记版本与哈希）、`Apply`（启动最早期：旧文件改名 → 新文件就位 → 删旧的，第二步失败回滚；来历不明或哈希不符的 `.new` 直接删除）。关于页新增「一键更新」勾选（`update.auto`，默认关）与「下载并安装」按钮（未勾选不可用，结果三种文案：装好 / 已是最新 / 失败），开关写盘失败把勾退回原值；**带内嵌插件与开发构建不给按钮**，换成一句原因。启动路径在日志打开之后、主循环之前调 `Apply` 并留一行日志（换上 / 换不上都记）。界面契约 `uiapi.UpdateManager` 扩成 `Check` / `Install` / `Auto` / `SetAuto` / `Blocked` + `InstallState` | 已完成 2026-12-15 |
+
+| v1.6.0-RELPACK | 发布格式定稿与发版工具：附件名改成 `Aquarius[-<role>]-v<ver>-<os>-<arch>[.zip\|.exe]`，每个角色发两件（裸文件给人、压缩包给更新器，59.7 MB → 24.5 MB）；解析实现抽到叶子包 `internal/releaseasset`（发布工具与更新器共用）。版本来源换成 GitHub releases API（`internal/adapter/releasegh`，`tag_name` 当版本、附件 `digest` 当哈希），删除 `releasefeed` 与 `latest.json` 整套，配置键 `update.endpoint` 改为 `update.repo`。更新器只挑 `.zip`（新增 `upgrade.Extract` 抽单成员并 chmod 0755），`Pick` 增加角色匹配。新增 `cmd/release`：矩阵构建、约定命名、打 zip（含 `SHA256SUMS.txt` 与三个文本）、对本机产物跑 `-version` 自检、算哈希、打印 tag 与上传命令（不建 tag、不上传）。`docs/releases/README.md` 成为附件格式与发布流程的权威说明，development 的「发版构建」按它重写 | 已完成 2026-12-15 |
 
 **收口批不逐笔罗列**：v0.2.0 的 P0/P1/P2 逐笔表、v0.3.0 的命令注册表 / 会话进出 / aqx / 角色卡 /
 零碎项逐笔表、v0.4.0 的拆文件 / 改父 / 对账 / 转写去噪 / 转交 / 插话逐笔表、v0.5.0 的 i18n 锁定 /

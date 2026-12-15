@@ -8,23 +8,25 @@ package boot
 //   - **一台机器一份缓存**：结果落在 profile 下的 update.json，跨启动复用，24 小时内不再查；
 //   - **失败静默**：查不到就什么都不说。版本提示是有用信息，不是必须成功的事情——把它做成
 //     启动时的报错项，等于让一个可选功能决定启动体验。
+//
+// 来源是 GitHub 的 releases API：附件命名守约定（`docs/releases/README.md`），哈希由 API
+// 的 `digest` 给，所以发布侧不需要另做一份清单文件。
 
 import (
 	"context"
 	"path/filepath"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/adapter/releasefeed"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/releasegh"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/logging"
 )
 
-// defaultUpdateEndpoint 缺省发布源：项目 Releases 上的 latest.json 附件。
-//
-// 形状留在 releasefeed 的文件头：换地址就行，换形状要发版说明。
-const defaultUpdateEndpoint = "https://github.com/Tonyjh07/Aquarius/releases/latest/download/latest.json"
+// defaultUpdateRepo 缺省发布源：项目仓库。API 地址由它派生，换镜像/私有仓只改这一处。
+const defaultUpdateRepo = "https://github.com/Tonyjh07/Aquarius"
 
-// updateChecker 取（必要时创建）版本检查器；关掉开关时返回 nil。
+// updateChecker 取（必要时创建）版本检查器；关掉开关或地址写错时返回 nil。
 //
 // 惰性创建：没有 profile 目录、开关关掉、或这份构建根本不查时，不占启动时间也不碰磁盘。
 func (w *wiring) updateChecker() *update.Checker {
@@ -32,7 +34,13 @@ func (w *wiring) updateChecker() *update.Checker {
 		if !w.cfg.updateEnabled() || w.profileDir == "" {
 			return
 		}
-		src := releasefeed.New(w.cfg.updateEndpoint(), nil)
+		src, err := releasegh.New(w.cfg.updateRepo(), nil)
+		if err != nil {
+			// 地址不守约定：检查功能整体不可用，但启动照常（这是可选功能）。
+			w.note(logging.LevelWarn, logging.Boot, "log.boot.update_bad_repo",
+				"log.act.continue", "err", err)
+			return
+		}
 		w.updateSrc = src
 		w.updateChk = update.New(src, filepath.Join(w.profileDir, "update.json"))
 	})

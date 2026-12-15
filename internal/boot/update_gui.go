@@ -18,6 +18,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/releaseasset"
 	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
 
@@ -30,6 +31,8 @@ type updateAdmin struct {
 	src     port.ReleaseSource
 	inst    *upgrade.Installer
 	current string
+	// role 这份构建的角色（"" = 全量端）：只接受同名角色的产物。
+	role string
 }
 
 // Check 查一次（调用方在自己的 goroutine 里调）。
@@ -46,7 +49,7 @@ func (a updateAdmin) Check(ctx context.Context, force bool) (uiapi.UpdateState, 
 	}, err
 }
 
-// Install 下载当前平台的产物、校验、放到待换位置。
+// Install 下载当前角色与平台的产物、校验、解出可执行文件、放到待换位置。
 //
 // 没有比当前更新的版本时返回零值且不带错误：界面把它显示成「已是最新」，不是一次失败。
 func (a updateAdmin) Install(ctx context.Context) (uiapi.InstallState, error) {
@@ -60,23 +63,29 @@ func (a updateAdmin) Install(ctx context.Context) (uiapi.InstallState, error) {
 	if !update.IsNewer(a.current, rel.Version) {
 		return uiapi.InstallState{}, nil
 	}
+	role := a.role
 	goos, goarch := upgrade.CurrentPlatform()
-	asset, err := upgrade.Pick(rel, goos, goarch)
+	asset, err := upgrade.Pick(rel, role, goos, goarch)
 	if err != nil {
 		return uiapi.InstallState{}, err
 	}
-	ready, err := a.inst.Download(ctx, asset, rel.Version)
+	archive, err := a.inst.Download(ctx, asset, rel.Version)
 	if err != nil {
 		return uiapi.InstallState{}, err
 	}
+	defer func() { _ = os.Remove(archive) }() // 暂存包用完即弃，别在 profile 里堆旧版本
 	exe, err := os.Executable()
 	if err != nil {
 		return uiapi.InstallState{}, err
 	}
-	if err := upgrade.Stage(exe, ready, rel.Version, asset.SHA256); err != nil {
+	binary := archive + ".bin"
+	if err := upgrade.Extract(archive, releaseasset.Member(role, goos), binary); err != nil {
 		return uiapi.InstallState{}, err
 	}
-	_ = os.Remove(ready) // 已经复制到 exe 旁边，暂存的那份不再需要
+	defer func() { _ = os.Remove(binary) }()
+	if err := upgrade.Stage(exe, binary, rel.Version, asset.SHA256); err != nil {
+		return uiapi.InstallState{}, err
+	}
 	return uiapi.InstallState{Version: rel.Version, Staged: true}, nil
 }
 
@@ -123,7 +132,7 @@ func (w *wiring) updateManager() uiapi.UpdateManager {
 		return nil
 	}
 	w.initUpgrade()
-	return updateAdmin{w: w, c: chk, src: w.updateSrc, inst: w.updateInst, current: w.version}
+	return updateAdmin{w: w, c: chk, src: w.updateSrc, inst: w.updateInst, current: w.version, role: string(procRole)}
 }
 
 // initUpgrade 惰性造下载器（暂存目录在 profile 里，与 exe 可能不同盘）。

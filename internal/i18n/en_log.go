@@ -223,6 +223,7 @@ var enLogTexts = map[string]string{
 	"log.boot.update_applied":    "installed the pending version: {version} (old file removed)",
 	"log.act.update_applied":     "this run uses the new version",
 	"log.boot.update_failed":     "the pending version could not be installed; staying on the old one: {err}",
+	"log.boot.update_bad_repo":   "the configured repository is not usable; skipping the version check: {err}",
 	"log.act.update_rolled_back": "the old file is untouched",
 	"log.act.boot_aborted":       "exiting",
 }
