@@ -74,7 +74,7 @@ func TestMessageProjection(t *testing.T) {
 		ID:   "m1",
 		Role: conversation.RoleAssistant,
 		Content: []conversation.Part{
-			{Kind: conversation.PartText, Text: "答案"},
+			{Kind: conversation.PartText, Text: "the answer"},
 			{Kind: conversation.PartImage, Ref: &conversation.BlobRef{Hash: "h1", MIME: "image/png"}},
 			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{Name: "file_read", Args: json.RawMessage(`{"path":"a"}`)}},
 		},
@@ -151,7 +151,7 @@ func TestChunkSplitJoin(t *testing.T) {
 func TestDeltaKeepsReasoningApart(t *testing.T) {
 	env, ok, err := FromEvent(1, port.DeltaEvent{
 		MessageID: "m1",
-		Delta:     port.Delta{Text: "先想一下", Reasoning: true},
+		Delta:     port.Delta{Text: "thinking first", Reasoning: true},
 	})
 	if err != nil || !ok {
 		t.Fatalf("投影失败：%v", err)
@@ -160,11 +160,11 @@ func TestDeltaKeepsReasoningApart(t *testing.T) {
 	if err := json.Unmarshal(env.Payload, &d); err != nil {
 		t.Fatal(err)
 	}
-	if !d.Reasoning || d.Text != "先想一下" {
+	if !d.Reasoning || d.Text != "thinking first" {
 		t.Fatalf("思维链增量 = %+v", d)
 	}
 
-	env, _, err = FromEvent(2, port.DeltaEvent{MessageID: "m1", Delta: port.Delta{Text: "答案"}})
+	env, _, err = FromEvent(2, port.DeltaEvent{MessageID: "m1", Delta: port.Delta{Text: "the answer"}})
 	if err != nil {
 		t.Fatal(err)
 	}
