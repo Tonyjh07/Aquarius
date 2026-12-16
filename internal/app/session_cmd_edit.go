@@ -48,12 +48,12 @@ func (s *Session) execEdit(ctx context.Context, cmd port.Command) (string, error
 			return "", errors.New("session: " + i18n.T("edit.attach_user_only"))
 		}
 	}
-	// 人格（会话首 system 节点）只能转移历史：另起新分支会把整棵对话留在旧分支、Head 落到
-	// 新人格上，转写区随之清空——界面上看起来像「改一句人格，对话没了」。图形界面把这一档
-	// 锁成转移历史，命令行也必须给出同一道拦截，否则同一个破坏性操作在两个前端一个有锁、
-	// 一个没有。
-	if old, ok := s.cur.Find(id); ok && s.isPersona(old) && opt.mode != conversation.Carry {
-		return "", errors.New("session: " + i18n.T("edit.persona_keep"))
+	canceled, err := s.editGuards(ctx, id, opt.mode)
+	if err != nil {
+		return "", err
+	}
+	if canceled {
+		return i18n.T("cachewarn.canceled"), nil
 	}
 	parts, note, err := s.editPartsWithAttachments(ctx, id, opt)
 	if err != nil {
@@ -63,17 +63,7 @@ func (s *Session) execEdit(ctx context.Context, cmd port.Command) (string, error
 	// 首段写节点、尾段写 PersonaTail；不带标记则清空尾段，并清掉预设绑定（变「自定义」）。
 	personaEdit, personaTail := false, ""
 	if old, ok := s.cur.Find(id); ok && s.isPersona(old) {
-		for i := range parts {
-			if parts[i].Kind != conversation.PartText {
-				continue
-			}
-			head, tail := splitTail(parts[i].Text)
-			// [[none]] 与纯尾段都表示空首段：节点正文可空，装配时省掉空 system。
-			stripNoneLines(&head)
-			parts[i].Text = strings.TrimSpace(head)
-			personaEdit, personaTail = true, strings.TrimSpace(tail)
-			break
-		}
+		personaEdit, personaTail = splitPersonaEdit(parts)
 	}
 	oldHead := s.cur.Head
 	m, err := s.cur.Revise(id, parts, opt.mode)
@@ -81,17 +71,7 @@ func (s *Session) execEdit(ctx context.Context, cmd port.Command) (string, error
 		return "", wrapSession("edit.revise", err)
 	}
 	if personaEdit {
-		s.cur.PersonaTail = personaTail
-		if s.cur.Settings.Preset != "" {
-			prev := s.cur.Settings.Clone()
-			empty := ""
-			if next, perr := patchSettings(prev, SessionSettingsPatch{Preset: &empty}, s.resolve(prev).PermCeiling); perr == nil {
-				s.cur.Settings = next
-				s.pendingSettings.Store(nil)
-				s.paintSettings(next)
-				s.auditSettings(prev, next)
-			}
-		}
+		s.applyPersonaMetadata(personaTail)
 	}
 	// 改历史就是一次回退（REWIND）：被换掉的那条及其下游退出上下文。Fresh 改用户消息时会立刻
 	// 重跑一轮，提示要落在新造的那条 user 之前；其余形态等用户下次开口时追加在 Head 之后。
@@ -128,6 +108,78 @@ func (s *Session) execEdit(ctx context.Context, cmd port.Command) (string, error
 	}
 	return i18n.Tf("edit.revised",
 		"id", id, "new", m.ID, "mode", opt.mode.String(), "desc", desc, "head", s.cur.Head), nil
+}
+
+// editGuards /edit 的前置检查：人格只能转移历史；会在保留后段历史的前提下改写前缀
+// 的操作先过 CACHEWARN 确认（取消由调用方返回「已取消」，不改树）。
+func (s *Session) editGuards(ctx context.Context, id conversation.MessageID, mode conversation.KeepMode) (canceled bool, err error) {
+	// 人格（会话首 system 节点）只能转移历史：另起新分支会把整棵对话留在旧分支、Head 落到
+	// 新人格上，转写区随之清空——界面上看起来像「改一句人格，对话没了」。图形界面把这一档
+	// 锁成转移历史，命令行也必须给出同一道拦截，否则同一个破坏性操作在两个前端一个有锁、
+	// 一个没有。
+	old, ok := s.cur.Find(id)
+	if ok && s.isPersona(old) && mode != conversation.Carry {
+		return false, errors.New("session: " + i18n.T("edit.persona_keep"))
+	}
+	if ok && s.editInvalidatesPrefix(old, mode) {
+		allow, cerr := s.confirm(ctx, i18n.T("cachewarn.edit_prompt"))
+		if cerr != nil {
+			return false, cerr
+		}
+		if !allow {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// splitPersonaEdit 人格节点编辑时的 [[tail]] / [[none]] 拆分：首段写回节点正文，
+// 尾段作为返回值；不碰非人格节点。
+func splitPersonaEdit(parts []conversation.Part) (isPersona bool, tail string) {
+	for i := range parts {
+		if parts[i].Kind != conversation.PartText {
+			continue
+		}
+		head, tl := splitTail(parts[i].Text)
+		// [[none]] 与纯尾段都表示空首段：节点正文可空，装配时省掉空 system。
+		stripNoneLines(&head)
+		parts[i].Text = strings.TrimSpace(head)
+		return true, strings.TrimSpace(tl)
+	}
+	return false, ""
+}
+
+// applyPersonaMetadata 人格节点改完后同步会话元数据：PersonaTail 写新尾段，
+// 并清掉 settings.preset 绑定（直接改人格后显示为自定义）。
+func (s *Session) applyPersonaMetadata(tail string) {
+	s.cur.PersonaTail = tail
+	if s.cur.Settings.Preset == "" {
+		return
+	}
+	prev := s.cur.Settings.Clone()
+	empty := ""
+	if next, perr := patchSettings(prev, SessionSettingsPatch{Preset: &empty}, s.resolve(prev).PermCeiling); perr == nil {
+		s.cur.Settings = next
+		s.pendingSettings.Store(nil)
+		s.paintSettings(next)
+		s.auditSettings(prev, next)
+	}
+}
+
+// editInvalidatesPrefix 本次 /edit 是否会让前缀缓存失效：修订的是当前路径上的节点
+// （其后还有消息会继续发送），且模式保留后段历史（Carry 转移 / Clone 拷贝）。
+// Fresh 不吃后段历史，改末尾节点没有后段，都不算。
+func (s *Session) editInvalidatesPrefix(old conversation.Message, mode conversation.KeepMode) bool {
+	if mode != conversation.Carry && mode != conversation.Clone {
+		return false
+	}
+	path := s.cur.Path()
+	for i, m := range path {
+		if m.ID == old.ID {
+			return i < len(path)-1
+		}
+	}
+	return false
 }
 
 // execRegen 实现 /regen：重新生成回答（D93 分叉规则）。

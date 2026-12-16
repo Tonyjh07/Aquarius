@@ -21,6 +21,7 @@ n1 [root]
         n5 [user] 追问
           n6 [assistant] 答二 ← Head
 > /edit n3 --keep 问题一（改）
+[confirm] 这会改写前段消息并保留其后的历史：模型的前缀缓存将从改写处起失效，下一次请求重新计算。继续？ → 是
 已修订 n3 → n7（carry，后续历史已转移；Head → n6）
 会话树:
 n1 [root]

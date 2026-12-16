@@ -63,6 +63,16 @@ func (s *Session) execPreset(ctx context.Context, args []string) (string, error)
 		strings.TrimSpace(s.cur.PersonaTail) == tail {
 		return i18n.Tf("session.preset.already", "name", presetLabel(target)), nil
 	}
+	// CACHEWARN：切换预设修订人格（路径第 1 条）并保留其后全部历史——前缀缓存失效一次。
+	if len(path) > 2 {
+		ok, cerr := s.confirm(ctx, i18n.Tf("cachewarn.preset_prompt", "n", len(path)-2))
+		if cerr != nil {
+			return "", cerr
+		}
+		if !ok {
+			return i18n.T("cachewarn.canceled"), nil
+		}
+	}
 	oldHead := s.cur.Head
 	prev := s.cur.Settings.Clone()
 	next, err := patchSettings(prev, SessionSettingsPatch{Preset: &target}, s.resolve(prev).PermCeiling)

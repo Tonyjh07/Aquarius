@@ -57,6 +57,9 @@ var enSessionTexts = map[string]string{
 	"session.preset.builtin.formal":  "formal",
 	"session.preset.builtin.writing": "writing partner",
 	"session.preset.tail_head":       "Persona tail injection (PRESET):",
+	"cachewarn.edit_prompt":          "This revises an earlier message while keeping the history after it: the model's prefix cache will be invalidated from that point and recomputed on the next request. Continue?",
+	"cachewarn.preset_prompt":        "Switching presets rewrites the persona and keeps the current %{n} messages of history: the prefix cache will be invalidated once. Continue?",
+	"cachewarn.canceled":             "Canceled; nothing changed.",
 
 	// /compact
 	"session.compact.nothing":       "Nothing to compact: no new history above the summary",

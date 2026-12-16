@@ -348,6 +348,7 @@ func TestGoldenReplay(t *testing.T) {
 				"/branch",
 				"/quit",
 			},
+			answers: []bool{true},
 			streams: []*scriptStream{textStream("答一"), textStream("答二"), textStream("答三")},
 		},
 		{

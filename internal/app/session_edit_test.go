@@ -417,7 +417,7 @@ func TestSessionEditFresh(t *testing.T) {
 // TestSessionEditCarry /edit --keep：子树边转移到新节点，Head 留在被转移子树内（D2/D16），节点内容不变。
 func TestSessionEditCarry(t *testing.T) {
 	store := newMemStore()
-	s, _ := newConfirmedSession(t, store, nil)
+	s, _ := newConfirmedSession(t, store, []bool{true})
 	c := buildTree(t, s)
 	a1Before := nodeOf(t, c, "a1").Clone()
 	u2Before := nodeOf(t, c, "u2").Clone()
@@ -518,7 +518,7 @@ func TestSessionEditKeepFlagPosition(t *testing.T) {
 // 内容与 CreatedAt 保真、旧分支字节级不动；Head 平移到拷贝对应节点；不触发生成（D97②）。
 func TestSessionEditClone(t *testing.T) {
 	store := newMemStore()
-	s, _ := newConfirmedSession(t, store, nil)
+	s, _ := newConfirmedSession(t, store, []bool{true})
 	c := buildTree(t, s)
 	a1Before, err := json.Marshal(nodeOf(t, c, "a1"))
 	if err != nil {
@@ -685,7 +685,7 @@ func TestSessionEditUserAttachmentKept(t *testing.T) {
 // 文档推荐的人格改写用法必须成立。
 func TestSessionEditPersonaKeep(t *testing.T) {
 	store := newMemStore()
-	s, _ := newConfirmedSession(t, store, nil)
+	s, _ := newConfirmedSession(t, store, []bool{true})
 	c := buildTree(t, s) // Head 在 u2
 
 	out, err := handleCmd(s, "edit", "p", "--keep", "新的人格")

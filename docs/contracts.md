@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-16 @ 7649deb -->
+<!-- docs-sync: 2026-12-16 @ 8796ee8 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2783,6 +2783,13 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 **提示词预设**（PRESET）：切换预设 = 修订会话首 system 节点（`Revise` 的 Carry 模式，历史
 整体转移）并改写 `settings.preset`；文本由装配根的预设目录按 `prompts.presets` 展开（与新建
 会话同一个 `PersonaComposer`）。掉的只是前缀缓存一次，树里 persona 节点仍是装配唯一真源。
+
+**掉缓存提示**（CACHEWARN）：会在保留后段历史的前提下改写前缀的操作——`/edit` 以
+`--keep` / `--copy` 修订当前路径上的非末尾节点、`/preset` 切换（会话已有历史时）——执行前
+经 `port.Confirmer`（`OriginCommand`）告知「前缀缓存将失效」并允许取消；拒绝时不改树、不改
+绑定、下一次请求前缀不变。Fresh 编辑、改末尾节点、无确认器的环境不提示直接执行。会话级
+设置里目前只有 `preset` 会进 prompt，经 `/preset` 与 `/settings reset preset` 两条路都走同一
+确认点；其余会话设置不进上下文，不提示。
 
 **人格尾注入与空人格**：人格文本里单独一行 `[[tail]]` 之后为尾注入段，展开稿存会话元数据
 `PersonaTail`，每轮作为临时 system 排在时间注记之后、工作档位之前（不进树、不进水位数）。
