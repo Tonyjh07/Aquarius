@@ -59,10 +59,39 @@ func (s *Session) execEdit(ctx context.Context, cmd port.Command) (string, error
 	if err != nil {
 		return "", err
 	}
+	// PRESET 人格尾注入：直接改人格节点时，输入里的 [[tail]] 之后归尾注入段——
+	// 首段写节点、尾段写 PersonaTail；不带标记则清空尾段，并清掉预设绑定（变「自定义」）。
+	personaEdit, personaTail := false, ""
+	if old, ok := s.cur.Find(id); ok && s.isPersona(old) {
+		for i := range parts {
+			if parts[i].Kind != conversation.PartText {
+				continue
+			}
+			head, tail := splitTail(parts[i].Text)
+			// [[none]] 与纯尾段都表示空首段：节点正文可空，装配时省掉空 system。
+			stripNoneLines(&head)
+			parts[i].Text = strings.TrimSpace(head)
+			personaEdit, personaTail = true, strings.TrimSpace(tail)
+			break
+		}
+	}
 	oldHead := s.cur.Head
 	m, err := s.cur.Revise(id, parts, opt.mode)
 	if err != nil {
 		return "", wrapSession("edit.revise", err)
+	}
+	if personaEdit {
+		s.cur.PersonaTail = personaTail
+		if s.cur.Settings.Preset != "" {
+			prev := s.cur.Settings.Clone()
+			empty := ""
+			if next, perr := patchSettings(prev, SessionSettingsPatch{Preset: &empty}, s.resolve(prev).PermCeiling); perr == nil {
+				s.cur.Settings = next
+				s.pendingSettings.Store(nil)
+				s.paintSettings(next)
+				s.auditSettings(prev, next)
+			}
+		}
 	}
 	// 改历史就是一次回退（REWIND）：被换掉的那条及其下游退出上下文。Fresh 改用户消息时会立刻
 	// 重跑一轮，提示要落在新造的那条 user 之前；其余形态等用户下次开口时追加在 Head 之后。

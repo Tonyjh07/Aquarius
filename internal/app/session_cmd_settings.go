@@ -71,6 +71,12 @@ func (s *Session) resetSettings(ctx context.Context, args []string) (string, err
 	}
 	field := strings.ToLower(strings.TrimSpace(args[0]))
 	if field == "all" {
+		// 预设绑定不是只清标签：等同 /preset global，把人格节点与尾注入段一起换回全局。
+		if s.EffectiveSettings().Preset != "" {
+			if _, err := s.execPreset(ctx, []string{"global"}); err != nil {
+				return "", err
+			}
+		}
 		empty := ""
 		var zero int
 		var zeroF float64
@@ -82,6 +88,12 @@ func (s *Session) resetSettings(ctx context.Context, args []string) (string, err
 			return "", err
 		}
 		return i18n.T("session.settings.reset_all"), nil
+	}
+	if field == "preset" {
+		if _, err := s.execPreset(ctx, []string{"global"}); err != nil {
+			return "", err
+		}
+		return i18n.Tf("session.settings.reset_done", "field", field), nil
 	}
 	p, ok := resetPatch(field)
 	if !ok {

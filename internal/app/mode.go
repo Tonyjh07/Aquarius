@@ -165,6 +165,19 @@ func (a *Agent) ModeTier() string { return a.modeState() }
 // modeInline 判据是否走每轮注入（`prompts.mode_form`）。
 func (a *Agent) modeInline() bool { return a.cfg.ModeForm == modeFormInline }
 
+// appendPersonaTail 在时间注记之后、档位之前追加人格尾注入段（PRESET）。
+// 空尾段不追加——没有尾段时请求与以前逐字节相同。
+func (a *Agent) appendPersonaTail(c *conversation.Conversation, msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark) {
+	if c == nil || strings.TrimSpace(c.PersonaTail) == "" {
+		return msgs, marks
+	}
+	msgs = append(msgs, port.PromptMessage{
+		Role:    port.PromptSystem,
+		Content: []port.PromptPart{{Kind: port.PromptText, Text: c.PersonaTail}},
+	})
+	return msgs, append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelPersonaTail})
+}
+
 // appendModeTail 在请求最末追加档位那条 system 并记下标签（MODE-1）。单独成方法是为了
 // 让 buildRequestTracked 的长度守住函数体上限，语义上没有别的入口。
 func (a *Agent) appendModeTail(msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark) {

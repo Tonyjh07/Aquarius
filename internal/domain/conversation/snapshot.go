@@ -27,6 +27,8 @@ type Snapshot struct {
 	Character string
 	// Tail 历史之后追加的 system 文本（D243）；空 = 无。
 	Tail string
+	// PersonaTail 人格尾注入段（PRESET）；空 = 无。
+	PersonaTail string
 	// Tags 会话标签（D313）：加时去重、保持首次加入顺序；空 = 没打标签。
 	Tags []string
 	// Pinned 置顶（D313）：列表把置顶排在最前；false = 未置顶。
@@ -71,19 +73,20 @@ type SnapshotDetachment struct {
 // Snapshot 导出整棵树。返回的切片与新分配的结构不与内部表共享，调用方可随意改写。
 func (c *Conversation) Snapshot() Snapshot {
 	s := Snapshot{
-		ID:        c.ID,
-		Title:     c.Title,
-		Head:      c.Head,
-		Character: c.Character,
-		Tail:      c.Tail,
-		Tags:      append([]string(nil), c.Tags...),
-		Pinned:    c.Pinned,
-		Mode:      c.Mode,
-		Settings:  c.Settings.Clone(),
-		Nodes:     make([]Message, 0, len(c.nodes)),
-		Edges:     make([]SnapshotEdge, 0, len(c.children)),
-		CreatedAt: c.CreatedAt,
-		UpdatedAt: c.UpdatedAt,
+		ID:          c.ID,
+		Title:       c.Title,
+		Head:        c.Head,
+		Character:   c.Character,
+		Tail:        c.Tail,
+		PersonaTail: c.PersonaTail,
+		Tags:        append([]string(nil), c.Tags...),
+		Pinned:      c.Pinned,
+		Mode:        c.Mode,
+		Settings:    c.Settings.Clone(),
+		Nodes:       make([]Message, 0, len(c.nodes)),
+		Edges:       make([]SnapshotEdge, 0, len(c.children)),
+		CreatedAt:   c.CreatedAt,
+		UpdatedAt:   c.UpdatedAt,
 	}
 	for _, m := range c.nodes {
 		s.Nodes = append(s.Nodes, m)
@@ -129,6 +132,7 @@ func Restore(s Snapshot) (*Conversation, error) {
 		Head:        s.Head,
 		Character:   s.Character,
 		Tail:        s.Tail,
+		PersonaTail: s.PersonaTail,
 		Tags:        append([]string(nil), s.Tags...),
 		Pinned:      s.Pinned,
 		Mode:        s.Mode,

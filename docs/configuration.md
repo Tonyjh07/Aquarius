@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-16 @ d45852e -->
+<!-- docs-sync: 2026-12-16 @ 7649deb -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -235,7 +235,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 |---|---|---|---|
 | `prompts.modules` | object | `{}` | **模块树**：`name → { text?, children?[] }`。叶 = 仅 `text`（命名片段）；组 = `children`（子模块名有序列表，可多级嵌套），也可以带 `text` 作组头 |
 | `prompts.persona` | string[] | `[]` | **人格** = 有序顶层引用列表；空 = 默认 `["@default","@env","@host","@mode"]` |
-| `prompts.presets` | object | `{}` | **提示词预设**（PRESET）：名字 → `{ "user_name": string, "persona": string[] }`。名字不得以 `@` 开头（启动报错）；两项各自覆盖全局 `prompts.user_name` / `prompts.persona`，文本仍写在同一份 `prompts.modules` 里，预设只记引用。会话用 `/preset <名字>` 绑定（修订人格节点、掉一次前缀缓存），`/preset global` 回跟随全局 |
+| `prompts.presets` | object | `{}` | **提示词预设**（PRESET）：名字 → `{ "user_name": string, "persona": string[] }`。名字不得以 `@` 开头（启动报错）；两项各自覆盖全局 `prompts.user_name` / `prompts.persona`，文本仍写在同一份 `prompts.modules` 里，预设只记引用。人格文本里单独一行 `[[tail]]` 之后的正文是**人格尾注入**（每轮临时 system，不进首节点）；单独一行 `[[none]]` 表示显式空人格（首段为空、不回落内置默认人格）。会话用 `/preset <名字>` 绑定（修订人格节点、掉一次前缀缓存），`/preset global` 回跟随全局；另有内置五个预设 `direct`、`explain`、`tutor`、`formal`、`writing`，同名配置整条覆盖 |
 | `prompts.mode` | string | `b` | 默认**工作档位**：`a` 只做 / `b` 做完 / `c` 全做，词表外启动报错。只决定**新会话**的初值；会话内 `/mode` 与旋钮 chip 的切换写进该会话自己的文件（`mode` 字段，MODE-4），不影响这里。设置窗「系统提示词」页可改（MODE-2） |
 | `prompts.mode_form` | string | `resident` | 档位判据的落位：`resident` = 三档判据常驻 `@mode`、请求末尾只放一行指针；`inline` = 人格里只留共同前言、当前档正文每轮注入。按 token 计量计费的套餐、或不走提示缓存的通道选后者。建会话时的快照项，改动只影响新建会话。设置窗「系统提示词」页可改（MODE-2） |
 | `prompts.user_name` | string | `User` | `{{user}}` / `<USER>` 的取值（角色卡投影用）：你希望在角色卡里被怎么称呼。空 = 回落 `User`；改动只影响之后新建的角色会话，已在树里的人格不会被改写 |

@@ -19,12 +19,14 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// PromptPresets 提示词预设目录（PRESET）。装配根按 config `prompts.presets` 实现：
-// Names 返回预设名（已排序）；Compose 把预设名展开成最终 system 文本，
+// PromptPresets 提示词预设目录（PRESET）。装配根按内置五个预设 + config `prompts.presets`
+// 实现：Names 返回预设名（已排序）；Compose 把预设名展开成最终 system 首段与尾注入段，
 // name 为空表示「跟随全局」。名字不认识时 ok=false。
 type PromptPresets interface {
 	Names() []string
-	Compose(name string) (text string, ok bool)
+	Compose(name string) (text, tail string, ok bool)
+	// Builtin 该名字是否来自内置预设（/preset 列表里带标记；同名配置覆盖后算用户预设）。
+	Builtin(name string) bool
 }
 
 // execPreset 实现 /preset：无参列预设与当前绑定；`/preset <名字>` 切换到该预设；
@@ -45,7 +47,7 @@ func (s *Session) execPreset(ctx context.Context, args []string) (string, error)
 	case "global", "default":
 		target = ""
 	}
-	text, ok := s.presets.Compose(target)
+	text, tail, ok := s.presets.Compose(target)
 	if !ok {
 		return "", errors.New(i18n.Tf("session.preset.unknown", "name", raw,
 			"names", strings.Join(s.presets.Names(), ", ")))
@@ -55,11 +57,10 @@ func (s *Session) execPreset(ctx context.Context, args []string) (string, error)
 		return "", errors.New(i18n.T("session.preset.no_persona"))
 	}
 	pid := path[1].ID
-	if strings.TrimSpace(text) == "" {
-		text = defaultSystem
-	}
+	tail = strings.TrimSpace(tail)
 	cur := s.EffectiveSettings().Preset
-	if cur == target && strings.TrimSpace(personaText(path[1])) == strings.TrimSpace(text) {
+	if cur == target && strings.TrimSpace(personaText(path[1])) == strings.TrimSpace(text) &&
+		strings.TrimSpace(s.cur.PersonaTail) == tail {
 		return i18n.Tf("session.preset.already", "name", presetLabel(target)), nil
 	}
 	oldHead := s.cur.Head
@@ -73,6 +74,7 @@ func (s *Session) execPreset(ctx context.Context, args []string) (string, error)
 		return "", wrapSession("preset.revise", err)
 	}
 	s.cur.Settings = next
+	s.cur.PersonaTail = tail
 	if err := s.persist(ctx); err != nil {
 		return "", err
 	}
@@ -103,20 +105,32 @@ func (s *Session) presetReport() string {
 		if n == cur {
 			mark = "* "
 		}
-		b.WriteString(mark + n + "\n")
+		line := mark + presetLabel(n)
+		if s.presets.Builtin(n) {
+			line += "  " + i18n.T("session.preset.builtin_tag")
+		}
+		b.WriteString(line + "\n")
 	}
 	if cur == "" {
 		b.WriteString(i18n.T("session.preset.current_global"))
 	} else {
 		b.WriteString(i18n.Tf("session.preset.current", "name", cur))
+		if tail := strings.TrimSpace(s.cur.PersonaTail); tail != "" {
+			b.WriteString("\n" + i18n.T("session.preset.tail_head") + " " + tail)
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// presetLabel 绑定的展示名：空 = 跟随全局。
+// presetLabel 绑定的展示名：空 = 跟随全局；内置预设另给本地化名（direct → 直接）。
 func presetLabel(name string) string {
 	if name == "" {
 		return i18n.T("session.preset.global")
+	}
+	if _, ok := BuiltinPresetByName(name); ok {
+		if local := i18n.T("session.preset.builtin." + name); local != "session.preset.builtin."+name {
+			return i18n.Tf("session.preset.label.builtin", "name", name, "local", local)
+		}
 	}
 	return name
 }

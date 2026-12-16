@@ -96,7 +96,8 @@ var cjkAllowed = map[string][]string{
 // 前缀下的 key 都是英文标识，那边保证每个页面标识都取得到词。
 var i18nDynamicKeyPrefixes = []string{
 	"ui.settings.page.",
-	"mode.tier.", // MODE-1：三档名按档位代号拼（`"mode.tier." + strings.ToLower(tier)`）
+	"session.preset.builtin.", // PRESET：内置预设的本地化展示名按名字拼（`"session.preset.builtin." + name`）
+	"mode.tier.",              // MODE-1：三档名按档位代号拼（`"mode.tier." + strings.ToLower(tier)`）
 	// D376：权限四档的刻度短名按档名拼（`"ui.perm.short." + lv`）。
 	"ui.perm.short.",
 	// D378：分片页签的附件种类名按分片 kind 拼（`"ui.overlay.parts.kind." + kind`）。

@@ -58,6 +58,7 @@ func (s *Session) newCharacterConversation(card port.CharacterCard, start Charac
 	c := conversation.New(s.ids.ConversationID(), card.Info.Display)
 	c.Character = start.Slug
 	c.Tail = start.Tail
+	c.PersonaTail = start.PersonaTail
 	prompt := start.Persona
 	if strings.TrimSpace(prompt) == "" {
 		prompt = defaultSystem

@@ -716,6 +716,9 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 	// 时间感知（D317）：尾部一条**临时 user 注记**（D394），装配时生成——每个工具轮拿到
 	// 当下时刻，且永远排在最后一个缓存断点之后。
 	msgs, marks = a.appendClockTail(buf, msgs, marks)
+	// 人格尾注入（PRESET）：[[tail]] 展开稿存在会话元数据 PersonaTail，每轮排在时间注记之后、
+	// 档位之前作为临时 system 发出（不进树、不进水位，永远在缓存断点之后）。
+	msgs, marks = a.appendPersonaTail(c, msgs, marks)
 	// 工作档位（MODE-1）：尾部 system，位置在所有缓存前缀之后。
 	msgs, marks = a.appendModeTail(msgs, marks)
 

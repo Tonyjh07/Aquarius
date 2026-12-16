@@ -489,6 +489,8 @@ type wireTree struct {
 	Head      conversation.MessageID `json:"head"`
 	Character string                 `json:"character,omitempty"`
 	Tail      string                 `json:"tail,omitempty"`
+	// PersonaTail 人格尾注入段（PRESET）；缺键 = 无尾段，旧文件天然兼容。
+	PersonaTail string `json:"persona_tail,omitempty"`
 	// Tags/Pinned 会话标签与置顶（D313）。缺键即零值：旧文件天然兼容，不升 wire 版本。
 	Tags   []string `json:"tags,omitempty"`
 	Pinned bool     `json:"pinned,omitempty"`
@@ -592,6 +594,7 @@ func encode(c *conversation.Conversation) wireTree {
 		Head:        s.Head,
 		Character:   s.Character,
 		Tail:        s.Tail,
+		PersonaTail: s.PersonaTail,
 		Tags:        s.Tags,
 		Pinned:      s.Pinned,
 		Mode:        s.Mode,
@@ -659,6 +662,7 @@ func decodeTree(w wireTree) (*conversation.Conversation, error) {
 		Head:        w.Head,
 		Character:   w.Character,
 		Tail:        w.Tail,
+		PersonaTail: w.PersonaTail,
 		Tags:        w.Tags,
 		Pinned:      w.Pinned,
 		Mode:        w.Mode,

@@ -650,6 +650,7 @@ func NewConversation(d NewConversationDeps) (*conversation.Conversation, error) 
 	if strings.TrimSpace(prompt) == "" {
 		prompt = defaultSystem
 	}
+	c.PersonaTail = d.Persona.ComposeTail() // PRESET：人格尾注入段随人格一起快照
 	persona := conversation.Message{
 		ID:        d.IDs.MessageID(),
 		Parent:    conversation.MessageID(c.ID),

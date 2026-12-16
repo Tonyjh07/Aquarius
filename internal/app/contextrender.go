@@ -312,6 +312,8 @@ func contextKindKey(kind string) string {
 		return "session.ctx.kind.clock"
 	case labelMode:
 		return "session.ctx.kind.mode"
+	case labelPersonaTail:
+		return "session.ctx.kind.persona_tail"
 	case labelDeferred:
 		return "session.ctx.kind.deferred"
 	case labelTruncated:

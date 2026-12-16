@@ -1,7 +1,7 @@
 package app
 
 // session_cmd_preset_test.go /preset（PRESET）的命令面：切换预设 = 修订人格节点
-// （Carry，历史保留）、绑定记进会话级设置、回到全局、未知预设报错。
+// （Carry，历史保留）+ 写入人格尾注入段、绑定记进会话级设置、回到全局、未知预设报错。
 
 import (
 	"context"
@@ -12,25 +12,29 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 )
 
-// fakePresets 测试用预设目录："" = 全局文本，其余按名字查。
-type fakePresets map[string]string
+// presetEntry 测试用预设：人格首段与尾注入段。
+type presetEntry struct{ head, tail string }
+
+// fakePresets 测试用预设目录："" = 全局，其余按名字查。
+type fakePresets map[string]presetEntry
 
 func (f fakePresets) Names() []string {
 	out := make([]string, 0, len(f))
 	for n := range f {
-		out = append(out, n)
+		if n != "" {
+			out = append(out, n)
+		}
 	}
 	sort.Strings(out)
 	return out
 }
 
-func (f fakePresets) Compose(name string) (string, bool) {
-	if name == "" {
-		return f[""], true
-	}
-	t, ok := f[name]
-	return t, ok
+func (f fakePresets) Compose(name string) (string, string, bool) {
+	e, ok := f[name]
+	return e.head, e.tail, ok
 }
+
+func (f fakePresets) Builtin(string) bool { return false }
 
 // presetSession 造一个接了预设目录与人格组合器的会话：初始人格文本 = GLOBAL。
 func presetSession(t *testing.T) (*Session, *fakeSettingsAudit) {
@@ -41,10 +45,13 @@ func presetSession(t *testing.T) (*Session, *fakeSettingsAudit) {
 		Agent: newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{
 			Model: "a/m1", MaxContextTokens: 32000, CompactThreshold: 0.7,
 		}),
-		IDs:             &seqIDs{},
-		Clock:           fixedClock{testTime},
-		Persona:         NewPersonaComposer(PromptSpec{Legacy: "GLOBAL", Persona: []string{"@default"}}, RuntimeEnv{}, nil),
-		Presets:         fakePresets{"": "GLOBAL", "work": "WORK SYSTEM"},
+		IDs:     &seqIDs{},
+		Clock:   fixedClock{testTime},
+		Persona: NewPersonaComposer(PromptSpec{Legacy: "GLOBAL", Persona: []string{"@default"}}, RuntimeEnv{}, nil),
+		Presets: fakePresets{
+			"":     {head: "GLOBAL"},
+			"work": {head: "WORK SYSTEM", tail: "WORK TAIL"},
+		},
 		DefaultSettings: settingsDefaults,
 		Audit:           audit,
 		Actor:           "user",
@@ -56,13 +63,16 @@ func presetSession(t *testing.T) (*Session, *fakeSettingsAudit) {
 	return s, audit
 }
 
-// TestPresetSwitchRevisesPersona 切换预设：人格节点换成本文、旧节点留作修订前版本、
-// 绑定写进会话级设置并留审计；再回到 global 文本与绑定都还原。
+// TestPresetSwitchRevisesPersona 切换预设：人格节点换成本文、尾注入段写入元数据、
+// 绑定写进会话级设置并留审计；再回到 global 文本、尾段与绑定都还原。
 func TestPresetSwitchRevisesPersona(t *testing.T) {
 	s, audit := presetSession(t)
 	first := s.Current().Path()[1]
 	if got := personaText(first); got != "GLOBAL" {
 		t.Fatalf("初始人格 = %q", got)
+	}
+	if got := s.Current().PersonaTail; got != "" {
+		t.Fatalf("初始尾注入段 = %q, want 空", got)
 	}
 
 	if _, err := handleCmd(s, "preset", "work"); err != nil {
@@ -77,6 +87,9 @@ func TestPresetSwitchRevisesPersona(t *testing.T) {
 	}
 	if path[1].Parent != conversation.MessageID(s.Current().ID) {
 		t.Fatalf("新 persona 的父节点 = %q, want 会话根", path[1].Parent)
+	}
+	if got := s.Current().PersonaTail; got != "WORK TAIL" {
+		t.Fatalf("尾注入段 = %q, want WORK TAIL", got)
 	}
 	if got := s.Current().Settings.Preset; got != "work" {
 		t.Fatalf("绑定 = %q, want work", got)
@@ -93,6 +106,9 @@ func TestPresetSwitchRevisesPersona(t *testing.T) {
 	}
 	if got := personaText(s.Current().Path()[1]); got != "GLOBAL" {
 		t.Fatalf("回到全局后人格 = %q", got)
+	}
+	if got := s.Current().PersonaTail; got != "" {
+		t.Fatalf("回到全局后尾段 = %q, want 空", got)
 	}
 	if got := s.Current().Settings.Preset; got != "" {
 		t.Fatalf("全局后绑定 = %q, want 空", got)

@@ -137,7 +137,21 @@ func NewPersonaComposer(spec PromptSpec, env RuntimeEnv, now func() time.Time) *
 // 带卡时按「先算 U → 展开卡文本 → 按完整引用组装」的顺序（§5.17/§7.7/D247）。
 // 不带卡时走原来那条路，输出与引入角色卡之前逐字节相同。
 func (c *PersonaComposer) Compose() (string, []string) {
-	base := c.baseModules()
+	text, _, missing := c.composeParts()
+	return text, missing
+}
+
+// ComposeTail 展开人格里的尾注入段（PRESET 人格尾注入）：人格文本里单独一行
+// `[[tail]]` 之后的内容不进 persona 首节点，而是每轮装配时作为尾部 system 注入。
+// 没有任何尾段时返回空串（装配层据此不追加，请求与以前逐字节相同）。
+func (c *PersonaComposer) ComposeTail() string {
+	_, tail, _ := c.composeParts()
+	return tail
+}
+
+// composeParts 一次展开同时产出人格首段与尾注入段（共用同一份模块树与顶层引用）。
+func (c *PersonaComposer) composeParts() (text, tail string, missing []string) {
+	base, tails := c.buildBaseModules()
 	userRefs := c.spec.Persona
 	if len(userRefs) == 0 {
 		userRefs = DefaultPersonaRefs
@@ -147,11 +161,63 @@ func (c *PersonaComposer) Compose() (string, []string) {
 		u = c.userPersona(base)
 	}
 	mods := mergeModules(base, c.charModules(c.spec.Character, u))
-	text, missing := composeRefs(mods, c.effectiveRefs(userRefs))
-	if strings.TrimSpace(text) == "" {
+	refs := c.effectiveRefs(userRefs)
+	text, missing = composeRefs(mods, refs)
+	tail = strings.TrimSpace(composeText(tails, refs))
+	// [[none]]：显式空人格标记（单独一行写）。剔除标记行；有它且剔除后首段为空就不回落
+	// 内置默认人格——用户借此把人格首段整个关掉（纯尾段人格也走这条）。
+	explicitNone := stripNoneLines(&text)
+	if strings.TrimSpace(text) == "" && tail == "" && !explicitNone {
 		text = defaultSystem
 	}
-	return text, missing
+	return text, tail, missing
+}
+
+// tailMarker 人格尾注入标记：人格文本里单独一行 [[tail]]，此后到该段文本结束是尾注入段。
+// 标记本身不发送给模型；不是单独一行的同名字样当普通文本。
+const tailMarker = "[[tail]]"
+
+// noneMarker 显式空人格标记（[[none]]，单独一行）：写它的人意思就是「人格首段为空」，
+// 装配不回落内置默认人格。标记本身不进模型上下文。
+const noneMarker = "[[none]]"
+
+// stripNoneLines 剔除 text 里的 [[none]] 标记行，返回是否出现过标记。
+func stripNoneLines(text *string) bool {
+	if !strings.Contains(*text, noneMarker) {
+		return false
+	}
+	lines := strings.Split(*text, "\n")
+	kept := make([]string, 0, len(lines))
+	found := false
+	for _, ln := range lines {
+		if strings.TrimSpace(ln) == noneMarker {
+			found = true
+			continue
+		}
+		kept = append(kept, ln)
+	}
+	if !found {
+		return false
+	}
+	*text = strings.TrimSpace(strings.Join(kept, "\n"))
+	return true
+}
+
+// splitTail 把一段人格文本拆成（首段, 尾段）：第一个单独成行的 [[tail]] 之后归尾段。
+// 没有标记返回 (text, "")；多处标记只认第一处。
+func splitTail(text string) (head, tail string) {
+	if !strings.Contains(text, tailMarker) {
+		return text, ""
+	}
+	lines := strings.Split(text, "\n")
+	for i, ln := range lines {
+		if strings.TrimSpace(ln) == tailMarker {
+			head = strings.TrimRight(strings.Join(lines[:i], "\n"), " \t\r\n")
+			tail = strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
+			return head, tail
+		}
+	}
+	return text, ""
 }
 
 // ModeResident 本次装配的人格里是否带着三档判据（MODE-1）：resident 形态且顶层引用
@@ -356,11 +422,32 @@ func composeText(mods map[string]PromptModule, refs []string) string {
 // baseModules 合并内置模块与用户模块（用户模块名以 `@` 开头的被忽略——保留给内置）。
 // 卡模块不在这里（要等 U 算完），由 charModules 另行合并。
 func (c *PersonaComposer) baseModules() map[string]PromptModule {
-	mods := map[string]PromptModule{
-		"@default": {Text: c.expandPromptText(defaultPersonaText(c.spec.Legacy))},
+	mods, _ := c.buildBaseModules()
+	return mods
+}
+
+// buildBaseModules 合并内置模块与用户模块（用户模块名以 `@` 开头的被忽略——保留给内置），
+// 同时产出尾注入段模块表（结构同构，只留 `[[tail]]` 之后的部分）。
+func (c *PersonaComposer) buildBaseModules() (mods, tails map[string]PromptModule) {
+	tails = map[string]PromptModule{}
+	defHead, defTail := splitTail(c.expandPromptText(defaultPersonaText(c.spec.Legacy)))
+	mods = map[string]PromptModule{
+		"@default": {Text: defHead},
 		"@env":     {Text: "Runtime environment:", Children: builtinEnvRefs},
 		"@host":    {Text: "Host facts for this build:", Children: builtinHostRefs},
 		"@mode":    {Text: modePreamble, Children: builtinModeRefs},
+	}
+	if defTail != "" {
+		tails["@default"] = PromptModule{Text: defTail}
+	}
+	// 内置预设模块（PRESET）：@preset.<slug>，正文自带 [[tail]] 尾段。
+	for _, bp := range BuiltinPresets {
+		h, t := splitTail(bp.Text)
+		name := BuiltinPresetModule(bp.Name)
+		mods[name] = PromptModule{Text: h}
+		if t != "" {
+			tails[name] = PromptModule{Text: t}
+		}
 	}
 	// inline 形态：子模块不挂，组里只剩共同前言（当前档的正文由尾部注入承担）。
 	// 子模块本身照样登记为空模块，引用了也不算「缺失」。
@@ -398,9 +485,11 @@ func (c *PersonaComposer) baseModules() map[string]PromptModule {
 		if strings.HasPrefix(name, reservedModulePrefix) {
 			continue
 		}
-		mods[name] = PromptModule{Text: c.expandPromptText(m.Text), Children: m.Children}
+		h, t := splitTail(c.expandPromptText(m.Text))
+		mods[name] = PromptModule{Text: h, Children: m.Children}
+		tails[name] = PromptModule{Text: t, Children: m.Children}
 	}
-	return mods
+	return mods, tails
 }
 
 // expandPromptText 对用户写下的提示词模块正文做宏替换（§7.7/D252）：`@default`（system_prompt）
@@ -544,6 +633,8 @@ const (
 	labelTail   = "tail"
 	labelClock  = "clock" // D317：时间感知戳（尾部 system）
 	labelMode   = "mode"  // MODE-1：工作档位行（尾部 system）
+	// labelPersonaTail 人格尾注入段（PRESET）：[[tail]] 展开稿（尾部 system）。
+	labelPersonaTail = "persona_tail"
 	// labelDeferred 折叠工具的隐藏目录（TSC-4，尾部 system）：它随激活集合变化，与
 	// clock / mode 一样不进前缀稳定性口径。
 	labelDeferred = "deferred"
@@ -551,6 +642,19 @@ const (
 	// 前面有消息被宿主丢掉。与 note 同位置，但只在真裁过时出现。
 	labelTruncated = "truncated"
 )
+
+// partsTextEmpty 分片里没有任何非空白文本。
+func partsTextEmpty(parts []port.PromptPart) bool {
+	for _, p := range parts {
+		if p.Kind == port.PromptText && strings.TrimSpace(p.Text) != "" {
+			return false
+		}
+		if p.Kind != port.PromptText {
+			return false
+		}
+	}
+	return true
+}
 
 // assemblePath 把 Path() 装配为模型消息序列（§7.1，含 D21 水位裁剪）：
 // persona（path[1] 的 system 节点）恒回传；最新压缩摘要之上的历史（persona 之外）一律不回传；
@@ -598,6 +702,10 @@ func assemblePathLabeled(ctx context.Context, path []conversation.Message, opt a
 			parts, err := assembleParts(ctx, m.Content, opt)
 			if err != nil {
 				return nil, err
+			}
+			// 纯尾段人格：前半为空（用户把人格首段关掉了）连一条空 system 都不发。
+			if i == personaIdx && watermarkIdx != 1 && partsTextEmpty(parts) {
+				continue
 			}
 			label := labelPersona
 			// 摘要是模型写的、且吸收了其上的不可信内容，进去时标成"上下文"（D170）：
