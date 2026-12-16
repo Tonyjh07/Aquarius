@@ -1,5 +1,5 @@
 # 发布产物
-<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
+<!-- docs-sync: 2026-12-16 @ 215c8e7 -->
 
 一次发布产出一组附件，命名与包内结构是**约定**：更新器与发布工具都按它判断
 「哪个文件是给谁的」。改命名等于改协议，要先改这里。
@@ -49,6 +49,28 @@ Aquarius-v1.6.0-windows-amd64.zip
   不需要另发 `latest.json` 之类清单文件。
 - 包里那份 `SHA256SUMS.txt` 是给人手工核对的（`sha256sum -c`）。
 
+## 发布说明
+
+`docs/releases/v<ver>.md` 是 Release 正文的**唯一真源**：下载页上看到的就是这份文件，由
+`gh release create --notes-file` 写入，不手改网页。发布后又改了这份文件，要用
+`gh release edit <tag> --notes-file docs/releases/<tag>.md` 覆盖过去。
+
+骨架固定，按版本取用，没有内容的节直接省略：
+
+1. `# Aquarius v<ver>` 与一段导语
+2. `## 这个版本新增`（按功能分子节）
+3. `## 修掉的问题`
+4. `## 行为变更`
+5. `## 安装`（末尾一句 `**卸载**：…`）
+6. `## 已知限制`（上一版的条目用「沿用上一版：…」收成一条）
+7. `## 校验`（`-version` 输出 + 手工核对哈希的方法）
+8. `## 许可与第三方`
+
+- **一段一行**：文件里不要按字数硬折行。GitHub 把单换行渲染成硬换行，折行会让列表项在
+  页面中间断开。
+- 面向用户，不写内部决策编号；上一版的 `docs/releases/v1.5.0.md` 是格式参照（折行是旧写法，
+  照抄时展开）。
+
 ## 怎么发
 
 ```bash
@@ -61,7 +83,9 @@ gh release create v1.6.0 dist/* --title "Aquarius v1.6.0" --notes-file docs/rele
 打 tag、推送、上传由人执行（需要凭据，网络不好时要能分步重试）。
 
 发完核对一眼：`gh api repos/<owner>/<repo>/releases/latest` 的 `tag_name` 与各附件的
-`digest` 应与本地一致。
+`digest` 应与本地一致；`go run ./cmd/release -verify v<ver>` 核对线上正文与
+`docs/releases/v<ver>.md` 逐字一致（忽略 `docs-sync` 注释、行尾与行尾空白），
+不一致就按它提示的 `gh release edit` 覆盖。
 
 ## 为什么不是只有一个包
 

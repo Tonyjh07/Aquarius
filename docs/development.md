@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-15 @ 0d46dc0 -->
+<!-- docs-sync: 2026-12-16 @ 215c8e7 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -481,6 +481,10 @@ go run ./cmd/release -tag v1.6.0
   跑一次 `cmd/release`（排除工作区未跟踪文件与本地 `go.work` 的影响）。
 - **发完核对**：`gh api repos/<owner>/<repo>/releases/latest` 的 `tag_name` 与各附件 `digest`
   应与本地 sha256 一致。这一步抓「传错包」。
+- **说明同步**：`go run ./cmd/release -verify <tag>` 核对线上 Release 正文与
+  `docs/releases/<tag>.md` 一致（忽略 `docs-sync` 注释与行尾差异）；发布后又改了说明，
+  用 `gh release edit <tag> --notes-file docs/releases/<tag>.md` 覆盖。发布说明的骨架与
+  书写规则见 [releases/README.md](releases/README.md)。
 - 发布说明放 `docs/releases/<tag>.md`，与 tag 一起提交；内容面向用户，不写内部决策编号。
 - **子模块 tag 同步打**：`pluginapi` 是独立 module，发版时另打一个 `pluginapi/vX.Y.Z`（与
   宿主版本同号），指向同一个 release 提交——插件作者 `go get …/pluginapi@vX.Y.Z` 拿到的

@@ -59,12 +59,66 @@ func main() {
 	out := flag.String("out", "dist", "output directory")
 	only := flag.String("only", "", "build a single platform (GOOS/GOARCH, e.g. linux/amd64)")
 	skipSelfTest := flag.Bool("skip-selftest", false, "skip the -version self-test (cross builds cannot run here anyway)")
+	verify := flag.String("verify", "", "check that the published release body equals docs/releases/<tag>.md")
 	flag.Parse()
+
+	if *verify != "" {
+		if err := verifyNotes(*verify); err != nil {
+			fmt.Fprintln(os.Stderr, "release:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if err := run(*tag, *out, *only, !*skipSelfTest); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)
 	}
+}
+
+// verifyNotes 核对线上 Release 正文与仓库里的发布说明是否同一份。
+//
+// 发布说明的唯一真源是 docs/releases/<tag>.md；线上正文只能由 --notes-file 写入。
+// 发布后又改了说明却忘了同步，就会出现「文档一套、下载页另一套」。比对前去掉
+// docs-sync 注释、统一行尾、去掉每行行尾空白与文末空行，只关心人读到的文字。
+func verifyNotes(tag string) error {
+	tag = strings.TrimSpace(tag)
+	if !strings.HasPrefix(tag, "v") || len(tag) < 2 {
+		return fmt.Errorf("version must look like v1.6.0, got %q", tag)
+	}
+	notes := filepath.Join("docs", "releases", tag+".md")
+	file, err := os.ReadFile(notes)
+	if err != nil {
+		return fmt.Errorf("%s: %w", filepath.ToSlash(notes), err)
+	}
+	cmd := exec.Command("gh", "release", "view", tag, "--json", "body", "-q", ".body")
+	cmd.Stderr = os.Stderr
+	body, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("gh release view %s: %w", tag, err)
+	}
+	if normalizeNotes(string(file)) != normalizeNotes(string(body)) {
+		return fmt.Errorf("%s differs from the published release body; sync it with:\n  gh release edit %s --notes-file %s", tag, tag, filepath.ToSlash(notes))
+	}
+	fmt.Printf("%s: release notes match %s\n", tag, filepath.ToSlash(notes))
+	return nil
+}
+
+// normalizeNotes 把一份发布说明收成可比较的形式：LF 行尾、无 docs-sync 注释、无行尾空白、无文末空行。
+func normalizeNotes(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	var lines []string
+	for _, line := range strings.Split(s, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "<!-- docs-sync:") {
+			continue
+		}
+		lines = append(lines, strings.TrimRight(line, " \t"))
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
 }
 
 func run(tag, out, only string, selfTest bool) error {
@@ -262,4 +316,6 @@ func printNextSteps(out, tag, notes string) {
 	fmt.Println()
 	fmt.Println("then check what the update checker will see:")
 	fmt.Println("  gh api repos/<owner>/<repo>/releases/latest --jq '.tag_name, (.assets[] | \"\\(.name) \\(.digest)\")'")
+	fmt.Println("and that the release body matches the notes:")
+	fmt.Printf("  go run ./cmd/release -verify %s\n", tag)
 }
