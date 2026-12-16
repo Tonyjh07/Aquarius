@@ -208,6 +208,10 @@ var enCmdTexts = map[string]string{
 	// /settings (CFGSC)
 	"cmd.settings.desc":  "Show or change this session's settings: model, reasoning, permission level, context budget (this session only)",
 	"cmd.settings.usage": "[reset <field|all> | budget <tokens|default> | compact <percent|default>]",
+	"cmd.preset.desc":    "Show or switch this session's prompt preset (presets live in prompts.presets in the config)",
+	"cmd.preset.usage":   "[<preset>|global]",
+	"cmd.preset.p1.name": "preset",
+	"cmd.preset.p1.desc": "Preset name; global returns to following the profile; no argument lists presets and the current binding",
 
 	// /memory
 	"cmd.memory.desc":    "Open the memory file in the system editor (the global memories.md by default)",

@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-15 @ b8ad16a -->
+<!-- docs-sync: 2026-12-16 @ d45852e -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -48,7 +48,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 | 层 | 内容 | 存在哪 | 改动的波及面 |
 |---|---|---|---|
 | 部署级 | provider 清单（密钥与端点）、`permissions.*`、插件与 MCP、备份、日志、`ui.*` 里的非界面项 | `profiles/<name>/config.json` | 全体 |
-| **会话级** | 模型、原生思考、推理档位、权限档、无人值守、上下文上限、压缩阈值 | **会话 JSON 顶层 `settings` 块** | 只有这一个会话 |
+| **会话级** | 模型、原生思考、推理档位、权限档、无人值守、上下文上限、压缩阈值、提示词预设绑定 | **会话 JSON 顶层 `settings` 块** | 只有这一个会话 |
 | 客户端级 | 主题、字号、窗宽、界面语言 | 同一份 `config.json`（`ui.*`） | 只有这台设备 |
 
 客户端那一层还**没有**独立存储：一设备一份 profile 时两者等价，等 MA1 之后设备与部署分离
@@ -74,13 +74,18 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 
 **怎么改**：命令面 `/settings`（无参看七项生效值、来源与上限）、`/settings reset <字段|all>`、
 `/settings budget <tokens|default>`、`/settings compact <百分比|default>`，以及 `/model`、
-`/think`、`/effort`、`/permission`、`/unattended`——它们都改**本会话**，不写 config。设置窗
+`/think`、`/effort`、`/permission`、`/unattended`——它们都改**本会话**，不写 config。
+`/preset` 列出预设与当前绑定，`/preset <名字>` 切到该预设，`/preset global` 回跟随全局。设置窗
 「本会话」页是同一件事的图形入口：七项一字排开，点一下当场生效，每行底下一句**身世说明**
 （「本会话」= 与默认不同；「建会话时抄来的默认值」= 物化那一份还没动过；「跟随默认 · 现为
 …」= 这一项被改回跟随了），「留空 / 首项」= 跟随默认。
 
 **留痕**：每次改动按字段各记一条审计（`kind=session`：会话 ID、字段名、旧值、新值、`actor`、
 `client`）。值没真变就不记。
+
+**提示词预设绑定**是会话块里唯一进上下文的一项：`preset` 只记「这个会话选了哪个预设」，
+切换预设的真实动作是修订会话首 system 节点（人格节点），所以会**掉一次前缀缓存**——这是
+已知限制（会掉缓存的操作另有掉缓存提示）。预设本身定义在 config 的 `prompts.presets`。
 
 **不随 `/export` 走**：导出的是对话内容，不是运行档位——与工作档位（`/mode`）同规则，导入
 之后按本 profile 重新物化。
@@ -230,6 +235,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 |---|---|---|---|
 | `prompts.modules` | object | `{}` | **模块树**：`name → { text?, children?[] }`。叶 = 仅 `text`（命名片段）；组 = `children`（子模块名有序列表，可多级嵌套），也可以带 `text` 作组头 |
 | `prompts.persona` | string[] | `[]` | **人格** = 有序顶层引用列表；空 = 默认 `["@default","@env","@host","@mode"]` |
+| `prompts.presets` | object | `{}` | **提示词预设**（PRESET）：名字 → `{ "user_name": string, "persona": string[] }`。名字不得以 `@` 开头（启动报错）；两项各自覆盖全局 `prompts.user_name` / `prompts.persona`，文本仍写在同一份 `prompts.modules` 里，预设只记引用。会话用 `/preset <名字>` 绑定（修订人格节点、掉一次前缀缓存），`/preset global` 回跟随全局 |
 | `prompts.mode` | string | `b` | 默认**工作档位**：`a` 只做 / `b` 做完 / `c` 全做，词表外启动报错。只决定**新会话**的初值；会话内 `/mode` 与旋钮 chip 的切换写进该会话自己的文件（`mode` 字段，MODE-4），不影响这里。设置窗「系统提示词」页可改（MODE-2） |
 | `prompts.mode_form` | string | `resident` | 档位判据的落位：`resident` = 三档判据常驻 `@mode`、请求末尾只放一行指针；`inline` = 人格里只留共同前言、当前档正文每轮注入。按 token 计量计费的套餐、或不走提示缓存的通道选后者。建会话时的快照项，改动只影响新建会话。设置窗「系统提示词」页可改（MODE-2） |
 | `prompts.user_name` | string | `User` | `{{user}}` / `<USER>` 的取值（角色卡投影用）：你希望在角色卡里被怎么称呼。空 = 回落 `User`；改动只影响之后新建的角色会话，已在树里的人格不会被改写 |

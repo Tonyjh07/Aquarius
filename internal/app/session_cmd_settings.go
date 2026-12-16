@@ -22,7 +22,7 @@ import (
 
 // settingsFields `/settings reset` 认识的字段名（顺序即报告与报错的列举顺序）。
 var settingsFields = []string{
-	"model", "think", "effort", "permission", "unattended", "budget", "compact",
+	"model", "think", "effort", "permission", "unattended", "budget", "compact", "preset",
 }
 
 // execSettings 实现 /settings：无参列生效值与来源；reset 把某一项（或全部）恢复为跟随
@@ -57,6 +57,7 @@ func (s *Session) settingsReport() string {
 	row(i18n.T("session.settings.name.unattended"), onOff(e.Unattended), e.UnattFrom)
 	row(i18n.T("session.settings.name.budget"), tokenText(e.MaxCtxTokens), e.MaxCtxFrom)
 	row(i18n.T("session.settings.name.compact"), pctText(e.Threshold), e.ThresholdFrom)
+	row(i18n.T("session.settings.name.preset"), presetLabel(e.Preset), e.PresetFrom)
 	if e.PermCeiling != "" {
 		b.WriteString(i18n.Tf("session.settings.ceiling", "level", e.PermCeiling) + "\n")
 	}
@@ -75,7 +76,7 @@ func (s *Session) resetSettings(ctx context.Context, args []string) (string, err
 		var zeroF float64
 		p := SessionSettingsPatch{
 			Model: &empty, Think: &empty, Effort: &empty, Permission: &empty,
-			Unattended: &empty, MaxCtxTokens: &zero, Threshold: &zeroF,
+			Unattended: &empty, MaxCtxTokens: &zero, Threshold: &zeroF, Preset: &empty,
 		}
 		if err := s.SetSessionSettings(ctx, p); err != nil {
 			return "", err
@@ -113,6 +114,8 @@ func resetPatch(field string) (SessionSettingsPatch, bool) {
 		return SessionSettingsPatch{MaxCtxTokens: &zero}, true
 	case "compact":
 		return SessionSettingsPatch{Threshold: &zeroF}, true
+	case "preset":
+		return SessionSettingsPatch{Preset: &empty}, true
 	}
 	return SessionSettingsPatch{}, false
 }

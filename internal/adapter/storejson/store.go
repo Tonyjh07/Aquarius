@@ -518,6 +518,8 @@ type wireSettings struct {
 	Unattended       *bool   `json:"unattended,omitempty"`
 	MaxContextTokens int     `json:"max_context_tokens,omitempty"`
 	CompactThreshold float64 `json:"compact_threshold,omitempty"`
+	// Preset 绑定的提示词预设名；缺键 = 跟随全局（PRESET）。
+	Preset string `json:"preset,omitempty"`
 }
 
 // wireDetachment 一条溯源路牌。Kind 用字符串：磁盘上要能读懂，
@@ -552,6 +554,7 @@ func encodeSettings(s conversation.Settings) wireSettings {
 		Unattended:       cloneBool(s.Unattended),
 		MaxContextTokens: s.MaxContextTokens,
 		CompactThreshold: s.CompactThreshold,
+		Preset:           s.Preset,
 	}
 }
 
@@ -566,6 +569,7 @@ func decodeSettings(w wireSettings) conversation.Settings {
 		Unattended:       cloneBool(w.Unattended),
 		MaxContextTokens: w.MaxContextTokens,
 		CompactThreshold: w.CompactThreshold,
+		Preset:           w.Preset,
 	}
 }
 

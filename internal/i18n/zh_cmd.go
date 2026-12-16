@@ -210,6 +210,10 @@ var zhCmdTexts = map[string]string{
 	// /settings（CFGSC）
 	"cmd.settings.desc":  "查看或改本会话的设置：模型、推理参数、权限档、上下文预算（只影响这一个会话）",
 	"cmd.settings.usage": "[reset <字段|all> | budget <tokens|default> | compact <百分比|default>]",
+	"cmd.preset.desc":    "查看或切换本会话的提示词预设（预设定义在配置的 prompts.presets 里）",
+	"cmd.preset.usage":   "[<预设名>|global]",
+	"cmd.preset.p1.name": "预设",
+	"cmd.preset.p1.desc": "预设名；global 回到跟随全局；不带参数列出可用预设与当前绑定",
 
 	// /memory
 	"cmd.memory.desc":    "用系统编辑器打开记忆文件（缺省为全局 memories.md）",

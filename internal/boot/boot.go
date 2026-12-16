@@ -731,7 +731,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// 多实例外壳（MA1）：先立外壳再开第一个会话——「每个会话一份 Agent/Session」由它
 	// 统一造，启动这条与后来的 /switch、/new 走同一条路径（少一条路径就少一处不一致）。
 	w.sessHost = w.newSessionHost(sessionParts{
-		llm: gen, ids: ids, tools: auditedRunner, persona: ps.sess,
+		llm: gen, ids: ids, tools: auditedRunner, persona: ps.sess, presets: ps.presets,
 		confirmer: tc.confirmer, filesUp: filesUp, filesPurpose: filesPurpose,
 		filesTTL: filesTTL, version: w.version, cfg: agentCfg,
 	})
@@ -849,6 +849,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 		IDs:         p.ids,
 		Clock:       systemClock{},
 		Persona:     p.persona,
+		Presets:     p.presets,
 		Level:       w.lvl.Get, // 部署默认档：只在会话还没裁决过自己的档位时兜底（D331）
 		SandboxPath: w.sandboxDir,
 		Perms:       permSettings{w: w},

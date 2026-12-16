@@ -10,7 +10,7 @@ var enSessionTexts = map[string]string{
 	// /settings (CFGSC): the seven effective values and where each comes from, reset, and the
 	// two numbers that have no dedicated command.
 	"usage.settings":                   "Usage: /settings [reset <field|all> | budget <tokens|default> | compact <percent|default>]",
-	"usage.settings_reset":             "Usage: /settings reset <model|think|effort|permission|unattended|budget|compact|all>",
+	"usage.settings_reset":             "Usage: /settings reset <model|think|effort|permission|unattended|budget|compact|preset|all>",
 	"usage.settings_budget":            "Usage: /settings budget <tokens|default>",
 	"usage.settings_compact":           "Usage: /settings compact <percent|default>",
 	"session.settings.head":            "Session settings (this session only; take effect immediately):",
@@ -21,6 +21,7 @@ var enSessionTexts = map[string]string{
 	"session.settings.name.unattended": "unattended",
 	"session.settings.name.budget":     "context budget",
 	"session.settings.name.compact":    "compact at",
+	"session.settings.name.preset":     "prompt preset",
 	"session.settings.source.session":  "session",
 	"session.settings.source.default":  "default",
 	"session.settings.ceiling":         "Deployment ceiling: {level} (session levels stay below it)",
@@ -35,6 +36,19 @@ var enSessionTexts = map[string]string{
 	"session.settings.err.negative":    "The value cannot be negative",
 	"session.settings.err.threshold":   "The compact threshold must be between 0 and 1: {value}",
 	"session.settings.pct":             "{n}%",
+
+	// /preset (PRESET): prompt presets — list, switch, errors.
+	"usage.preset":                  "Usage: /preset [<preset>|global]",
+	"session.preset.head":           "Prompt presets (bound to this session; switching revises the persona node and invalidates the cached prefix once):",
+	"session.preset.none":           "(no presets defined in prompts.presets)",
+	"session.preset.current":        "Current binding: {name}",
+	"session.preset.current_global": "Current binding: follow profile",
+	"session.preset.global":         "Follow profile",
+	"session.preset.unavailable":    "Prompt presets are not wired in this build",
+	"session.preset.unknown":        "No such preset: {name} (available: {names}; or global to follow the profile)",
+	"session.preset.no_persona":     "This session has no persona node to revise",
+	"session.preset.already":        "Already on preset {name} (persona text is unchanged)",
+	"session.preset.switched":       "Switched to preset {name} (takes effect next turn; persona node revised)",
 
 	// /compact
 	"session.compact.nothing":       "Nothing to compact: no new history above the summary",
@@ -281,6 +295,7 @@ var enSessionTexts = map[string]string{
 	"replay.verb.restored":        "Restored",
 	"replay.verb.started":         "Started",
 	"replay.verb.revised":         "Revised",
+	"replay.verb.preset":          "Preset switched",
 	"replay.verb.regenerated":     "Regenerated",
 	"replay.verb.injected":        "Injected",
 	"replay.verb.reparented":      "Reparented",

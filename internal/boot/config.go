@@ -323,6 +323,16 @@ type promptsConfig struct {
 	// ModeForm 档位判据的落位（MODE-1）：resident（缺省）| inline。建会话时的快照项：
 	// 运行期改它等于中途改 system 前缀，前缀整段重算，所以只在下次建会话时生效。
 	ModeForm *string `json:"mode_form,omitempty"`
+	// Presets 提示词预设（PRESET）：名字 → { user_name, persona 引用列表 }。文本仍写在
+	// Modules 里，预设只记引用；名字不得以 @ 开头（保留给内置模块）。
+	Presets map[string]promptPresetConfig `json:"presets,omitempty"`
+}
+
+// promptPresetConfig 一条提示词预设：称呼 + 一组 persona 顶层引用。
+// 两项都可与全局不同；persona 为空 = 用默认顶层引用（与 prompts.persona 同一语义）。
+type promptPresetConfig struct {
+	UserName string   `json:"user_name,omitempty"`
+	Persona  []string `json:"persona,omitempty"`
 }
 
 // charactersConfig 角色卡投影开关（§5.17/D247）。两个默认开的开关用 *bool：键缺失 = 开

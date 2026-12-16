@@ -42,6 +42,7 @@ type sessionParts struct {
 	ids          port.IDGen
 	tools        port.ToolRunner
 	persona      *app.PersonaComposer
+	presets      app.PromptPresets
 	confirmer    port.Confirmer
 	filesUp      port.FileUploader
 	filesPurpose string

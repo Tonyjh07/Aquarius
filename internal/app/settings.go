@@ -62,6 +62,9 @@ type EffectiveSettings struct {
 	MaxCtxFrom    SettingsScope
 	Threshold     float64
 	ThresholdFrom SettingsScope
+	// Preset 本会话绑定的提示词预设名；空 = 跟随全局（PRESET）。
+	Preset     string
+	PresetFrom SettingsScope
 }
 
 // SessionSettingsPatch 一次会话级改动：nil 字段 = 不动这一项。
@@ -83,6 +86,8 @@ type SessionSettingsPatch struct {
 	MaxCtxTokens *int
 	// Threshold 压缩阈值比例（0,1）；0 = 跟随默认。
 	Threshold *float64
+	// Preset 提示词预设名；"" = 跟随全局。
+	Preset *string
 }
 
 // DefaultSettings 建会话时物化进 `settings` 的那一份（profile 侧解析后的值）。
@@ -177,6 +182,10 @@ func (s *Session) resolve(st conversation.Settings) EffectiveSettings {
 	r.Threshold, r.ThresholdFrom = d.CompactThreshold, ScopeDefault
 	if st.CompactThreshold > 0 {
 		r.Threshold, r.ThresholdFrom = st.CompactThreshold, ScopeSession
+	}
+	r.Preset, r.PresetFrom = st.Preset, ScopeSession
+	if r.Preset == "" {
+		r.PresetFrom = ScopeDefault
 	}
 	return r
 }
@@ -377,6 +386,9 @@ func patchSettings(cur conversation.Settings, p SessionSettingsPatch, _ perm.Lev
 		}
 		out.CompactThreshold = v
 	}
+	if p.Preset != nil {
+		out.Preset = strings.TrimSpace(*p.Preset)
+	}
 	return out, nil
 }
 
@@ -406,6 +418,7 @@ func (s *Session) auditSettings(prev, next conversation.Settings) {
 	emit("unattended", boolText(prev.Unattended), boolText(next.Unattended))
 	emit("max_context_tokens", tokenText(prev.MaxContextTokens), tokenText(next.MaxContextTokens))
 	emit("compact_threshold", pctText(prev.CompactThreshold), pctText(next.CompactThreshold))
+	emit("preset", prev.Preset, next.Preset)
 }
 
 // boolText 三态布尔 → 审计里的字符串（nil 记 "-"，与「显式 false」区分得开）。

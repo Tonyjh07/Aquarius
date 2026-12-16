@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-15 @ b8ad16a -->
+<!-- docs-sync: 2026-12-16 @ d45852e -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2778,6 +2778,11 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 | `unattended` | 无人值守（`*bool`） | 跟随部署 |
 | `max_context_tokens` | 上下文上限 | 跟随部署 |
 | `compact_threshold` | 压缩阈值比例 | 跟随部署 |
+| `preset` | 本会话绑定的提示词预设名（PRESET）；只记绑定，预设文本在 persona 首节点里 | 跟随全局 |
+
+**提示词预设**（PRESET）：切换预设 = 修订会话首 system 节点（`Revise` 的 Carry 模式，历史
+整体转移）并改写 `settings.preset`；文本由装配根的预设目录按 `prompts.presets` 展开（与新建
+会话同一个 `PersonaComposer`）。掉的只是前缀缓存一次，树里 persona 节点仍是装配唯一真源。
 
 - **零值即「跟随」**，整块用 `omitzero`：磁盘上没有 `settings` 这个键 = 这个会话没有自己的
   设置。老会话文件因此天然兼容，wire 版本不升。两个布尔用指针，是为了把「显式关」与
@@ -2810,7 +2815,8 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 值没真变就不发。权限下放之后，这是「这个会话为什么放行得比别人宽」的唯一依据。
 
 **命令面**：`/settings`（报告 / `reset` / `budget` / `compact`）与 `/model`、`/think`、
-`/effort`、`/permission`、`/unattended` 全部改成本会话优先——不再写 config。
+`/effort`、`/permission`、`/unattended` 全部改成本会话优先——不再写 config；`/preset`
+（PRESET）列预设、`/preset <名字>` 切换、`/preset global` 回跟随全局。
 
 ### 7.16 多实例寻址（MA1 第一步）
 

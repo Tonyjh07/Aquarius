@@ -7,7 +7,8 @@ package conversation
 // 进来，之后独立演化；空值仍然表示「跟随默认」，用户在会话内把某一项改回默认时用它。
 //
 // 字段的取舍只有一条：**一个字节都不进上下文**。改它们不掉前缀缓存、不用换分支、下一轮
-// 立即生效。人格与 prompt 组合不在这里——那要走 persona 节点，节点本身就是事实。
+// 立即生效。人格与 prompt 组合不在这里——那要走 persona 节点，节点本身就是事实；
+// Preset 只记「本会话绑的是哪个提示词预设」，切换预设的真实动作是修订 persona 节点。
 //
 // 与 Mode 的分工：Mode 是工作档位（a/b/c），它进上下文末尾那行，且有自己的命令与落盘路径；
 // 这里装的是模型名与推理参数、上下文与压缩阈值、放行与确认策略。
@@ -32,12 +33,15 @@ type Settings struct {
 	MaxContextTokens int
 	// CompactThreshold 自动压缩触发比例（×MaxContextTokens）；0 = 跟随 profile。
 	CompactThreshold float64
+	// Preset 本会话绑定的提示词预设名（PRESET）。空 = 跟随全局。它只记绑定，
+	// 预设展开出的文本在 persona 首节点里（切换预设走修订 persona 节点那条路）。
+	Preset string
 }
 
 // Empty 全部跟随默认（老会话，以及建会话时 profile 那边本来就没配）。
 func (s Settings) Empty() bool {
 	return s.Model == "" && s.Think == nil && s.Effort == "" && s.Permission == "" &&
-		s.Unattended == nil && s.MaxContextTokens == 0 && s.CompactThreshold == 0
+		s.Unattended == nil && s.MaxContextTokens == 0 && s.CompactThreshold == 0 && s.Preset == ""
 }
 
 // Equal 逐字段等值（指针按值比，不按地址）：判断「这次提交有没有真的改动」用。
@@ -45,7 +49,8 @@ func (s Settings) Empty() bool {
 func (s Settings) Equal(o Settings) bool {
 	return s.Model == o.Model && boolEqual(s.Think, o.Think) && s.Effort == o.Effort &&
 		s.Permission == o.Permission && boolEqual(s.Unattended, o.Unattended) &&
-		s.MaxContextTokens == o.MaxContextTokens && s.CompactThreshold == o.CompactThreshold
+		s.MaxContextTokens == o.MaxContextTokens && s.CompactThreshold == o.CompactThreshold &&
+		s.Preset == o.Preset
 }
 
 // boolEqual 三态布尔等值（nil 只与 nil 相等）。

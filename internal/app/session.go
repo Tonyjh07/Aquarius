@@ -163,6 +163,8 @@ type SessionDeps struct {
 	// Persona 人格组合器（D144/S7）：新建会话时展开为最终 system 文本快照进 persona 首节点
 	// （@env.date 取展开时刻 ⇒ 创建当天）。nil = 空规格默认人格。
 	Persona *PersonaComposer
+	// Presets 提示词预设目录（PRESET）：/preset 列名与展开预设文本用。nil = 未接入，命令报错。
+	Presets PromptPresets
 	// Level 权限档读侧（D22/D331）：装配根持有活值，改档后无需回写 Session 副本——
 	// 单一份事实源也免掉「界面 goroutine 写、主循环读」的竞争。nil = perm.DefaultLevel。
 	Level func() perm.Level
@@ -286,6 +288,7 @@ type Session struct {
 	ids         port.IDGen
 	clock       port.Clock
 	persona     *PersonaComposer
+	presets     PromptPresets
 	levelFn     func() perm.Level
 	sandboxPath string
 	perms       PermissionSettings
@@ -501,6 +504,7 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		ids:              d.IDs,
 		clock:            d.Clock,
 		persona:          persona,
+		presets:          d.Presets,
 		levelFn:          d.Level,
 		sandboxPath:      d.SandboxPath,
 		perms:            d.Perms,

@@ -13,7 +13,7 @@ var zhSessionTexts = map[string]string{
 
 	// /settings（CFGSC）：七项生效值与来源、恢复默认、两个没有专属命令的数值。
 	"usage.settings":                   "用法: /settings [reset <字段|all> | budget <tokens|default> | compact <百分比|default>]",
-	"usage.settings_reset":             "用法: /settings reset <model|think|effort|permission|unattended|budget|compact|all>",
+	"usage.settings_reset":             "用法: /settings reset <model|think|effort|permission|unattended|budget|compact|preset|all>",
 	"usage.settings_budget":            "用法: /settings budget <tokens|default>",
 	"usage.settings_compact":           "用法: /settings compact <百分比|default>",
 	"session.settings.head":            "本会话设置（只影响这一个会话；改完立即生效）:",
@@ -24,6 +24,7 @@ var zhSessionTexts = map[string]string{
 	"session.settings.name.unattended": "无人值守",
 	"session.settings.name.budget":     "上下文上限",
 	"session.settings.name.compact":    "压缩阈值",
+	"session.settings.name.preset":     "提示词预设",
 	"session.settings.source.session":  "本会话",
 	"session.settings.source.default":  "默认",
 	"session.settings.ceiling":         "部署上限: {level}（会话档位压在这条线以下）",
@@ -38,6 +39,20 @@ var zhSessionTexts = map[string]string{
 	"session.settings.err.negative":    "数值不能为负",
 	"session.settings.err.threshold":   "压缩阈值必须在 0 与 1 之间: {value}",
 	"session.settings.pct":             "{n}%",
+
+	// /preset（PRESET）：提示词预设的列表、切换与报错。
+	"usage.preset": "用法: /preset [<预设名>|global]",
+
+	"session.preset.head":           "提示词预设（当前会话绑定；换预设会修订人格节点，前缀缓存失效一次）:",
+	"session.preset.none":           "（配置里还没有定义预设：prompts.presets）",
+	"session.preset.current":        "当前绑定: {name}",
+	"session.preset.current_global": "当前绑定: 跟随全局",
+	"session.preset.global":         "跟随全局",
+	"session.preset.unavailable":    "本构建没有接入提示词预设",
+	"session.preset.unknown":        "没有这个预设: {name}（可用: {names}；或用 global 跟随全局）",
+	"session.preset.no_persona":     "本会话没有可修订的人格节点",
+	"session.preset.already":        "已经是预设 {name}（人格内容没有变化）",
+	"session.preset.switched":       "已切换到预设 {name}（下一轮生效；人格节点已修订）",
 
 	// /compact
 	"session.compact.nothing":  "无需压缩：摘要之上没有新的历史",
@@ -284,6 +299,7 @@ var zhSessionTexts = map[string]string{
 	"replay.verb.restored":        "已恢复",
 	"replay.verb.started":         "已开始",
 	"replay.verb.revised":         "已修订",
+	"replay.verb.preset":          "已换预设",
 	"replay.verb.regenerated":     "已重新生成",
 	"replay.verb.injected":        "已注入",
 	"replay.verb.reparented":      "已改父",

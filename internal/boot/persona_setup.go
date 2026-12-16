@@ -14,6 +14,7 @@ import (
 // personaSetup 本段产物：两个组合器（Agent 兜底提示 / 会话 persona）与工作档位两值。
 type personaSetup struct {
 	agent, sess        *app.PersonaComposer
+	presets            app.PromptPresets
 	modeTier, modeForm string
 }
 
@@ -49,5 +50,10 @@ func (w *wiring) buildPersona() (personaSetup, error) {
 		w.log.Warn(logging.Boot, "log.boot.persona_missing", "log.act.skip_missing",
 			"missing", missing)
 	}
-	return personaSetup{agent: agent, sess: sess, modeTier: modeTier, modeForm: modeForm}, nil
+	// PRESET：预设名先校验（@ 开头的名字在启动期就报错），再建展开目录。
+	if _, err := w.cfg.presetNames(); err != nil {
+		return personaSetup{}, err
+	}
+	presets := newPresetCatalog(spec, runtimeEnv, w.cfg.Prompts.Presets)
+	return personaSetup{agent: agent, sess: sess, presets: presets, modeTier: modeTier, modeForm: modeForm}, nil
 }
