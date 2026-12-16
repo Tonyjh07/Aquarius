@@ -8,6 +8,9 @@ package app
 // 缓存形状是硬约束：判据常驻在 system 前缀里、切档不重写；变化的只有末尾那行，追加在
 // 所有缓存前缀之后，十几 token 不足一个缓存块，本来就不被缓存。反过来「把当前档写进
 // 人格、切档时改它」会让整段前缀按未命中重算，二选一时已排除（见 plan MODE-1）。
+//
+// 启用判据是**生效人格里实际带着 `@mode` 展开的判据**：人格没引用 `@mode` 时，既不注入
+// 末尾这行，也不在 `/context` 里留档位段。
 
 import (
 	"context"
@@ -107,19 +110,6 @@ func modeTierText(tier string) string {
 	}
 }
 
-// modeTierShort 单档的一句话判据：自定义人格没引 `@mode` 时，尾部那行只能带这一句，
-// 不能整段注入（那等于把判据塞进每轮）。
-func modeTierShort(tier string) string {
-	switch tier {
-	case modeStrict:
-		return "do exactly what is said, nothing it only implies."
-	case modeProactive:
-		return "finish the request, then add the worthwhile extras."
-	default:
-		return "deliver what the user wants, not just the words."
-	}
-}
-
 // modeTierName 单档的英文显示名（尾部那行同时给代号和名字——只给一个字母，模型得跨几万
 // token 回溯 `@mode` 才知道 A 是什么）。取与判据同义的词，不用「任务」「整件事」这类
 // 通用说法：那会让 C 被读成「把活干完」，而这一档加的是要求之外的加分项。
@@ -180,7 +170,14 @@ func (a *Agent) appendPersonaTail(c *conversation.Conversation, msgs []port.Prom
 
 // appendModeTail 在请求最末追加档位那条 system 并记下标签（MODE-1）。单独成方法是为了
 // 让 buildRequestTracked 的长度守住函数体上限，语义上没有别的入口。
-func (a *Agent) appendModeTail(msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark) {
+//
+// personaText 是本次实际生效的人格文本：里面没有 `@mode` 展开的判据（自定义人格没引）
+// 就整条不发、也不记 mode 段——用户把 `@mode` 从人格里拿掉之后，程序不该还在偷偷追加
+// 档位说明。
+func (a *Agent) appendModeTail(personaText string, msgs []port.PromptMessage, marks []sectionMark) ([]port.PromptMessage, []sectionMark) {
+	if !modeEnabledText(personaText) {
+		return msgs, marks
+	}
 	msgs = append(msgs, port.PromptMessage{
 		Role:    port.PromptSystem,
 		Content: []port.PromptPart{{Kind: port.PromptText, Text: a.modeStamp()}},
@@ -188,21 +185,63 @@ func (a *Agent) appendModeTail(msgs []port.PromptMessage, marks []sectionMark) (
 	return msgs, append(marks, sectionMark{Msg: len(msgs) - 1, Part: 0, Kind: labelMode})
 }
 
+// modeEnabledText 人格文本里是否带 `@mode` 的展开内容：共同前言或任一档判据。
+// resident 带前言与三档、inline 只带前言、未引用 `@mode` 两者都没有。
+func modeEnabledText(personaText string) bool {
+	if strings.Contains(personaText, modePreamble) {
+		return true
+	}
+	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
+		if strings.Contains(personaText, modeTierText(tier)) {
+			return true
+		}
+	}
+	return false
+}
+
+// modeEnabledFor 某个会话是否启用工作档位：按该会话实际生效的人格文本判（树内 persona
+// 首节点优先，没有才回落兜底组合器），不看全局配置——预设、角色卡、`/edit` 都可能让
+// 树内人格与 `a.persona` 不同。
+func (a *Agent) modeEnabledFor(c *conversation.Conversation) bool {
+	return modeEnabledText(a.effectivePersonaText(c))
+}
+
+// effectivePersonaText 本次装配实际使用的人格文本：树内首 system 节点优先，没有则用
+// agent 的兜底组合器现展开一份（与 buildRequestTracked 同一条判据）。
+func (a *Agent) effectivePersonaText(c *conversation.Conversation) string {
+	if c != nil {
+		path := c.Path()
+		if len(path) > 1 && path[1].Role == conversation.RoleSystem {
+			return messageContentText(path[1])
+		}
+	}
+	text, _ := a.persona.Compose()
+	return text
+}
+
+// messageContentText 领域消息的纯文本分片拼接（人格快照只有文本分片，其它分片跳过）。
+func messageContentText(m conversation.Message) string {
+	var b strings.Builder
+	for _, p := range m.Content {
+		if p.Kind == conversation.PartText {
+			b.WriteString(p.Text)
+		}
+	}
+	return b.String()
+}
+
 // modeStamp 尾部那行（连同 inline 形态的整段判据）。位置必须在所有缓存前缀之后。
+// 只在已启用工作档位时调用：resident 的判据在人格里，尾部只放指针；inline 的判据每轮
+// 从 modeTierText 取，不另写一份措辞。
 func (a *Agent) modeStamp() string {
 	tier := a.modeState()
 	head := "Work mode = " + tier + " (" + modeTierName(tier) + ")"
 	if a.modeInline() {
-		// inline 形态下判据在尾部、不在人格里：一句「不改权限」得跟着走，否则人格里没有
-		// `@mode` 的那些只能看到当前档正文，读不出档位与权限无关。
+		// inline 形态下判据在尾部、不在人格里：一句「不改权限」得跟着走，否则人格里只有
+		// 共同前言，读不出档位与权限无关。
 		return head + ". The tier never changes permissions.\n\n" + modeTierText(tier)
 	}
-	// 判据常驻时尾部只放指针；但自定义人格没引 `@mode` 的时候人格里没有判据，
-	// 这一行得自带一句，否则档位就只剩一个字母。
-	if a.persona != nil && a.persona.ModeResident() {
-		return head + "."
-	}
-	return head + ": " + modeTierShort(tier)
+	return head + "."
 }
 
 // execMode 实现 /mode：无参显示当前档与三档一句话；有参切换（档位随会话落盘，MODE-4）。

@@ -688,8 +688,12 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 	msgs := make([]port.PromptMessage, 0, len(labeled)+1)
 	var marks []sectionMark
 	// persona 恒回传（D20）：树内 persona 在位则由该 persona 充当 system；否则按人格模块树兜底注入（D144）。
-	if !(len(treePath) > 1 && treePath[1].Role == conversation.RoleSystem) {
+	var personaText string
+	if len(treePath) > 1 && treePath[1].Role == conversation.RoleSystem {
+		personaText = messageContentText(treePath[1])
+	} else {
 		sysText, _ := a.persona.Compose()
+		personaText = sysText
 		msgs = append(msgs, port.PromptMessage{
 			Role:    port.PromptSystem,
 			Content: []port.PromptPart{{Kind: port.PromptText, Text: sysText}},
@@ -719,8 +723,8 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 	// 人格尾注入（PRESET）：[[tail]] 展开稿存在会话元数据 PersonaTail，每轮排在时间注记之后、
 	// 档位之前作为临时 system 发出（不进树、不进水位，永远在缓存断点之后）。
 	msgs, marks = a.appendPersonaTail(c, msgs, marks)
-	// 工作档位（MODE-1）：尾部 system，位置在所有缓存前缀之后。
-	msgs, marks = a.appendModeTail(msgs, marks)
+	// 工作档位（MODE-1）：尾部 system，位置在所有缓存前缀之后；人格不带 `@mode` 时不发。
+	msgs, marks = a.appendModeTail(personaText, msgs, marks)
 
 	req := port.GenerateRequest{
 		Model:    a.modelName(),

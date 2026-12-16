@@ -220,25 +220,6 @@ func splitTail(text string) (head, tail string) {
 	return text, ""
 }
 
-// ModeResident 本次装配的人格里是否带着三档判据（MODE-1）：resident 形态且顶层引用
-// 没有丢掉 `@mode`。尾部那行据此决定是只放指针，还是自带一句判据——自定义人格常常
-// 只引 `@default` 与自己写的模块，判据不在人格里，光给一个字母模型无从判定。
-func (c *PersonaComposer) ModeResident() bool {
-	if c.spec.ModeForm == modeFormInline {
-		return false
-	}
-	refs := c.spec.Persona
-	if len(refs) == 0 {
-		refs = DefaultPersonaRefs
-	}
-	for _, r := range c.effectiveRefs(refs) {
-		if isModeRef(r) {
-			return true
-		}
-	}
-	return false
-}
-
 // WithCharacter 复制一个绑定了角色卡投影的组合器（§5.17：人格是快照，卡只影响这一份）。
 // 副本共享模块规格、环境与时钟，不改变原组合器——同一份用户配置可以开多个角色的会话。
 func (c *PersonaComposer) WithCharacter(cp *CharacterPrompt) *PersonaComposer {

@@ -1,7 +1,7 @@
 package app
 
 // mode_test.go MODE-1 的结构验收：两形态各跑一遍、每轮恰一条档位行、切档不改前缀、
-// 自定义人格没有判据时那行自带一句。行为不自动判分（plan 的验收写的是人工对照表），
+// 人格没引 @mode 时整条不发。行为不自动判分（plan 的验收写的是人工对照表），
 // 这里只锁结构，免得假绿。
 
 import (
@@ -101,20 +101,11 @@ func TestModeTierContract(t *testing.T) {
 	}
 }
 
-// TestModeStampShapes 尾部三形：常驻指针 / 自带一句 / inline 整段，正文同源。
+// TestModeStampShapes 尾部两形：常驻指针 / inline 整段，正文同源。只在人格带
+// `@mode` 判据时调用（不带时整条不发，见 TestModeNotReferencedSkipsLine）。
 func TestModeStampShapes(t *testing.T) {
 	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B (intent)."; got != want {
 		t.Fatalf("resident = %q, want %q", got, want)
-	}
-	// 自定义人格没引 @mode：判据不在人格里，这一行必须自带一句。
-	custom := NewPersonaComposer(PromptSpec{Persona: []string{"@default"}}, RuntimeEnv{}, fixedNow)
-	a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: custom})
-	if !a.persona.ModeResident() {
-		if got, want := a.modeStamp(), "Work mode = B (intent): "+modeTierShort(modeStandard); got != want {
-			t.Fatalf("custom = %q, want %q", got, want)
-		}
-	} else {
-		t.Fatal("未引 @mode 的人格不该报判据常驻")
 	}
 	// inline：整段正文来自 modeTierText，不另写一份措辞。
 	inline := NewPersonaComposer(PromptSpec{ModeForm: modeFormInline}, RuntimeEnv{}, fixedNow)
@@ -122,9 +113,76 @@ func TestModeStampShapes(t *testing.T) {
 	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (intent).") || !strings.Contains(got, modeTierText(modeStandard)) {
 		t.Fatalf("inline stamp = %q", got)
 	}
-	// inline 的判据在尾部：人格里没引 @mode 时，这句是唯一的「档位不改权限」。
+	// inline 的判据在尾部：这句是唯一的「档位不改权限」。
 	if got := b.modeStamp(); !strings.Contains(got, "never changes permissions") {
 		t.Fatalf("inline stamp 缺权限澄清 = %q", got)
+	}
+}
+
+// TestModeNotReferencedSkipsLine 人格不引 @mode：不发档位行、不记 mode 段；两种形态一致。
+func TestModeNotReferencedSkipsLine(t *testing.T) {
+	for _, form := range []string{"", modeFormInline} {
+		custom := NewPersonaComposer(PromptSpec{Persona: []string{"@default"}, ModeForm: form}, RuntimeEnv{}, fixedNow)
+		a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: custom, ModeForm: form})
+		c := newConv(t) // 无树内 persona → 装配走兜底组合器
+		req, marks, err := a.buildRequestTracked(context.Background(), c, nil)
+		if err != nil {
+			t.Fatalf("form %q build: %v", form, err)
+		}
+		for _, m := range req.Messages {
+			if strings.HasPrefix(msgText(m), "Work mode = ") {
+				t.Fatalf("form %q 未引 @mode 仍发出档位行: %q", form, msgText(m))
+			}
+		}
+		for _, mk := range marks {
+			if mk.Kind == labelMode {
+				t.Fatalf("form %q 未引 @mode 仍记了 mode 段: %+v", form, marks)
+			}
+		}
+	}
+}
+
+// TestModeTreePersonaDecides 启用看树内 persona 快照（实际生效的那一份），不看兜底
+// 组合器：快照被换成不带 @mode 就关，反之亦然。
+func TestModeTreePersonaDecides(t *testing.T) {
+	// 兜底人格带 @mode（默认），但会话快照不带 → 不注入。
+	custom := NewPersonaComposer(PromptSpec{Persona: []string{"@default"}}, RuntimeEnv{}, fixedNow)
+	c, err := NewConversation(NewConversationDeps{IDs: &seqIDs{}, Clock: fixedClock{testTime}, Persona: custom})
+	if err != nil {
+		t.Fatalf("new conversation: %v", err)
+	}
+	a := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{})
+	req, marks, err := a.buildRequestTracked(context.Background(), c, nil)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	for _, m := range req.Messages {
+		if strings.HasPrefix(msgText(m), "Work mode = ") {
+			t.Fatalf("树内快照不含 @mode 仍发出档位行: %q", msgText(m))
+		}
+	}
+	for _, mk := range marks {
+		if mk.Kind == labelMode {
+			t.Fatalf("树内快照不含 @mode 仍记 mode 段: %+v", marks)
+		}
+	}
+	if a.modeEnabledFor(c) {
+		t.Fatal("树内快照不含 @mode 时 modeEnabledFor 应为 false")
+	}
+
+	// 反过来：兜底人格不带 @mode，但会话快照带 → 仍注入。
+	def, err := NewConversation(NewConversationDeps{IDs: &seqIDs{}, Clock: fixedClock{testTime},
+		Persona: NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, fixedNow)})
+	if err != nil {
+		t.Fatalf("new conversation: %v", err)
+	}
+	b := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: custom})
+	req, _, err = b.buildRequestTracked(context.Background(), def, nil)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if got := msgText(req.Messages[len(req.Messages)-1]); got != "Work mode = B (intent)." {
+		t.Fatalf("树内快照带 @mode 时末条 = %q", got)
 	}
 }
 

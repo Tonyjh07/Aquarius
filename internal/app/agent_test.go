@@ -846,8 +846,8 @@ func TestBuildRequestTreePersonaReplacesConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildRequest: %v", err)
 	}
-	if len(req.Messages) != 3 {
-		t.Fatalf("messages = %d, want 3 (persona system + user + 档位行)", len(req.Messages))
+	if len(req.Messages) != 2 {
+		t.Fatalf("messages = %d, want 2 (persona system + user)；树内人格不含 @mode 时不发档位行", len(req.Messages))
 	}
 	if req.Messages[0].Role != port.PromptSystem || req.Messages[0].Content[0].Text != "树内人格" {
 		t.Fatalf("messages[0] = %+v, want 树内 persona", req.Messages[0])
