@@ -52,7 +52,8 @@ type PromptSpec struct {
 	Host HostFacts
 	// ModeForm 工作档位判据的落位（MODE-1，config `prompts.mode_form`）：空 = resident
 	// （三档判据常驻 `@mode`，尾部只放一行指针）；inline = 人格里只留共同前言、当前档
-	// 的正文每轮注入。这是**建会话时的快照项**，与 prompts.persona 其余改动同规则。
+	// 的正文每轮注入；off = 不启用工作档位（`@mode` 整组按空处理，判据与末尾档位行都
+	// 不出现）。这是**建会话时的快照项**，与 prompts.persona 其余改动同规则。
 	ModeForm string
 }
 
@@ -430,15 +431,19 @@ func (c *PersonaComposer) buildBaseModules() (mods, tails map[string]PromptModul
 			tails[name] = PromptModule{Text: t}
 		}
 	}
-	// inline 形态：子模块不挂，组里只剩共同前言（当前档的正文由尾部注入承担）。
+	// inline 形态：子模块不挂，组里只剩共同前言（当前档的正文由尾部注入承担）；
+	// off 形态：整组按空处理（前言、子模块正文都不出），引用 @mode 也不算「缺失」。
 	// 子模块本身照样登记为空模块，引用了也不算「缺失」。
-	if c.spec.ModeForm == modeFormInline {
+	switch c.spec.ModeForm {
+	case modeFormInline:
 		mods["@mode"] = PromptModule{Text: modePreamble}
+	case modeFormOff:
+		mods["@mode"] = PromptModule{}
 	}
 	for _, name := range builtinModeRefs {
 		mods[name] = PromptModule{}
 	}
-	if c.spec.ModeForm != modeFormInline {
+	if c.spec.ModeForm != modeFormInline && c.spec.ModeForm != modeFormOff {
 		mods["@mode.a"] = PromptModule{Text: modeTierText(modeStrict)}
 		mods["@mode.b"] = PromptModule{Text: modeTierText(modeStandard)}
 		mods["@mode.c"] = PromptModule{Text: modeTierText(modeProactive)}

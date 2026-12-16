@@ -61,6 +61,15 @@ func (u *UI) currentMode() string {
 	return "B"
 }
 
+// modeEnabled 本会话是否启用了工作档位：未启用时 chip 不画模式条、面板不画工作模式段、
+// 底部说明也不提模式。状态数据源为零值（无头测试）时按启用处理。
+func (u *UI) modeEnabled() bool {
+	if u.opts.Status == nil {
+		return true
+	}
+	return u.opts.Status().ModeEnabled
+}
+
 // currentEffort 当前推理强度（空串 = 模型默认）。
 func (u *UI) currentEffort() string {
 	if u.opts.Status != nil {
@@ -132,7 +141,8 @@ type knobLayout struct {
 
 // knobPanelLayout 面板几何：卡在 chip 上方、左缘对齐 chip；窗顶放不下时整体下移。
 // 抽出来是为了可测——浮层不可见时没有控件能反推位置，几何错只能靠断言拿住。
-func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight int) knobLayout {
+// modeOn=false（本会话未启用工作档位）时不排工作模式段，卡高随之少一段。
+func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight int, modeOn bool) knobLayout {
 	pad := gtx.Dp(knobPadDp)
 	titleH, trackH, labelH := gtx.Dp(knobTitleDp), gtx.Dp(knobTrackDp), gtx.Dp(knobLabelDp)
 	sectH := titleH + trackH + labelH
@@ -146,7 +156,12 @@ func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight 
 	if floor := gtx.Dp(knobCardDp) * 3 / 5; cardW < floor {
 		cardW = floor
 	}
-	cardH := 2*pad + 3*sectH + 2*gtx.Dp(knobSectGapDp) + gtx.Dp(knobFootDp)
+	gap := gtx.Dp(knobSectGapDp)
+	sections := 2
+	if modeOn {
+		sections = 3
+	}
+	cardH := 2*pad + sections*sectH + (sections-1)*gap + gtx.Dp(knobFootDp)
 	bottom := chip.Min.Y - gtx.Dp(complAnchorGapDp)
 	card := image.Rect(chip.Min.X, bottom-cardH, chip.Min.X+cardW, bottom)
 	if card.Min.Y < minTop { // 卡顶越过窗顶：整体下移（宁可压住胶囊也不出窗）
@@ -162,12 +177,17 @@ func knobPanelLayout(gtx layout.Context, chip image.Rectangle, minTop, maxRight 
 			label: image.Rect(trackX0, top+titleH+trackH, trackX1, top+titleH+trackH+labelH),
 		}
 	}
-	gap := gtx.Dp(knobSectGapDp)
+	var modeSect knobSection
+	effortTop := card.Min.Y + pad
+	if modeOn {
+		modeSect = sect(card.Min.Y + pad)
+		effortTop = card.Min.Y + pad + sectH + gap
+	}
 	return knobLayout{
 		card:   card,
-		mode:   sect(card.Min.Y + pad),
-		effort: sect(card.Min.Y + pad + sectH + gap),
-		perm:   sect(card.Min.Y + pad + 2*(sectH+gap)),
+		mode:   modeSect,
+		effort: sect(effortTop),
+		perm:   sect(effortTop + sectH + gap),
 		foot:   image.Rect(trackX0, card.Max.Y-pad-gtx.Dp(knobFootDp), trackX1, card.Max.Y-pad),
 	}
 }
@@ -221,14 +241,18 @@ func (u *UI) drawModeChipBox(gtx layout.Context, w, h int) {
 // 长度表档位、整条纯色也表档位；底轨先铺满再盖实际长度——「未设」只剩底轨。
 // 三条从左端起，长度可比，颜色分行（蓝 / 青 / 灰，最高权限转红）。
 func (u *UI) drawChipBars(gtx layout.Context, box image.Rectangle, p palette) {
-	rows := []struct {
+	type chipBar struct {
 		idx, count int
 		tint       []color.NRGBA
-	}{
-		{u.modeIndex(), len(modeTiers), p.modeMeter[:]},
-		{u.effortIndex(), len(effortTiers), p.meter[:]},
-		{u.permIndex(), len(permLevels), p.permMeter[:]},
 	}
+	var rows []chipBar
+	if u.modeEnabled() {
+		rows = append(rows, chipBar{u.modeIndex(), len(modeTiers), p.modeMeter[:]})
+	}
+	rows = append(rows,
+		chipBar{u.effortIndex(), len(effortTiers), p.meter[:]},
+		chipBar{u.permIndex(), len(permLevels), p.permMeter[:]},
+	)
 	thick, gap := gtx.Dp(knobBarDp), gtx.Dp(knobBarGapDp)
 	maxLen := gtx.Dp(knobBarMaxDp)
 	if maxLen > box.Dx()-2*thick {
@@ -261,15 +285,18 @@ func (u *UI) drawKnobPanel(gtx layout.Context, absY int, chip image.Rectangle) {
 	if !u.modePickOpen || chip.Empty() {
 		return
 	}
-	lay := knobPanelLayout(gtx, chip, -absY, u.frameSize.X)
+	modeOn := u.modeEnabled()
+	lay := knobPanelLayout(gtx, chip, -absY, u.frameSize.X, modeOn)
 	u.knobCardWin = lay.card.Add(image.Pt(0, absY))
 	u.popCard(gtx, lay.card, gtx.Dp(popRadiusDp), u.knobCardWin)
 	p := tok()
 
-	u.modeTrackWin = lay.mode.track.Add(image.Pt(0, absY))
-	u.drawKnobSection(gtx, lay.mode, i18n.T("ui.knob.title_mode"),
-		i18n.T("mode.tier."+lowerTier(modeTiers[u.modeIndex()])), modeTierLabels(), u.modeIndex(),
-		0, p.modeMeter[:], true)
+	if modeOn {
+		u.modeTrackWin = lay.mode.track.Add(image.Pt(0, absY))
+		u.drawKnobSection(gtx, lay.mode, i18n.T("ui.knob.title_mode"),
+			i18n.T("mode.tier."+lowerTier(modeTiers[u.modeIndex()])), modeTierLabels(), u.modeIndex(),
+			0, p.modeMeter[:], true)
+	}
 
 	eff := i18n.T("ui.common.unset")
 	if cur := u.currentEffort(); cur != "" {
@@ -474,7 +501,11 @@ func (u *UI) knobNoteRow(gtx layout.Context, r image.Rectangle) {
 	layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx2,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
-			l := material.Caption(u.th, i18n.T("ui.knob.note"))
+			note := i18n.T("ui.knob.note")
+			if !u.modeEnabled() {
+				note = i18n.T("ui.knob.note_nomode")
+			}
+			l := material.Caption(u.th, note)
 			l.Color = tok().popDim
 			l.MaxLines = 1
 			return l.Layout(gtx)
@@ -500,10 +531,12 @@ func (u *UI) knobClicks(gtx layout.Context) {
 	if !u.modePickOpen {
 		return
 	}
-	for i := range modeTiers {
-		if u.knobBtns[i].Clicked(gtx) {
-			u.pickMode(modeTiers[i])
-			return
+	if u.modeEnabled() {
+		for i := range modeTiers {
+			if u.knobBtns[i].Clicked(gtx) {
+				u.pickMode(modeTiers[i])
+				return
+			}
 		}
 	}
 	for i := range effortTiers {

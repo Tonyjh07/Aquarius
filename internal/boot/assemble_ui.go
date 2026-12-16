@@ -170,7 +170,8 @@ func (w *wiring) uiStatus() uiapi.Status {
 	}
 	if sess := w.sessPtr.Load(); sess != nil {
 		st.Facts = sess.Facts()
-		st.Mode = sess.ModeTier() // MODE-2：输入栏 chip 的当前档
+		st.Mode = sess.ModeTier()           // MODE-2：输入栏 chip 的当前档
+		st.ModeEnabled = sess.ModeEnabled() // 未启用工作档位的会话不画模式行/段
 	}
 	return st
 }

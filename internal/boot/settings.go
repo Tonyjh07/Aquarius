@@ -93,7 +93,7 @@ func promptModeText(v *string) string {
 func promptModeFormText(v *string) string {
 	if v != nil {
 		switch m := strings.ToLower(strings.TrimSpace(*v)); m {
-		case "resident", "inline":
+		case "resident", "inline", "off":
 			return m
 		}
 	}
@@ -438,7 +438,7 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 	}
 	switch strings.ToLower(strings.TrimSpace(p.PromptModeForm)) {
 	case "":
-	case "resident", "inline":
+	case "resident", "inline", "off":
 		p.PromptModeForm = strings.ToLower(strings.TrimSpace(p.PromptModeForm))
 	default:
 		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", p.PromptModeForm))

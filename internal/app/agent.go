@@ -125,7 +125,7 @@ type Config struct {
 	// ModeTier 工作档位初值（MODE-1，config `prompts.mode`）：A | B | C。零值 = B——
 	// 直接构造 Agent 的路径保持旧行为；`/mode` 在会话内改，不写配置。
 	ModeTier string
-	// ModeForm 档位判据的落位（config `prompts.mode_form`）：resident | inline。零值 =
+	// ModeForm 档位判据的落位（config `prompts.mode_form`）：resident | inline | off。零值 =
 	// resident。这是建会话时的快照项，运行期只读：切换它等于中途改 system，前缀整段重算。
 	// 人格侧的同一份取值走 PromptSpec.ModeForm（装配根两处一起填）。
 	ModeForm string

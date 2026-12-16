@@ -348,6 +348,9 @@ type Session struct {
 	// （都是 atomic/单写者），**不碰 s.cur**：整树落盘必须发生在会话 goroutine 里，否则
 	// 与 Append / 压缩并发写节点表。排空点是 Handle 的 defer 与退出收尾。
 	pendingMode atomic.Pointer[string]
+	// modeLive 本会话是否启用工作档位（人格快照是否带 `@mode` 判据）：与 tree/facts 同
+	// 发布点由会话 goroutine 写入，界面线程经 ModeEnabled 无锁读——界面不能碰 s.cur。
+	modeLive atomic.Bool
 	// defaultSettings 建会话时物化进 `settings` 的那一份（CFGSC）；nil = 内置默认。
 	// 是函数不是值：「跟随默认」的语义是「按现在那份」，而设置窗能在跑着的时候改 profile。
 	defaultSettings DefaultSettings

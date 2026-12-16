@@ -251,7 +251,7 @@ func shotModeChip(t *testing.T, path string, w int, dark, open bool) {
 	if dark {
 		lv = "full-access" // 深色那张顺带验收最高权限档的警示色
 	}
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: lv} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: "medium", Level: lv} }
 	u.pillAlpha = 1 // 无帧循环推进淡入时间线，这里直接给终值
 	u.followTail = true
 	u.m.addMsg(blockUser, "把这批改动收个尾", "u1")
@@ -286,7 +286,7 @@ func shotRisk(t *testing.T, path string, w, h int, dark bool) {
 	} else {
 		u.applyTheme("light")
 	}
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "strict"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: "medium", Level: "strict"} }
 	u.pillAlpha = 1
 	u.followTail = true
 	u.m.addMsg(blockUser, "帮我清一下构建缓存", "u1")
@@ -688,7 +688,7 @@ func shotComplP4(t *testing.T, path string, wDp, hDp int, text string) {
 	u.wins = newWinHost(nil)
 	restoreLight(t)
 	u.applyTheme("light")
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "permissive"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: "medium", Level: "permissive"} }
 	u.pillAlpha = 1 // 无帧循环推进淡入时间线，直接给终值
 	u.followTail = true
 	u.m.addMsg(blockUser, "换个便宜点的模型试试", "u1")
@@ -727,7 +727,7 @@ func shotModeChipExpanded(t *testing.T, path string) {
 	u := newFrameUI()
 	u.wins = newWinHost(nil)
 	u.applyTheme("light")
-	u.opts.Status = func() Status { return Status{Mode: "C", Effort: "high", Level: "full-access"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "C", Effort: "high", Level: "full-access"} }
 	u.pillAlpha = 1
 	u.followTail = true
 	u.m.addMsg(blockUser, "把这批改动收个尾", "u1")

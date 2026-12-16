@@ -197,6 +197,28 @@ func TestPromptModeRoundTrip(t *testing.T) {
 	}
 }
 
+// TestPromptModeFormOff off 是判据落位的第三个取值：设置页能写回、配置读回原样。
+func TestPromptModeFormOff(t *testing.T) {
+	t.Parallel()
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
+		t.Fatalf("写模板: %v", err)
+	}
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{PromptModeForm: "Off"}); err != nil {
+		t.Fatalf("写 off: %v", err)
+	}
+	if s := readTextSettings(cfgPath); s.PromptModeForm != "off" {
+		t.Fatalf("读回 mode_form = %q, want off", s.PromptModeForm)
+	}
+	raw, err := loadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("loadFileConfig: %v", err)
+	}
+	if form, err := raw.promptModeForm(); err != nil || form != "off" {
+		t.Fatalf("promptModeForm = %q, %v; want off, nil", form, err)
+	}
+}
+
 // TestBuiltinModuleViews 内置模块展示清单与引擎契约同源（名集 = app.BuiltinModuleNames，
 // 顺序一致），每个都有中文说明（缺 label 会退化成「内置模块」占位）。
 func TestBuiltinModuleViews(t *testing.T) {

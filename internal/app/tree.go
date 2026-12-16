@@ -91,6 +91,8 @@ func (s *Session) publishTree() {
 	if s.cur == nil {
 		return
 	}
+	// 工作档位是否启用跟着树内 persona 快照走（预设切换、/edit、角色卡都可能换掉它）。
+	s.modeLive.Store(s.agent.modeEnabledFor(s.cur))
 	snap := makeTreeSnapshot(s.cur)
 	if old := s.tree.Load(); old != nil && sameGraph(old.graph, snap.graph) {
 		snap.graph.Revision = old.graph.Revision

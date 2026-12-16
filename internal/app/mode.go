@@ -10,7 +10,8 @@ package app
 // 人格、切档时改它」会让整段前缀按未命中重算，二选一时已排除（见 plan MODE-1）。
 //
 // 启用判据是**生效人格里实际带着 `@mode` 展开的判据**：人格没引用 `@mode` 时，既不注入
-// 末尾这行，也不在 `/context` 里留档位段。
+// 末尾这行，也不在 `/context` 里留档位段；`prompts.mode_form=off` 在组合人格时把 `@mode`
+// 整组按空处理，效果相同。
 
 import (
 	"context"
@@ -29,12 +30,14 @@ const (
 	modeProactive = "C"
 )
 
-// 判据的两种落位（`prompts.mode_form`）：resident = 三份判据常驻人格、尾部只放一行指针；
-// inline = 人格里只留共同前言、当前档的正文每轮注入。默认 resident：判据留在 persona
+// 判据的三种落位（`prompts.mode_form`）：resident = 三份判据常驻人格、尾部只放一行指针；
+// inline = 人格里只留共同前言、当前档的正文每轮注入；off = 不启用工作档位（`@mode` 按空组
+// 处理，不注入判据与末尾档位行，界面也隐藏工作模式控件）。默认 resident：判据留在 persona
 // 快照里，任何渲染 system 的路径自动带上，漏一处不会静默失效。
 const (
 	modeFormResident = "resident"
 	modeFormInline   = "inline"
+	modeFormOff      = "off"
 )
 
 // modePreamble `@mode` 组的组头：三档各管什么范围（按模型可自由发挥的余量分）、档位不改
@@ -245,7 +248,12 @@ func (a *Agent) modeStamp() string {
 }
 
 // execMode 实现 /mode：无参显示当前档与三档一句话；有参切换（档位随会话落盘，MODE-4）。
+// 未启用工作档位的会话（人格不含 `@mode` 或建会话时 `mode_form=off`）只回一句未启用，
+// 不改档、不写盘。
 func (s *Session) execMode(ctx context.Context, args []string) (string, error) {
+	if !s.ModeEnabled() {
+		return i18n.T("mode.disabled"), nil
+	}
 	if len(args) == 0 {
 		cur := s.agent.modeState()
 		return i18n.Tf("mode.show", "tier", cur, "label", i18n.T("mode.tier."+strings.ToLower(cur))), nil
@@ -260,6 +268,9 @@ func (s *Session) execMode(ctx context.Context, args []string) (string, error) {
 // 看起来切成功了、重启又回到旧档，用户会以为「保存被吞了」。落盘之后 UpdatedAt 跟着
 // 变、会话在列表里前移——与 /tag /pin 同一个代价，切档本来就是用户在动这个会话。
 func (s *Session) SetModeTier(ctx context.Context, v string) (string, error) {
+	if !s.ModeEnabled() {
+		return "", errors.New(i18n.T("mode.disabled"))
+	}
 	tier, ok := normalizeModeTier(v)
 	if !ok {
 		return "", errors.New(i18n.T("usage.mode"))
@@ -281,6 +292,9 @@ func (s *Session) SetModeTier(ctx context.Context, v string) (string, error) {
 // 或压缩——跨 goroutine 写同一棵树是数据竞争。UI 线程只碰 agent 的档位（atomic）与这个
 // 待写指针，真正的 `s.cur.Mode = ...` 与 Save 由 flushPendingMode 在主循环里做。
 func (s *Session) SetModeHot(v string) (string, error) {
+	if !s.ModeEnabled() {
+		return "", errors.New(i18n.T("mode.disabled"))
+	}
 	tier, ok := normalizeModeTier(v)
 	if !ok {
 		return "", errors.New(i18n.T("usage.mode"))
@@ -353,3 +367,7 @@ func (s *Session) applyMode(m string) {
 
 // ModeTier 当前工作档位（界面 chip 与状态快照读它）。
 func (s *Session) ModeTier() string { return s.agent.modeState() }
+
+// ModeEnabled 本会话是否启用了工作档位（MODE-1）：人格式（快照）里带 `@mode` 判据才启用。
+// 读的是会话 goroutine 在发布树快照时同步写下的原子位，可从界面线程无锁调用。
+func (s *Session) ModeEnabled() bool { return s.modeLive.Load() }

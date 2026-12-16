@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -183,6 +184,122 @@ func TestModeTreePersonaDecides(t *testing.T) {
 	}
 	if got := msgText(req.Messages[len(req.Messages)-1]); got != "Work mode = B (intent)." {
 		t.Fatalf("树内快照带 @mode 时末条 = %q", got)
+	}
+}
+
+// TestModeOffPersona off 形态：@mode 整组按空处理，前言、三档正文都不进人格；
+// 引用 @mode 与子模块不至于报「缺失」。
+func TestModeOffPersona(t *testing.T) {
+	got, missing := NewPersonaComposer(PromptSpec{ModeForm: modeFormOff}, RuntimeEnv{}, fixedNow).Compose()
+	if strings.Contains(got, modePreamble) {
+		t.Fatalf("off 形态不该带共同前言:\n%s", got)
+	}
+	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
+		if strings.Contains(got, modeTierText(tier)) {
+			t.Fatalf("off 形态不该带 %s 档正文:\n%s", tier, got)
+		}
+	}
+	if len(missing) != 0 {
+		t.Fatalf("off 形态引用 @mode 不应报缺失: %v", missing)
+	}
+	// 单独引用子模块也不应报缺失、不出现正文。
+	sub, missing := NewPersonaComposer(PromptSpec{ModeForm: modeFormOff, Persona: []string{"@default", "@mode.a", "@mode.b", "@mode.c"}}, RuntimeEnv{}, fixedNow).Compose()
+	if len(missing) != 0 {
+		t.Fatalf("off 形态引用 @mode.* 不应报缺失: %v", missing)
+	}
+	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
+		if strings.Contains(sub, modeTierText(tier)) {
+			t.Fatalf("off 形态不该带 %s 档正文:\n%s", tier, sub)
+		}
+	}
+}
+
+// TestModeOffSession off 建出来的会话：不发档位行、不记 mode 段、ModeEnabled=false，
+// /mode 回未启用且不写盘。
+func TestModeOffSession(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	rec := &recorder{}
+	persona := NewPersonaComposer(PromptSpec{ModeForm: modeFormOff}, RuntimeEnv{}, fixedNow)
+	agent := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{Persona: persona, ModeForm: modeFormOff})
+	s, err := NewSession(ctx, SessionDeps{
+		Store: store, Agent: agent, IDs: &seqIDs{}, Clock: fixedClock{testTime},
+		UI: rec, Persona: persona,
+	})
+	if err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	if s.ModeEnabled() {
+		t.Fatal("off 形态新建的会话不该启用工作档位")
+	}
+	if out, err := s.execMode(ctx, nil); err != nil || out != i18n.T("mode.disabled") {
+		t.Fatalf("/mode = %q, %v", out, err)
+	}
+	if out, err := s.execMode(ctx, []string{"c"}); err != nil || out != i18n.T("mode.disabled") {
+		t.Fatalf("/mode c = %q, %v", out, err)
+	}
+	if _, err := s.SetModeTier(ctx, "c"); err == nil {
+		t.Fatal("未启用工作档位时切档应报错")
+	}
+	if _, err := s.SetModeHot("c"); err == nil {
+		t.Fatal("未启用工作档位时热切档应报错")
+	}
+	if s.Current().Mode != "" {
+		t.Fatalf("未启用工作档位不该写会话档位: %q", s.Current().Mode)
+	}
+	req, marks, err := agent.buildRequestTracked(ctx, s.Current(), nil)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	for _, m := range req.Messages {
+		if strings.HasPrefix(msgText(m), "Work mode = ") {
+			t.Fatalf("off 会话仍发出档位行: %q", msgText(m))
+		}
+	}
+	for _, mk := range marks {
+		if mk.Kind == labelMode {
+			t.Fatalf("off 会话仍记 mode 段: %+v", marks)
+		}
+	}
+}
+
+// TestModeOffNewSessionsOnly off 是建会话时的快照项：配置改成 off 后，早已建好的、
+// 人格快照里带 @mode 的会话仍启用工作档位。
+func TestModeOffNewSessionsOnly(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	rec := &recorder{}
+	live := NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, fixedNow)
+	agent := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{Persona: live})
+	s, err := NewSession(ctx, SessionDeps{
+		Store: store, Agent: agent, IDs: &seqIDs{}, Clock: fixedClock{testTime},
+		UI: rec, Persona: live,
+	})
+	if err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	if !s.ModeEnabled() {
+		t.Fatal("带 @mode 的快照应启用工作档位")
+	}
+	off := NewPersonaComposer(PromptSpec{ModeForm: modeFormOff}, RuntimeEnv{}, fixedNow)
+	agentOff := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{Persona: off, ModeForm: modeFormOff})
+	s2, err := NewSession(ctx, SessionDeps{
+		Store: newMemStore(), Agent: agentOff, IDs: &seqIDs{}, Clock: fixedClock{testTime},
+		UI: rec, Persona: off,
+	})
+	if err != nil {
+		t.Fatalf("new off session: %v", err)
+	}
+	if s2.ModeEnabled() {
+		t.Fatal("off 建出的会话不该启用工作档位")
+	}
+	// 旧会话用 off 配置的 agent 继续跑，快照仍带 @mode → 仍启用。
+	req, _, err := agentOff.buildRequestTracked(ctx, s.Current(), nil)
+	if err != nil {
+		t.Fatalf("build old: %v", err)
+	}
+	if got := msgText(req.Messages[len(req.Messages)-1]); got != "Work mode = B (intent)." {
+		t.Fatalf("旧会话最后一条 = %q, want 档位行", got)
 	}
 }
 

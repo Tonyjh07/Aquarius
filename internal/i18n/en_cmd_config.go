@@ -145,7 +145,7 @@ var enCmdConfigTexts = map[string]string{
 	// config_audio.go
 	"cmd.config.err.clock_mode":            `clock.mode value not recognized: {value} (off / live / tree)`,
 	"cmd.config.err.mode":                  `prompts.mode value not recognized: {value} (a / b / c)`,
-	"cmd.config.err.mode_form":             `prompts.mode_form value not recognized: {value} (resident / inline)`,
+	"cmd.config.err.mode_form":             `prompts.mode_form value not recognized: {value} (resident / inline / off)`,
 	"cmd.config.err.preset_name":           `prompts.presets names must not start with @: {name} (@ is reserved for built-in modules)`,
 	"cmd.config.err.tools_mode":            `tools.mode value not recognized: {value} (native / ptc)`,
 	"cmd.config.err.tools_defer_empty":     `tools.defer contains an empty tool name (an empty string is not a rule)`,

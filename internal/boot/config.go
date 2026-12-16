@@ -320,8 +320,8 @@ type promptsConfig struct {
 	// Mode 默认工作档位（MODE-1）：a|b|c；键缺失 = b。只影响新建会话——会话内 `/mode`
 	// 不写盘（档位是控制旋钮，写盘会让「改一次」变成永久默认）。
 	Mode *string `json:"mode,omitempty"`
-	// ModeForm 档位判据的落位（MODE-1）：resident（缺省）| inline。建会话时的快照项：
-	// 运行期改它等于中途改 system 前缀，前缀整段重算，所以只在下次建会话时生效。
+	// ModeForm 档位判据的落位（MODE-1）：resident（缺省）| inline | off（不启用工作档位）。
+	// 建会话时的快照项：运行期改它等于中途改 system 前缀，前缀整段重算，所以只在下次建会话时生效。
 	ModeForm *string `json:"mode_form,omitempty"`
 	// Presets 提示词预设（PRESET）：名字 → { user_name, persona 引用列表 }。文本仍写在
 	// Modules 里，预设只记引用；名字不得以 @ 开头（保留给内置模块）。
@@ -461,13 +461,14 @@ func (c *fileConfig) promptMode() (string, error) {
 	}
 }
 
-// promptModeForm 档位判据的落位（MODE-1）：键缺失 = resident；词表外启动报错。
+// promptModeForm 档位判据的落位（MODE-1）：键缺失 = resident；off = 不启用工作档位；
+// 词表外启动报错。
 func (c *fileConfig) promptModeForm() (string, error) {
 	if c.Prompts.ModeForm == nil {
 		return "resident", nil
 	}
 	switch m := strings.ToLower(strings.TrimSpace(*c.Prompts.ModeForm)); m {
-	case "resident", "inline":
+	case "resident", "inline", "off":
 		return m, nil
 	default:
 		return "", fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", *c.Prompts.ModeForm))

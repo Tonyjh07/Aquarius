@@ -140,7 +140,7 @@ var zhCmdConfigTexts = map[string]string{
 	// config_audio.go：语音
 	"cmd.config.err.clock_mode":            `clock.mode 取值不认识: {value}（可选 off / live / tree）`,
 	"cmd.config.err.mode":                  `prompts.mode 取值不认识: {value}（可选 a / b / c）`,
-	"cmd.config.err.mode_form":             `prompts.mode_form 取值不认识: {value}（可选 resident / inline）`,
+	"cmd.config.err.mode_form":             `prompts.mode_form 取值不认识: {value}（可选 resident / inline / off）`,
 	"cmd.config.err.preset_name":           `prompts.presets 的预设名不能以 @ 开头: {name}（@ 保留给内置模块）`,
 	"cmd.config.err.tools_mode":            `tools.mode 取值不认识: {value}（可选 native / ptc）`,
 	"cmd.config.err.tools_defer_empty":     `tools.defer 里有空名字（空字符串不能当折叠规则）`,

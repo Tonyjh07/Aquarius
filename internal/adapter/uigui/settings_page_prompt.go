@@ -83,15 +83,16 @@ func (promptPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 
 func (promptPage) FirstEditor(f *settingsForm) *widget.Editor { return &f.sysPrompt }
 
-// promptModeForms 判据落位的两个取值（顺序即分段控件顺序；与 config `prompts.mode_form`
+// promptModeForms 判据落位的三个取值（顺序即分段控件顺序；与 config `prompts.mode_form`
 // 词表一致）。**必须是函数**：显示名随界面语言走，包级变量初始化时语言还没定。
-func promptModeForms() []string { return []string{"resident", "inline"} }
+func promptModeForms() []string { return []string{"resident", "inline", "off"} }
 
-// promptModeFormLabels 判据落位的两个显示名（顺序同 promptModeForms）。
+// promptModeFormLabels 判据落位的三个显示名（顺序同 promptModeForms）。
 func promptModeFormLabels() []string {
 	return []string{
 		i18n.T("ui.prompt.mode_form.resident"),
 		i18n.T("ui.prompt.mode_form.inline"),
+		i18n.T("ui.prompt.mode_form.off"),
 	}
 }
 
@@ -130,7 +131,7 @@ func promptModeNorm(v string) string {
 // promptModeFormNorm 判据落位归一：空/词表外归 resident（同上兜底规则）。
 func promptModeFormNorm(v string) string {
 	switch v = strings.ToLower(strings.TrimSpace(v)); v {
-	case "resident", "inline":
+	case "resident", "inline", "off":
 		return v
 	}
 	return "resident"

@@ -33,7 +33,7 @@ func TestKnobPanelLayout(t *testing.T) {
 	t.Parallel()
 	gtx, _ := frameGtxSize(input.Source{}, winWidthDp, winHeightDp)
 	chip := image.Rect(160, 400, 182, 422)
-	lay := knobPanelLayout(gtx, chip, -400, winWidthDp)
+	lay := knobPanelLayout(gtx, chip, -400, winWidthDp, true)
 
 	if lay.card.Max.Y > chip.Min.Y {
 		t.Fatalf("卡应在 chip 上沿之上：card=%v chip=%v", lay.card, chip)
@@ -66,7 +66,7 @@ func TestKnobPanelLayout(t *testing.T) {
 	}
 
 	// 窗顶放不下：卡整体下移，首段仍在卡内。
-	lay2 := knobPanelLayout(gtx, image.Rect(160, 20, 182, 42), -60, winWidthDp)
+	lay2 := knobPanelLayout(gtx, image.Rect(160, 20, 182, 42), -60, winWidthDp, true)
 	if lay2.card.Min.Y < -60 {
 		t.Fatalf("夹取后卡仍在窗外：%v", lay2.card)
 	}
@@ -76,7 +76,7 @@ func TestKnobPanelLayout(t *testing.T) {
 
 	// 极窄窗（设置允许的最小档 420）：卡不越右界，卡底两行仍在卡内。
 	gtxN, _ := frameGtxSize(input.Source{}, winMinWidth, winMinHeight)
-	layN := knobPanelLayout(gtxN, image.Rect(120, 200, 146, 222), -200, winMinWidth)
+	layN := knobPanelLayout(gtxN, image.Rect(120, 200, 146, 222), -200, winMinWidth, true)
 	if layN.card.Max.X > winMinWidth-gtxN.Dp(4) {
 		t.Fatalf("窄窗下卡越右界：card=%v 窗宽=%d", layN.card, winMinWidth)
 	}
@@ -89,7 +89,7 @@ func TestKnobPanelLayout(t *testing.T) {
 func TestKnobChipInPill(t *testing.T) {
 	t.Parallel()
 	u := newFrameUI()
-	u.opts.Status = func() Status { return Status{Mode: "C"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "C"} }
 	gtx, _ := frameGtx(input.Source{})
 	u.layout(gtx)
 	u.layout(gtx)
@@ -107,13 +107,69 @@ func TestKnobChipInPill(t *testing.T) {
 	}
 }
 
+// TestKnobPanelNoMode 未启用工作档位：面板不排工作模式段（卡矮一段），chip 仍给强度/权限用。
+func TestKnobPanelNoMode(t *testing.T) {
+	t.Parallel()
+	gtx, _ := frameGtxSize(input.Source{}, winWidthDp, winHeightDp)
+	chip := image.Rect(160, 400, 182, 422)
+	lay := knobPanelLayout(gtx, chip, -400, winWidthDp, false)
+	if lay.mode != (knobSection{}) {
+		t.Fatalf("未启用时不该排工作模式段: %+v", lay.mode)
+	}
+	if !lay.effort.title.In(lay.card) || !lay.perm.title.In(lay.card) {
+		t.Fatalf("强度/权限段应在卡内: %+v", lay)
+	}
+	if lay.effort.title.Max.Y > lay.effort.track.Min.Y || lay.perm.label.Max.Y > lay.foot.Min.Y {
+		t.Fatalf("段顺序错：%v / %v / %v", lay.effort, lay.perm, lay.foot)
+	}
+	full := knobPanelLayout(gtx, chip, -400, winWidthDp, true)
+	want := gtx.Dp(knobTitleDp+knobTrackDp+knobLabelDp) + gtx.Dp(knobSectGapDp)
+	if got := full.card.Dy() - lay.card.Dy(); got != want {
+		t.Fatalf("卡高差 = %d, want %d", got, want)
+	}
+}
+
+// TestKnobNoModeFrame 未启用时面板照常打开：无模式段，强度段仍可点。
+func TestKnobNoModeFrame(t *testing.T) {
+	t.Parallel()
+	u := newFrameUI()
+	eff := &fakeEfforts{}
+	u.opts.Efforts = eff
+	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "high", ModeEnabled: false} }
+	q := new(input.Router)
+	frame := func() {
+		gtx, ops := frameGtx(q.Source())
+		u.layout(gtx)
+		q.Frame(ops)
+	}
+	u.modePickOpen = true
+	frame()
+	frame()
+	if !u.modeTrackWin.Empty() {
+		t.Fatalf("未启用仍画了模式段: %v", u.modeTrackWin)
+	}
+	if u.effortTrackWin.Empty() || u.permTrackWin.Empty() {
+		t.Fatal("强度/权限段应照常摆出")
+	}
+	pos := f32.Pt(float32(u.effortTrackWin.Min.X+1), float32(u.effortTrackWin.Min.Y+u.effortTrackWin.Dy()/2))
+	q.Queue(pointer.Event{Kind: pointer.Press, Position: pos,
+		Buttons: pointer.ButtonPrimary, PointerID: 31, Source: pointer.Mouse})
+	frame()
+	q.Queue(pointer.Event{Kind: pointer.Release, Position: pos,
+		PointerID: 31, Source: pointer.Mouse})
+	frame()
+	if len(eff.got) != 1 || eff.got[0] != "minimal" {
+		t.Fatalf("强度段仍应可点 = %v, want [minimal]", eff.got)
+	}
+}
+
 // TestKnobPickModeByTrack 点工作模式刻度带右端 → 选 C、收起，只报一次。
 func TestKnobPickModeByTrack(t *testing.T) {
 	t.Parallel()
 	u := newFrameUI()
 	modes := &fakeModes{}
 	u.opts.Modes = modes
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "high"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: "high"} }
 	q := new(input.Router)
 	u.modePickOpen = true
 	frame := func() {
@@ -149,7 +205,7 @@ func TestKnobPickEffortByTrack(t *testing.T) {
 	eff := &fakeEfforts{}
 	u.opts.Efforts = eff
 	effort := "high"
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: effort} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: effort} }
 	q := new(input.Router)
 	frame := func() {
 		gtx, ops := frameGtx(q.Source())
@@ -195,7 +251,7 @@ func TestKnobPickEffortByTrack(t *testing.T) {
 func TestKnobOutsideCloses(t *testing.T) {
 	t.Parallel()
 	u := newFrameUI()
-	u.opts.Status = func() Status { return Status{Mode: "B"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B"} }
 	q := new(input.Router)
 	u.modePickOpen = true
 	frame := func() {
@@ -233,7 +289,7 @@ func TestKnobHiddenInConfirm(t *testing.T) {
 func TestKnobNarrowChipStillCloses(t *testing.T) {
 	t.Parallel()
 	u := newFrameUI()
-	u.opts.Status = func() Status { return Status{Mode: "C", Effort: "high", Level: "strict"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "C", Effort: "high", Level: "strict"} }
 	q := new(input.Router)
 	frame := func() {
 		gtx, ops := frameGtxSize(q.Source(), winMinWidth, winMinHeight)
@@ -304,7 +360,7 @@ func TestKnobBarLen(t *testing.T) {
 func TestKnobChipIsWide(t *testing.T) {
 	t.Parallel()
 	u := newFrameUI()
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "strict"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: "medium", Level: "strict"} }
 	gtx, _ := frameGtx(input.Source{})
 	u.layout(gtx)
 	u.layout(gtx)
@@ -323,7 +379,7 @@ func TestKnobPickPermByTrack(t *testing.T) {
 	u := newFrameUI()
 	perms := &fakeLevelSwitcher{}
 	u.opts.Perms = perms
-	u.opts.Status = func() Status { return Status{Mode: "B", Effort: "medium", Level: "read-only"} }
+	u.opts.Status = func() Status { return Status{ModeEnabled: true, Mode: "B", Effort: "medium", Level: "read-only"} }
 	q := new(input.Router)
 	frame := func() {
 		gtx, ops := frameGtx(q.Source())

@@ -26,6 +26,7 @@ var enRuntimeTexts = map[string]string{
 	"code.catalog":             "tool catalog at that run:",
 	"code.empty":               "no run_code script has run in this session yet.",
 	"clock.switched":           "time perception switched to {mode} (this session only; startup restores the configured mode)",
+	"mode.disabled":            "work mode is not enabled in this session",
 	"mode.show":                "work mode: {tier} {label} (switch with /mode a|b|c; saved with this session) | A literal: only the change named, ask first when ambiguous | B intent: deliver what the user wants (default) | C extra: finish the request, then add worthwhile additions",
 	"mode.switched":            "work mode switched to {tier} {label} (saved with this session; persists across restarts)",
 	"mode.tier.a":              "literal",
