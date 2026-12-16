@@ -61,8 +61,8 @@ var zhSessionTexts = map[string]string{
 	"session.preset.builtin.formal":  "正式",
 	"session.preset.builtin.writing": "写作伙伴",
 	"session.preset.tail_head":       "人格尾注入（PRESET）:",
-	"cachewarn.edit_prompt":          "这会改写前段消息并保留其后的历史：模型的前缀缓存将从改写处起失效，下一次请求重新计算。继续？",
-	"cachewarn.preset_prompt":        "切换预设会改写人格并保留当前 %{n} 条历史：前缀缓存会失效一次。继续？",
+	"cachewarn.edit_prompt":          "这会改写前段消息并保留其后的历史：模型的前缀缓存将从改写处起失效，下一次请求会重算这一段，更慢且按未命中计价。继续？",
+	"cachewarn.preset_prompt":        "切换预设会改写人格并保留当前 %{n} 条历史：前缀缓存会失效一次，下一轮会重算前缀，更慢且按未命中计价。继续？",
 	"cachewarn.canceled":             "已取消，未做改动。",
 
 	// /compact
