@@ -326,13 +326,25 @@ func (st *historyState) tryLocate(gtx layout.Context) {
 		st.search.locate = nil
 		return
 	}
+	// 目标可能被折进注入组：展开它所在的组后再定位。
+	if mi, ok := st.model.index[l.msg]; ok {
+		for head, grp := range st.vis.groups {
+			for _, mem := range grp.Members {
+				if mem == mi {
+					st.expandInjectGroup(st.model.nodes[head].id)
+					gtx.Execute(op.InvalidateCmd{})
+					return
+				}
+			}
+		}
+	}
 	top := st.model.total
 	if top > relHardCap {
 		top = relHardCap
 	}
 	if st.budget < top {
 		st.budget = top
-		st.vis = relBudget(st.model, st.budget)
+		st.vis = relBudgetExpanded(st.model, st.budget, st.injectOpen)
 		st.graph.rebuild(st.model, st.vis)
 		gtx.Execute(op.InvalidateCmd{}) // 下一帧按新的切片再找一次
 		return

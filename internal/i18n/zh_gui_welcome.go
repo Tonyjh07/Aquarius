@@ -127,6 +127,8 @@ var zhGuiWelcomeTexts = map[string]string{
 	"ui.relmap.toast.not_descendant": "不能挂到自己的后代下",
 	"ui.relmap.toast.channel_busy":   "命令通道忙，这次改挂没有提交，请稍后重试",
 	"ui.relmap.toast.copied_session": "已复制会话 ID",
+	"ui.relmap.inject_group":         "注入 ×{n}",
+	"ui.relmap.inject_collapse":      "收起注入",
 	"ui.relmap.edit_capsule":         "编辑树 · 拖动节点改挂",
 	"ui.relmap.edit_capsule_count":   "编辑树 · 拖动节点改挂 · 已改 {n} 处",
 	"ui.relmap.raw_title":            "原文 · {id}",

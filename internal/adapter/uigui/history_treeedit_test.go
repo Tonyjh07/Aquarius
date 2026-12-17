@@ -88,6 +88,34 @@ func TestHistTreeSwitchSendsCommands(t *testing.T) {
 	}
 }
 
+// TestSayInvalidatesHistoryWindow 命令回执进入主窗事件循环时要催一次历史窗重绘：
+// 树编辑开关的点击在历史窗发起，内核状态改完后只有主窗收到回执文本；不催重绘，
+// 历史窗要等下一次偶发帧才看到新状态并起步光晕，表现为约一秒的延迟且期间无动画。
+func TestSayInvalidatesHistoryWindow(t *testing.T) {
+	t.Parallel()
+	// headless 无次窗（u.wins == nil）：不得 panic。
+	headless := frameUIWithInbox()
+	headless.apply(sayMsg{text: "树编辑模式已开启"})
+
+	u := frameUIWithInbox()
+	h := newWinHost(func(winKey) *winHandle { return &winHandle{done: make(chan struct{})} })
+	u.wins = h
+	h.openWin(winHistory)
+	h.mu.Lock()
+	cur := h.live[keyOf(winHistory)]
+	h.mu.Unlock()
+	called := make(chan struct{}, 1)
+	inv := func() { called <- struct{}{} }
+	cur.invalidate.Store(&inv)
+
+	u.apply(sayMsg{text: "树编辑模式已开启"})
+	select {
+	case <-called:
+	default:
+		t.Fatal("主窗收到 sayMsg 后应催历史窗重绘")
+	}
+}
+
 // TestHistTreeDirtyItems 脏时才多出两项：不脏仍是原来那 7 项（D159 契约不变）。
 func TestHistTreeDirtyItems(t *testing.T) {
 	t.Parallel()

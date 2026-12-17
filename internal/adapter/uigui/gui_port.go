@@ -101,6 +101,19 @@ type confirmShare struct {
 // 仅主窗事件循环 goroutine 调用（headless 测试经 apply/drainSync 同路径）。
 func (u *UI) publishConfirm(p *confirmShare) {
 	u.confirmShare.Store(p)
+	u.invalidateHistory()
+}
+
+// sayAndNotify 把回执文本写入转写区，并催历史窗重绘一次。
+// 主窗收到的命令回执里包含树编辑开关的结果；不催历史窗，开关要等下一次
+// 偶发帧才亮，光晕淡入也会晚一拍。
+func (u *UI) sayAndNotify(text string) {
+	u.m.say(text)
+	u.invalidateHistory()
+}
+
+// invalidateHistory 催历史窗重绘一次（headless 无次窗时 no-op）。
+func (u *UI) invalidateHistory() {
 	if u.wins != nil {
 		u.wins.invalidateKind(winHistory)
 	}

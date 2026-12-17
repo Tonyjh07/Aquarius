@@ -86,8 +86,22 @@ func TestRelCardLabelMultiLine(t *testing.T) {
 	t.Parallel()
 	u := newHistUI(fakeRelTree{g: relLongSnippetGraph()}, fakeLister(nil))
 	st := newHistoryState(u)
+	q0 := new(input.Router)
+	relGFrame(q0, u, st)
+	relDriveQuiet(q0, u, st, relSettleFrames*2)
 	g := st.graph
-	li := g.anchor
+	g.zoom, g.z, g.cardOK = 1.0, g.dpx, nil
+	li := -1
+	for i := range st.vis.nodes {
+		gi := st.vis.nodes[i]
+		if g.cardAccepted(gi) && relLabelText(st.model, gi, g.zoom) != "" {
+			li = i
+			break
+		}
+	}
+	if li < 0 {
+		t.Fatal("长摘要夹具应至少准入一张卡片")
+	}
 	gi := st.vis.nodes[li]
 	if relLabelText(st.model, gi, g.zoom) == "" {
 		t.Fatal("锚点应有标签")
@@ -130,28 +144,108 @@ func TestRelCardLabelMultiLine(t *testing.T) {
 	}
 }
 
-// TestRelCardHalfCoversDrawnCard D126：布局预留（HalfW/HalfH，relGeo）必须覆盖**任何
-// zoom 下**画出来的卡片——否则卡片画出自己的槽位（邻卡压字）且视场适配漏算边。
-// 估宽/估高都是近似，故按标签 zoom 全程扫描（下限处字号被钳、盒宽随 z 缩小：最坏情形）。
-func TestRelCardHalfCoversDrawnCard(t *testing.T) {
+// TestRelLayoutUsesGlyphFootprint 布局只认徽标半径：HalfW/HalfH 等于节点半径，
+// 不再按卡片/标签的最坏尺寸预留。
+func TestRelLayoutUsesGlyphFootprint(t *testing.T) {
 	t.Parallel()
 	u := newHistUI(fakeRelTree{g: relLongSnippetGraph()}, fakeLister(nil))
 	st := newHistoryState(u)
 	g := st.graph
-	for _, zoom := range []float64{relZoomLabelMin, 0.85, 1.0, 1.2, relZoomLabelRef, relZoomMax} {
-		g.zoom, g.z = zoom, zoom*g.dpx
-		for li, gi := range st.vis.nodes {
+	for li, gi := range st.vis.nodes {
+		r := g.nodeRadius(&st.model.nodes[gi])
+		if math.Abs(g.geo[li].HalfW-r) > 1e-9 || math.Abs(g.geo[li].HalfH-r) > 1e-9 {
+			t.Fatalf("节点 %d 布局占位 = (%.1f,%.1f), want 徽标半径 %.1f",
+				gi, g.geo[li].HalfW, g.geo[li].HalfH, r)
+		}
+	}
+}
+
+// TestRelCardAdmissionNoOverlap 屏上卡片准入：已接受卡片两两不重叠，也不盖住其他徽标；
+// 放大时接受数单调不减，且布局坐标不随缩放变化（单套布局）。
+func TestRelCardAdmissionNoOverlap(t *testing.T) {
+	t.Parallel()
+	u, st, q := relGraphFixture(t)
+	_ = q
+	_ = u
+	g := st.graph
+	pos := append([]relPoint(nil), g.sol.Pos...)
+	prevAccepted := -1
+	for _, zoom := range []float64{relZoomLabelMin, 0.85, 1.0, 1.2, relZoomLabelRef, 1.6, relZoomMax} {
+		g.zoom, g.z, g.cardOK = zoom, zoom*g.dpx, nil
+		g.refreshCards()
+		var boxes []image.Rectangle
+		accepted := 0
+		for li, gi := range g.vis.nodes {
 			xs, ys := g.toScreen(g.sol.Pos[li])
 			box := g.nodeCardBox(gi, xs, ys)
-			hw := float64(box.Dx()) / 2 / g.z
-			hh := float64(box.Dy()) / 2 / g.z
-			if hw > g.geo[li].HalfW+0.5 {
-				t.Fatalf("zoom %.2f 节点 %d 卡片半宽 %.1f > 预留 %.1f", zoom, li, hw, g.geo[li].HalfW)
-			}
-			if hh > g.geo[li].HalfH+0.5 {
-				t.Fatalf("zoom %.2f 节点 %d 卡片半高 %.1f > 预留 %.1f", zoom, li, hh, g.geo[li].HalfH)
+			if g.cardOK[gi] {
+				accepted++
+				boxes = append(boxes, box)
+				r := float32(g.nodeRadius(&st.model.nodes[gi]) * g.z)
+				bare := relBadgeBox(xs, ys, r)
+				if box != bare {
+					for lj, gj := range g.vis.nodes {
+						if lj == li {
+							continue
+						}
+						x2, y2 := g.toScreen(g.sol.Pos[lj])
+						r2 := float32(g.nodeRadius(&st.model.nodes[gj]) * g.z)
+						other := relBadgeBox(x2, y2, r2)
+						if box.Overlaps(other) {
+							t.Fatalf("zoom %.2f 卡片 %d 盖住徽标 %d: %v vs %v", zoom, gi, gj, box, other)
+						}
+					}
+				}
 			}
 		}
+		for i := 0; i < len(boxes); i++ {
+			for j := i + 1; j < len(boxes); j++ {
+				if boxes[i].Overlaps(boxes[j]) {
+					t.Fatalf("zoom %.2f 已接受卡片重叠: %v vs %v", zoom, boxes[i], boxes[j])
+				}
+			}
+		}
+		if accepted < prevAccepted {
+			t.Fatalf("zoom %.2f 接受卡片数 %d < 上一个 zoom 的 %d（应单调不减）", zoom, accepted, prevAccepted)
+		}
+		prevAccepted = accepted
+		for i := range pos {
+			if g.sol.Pos[i] != pos[i] {
+				t.Fatalf("缩放改变了布局坐标（节点 %d）", i)
+			}
+		}
+	}
+}
+
+// TestRelCardFallsBackToBadge 空间不够时节点退回裸徽标：长卡片在密集布局下不能全部
+// 显示，被拒绝的节点呈现盒必须等于徽标盒。
+func TestRelCardFallsBackToBadge(t *testing.T) {
+	t.Parallel()
+	u := newHistUI(fakeRelTree{g: relLongSnippetGraph()}, fakeLister(nil))
+	st := newHistoryState(u)
+	q := new(input.Router)
+	relGFrame(q, u, st)
+	relDriveQuiet(q, u, st, relSettleFrames*2)
+	g := st.graph
+	g.zoom, g.z, g.cardOK = relZoomLabelMin, relZoomLabelMin*g.dpx, nil
+	g.refreshCards()
+	sawReject := false
+	for li, gi := range g.vis.nodes {
+		if !relLabelVisible(st.model.nodes[gi].weight, g.zoom) {
+			continue
+		}
+		if g.cardOK[gi] {
+			continue
+		}
+		sawReject = true
+		xs, ys := g.toScreen(g.sol.Pos[li])
+		r := float32(g.nodeRadius(&st.model.nodes[gi]) * g.z)
+		if got, want := g.nodeCardBox(gi, xs, ys), relBadgeBox(xs, ys, r); got != want {
+			t.Fatalf("未准入节点 %d 仍按卡片命中/绘制: %v != %v", gi, got, want)
+		}
+	}
+	if !sawReject {
+		t.Fatal("夹具在低 zoom 下应至少拒绝一张卡片")
 	}
 }
 

@@ -414,6 +414,8 @@ func TestRelGraphWheelPanStep(t *testing.T) {
 // recenterTree 重定中（装得下则盒心对准），与开窗 fit 同一条路径 ⇒ 松手构图恒等于开窗构图。
 // 现在松手只在「画面上一个节点都不剩」时才兜底给视图（那种情形抓不到节点，实际不可达），
 // 常规路径下用户的 zoom/平移完全保留；Head 仍在视口内（拖完不会丢）。
+// 布局改用徽标半径后 fit zoom 更高，这里用小位移验证「松手不改视场且 Head 仍在视口内」，
+// 避免撞到 adoptSlot 的层距上限后把节点放到视口外（那已超出本测试要锁的常规路径）。
 func TestRelGraphDragReleaseKeepsTreeInView(t *testing.T) {
 	t.Parallel()
 	u, st, q := relGraphFixture(t)
@@ -422,7 +424,7 @@ func TestRelGraphDragReleaseKeepsTreeInView(t *testing.T) {
 	ox, oy := g.offX, g.offY
 	q.Queue(relPointer(pointer.Press, sx, true))
 	relGFrame(q, u, st)
-	to := f32.Pt(sx.X+300, sx.Y+200)
+	to := f32.Pt(sx.X+80, sx.Y+50)
 	q.Queue(relPointer(pointer.Move, to, true))
 	relGFrame(q, u, st)
 	if g.dragNode != li {

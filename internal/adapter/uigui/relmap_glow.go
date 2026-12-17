@@ -1,223 +1,344 @@
 package uigui
 
-// relmap_glow.go 树编辑模式的光带（D257/§5.6.2）：右图面板内缘一圈 12dp 的四色光带，
-// 进入时从顶边中点顺时针扫亮、扫完呼吸到静止亮度；退出时整体淡出（不反向扫）。
+// relmap_glow.go 树编辑模式的**彩色流动光晕边缘**（§5.6.2）：
+// 右图面板内缘一圈连续循环的四色色相，沿周长缓慢顺时针流动，并有一条柔和亮弧循环扫过。
+// 贴边布置细亮芯，向内约 24dp 平滑衰减。
 //
-// 为什么用「光带」而不是改边框色：整圈光晕是**面积**信号，余光就能看见；改一条 1dp 边框
-// 色要盯着看才分辨得出。光带的唯一职责是回答「我现在会不会拖一下就改到结构」。
+// 绘制不走「多层描边 + 逐段四边形」：那条路在圆角处会出现一圈圈错位的斜线，直边也会因
+// 72 段采样露出等距色带。这里按圆角矩形距离场和周长参数光栅出一张低分辨率 RGBA 贴图，
+// 再双线性放大铺满面板，边缘和转角都是一条连续的软边。
 //
-// 实现约束（Gio）：`paint.LinearGradientOp` 只有两个色标，所以四色过渡靠**八段带子**
-// （四边各两段）各画一道两色渐变——每段在接缝端掺 30% 邻色、在中点端纯本色，读出「沿周长
-// 过渡」而不出现硬接缝；代价是接缝不是硬性 20dp 分界，见设计文档 §5.6.2 的实测记录。
+// 进入 240ms 淡入、退出 160ms 淡出；编辑态持续流动（窗口不可见时由 Gio 停止帧）。
 
 import (
 	"image"
 	"image/color"
+	"math"
 	"time"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 )
 
-// 光带档位：带宽、外缘圆角、扫亮/呼吸/淡出三段时长与两个亮度档、接缝掺色比例、
-// 浅色主题的 alpha 增益——全是呈现常数，改这些只改观感，不动任何契约。
+// 光晕呈现参数：圆角、淡入淡出时长、基础亮度、流动周期、径向衰减档位与贴图分辨率上限
+// （§7 可调）。
 const (
-	relGlowBand   = 12.0 // 最外层带宽（dp）；其余三层按比例缩
-	relGlowRound  = 10.0 // 外缘圆角（dp）
-	relGlowSweep  = 260  // 进入扫亮时长（ms）
-	relGlowBreath = 600  // 扫完后的呼吸时长（ms）：0.85 → 0.7
-	relGlowFade   = 160  // 退出淡出时长（ms）
-	relGlowLit    = 0.85 // 扫亮期间与刚落定时的亮度
-	relGlowRest   = 0.70 // 呼吸后的静止亮度
-	// relGlowSeamOwn 接缝端本色占比：0.7 = 掺 30% 邻色。再低四色读不出来，再高接缝露白点。
-	relGlowSeamOwn = 0.7
-	// relGlowLightGain 浅色主题的 alpha 增益（§5.6.2：白底上不加强几乎看不见）。
+	relGlowRound   = 10.0 // 面板内缘圆角（dp）
+	relGlowIn      = 240  // 进入淡入时长（ms）
+	relGlowFade    = 160  // 退出淡出时长（ms）
+	relGlowRest    = 0.82 // 编辑态基础亮度
+	relGlowFlowMs  = 9000 // 四色色相绕整圈一周的周期（ms）
+	relGlowShimmer = 4200 // 亮弧绕整圈一周的周期（ms）
+
+	// 向内径向衰减：贴边细亮芯 + 中段柔光 + 外侧薄雾，三段指数/高斯叠加成连续软边。
+	relGlowCoreDp    = 0.9  // 亮芯中心深度（dp）
+	relGlowCoreSigma = 0.8  // 亮芯宽度（dp）
+	relGlowCoreA     = 0.52 // 亮芯峰值 alpha
+	relGlowHaloA     = 0.18 // 中段柔光峰值 alpha
+	relGlowHaloTau   = 7.0  // 中段衰减长度（dp）
+	relGlowHazeA     = 0.035
+	relGlowHazeTau   = 10.5
+	relGlowDepth     = 24.0 // 光晕最大可见深度（dp），最外 4dp 平滑收束到 0
+
+	// 光晕贴图目标上限（像素）：光晕是低频软边，缩小后双线性放大足够平滑，同时把每帧
+	// CPU 光栅面积限制在约 17 万像素以内。
+	relGlowTexW = 480
+	relGlowTexH = 360
+
+	// relGlowLightGain 浅色主题的 alpha 增益：白底需要更高不透明度才看得见光晕。
 	relGlowLightGain = 1.25
 )
 
-// relGlowLayers 四层描边的「宽度占比 + alpha」（§5.6.2）：最内 1dp 亮线给锐边，外侧三层
-// 给晕开的衰减——单层描边在浅底上会像一条脏边。
-var relGlowLayers = [4]struct{ W, A float64 }{
-	{12, 0.10}, {8, 0.14}, {3, 0.32}, {1, 0.55},
-}
-
-// 四色（顶紫、右蓝、底青、左金），顺时针：top → right → bottom → left。
-var relGlowFaces = [4]color.NRGBA{
+// 四色循环色相（紫 → 蓝 → 青 → 金 → 紫），不再绑定到四条边。
+var relGlowHues = [4]color.NRGBA{
 	{R: 0x8B, G: 0x5C, B: 0xF6, A: 0xFF}, // 紫
 	{R: 0x3B, G: 0x82, B: 0xF6, A: 0xFF}, // 蓝
 	{R: 0x1F, G: 0xB5, B: 0xB0, A: 0xFF}, // 青
 	{R: 0xD9, G: 0x9A, B: 0x2B, A: 0xFF}, // 金
 }
 
-// relGlowSweepBase 八段带子在扫亮序列里的起点（全局周长比例，0 = 顶边中点）。
-// 顶边两段特别：右半最先扫（0 起），左半最后扫（0.875 起）——「从顶边中点顺时针」。
-var relGlowSweepBase = [4][2]float64{
-	{0.875, 0.0},  // 顶：左半 / 右半
-	{0.125, 0.25}, // 右：上半 / 下半
-	{0.375, 0.5},  // 底：右半 / 左半
-	{0.625, 0.75}, // 左：下半 / 上半
-}
-
-// relGlowHalf 一段带子的扫亮起点跨度（周长比例）：八段等分。
-const relGlowHalf = 0.125
-
-// glowState 光带的动画帧态（仅历史窗 goroutine 读写）。
+// glowState 光晕动画帧态（仅历史窗 goroutine 读写）。
 type glowState struct {
-	on    bool     // 目标态（= 内核的模式状态；翻转时起跑）
-	swept bool     // 扫亮已跑完（之后进呼吸段）
-	sweep relTween // 扫亮进度 0..1
-	level relTween // 整体亮度 0..relGlowLit..relGlowRest
+	on     bool        // 目标态（= 内核的模式状态；翻转时起淡入/淡出）
+	alpha  relTween    // 整体亮度 0..relGlowRest
+	origin time.Time   // 首次进入的墙钟起点（流动相位基准）
+	tex    *image.RGBA // 复用的低分辨率光晕贴图（尺寸变化时重建）
 }
 
-// stepGlow 推进光带时间线（§5.6.2），返回本帧是否还要续帧。
-//
-// 进入：亮度直接到 0.85（可见范围由扫亮裁剪，不做整体淡入）、扫亮 260ms easeOutCubic；
-// 扫完再 600ms 呼吸到 0.7 定住。退出：160ms easeInSine 整体淡出，扫亮进度不动（不反向扫）。
-// 中途反向（进了又退）时从当前亮度接着淡——不跳变。
+// stepGlow 推进光晕时间线，返回本帧是否还要续帧。
+// 编辑态期间始终返回 true（色相与亮弧持续流动）；退出后淡出完成即停。
 func (g *relGraph) stepGlow(now time.Time, on bool) bool {
 	gl := &g.glow
 	if on != gl.on {
 		gl.on = on
 		if on {
-			gl.swept = false
-			gl.sweep.v = 0
-			gl.level.v = relGlowLit // 扫亮期间恒亮
-			gl.sweep.retarget(now, 1, relGlowSweep, relEaseOutCubic)
+			if gl.origin.IsZero() {
+				gl.origin = now
+			}
+			gl.alpha.retarget(now, relGlowRest, relGlowIn, relEaseOutCubic)
 		} else {
-			gl.level.retarget(now, 0, relGlowFade, inSine)
-			gl.sweep.cancel() // 退出不反向扫：扫亮就地停住，剩下的交给淡出
+			gl.alpha.retarget(now, 0, relGlowFade, inSine)
 		}
 	}
-	if gl.on && !gl.swept && !gl.sweep.active() && gl.sweep.v >= 1 {
-		gl.swept = true
-		gl.level.retarget(now, relGlowRest, relGlowBreath, inSine)
-	}
-	gl.sweep.at(now)
-	gl.level.at(now)
-	return gl.sweep.active() || gl.level.active()
+	gl.alpha.at(now)
+	return gl.on || gl.alpha.active()
 }
 
-// drawGlow 光带单帧：四层 × 八段（见 file 头注的 Gio 约束）。
+// drawGlow 光晕单帧：光栅贴图并按面板尺寸双线性铺开，外缘按圆角矩形裁剪。
 func (g *relGraph) drawGlow(gtx layout.Context) {
-	level := g.glow.level.v
+	level := g.glow.alpha.v
 	if level <= 0.002 || g.viewW <= 0 || g.viewH <= 0 {
 		return
 	}
+	W, H := int(math.Round(g.viewW)), int(math.Round(g.viewH))
+	if W <= 0 || H <= 0 {
+		return
+	}
 	light := !paperOf().dark
-	w0 := float64(gtx.Dp(unit.Dp(relGlowBand)))
-	// 外缘圆角（§5.6.2 的 10dp）：四段带子的转角自带 45° 斜切，外缘这一侧再靠圆角裁一次。
-	defer clip.UniformRRect(
-		image.Rect(0, 0, int(g.viewW), int(g.viewH)),
-		int(gtx.Dp(unit.Dp(relGlowRound))),
-	).Push(gtx.Ops).Pop()
-	for _, L := range relGlowLayers {
-		w := w0 * L.W / relGlowBand
-		a := L.A * level
-		if light {
-			a *= relGlowLightGain
+	flow, shimmer := 0.0, 0.0
+	if !g.glow.origin.IsZero() {
+		el := float64(gtx.Now.Sub(g.glow.origin)) / float64(time.Millisecond)
+		flow = el / relGlowFlowMs
+		shimmer = el / relGlowShimmer
+		flow -= math.Floor(flow)
+		shimmer -= math.Floor(shimmer)
+	}
+	dpx := g.dpx
+	if dpx <= 0 {
+		dpx = 1
+	}
+	img := g.glowTexture(W, H, dpx, flow, shimmer, level, light)
+	if img == nil {
+		return
+	}
+	round := int(math.Round(relGlowRound * dpx))
+	defer clip.UniformRRect(image.Rect(0, 0, W, H), round).Push(gtx.Ops).Pop()
+	tw, th := img.Bounds().Dx(), img.Bounds().Dy()
+	sx := float32(W) / float32(tw)
+	sy := float32(H) / float32(th)
+	defer op.Affine(f32.Affine2D{}.Scale(f32.Point{}, f32.Pt(sx, sy))).Push(gtx.Ops).Pop()
+	paint.NewImageOp(img).Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+}
+
+// glowTexture 生成/复用当前帧的光晕贴图。W/H 是面板像素尺寸；dpx 是每 dp 的像素数。
+func (g *relGraph) glowTexture(W, H int, dpx, flow, shimmer, level float64, light bool) *image.RGBA {
+	tw, th := relGlowTexSize(W, H)
+	img := g.glow.tex
+	if img == nil || img.Bounds().Dx() != tw || img.Bounds().Dy() != th {
+		img = image.NewRGBA(image.Rect(0, 0, tw, th))
+		g.glow.tex = img
+	} else {
+		clear(img.Pix) // 上一帧贴图复用，先清成透明；贴图在上一帧提交后才允许改写
+	}
+	sx := float64(W) / float64(tw)
+	sy := float64(H) / float64(th)
+	Wf, Hf := float64(W), float64(H)
+	rPx := math.Min(relGlowRound*dpx, math.Min(Wf, Hf)/2)
+	// 距离场深度用面板像素计；加 2 个贴图步长给双线性采样留过渡，避免边缘出现截断。
+	band := relGlowDepth*dpx + 2*math.Max(sx, sy)
+	for ty := 0; ty < th; ty++ {
+		y := (float64(ty) + 0.5) * sy
+		row := img.Pix[ty*img.Stride:]
+		insideY := y > band && y < Hf-band
+		for tx := 0; tx < tw; tx++ {
+			x := (float64(tx) + 0.5) * sx
+			if insideY && x > band && x < Wf-band {
+				continue // 面板中部远离光晕，保持透明
+			}
+			dPx, t := relGlowRRectPoint(Wf, Hf, rPx, x, y)
+			if dPx <= 0 {
+				continue // 圆角以外或面板之外
+			}
+			dDp := dPx / dpx
+			a := relGlowAlphaAt(dDp)
+			if a <= 0.002 {
+				continue
+			}
+			a *= level
+			if light {
+				a *= relGlowLightGain
+			}
+			if a > 1 {
+				a = 1
+			}
+			c := relGlowColorAt(t, flow, shimmer, a, light)
+			// image.RGBA 是**预乘 alpha**：先乘 A 再入库，否则浅底上颜色会偏亮偏灰。
+			A := uint32(c.A)
+			o := tx * 4
+			row[o+0] = uint8(uint32(c.R) * A / 255)
+			row[o+1] = uint8(uint32(c.G) * A / 255)
+			row[o+2] = uint8(uint32(c.B) * A / 255)
+			row[o+3] = c.A
 		}
+	}
+	return img
+}
+
+// relGlowTexSize 按上限等比缩小的贴图尺寸（尽量保持宽高比一致，减少双线性拉伸）。
+func relGlowTexSize(W, H int) (int, int) {
+	f := 1
+	if W > relGlowTexW {
+		f = (W + relGlowTexW - 1) / relGlowTexW
+	}
+	if hf := (H + relGlowTexH - 1) / relGlowTexH; hf > f {
+		f = hf
+	}
+	if f < 1 {
+		f = 1
+	}
+	tw := (W + f - 1) / f
+	th := (H + f - 1) / f
+	if tw < 1 {
+		tw = 1
+	}
+	if th < 1 {
+		th = 1
+	}
+	return tw, th
+}
+
+// relGlowAlphaAt 深度 dDp（距面板内缘的 dp 数）处的径向 alpha：亮芯 + 柔光 + 薄雾，
+// 最外 4dp 用 smoothstep 收束到 0，避免出现一圈可辨的硬边。
+func relGlowAlphaAt(dDp float64) float64 {
+	if dDp < 0 || dDp >= relGlowDepth {
+		return 0
+	}
+	core := relGlowCoreA * math.Exp(-math.Pow((dDp-relGlowCoreDp)/relGlowCoreSigma, 2))
+	off := math.Max(0, dDp-relGlowCoreDp)
+	a := core +
+		relGlowHaloA*math.Exp(-off/relGlowHaloTau) +
+		relGlowHazeA*math.Exp(-off/relGlowHazeTau)
+	if dDp > relGlowDepth-4 {
+		u := (relGlowDepth - dDp) / 4
+		a *= u * u * (3 - 2*u)
+	}
+	if a < 0 {
+		return 0
+	}
+	if a > 1 {
+		return 1
+	}
+	return a
+}
+
+// relGlowRRectPoint 求面板内一点到圆角矩形内缘的距离（dPx，正 = 在面板内）及该点在
+// 周长上的参数 t∈[0,1)（从顶边中点顺时针起算，与流动方向一致）。
+func relGlowRRectPoint(W, H, R, x, y float64) (dPx, t float64) {
+	cx, cy := W/2, H/2
+	X, Y := x-cx, y-cy
+	r := math.Min(R, math.Min(W, H)/2)
+	if r < 0 {
+		r = 0
+	}
+	a, b := W/2-r, H/2-r
+	if a < 0 {
+		a = 0
+	}
+	if b < 0 {
+		b = 0
+	}
+	qx := math.Abs(X) - a
+	qy := math.Abs(Y) - b
+	sd := math.Hypot(math.Max(qx, 0), math.Max(qy, 0)) + math.Min(math.Max(qx, qy), 0) - r
+	dPx = -sd
+	per := 4*a + 4*b + 2*math.Pi*r
+	if per <= 0 {
+		return dPx, 0
+	}
+	var s float64
+	inCornerX := math.Abs(X) > a
+	inCornerY := math.Abs(Y) > b
+	switch {
+	case inCornerX && inCornerY:
+		switch {
+		case X >= 0 && Y <= 0: // 右上角
+			th := math.Atan2(Y+b, X-a) // -π/2..0
+			s = a + (th+math.Pi/2)*r
+		case X >= 0 && Y > 0: // 右下角
+			th := math.Atan2(Y-b, X-a) // 0..π/2
+			s = a + math.Pi*r/2 + 2*b + th*r
+		case X < 0 && Y > 0: // 左下角
+			th := math.Atan2(Y-b, X+a) // π/2..π
+			s = a + math.Pi*r + 2*b + 2*a + (th-math.Pi/2)*r
+		default: // 左上角
+			th := math.Atan2(Y+b, X+a)
+			if th < 0 {
+				th += 2 * math.Pi
+			}
+			s = a + 1.5*math.Pi*r + 4*b + 2*a + (th-math.Pi)*r
+		}
+	case math.Abs(Y) >= math.Abs(X):
+		if Y < 0 { // 顶边：从顶边中点向右，左半段在周长末尾
+			if X >= 0 {
+				s = X
+			} else {
+				s = per + X
+			}
+		} else { // 底边：从右向左
+			s = a + math.Pi*r + 2*b + (a - X)
+		}
+	default:
+		if X >= 0 { // 右边：从上向下
+			s = a + math.Pi*r/2 + (Y + b)
+		} else { // 左边：从下向上
+			s = a + 1.5*math.Pi*r + 2*b + 2*a + (b - Y)
+		}
+	}
+	t = s / per
+	t -= math.Floor(t)
+	return dPx, t
+}
+
+// relGlowColorAt 周长参数 t∈[0,1) 处的颜色：四色色相随 flow 顺时针流动，叠一条更快的亮弧。
+func relGlowColorAt(t, flow, shimmer, a float64, light bool) color.NRGBA {
+	p := t - flow
+	p -= math.Floor(p)
+	s := p * float64(len(relGlowHues))
+	idx := int(math.Floor(s)) % len(relGlowHues)
+	frac := s - math.Floor(s)
+	frac = frac * frac * (3 - 2*frac) // smoothstep，避免色相分段接缝
+	c := relGlowMix(relGlowHues[idx], relGlowHues[(idx+1)%len(relGlowHues)], frac)
+	// 亮弧：中心沿周长顺时针走一圈，高斯宽度约 9% 周长。
+	d := t - (0.12 + shimmer)
+	d -= math.Floor(d + 0.5)
+	hi := math.Exp(-(d * d) / (2 * 0.09 * 0.09))
+	if hi > 0.001 {
+		c = relGlowMix(c, color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF}, 0.35*hi)
+		a *= 1 + 0.22*hi
 		if a > 1 {
 			a = 1
 		}
-		for side := 0; side < 4; side++ {
-			for half := 0; half < 2; half++ {
-				t0, t1, ok := glowHalfRange(side, half, g.glow.sweep.v)
-				if !ok {
-					continue
-				}
-				c0, c1 := glowHalfColors(side, half, a, light)
-				g.glowBand(gtx, side, t0, t1, w, c0, c1)
-			}
-		}
 	}
+	return glowShade(c, a, light)
 }
 
-// glowHalfRange 某一段带子在扫亮进度 p 下的可见参数区间（t 沿该边顺时针、0..1 为整边）。
-// p = 0 → 不可见；p = 1 → 整段。
-func glowHalfRange(side, half int, p float64) (float64, float64, bool) {
-	q := (p - relGlowSweepBase[side][half]) / relGlowHalf
-	if q <= 0 {
-		return 0, 0, false
+// relGlowMix 两色线性混合（只混 RGB，alpha 由调用方控制）。
+func relGlowMix(a, b color.NRGBA, t float64) color.NRGBA {
+	m := func(x, y uint8) uint8 {
+		return uint8(float64(x)*(1-t) + float64(y)*t + 0.5)
 	}
-	if q > 1 {
-		q = 1
-	}
-	t0 := float64(half) * 0.5
-	return t0, t0 + 0.5*q, true
+	return color.NRGBA{R: m(a.R, b.R), G: m(a.G, b.G), B: m(a.B, b.B), A: 0xFF}
 }
 
-// glowHalfColors 一段带子的两端颜色：接缝端掺邻色、中点端纯本色（见 file 头注）。
-// side 顺时针序为 顶 → 右 → 底 → 左；half 0 = 该边顺时针前半，1 = 后半。
-func glowHalfColors(side, half int, a float64, light bool) (color.NRGBA, color.NRGBA) {
-	own := relGlowFaces[side]
-	prev := relGlowFaces[(side+3)%4]
-	next := relGlowFaces[(side+1)%4]
-	at := func(c color.NRGBA) color.NRGBA { return glowShade(c, a, light) }
-	if half == 0 {
-		return at(relMixColor(prev, own, relGlowSeamOwn)), at(own)
-	}
-	return at(own), at(relMixColor(own, next, relGlowSeamOwn))
-}
-
-// glowShade 上 alpha + 浅色主题降一档饱和（§5.6.2：白底上强化 alpha、降饱和，深色反之）。
-// 降饱和只把颜色朝自身的灰度拉 18%——再多金色就读成土黄了。
+// glowShade 上 alpha + 浅色主题降一档饱和（白底上强化 alpha、稍降饱和，深色反之）。
 func glowShade(c color.NRGBA, a float64, light bool) color.NRGBA {
 	if light {
 		gray := float64(c.R)*0.299 + float64(c.G)*0.587 + float64(c.B)*0.114
 		lerp := func(v uint8) uint8 {
-			return uint8(float64(v)*0.82 + gray*0.18)
+			return uint8(float64(v)*0.82 + gray*0.18 + 0.5)
 		}
 		c = color.NRGBA{R: lerp(c.R), G: lerp(c.G), B: lerp(c.B), A: c.A}
 	}
+	if a < 0 {
+		a = 0
+	}
+	if a > 1 {
+		a = 1
+	}
 	c.A = uint8(a*255 + 0.5)
 	return c
-}
-
-// glowBand 一段带子：外沿 + 内沿围成的四边形（含两端的 45° 斜切），沿 t 方向两色渐变。
-func (g *relGraph) glowBand(gtx layout.Context, side int, t0, t1, w float64,
-	c0, c1 color.NRGBA) {
-	q := glowBandQuad(side, float32(t0), float32(t1), float32(w), float32(g.viewW), float32(g.viewH))
-	var p clip.Path
-	p.Begin(gtx.Ops)
-	p.MoveTo(q[0])
-	p.LineTo(q[1])
-	p.LineTo(q[2])
-	p.LineTo(q[3])
-	p.Close()
-	defer clip.Outline{Path: p.End()}.Op().Push(gtx.Ops).Pop()
-	paint.LinearGradientOp{Stop1: q[0], Color1: c0, Stop2: q[1], Color2: c1}.Add(gtx.Ops)
-	paint.PaintOp{}.Add(gtx.Ops)
-}
-
-// glowBandQuad 一段带子的四个顶点（外沿 t0 → 外沿 t1 → 内沿 t1 → 内沿 t0）。
-//
-// 内沿比外沿短 2w，两端因此是斜角：相邻两段在斜角处严丝合缝（八段正好铺满整圈环带，
-// 面积可逐项相加验证——见 relmap_glow_test 的铺满断言）。
-func glowBandQuad(side int, t0, t1, w, W, H float32) [4]f32.Point {
-	x0, y0 := w, w
-	x1, y1 := W-w, H-w // 内沿矩形（外沿各缩 w）
-	var oa, ob, ia, ib f32.Point
-	switch side {
-	case 0: // 顶：左 → 右
-		oa, ob = f32.Pt(0, 0), f32.Pt(W, 0)
-		ia, ib = f32.Pt(x0, y0), f32.Pt(x1, y0)
-	case 1: // 右：上 → 下
-		oa, ob = f32.Pt(W, 0), f32.Pt(W, H)
-		ia, ib = f32.Pt(x1, y0), f32.Pt(x1, y1)
-	case 2: // 底：右 → 左
-		oa, ob = f32.Pt(W, H), f32.Pt(0, H)
-		ia, ib = f32.Pt(x1, y1), f32.Pt(x0, y1)
-	default: // 左：下 → 上
-		oa, ob = f32.Pt(0, H), f32.Pt(0, 0)
-		ia, ib = f32.Pt(x0, y1), f32.Pt(x0, y0)
-	}
-	lerp := func(a, b f32.Point, t float32) f32.Point {
-		return f32.Pt(a.X+t*(b.X-a.X), a.Y+t*(b.Y-a.Y))
-	}
-	return [4]f32.Point{
-		lerp(oa, ob, t0), lerp(oa, ob, t1), lerp(ia, ib, t1), lerp(ia, ib, t0),
-	}
 }

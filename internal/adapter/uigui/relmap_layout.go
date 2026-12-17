@@ -62,8 +62,8 @@ const (
 )
 
 // relGeoNode 布局输入：几何相关的最小投影（与 port 解耦）。Parent = -1 = 结构根；
-// Level 为到结构根跳数；Weight 参与斥力限幅与绘制。HalfW/HalfH = 卡片半宽/半高（dp；
-// 0 = 质点）。斥力从卡片边缘起算（D121）。这些值不随 zoom 变（否则缩放会改布局，违反 R3）。
+// Level 为到结构根跳数；Weight 参与斥力限幅与绘制。HalfW/HalfH = 形状徽标半径（dp；
+// 0 = 质点）。斥力与接触推力从徽标边缘起算。这些值不随 zoom 变（否则缩放会改布局，违反 R3）。
 type relGeoNode struct {
 	Parent int
 	Level  int
@@ -104,7 +104,8 @@ func (p relPin) linked(i, parent int) bool {
 }
 
 // relLayout 常驻布局态：派生量（孩子表 / BFS 序 / 静息布局）只算一次，
-// 之后每帧从**当前坐标**接着推进（拖拽/展开都不跳回初值）。
+// 之后每帧从**当前坐标**接着推进（拖拽/展开都不跳回初值）。布局只按形状徽标占位，
+// 屏上卡片另行准入（见 relmap_geom.go）。
 type relLayout struct {
 	nodes     []relGeoNode
 	children  [][]int
@@ -219,7 +220,7 @@ func (l *relLayout) initRest(order []int) {
 		if len(kids) == 0 {
 			continue
 		}
-		// 兄弟槽距（y）：以卡片高为准（下限 = 静息边长）
+		// 兄弟槽距（y）：以形状徽标高为准，下限 relRestLen（卡片不再参与占位）
 		pitch := relRestLen
 		for _, k := range kids {
 			if h := 2*l.halfH[k] + relSlotGapDp; h > pitch {
@@ -293,7 +294,7 @@ func (l *relLayout) restPos() []relPoint {
 	return pos
 }
 
-// boxCenterOf 给定位形的包围盒中心（世界 dp；含卡片半宽/半高）。整棵树的平铺位置
+// boxCenterOf 给定位形的包围盒中心（世界 dp；含徽标半径）。整棵树的平铺位置
 // 一律用**盒心**度量——盒心就是 fitView/recenterTree 对准视口中心的那个点（两份规则
 // 必须一致，否则「树锚」与「视场」说的不是同一个地方）。
 func (l *relLayout) boxCenterOf(x, y []float64) (float64, float64) {

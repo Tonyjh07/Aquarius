@@ -48,6 +48,8 @@ type historyState struct {
 	model  *relModel
 	vis    relVisible
 	budget int // 预算（rebudget：−/＋，A5/A7）
+	// injectOpen 已展开的注入组（按链首消息 ID 记，帧态不落盘）：默认折叠长注入链。
+	injectOpen map[conversation.MessageID]bool
 	// graph 右图帧态（第 7 步：重排/手势/绘制）。
 	graph *relGraph
 	// ov 消息查看/编辑遮罩（D139，nil = 未开启；开启期间背景照常渲染但不消费事件）。
@@ -128,11 +130,12 @@ type historyState struct {
 // newHistoryState 构造 winHistory 帧状态并做首帧数据同步。
 func newHistoryState(u *UI) *historyState {
 	st := &historyState{
-		list:      widget.List{List: layout.List{Axis: layout.Vertical}},
-		budget:    relDefaultBudget,
-		graph:     newRelGraph(),
-		partFolds: map[conversation.MessageID]map[int]bool{},
-		thumbs:    newOvThumbs(),
+		list:       widget.List{List: layout.List{Axis: layout.Vertical}},
+		budget:     relDefaultBudget,
+		graph:      newRelGraph(),
+		injectOpen: map[conversation.MessageID]bool{},
+		partFolds:  map[conversation.MessageID]map[int]bool{},
+		thumbs:     newOvThumbs(),
 	}
 	// 问句区竖向可滚（layout.List 的零值轴是**横向**，不显式设会变成横滚 + 横向滚动条）。
 	st.cfm.promptList.List.Axis = layout.Vertical
@@ -170,7 +173,34 @@ func (st *historyState) applyBudget(delta int) {
 	if st.budget > max {
 		st.budget = max
 	}
-	st.vis = relBudget(st.model, st.budget)
+	st.vis = relBudgetExpanded(st.model, st.budget, st.injectOpen)
+	if st.graph != nil {
+		st.graph.rebuild(st.model, st.vis)
+	}
+}
+
+// expandInjectGroup 展开一个折叠的注入组（点击组节点触发）；重建可见切片并让物理重排。
+func (st *historyState) expandInjectGroup(id conversation.MessageID) {
+	if st.model == nil || id == "" {
+		return
+	}
+	if st.injectOpen == nil {
+		st.injectOpen = map[conversation.MessageID]bool{}
+	}
+	st.injectOpen[id] = true
+	st.vis = relBudgetExpanded(st.model, st.budget, st.injectOpen)
+	if st.graph != nil {
+		st.graph.rebuild(st.model, st.vis)
+	}
+}
+
+// collapseInjectGroups 收起全部已展开的注入组。
+func (st *historyState) collapseInjectGroups() {
+	if st.model == nil || len(st.injectOpen) == 0 {
+		return
+	}
+	st.injectOpen = map[conversation.MessageID]bool{}
+	st.vis = relBudgetExpanded(st.model, st.budget, st.injectOpen)
 	if st.graph != nil {
 		st.graph.rebuild(st.model, st.vis)
 	}
@@ -187,7 +217,8 @@ func (st *historyState) sync(u *UI) {
 				st.have, st.rev = true, g.Revision
 				if m, ok := relNewModel(g); ok {
 					st.model = m
-					st.vis = relBudget(m, st.budget)
+					st.injectOpen = map[conversation.MessageID]bool{}
+					st.vis = relBudgetExpanded(m, st.budget, st.injectOpen)
 					if st.graph != nil {
 						st.graph.rebuild(m, st.vis)
 					}

@@ -2,14 +2,20 @@ package uigui
 
 // relmap_geom.go 右图几何与命中：卡片/标签盒、徽标盒、命中测试（含容差）。
 // 盒定义与绘制共用同一份来源，避免「按 A 排、按 B 装、按 C 点」。
+//
+// 卡片不再参与布局：布局只按徽标半径排（relGeo），这里按固定优先级给节点分配屏上卡片位，
+// 放不下的节点退回裸徽标。这样缩放只改变「长出多少张卡」，不会改布局或让卡片相叠。
 
 import (
 	"image"
 	"math"
+	"sort"
+
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// relCardHalf 布局输入里的卡片半宽/半高（dp）。视场适配与布局共用同一份占位，
-// 不另算一套（否则「按 A 排、按 B 装」）。
+// relCardHalf 布局输入里的节点半宽/半高（dp）。与布局同源：现在就是徽标半径，
+// 不再携带标签/卡片尺寸。
 func relCardHalf(gn relGeoNode) (float64, float64) {
 	return gn.HalfW, gn.HalfH
 }
@@ -46,14 +52,25 @@ func (g *relGraph) labelLineH() float32 {
 	return g.labelFont() * float32(g.spx) * relLabelLineLead
 }
 
-// nodeCardBox 节点卡盒（屏幕坐标；命中判定与绘制**共用**同一几何）。
-// 标签可见（A5 预算 + zoom 下限）时卡 = [徽标 | 标签]（向右展开），否则退化为裸形状盒。
-// 卡高 = max(徽标高, 标签块高) + 上下内边距（D126：多行摘要把卡片撑高，徽标仍居中）。
-func (g *relGraph) nodeCardBox(gi int, xs, ys float32) image.Rectangle {
+// nodeLabelText 节点标签候选（含注入组汇总文案）：权重预算与 zoom 下限未过时返回 ""。
+func (g *relGraph) nodeLabelText(gi int) string {
+	if g.model == nil || gi < 0 || gi >= len(g.model.nodes) {
+		return ""
+	}
+	if !relLabelVisible(g.model.nodes[gi].weight, g.zoom) {
+		return ""
+	}
+	if grp, ok := g.vis.groups[gi]; ok {
+		return i18n.Tf("ui.relmap.inject_group", "n", grp.Count)
+	}
+	return g.model.nodes[gi].snippet
+}
+
+// rawCardBox 按给定标签文案计算卡片盒；txt=="" 时为裸徽标盒。
+func (g *relGraph) rawCardBox(gi int, xs, ys float32, txt string) image.Rectangle {
 	m := g.model.nodes[gi]
 	r := float32(g.nodeRadius(&m) * g.z)
 	badge := relBadgeBox(xs, ys, r)
-	txt := relLabelText(g.model, gi, g.zoom)
 	if txt == "" {
 		return badge
 	}
@@ -69,8 +86,104 @@ func (g *relGraph) nodeCardBox(gi int, xs, ys float32) image.Rectangle {
 		badge.Max.X+gap+int(lw)+pad, int(ys+half)+pv)
 }
 
-// hitTest 屏幕点 → 命中的可见节点（本地索引；-1 无）。按节点卡盒 + relHitSlop 外扩判定
-// （卡含标签，故点文字也算点中这个节点）。
+// refreshCards 屏上卡片准入：固定优先级 + 不与已接受卡片/其他徽标相交。
+// 优先级：锚点 → 主干 → weight 降序 → level 升序 → ID 升序（确定性，与平移无关）。
+// 卡片尺寸随 zoom 相对缩小，所以放大时接受集合单调增加；布局坐标不因缩放移动。
+func (g *relGraph) refreshCards() {
+	ok := map[int]bool{}
+	if g.model == nil || g.sol == nil || len(g.vis.nodes) == 0 {
+		g.cardOK = ok
+		g.cardSol, g.cardZoom, g.cardZ = g.sol, g.zoom, g.z
+		return
+	}
+	type cand struct {
+		li, gi int
+		box    image.Rectangle
+	}
+	n := len(g.vis.nodes)
+	badges := make([]image.Rectangle, n)
+	cands := make([]cand, 0, n)
+	for li, gi := range g.vis.nodes {
+		if li >= len(g.sol.Pos) {
+			continue
+		}
+		xs, ys := g.toScreen(g.sol.Pos[li])
+		m := g.model.nodes[gi]
+		r := float32(g.nodeRadius(&m) * g.z)
+		badges[li] = relBadgeBox(xs, ys, r)
+		txt := g.nodeLabelText(gi)
+		if txt == "" {
+			continue
+		}
+		cands = append(cands, cand{li: li, gi: gi, box: g.rawCardBox(gi, xs, ys, txt)})
+	}
+	sort.SliceStable(cands, func(a, b int) bool {
+		ca, cb := cands[a], cands[b]
+		am, bm := g.model.nodes[ca.gi], g.model.nodes[cb.gi]
+		if (ca.li == g.anchor) != (cb.li == g.anchor) {
+			return ca.li == g.anchor
+		}
+		if am.inPath != bm.inPath {
+			return am.inPath
+		}
+		return g.model.better(ca.gi, cb.gi)
+	})
+	var accepted []image.Rectangle
+	for _, c := range cands {
+		clash := false
+		for li, b := range badges {
+			if li == c.li || b.Empty() {
+				continue
+			}
+			if c.box.Overlaps(b.Inset(-1)) {
+				clash = true
+				break
+			}
+		}
+		if !clash {
+			for _, a := range accepted {
+				if c.box.Overlaps(a.Inset(-1)) {
+					clash = true
+					break
+				}
+			}
+		}
+		if clash {
+			continue
+		}
+		ok[c.gi] = true
+		accepted = append(accepted, c.box)
+	}
+	g.cardOK = ok
+	g.cardSol, g.cardZoom, g.cardZ = g.sol, g.zoom, g.z
+}
+
+// ensureCards 在 zoom / 解变化后惰性刷新准入集合（调用点不必记住时序）。
+func (g *relGraph) ensureCards() {
+	if g.cardOK == nil || g.cardSol != g.sol || g.cardZoom != g.zoom || g.cardZ != g.z {
+		g.refreshCards()
+	}
+}
+
+// cardAccepted 节点本帧是否以卡片形态呈现。
+func (g *relGraph) cardAccepted(gi int) bool {
+	g.ensureCards()
+	return g.cardOK[gi]
+}
+
+// nodeCardBox 节点呈现盒（屏幕坐标；命中判定与绘制**共用**同一几何）：
+// 准入通过时 = [徽标 | 标签] 卡盒；否则退化为裸徽标盒。
+func (g *relGraph) nodeCardBox(gi int, xs, ys float32) image.Rectangle {
+	g.ensureCards()
+	txt := ""
+	if g.cardOK[gi] {
+		txt = g.nodeLabelText(gi)
+	}
+	return g.rawCardBox(gi, xs, ys, txt)
+}
+
+// hitTest 屏幕点 → 命中的可见节点（本地索引；-1 无）。按节点呈现盒 + relHitSlop 外扩判定
+// （卡片含标签，故点文字也算点中这个节点）。
 func (g *relGraph) hitTest(sx, sy float32) int {
 	return g.hitTestSlop(sx, sy, relHitSlop)
 }
@@ -80,6 +193,7 @@ func (g *relGraph) hitTestSlop(sx, sy float32, slopDp float64) int {
 	if g.sol == nil {
 		return -1
 	}
+	g.ensureCards()
 	slop := int(slopDp * g.z)
 	for li, gi := range g.vis.nodes {
 		xs, ys := g.toScreen(g.sol.Pos[li])

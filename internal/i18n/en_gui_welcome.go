@@ -127,6 +127,8 @@ var enGuiWelcomeTexts = map[string]string{
 	"ui.relmap.toast.not_descendant": "Cannot attach a node under its own descendant",
 	"ui.relmap.toast.channel_busy":   "Command channel busy; this re-attach was not submitted",
 	"ui.relmap.toast.copied_session": "Session ID copied",
+	"ui.relmap.inject_group":         "Injected ×{n}",
+	"ui.relmap.inject_collapse":      "Collapse injections",
 	"ui.relmap.edit_capsule":         "Editing tree · drag a node to re-attach",
 	"ui.relmap.edit_capsule_count":   "Editing tree · drag a node to re-attach · {n} changes",
 	"ui.relmap.raw_title":            "Source · {id}",

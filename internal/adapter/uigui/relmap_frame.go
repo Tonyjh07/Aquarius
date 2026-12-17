@@ -44,8 +44,7 @@ const (
 	// 「内容出视口 + 左侧大片空白」。现放到 [0.1, 2.0]：一屏能看整棵树，也能放大到逐字读。
 	// **可读性不靠 zoom 下限，靠两条既有机制**：字号钳 [relLabelMinSp, relLabelMaxSp]；
 	// 标签预算 relLabelVisible（zoom 低于 relZoomLabelMin 时标签全隐 ⇒ overview 只剩徽标
-	// 与边）。卡片预留 HalfW/HalfH 仍按 relZoomLabelMin 的最坏规则算，与「低于该 zoom 不画
-	// 标签」自洽。
+	// 与边）。布局只按徽标半径算；卡片由屏上准入按空间决定显隐，与缩放自洽。
 	relZoomMin  = 0.1
 	relZoomMax  = 2.0
 	relZoomStep = 1.1 // 每格滚轮缩放倍率
@@ -106,19 +105,11 @@ const (
 	// 不封顶则一张卡横跨半个视口、邻卡互相吞字。超出走 MaxLines=1 的省略号。
 	relLabelMaxDp = 96.0
 	// relLabelLines 标签最大行数（D126「多行占满卡片」）：摘要换行到多行、占满卡片，
-	// 不再一行省略号。上限 3 行 = 卡片内容高 ≈ 3 × 行高 + 内边距 ≈ 64dp < 兄弟槽距
-	// （卡片 pitch，≥ relRestLen = 90dp）—— 卡片不会顶到上/下一张；再多数不过来，
-	// 且静息布局的槽距兜不住。
+	// 不再一行省略号。上限 3 行；卡片位置由屏上准入决定，空间不够就退回徽标。
 	relLabelLines = 3
 	// relLabelLineLead 行高系数（sp）：LineHeight = 字号 × 本系数。**显式钉住**（不依赖
 	// 字体默认度量）⇒ 卡片高度可按「行数 × 行高」估算，与布局预留同规则。
 	relLabelLineLead = 1.25
-	// relLabelEmDp / relLabelLineHDp 标签块的**最坏缩放**规则（世界 dp）：zoom 下限
-	// （relZoomLabelMin = 0.75）处字号被钳到 10sp 而标签盒宽随 z 线性缩小 ⇒ 每行字数
-	// 最少（em 最宽）、行高最大。布局（HalfW/HalfH，relGeo）按此上界预留 ⇒ 任何 zoom 下
-	// 文本都装得进自己的卡（R3：缩放不改布局）。推导：em = 10sp ÷ 0.75 ≈ 13.3dp。
-	relLabelEmDp    = 13.4
-	relLabelLineHDp = 16.7
 	// relSettleFrames 物理续帧硬顶（帧）：常见树 ~1–2s（≤180 帧）内落定；深链退化形态
 	// 需更长（实测 chain240 ≈ 600 帧——节点锚废除后深链的「手风琴模式」收敛时间 ∝ n²，
 	// 靠弹簧 6.0 + 12 子步压住），触顶即停防病态输入下无限续帧（交互态也守 R3 的
@@ -211,7 +202,15 @@ type relGraph struct {
 	// 记 ⇒ rebuild（新消息到来 / rebudget）后按 ID 恢复，用户的排列不被自动布局冲掉。
 	slots map[conversation.MessageID]relSlot
 
-	// glow 树编辑模式的内缘光带帧态（§5.6.2：扫亮 / 呼吸 / 淡出，见 relmap_glow.go）。
+	// 屏上卡片准入缓存（geom.go）：按固定优先级选卡，放不下退回徽标；不参与布局。
+	cardOK     map[int]bool
+	cardSol    *relSolution
+	cardZoom   float64
+	cardZ      float64
+	expandChip image.Rectangle // 注入组展开后的「收起」胶囊（空 = 不显示）
+	expandHit  bool
+
+	// glow 树编辑模式的彩色流动光晕帧态（见 relmap_glow.go）。
 	glow glowState
 
 	// 树编辑的拖动改挂帧态（§5.6.3，见 relmap_edit.go）：editOn = 本帧的模式状态（绘制侧
@@ -571,13 +570,18 @@ func (g *relGraph) update(gtx layout.Context, u *UI, st *historyState) {
 				// 按键未松时就弹出来吃掉这次抬起）；按在空白处不武装。
 				// 会话根**不武装**（2026-10-25 用户批注：root 的右键菜单整份删掉）。
 				g.menuNode = g.hitTest(e.Position.X, e.Position.Y)
-				if g.menuNode >= 0 && g.isRoot(g.menuNode) {
+				if g.menuNode >= 0 && (g.isRoot(g.menuNode) || g.isInjectGroup(g.menuNode)) {
 					g.menuNode = -1
 				}
 				g.menuArm = g.menuNode >= 0
 				continue
 			}
 			if e.Buttons.Contain(pointer.ButtonPrimary) {
+				if g.expandChip.Size().X > 0 && image.Pt(int(e.Position.X), int(e.Position.Y)).In(g.expandChip) {
+					g.expandHit = true
+					continue
+				}
+				g.expandHit = false
 				g.pressed = true
 				g.pressNode = g.hitTest(e.Position.X, e.Position.Y)
 				// 抓手判定用**更宽的半径**（D121 实测修）：低 zoom 下标签隐藏、卡片塌缩成
@@ -623,6 +627,13 @@ func (g *relGraph) update(gtx layout.Context, u *UI, st *historyState) {
 				}
 			}
 		case pointer.Release:
+			if g.expandHit {
+				g.expandHit = false
+				if g.expandChip.Size().X > 0 && image.Pt(int(e.Position.X), int(e.Position.Y)).In(g.expandChip) {
+					st.collapseInjectGroups()
+				}
+				continue
+			}
 			if g.menuArm {
 				g.menuArm = false
 				// 「原位」抬起（同一节点）才 fire——与气泡右键同规则（D92）。

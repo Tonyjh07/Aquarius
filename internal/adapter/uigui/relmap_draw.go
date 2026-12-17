@@ -16,6 +16,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -70,12 +71,19 @@ func (g *relGraph) draw(gtx layout.Context, th *material.Theme, u *UI, st *histo
 		g.drawEdge(gtx, fx, fy, tx, ty, fill,
 			g.model.nodes[to].edgeKind == port.EdgeRevise, path)
 	}
+	g.refreshCards()
 	for li, gi := range g.vis.nodes {
 		xs, ys := g.toScreen(g.sol.Pos[li])
 		if !relInBox(vp, xs, ys) {
 			continue
 		}
 		g.drawNodeCard(gtx, th, gi, xs, ys)
+	}
+	// 注入组展开后的「收起」胶囊（左上角；点击清除展开状态并恢复折叠）。
+	if len(st.injectOpen) > 0 {
+		g.drawExpandCollapseChip(gtx, th)
+	} else {
+		g.expandChip = image.Rectangle{}
 	}
 	// 搜索定位的短环（P4-4）：压在卡片之上、编辑叠层之下——它是「带我去看这条」的指示，
 	// 不是选中态（选中/悬停另有通道），故只描边不改填充。
@@ -130,12 +138,13 @@ func relCardTint(fill, bg color.NRGBA) color.NRGBA {
 func (g *relGraph) drawNodeCard(gtx layout.Context, th *material.Theme, gi int, xs, ys float32) {
 	m := g.model.nodes[gi]
 	r := float32(g.nodeRadius(&m) * g.z)
-	txt := relLabelText(g.model, gi, g.zoom)
-	if txt == "" {
+	g.ensureCards()
+	if !g.cardOK[gi] {
 		g.drawNode(gtx, th, g.model, gi, xs, ys, r)
 		return
 	}
-	box := g.nodeCardBox(gi, xs, ys)
+	txt := g.nodeLabelText(gi)
+	box := g.rawCardBox(gi, xs, ys, txt)
 	fill := paperOf().depth[relPaletteIndex(m.level)]
 	paint.FillShape(gtx.Ops, relCardTint(fill, paperOf().win),
 		clip.UniformRRect(box, int(relCardRoundP*r)).Op(gtx.Ops))
@@ -256,10 +265,16 @@ func (g *relGraph) drawNode(gtx layout.Context, th *material.Theme, m *relModel,
 	default: // circle
 		paint.FillShape(gtx.Ops, fill, clip.UniformRRect(box, int(r)).Op(gtx.Ops))
 	}
-	// 版本下标写进**图形内部**（D121）：菱形中心宽度为 0、空心圆无底，都放不下字——
-	// 那两种形状不落字（分叉位点几乎都是 user/assistant，够用）。
+	// 图形内部落字：注入组显示成员数（「×N」的 N），其余节点显示版本下标。
+	// 菱形中心宽度为 0、空心圆无底，放不下字——这两种形状不落字。
 	if shape != relShapeDiamond && shape != relShapeRing {
-		if glyph := relVersionGlyph(m, gi); glyph != "" {
+		glyph := ""
+		if grp, ok := g.vis.groups[gi]; ok {
+			glyph = itoa(grp.Count)
+		} else {
+			glyph = relVersionGlyph(m, gi)
+		}
+		if glyph != "" {
 			g.drawGlyph(gtx, th, xs, ys, r, glyph)
 		}
 	}
@@ -269,6 +284,33 @@ func (g *relGraph) drawNode(gtx layout.Context, th *material.Theme, m *relModel,
 	if m.nodes[gi].sibCount > 1 {
 		g.dashedOutline(gtx, xs, ys, r+float32(relRingW)*float32(g.z), shape)
 	}
+}
+
+// drawExpandCollapseChip 画注入组展开后的收起入口（与编辑态胶囊同款，避开其位置）。
+func (g *relGraph) drawExpandCollapseChip(gtx layout.Context, th *material.Theme) {
+	text := i18n.T("ui.relmap.inject_collapse")
+	sp := float64(paperMicroSp(th))
+	padX, h := gtx.Dp(unit.Dp(10)), gtx.Dp(unit.Dp(22))
+	w := int(relEstTextW(text, sp)) + 2*padX + gtx.Dp(unit.Dp(4))
+	y := gtx.Dp(unit.Dp(12))
+	if g.editOn {
+		y += gtx.Dp(unit.Dp(30))
+	}
+	box := image.Rect(gtx.Dp(unit.Dp(12)), y, gtx.Dp(unit.Dp(12))+w, y+h)
+	g.expandChip = box
+	pp := paperOf()
+	paint.FillShape(gtx.Ops, pp.card, clip.UniformRRect(box, h/2).Op(gtx.Ops))
+	edge := pp.accent
+	edge.A = 0x80
+	paint.FillShape(gtx.Ops, edge,
+		clip.Stroke{Path: clip.UniformRRect(box, h/2).Path(gtx.Ops), Width: float32(gtx.Dp(unit.Dp(1)))}.Op())
+	off := op.Offset(image.Pt(box.Min.X+padX, box.Min.Y+h/2-int(sp*float64(gtx.Metric.PxPerSp))/2)).Push(gtx.Ops)
+	gtx.Constraints = layout.Exact(image.Pt(w, h))
+	l := material.Label(th, unit.Sp(float32(sp)), text)
+	l.Color = pp.accent
+	l.MaxLines = 1
+	l.Layout(gtx)
+	off.Pop()
 }
 
 // drawGlyph 版本下标：白字居中于形状内（字号随半径缩放，小节点也不糊成一坨）。

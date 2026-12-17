@@ -478,7 +478,8 @@ func (b viewBox) w() float64 { return b.MaxX - b.MinX }
 
 func (b viewBox) h() float64 { return b.MaxY - b.MinY }
 
-// boxAccum 盒累加器：卡片占位取 relCardHalf（与布局/绘制同源；否则「按 A 排、按 B 装」）。
+// boxAccum 盒累加器：占位取 relCardHalf（现在等于布局用的徽标半径，与布局/视场同源；
+// 卡片是屏上准入的呈现，不参与世界盒）。
 type boxAccum struct {
 	MinX, MinY, MaxX, MaxY float64
 	n                      int
@@ -545,7 +546,7 @@ func (g *relGraph) restBox() (viewBox, bool) {
 	rest := g.lay.restPos()
 	var a boxAccum
 	for li := range g.vis.nodes {
-		hw, hh := relCardHalf(g.geo[li]) // 世界坐标下的卡片占位（不随 zoom 变）
+		hw, hh := relCardHalf(g.geo[li]) // 世界坐标下的徽标半径占位（不随 zoom 变）
 		a.add(rest[li], hw, hh)
 	}
 	return a.box()

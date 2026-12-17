@@ -13,7 +13,6 @@ package uigui
 // （visibleNodes/visibleAssertions/…）与帧在 relmap_frame.go（第 7 步）。
 
 import (
-	"math"
 	"sort"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
@@ -354,10 +353,19 @@ func itoa(v int) string {
 	return string(buf[i:])
 }
 
+// relInjectGroup 折叠后的注入链：连续、单链、长度 ≥ 3 的 inject 节点合成一个可展开组。
+// 组节点保留链首的真实节点（id/role/level 不变），其余成员只参与计数与展开时还原。
+type relInjectGroup struct {
+	Count   int
+	Members []int // 全局模型索引（首项 = 组节点自身）
+}
+
 // relVisible 预算切片结果（A6/A7）：节点索引集 + 断言（两端均可见的父子边）。
+// groups 只在注入链被折叠时非空，键 = 组节点全局索引；边已按折叠后的可见父子重接。
 type relVisible struct {
-	nodes []int    // 可见节点索引（含锚点，A1b）
-	edges [][2]int // 断言 [from, to]（父 → 子）
+	nodes  []int
+	edges  [][2]int
+	groups map[int]relInjectGroup
 }
 
 // relBudget 预算切片（A1b/A6/A7）：以**锚点为中心**的连通洪泛，按权重优先生长——
@@ -368,6 +376,11 @@ type relVisible struct {
 //   - maxCount 上限钳到 relHardCap（§5.4.3；由 spike 定档的呈现上限）。
 //   - 边 = 两端都在可见集里的父子边（A6）。
 func relBudget(m *relModel, maxCount int) relVisible {
+	return relBudgetExpanded(m, maxCount, nil)
+}
+
+// relBudgetExpanded 同 relBudget；expanded 里的组链首 ID 保持展开，不折叠（点击注入组展开）。
+func relBudgetExpanded(m *relModel, maxCount int, expanded map[conversation.MessageID]bool) relVisible {
 	n := len(m.nodes)
 	if maxCount > relHardCap {
 		maxCount = relHardCap
@@ -430,6 +443,90 @@ func relBudget(m *relModel, maxCount int) relVisible {
 			out.edges = append(out.edges, [2]int{p, i})
 		}
 	}
+	return relFoldInject(m, out, expanded)
+}
+
+// relFoldInject 折叠连续单链注入节点（≥3）：降低注入通知把整棵树拉成超长主干的噪声。
+// 只折「中间节点均只有一个子节点」的 inject 链；链尾可以带分支或非注入子节点，挂到组节点上。
+// 展开状态（expanded）按链首 ID 记，展开后恢复原链与原始边。
+func relFoldInject(m *relModel, vis relVisible, expanded map[conversation.MessageID]bool) relVisible {
+	if len(vis.nodes) == 0 {
+		return vis
+	}
+	inSet := make(map[int]bool, len(vis.nodes))
+	for _, gi := range vis.nodes {
+		inSet[gi] = true
+	}
+	parent := make(map[int]int, len(vis.nodes))
+	children := make(map[int][]int, len(vis.nodes))
+	for _, e := range vis.edges {
+		parent[e[1]] = e[0]
+		children[e[0]] = append(children[e[0]], e[1])
+	}
+	// 链首：不是「单子注入节点的唯一孩子」的 inject 节点。
+	isStart := func(gi int) bool {
+		if m.nodes[gi].role != conversation.RoleInject {
+			return false
+		}
+		p, ok := parent[gi]
+		if !ok || m.nodes[p].role != conversation.RoleInject {
+			return true
+		}
+		return len(children[p]) != 1
+	}
+	consumed := make(map[int]bool)
+	headOf := make(map[int]int)
+	groups := make(map[int]relInjectGroup)
+	for _, gi := range vis.nodes {
+		if m.nodes[gi].role != conversation.RoleInject || consumed[gi] || !isStart(gi) {
+			continue
+		}
+		chain := []int{gi}
+		cur := gi
+		for {
+			kids := children[cur]
+			if len(kids) != 1 || consumed[kids[0]] || m.nodes[kids[0]].role != conversation.RoleInject {
+				break
+			}
+			cur = kids[0]
+			chain = append(chain, cur)
+		}
+		if len(chain) < 3 {
+			continue
+		}
+		head := chain[0]
+		if expanded != nil && expanded[m.nodes[head].id] {
+			continue
+		}
+		for _, k := range chain {
+			headOf[k] = head
+			if k != head {
+				consumed[k] = true
+			}
+		}
+		groups[head] = relInjectGroup{Count: len(chain), Members: chain}
+	}
+	if len(groups) == 0 {
+		return vis
+	}
+	out := relVisible{groups: groups}
+	for _, gi := range vis.nodes {
+		if !consumed[gi] {
+			out.nodes = append(out.nodes, gi)
+		}
+	}
+	for _, gi := range out.nodes {
+		p, ok := parent[gi]
+		if ok {
+			if h, folded := headOf[p]; folded {
+				p = h
+			}
+		}
+		if !ok || consumed[p] || !inSet[p] {
+			continue
+		}
+		out.edges = append(out.edges, [2]int{p, gi})
+	}
 	return out
 }
 
@@ -458,13 +555,9 @@ func (m *relModel) byWeightDesc() []int {
 // relGeo 把可见节点映射为布局输入（紧凑索引）+ 锚点在其中的局部下标。
 // 父不在可见集时该节点视为根（连通洪泛下仅锚点缺失兜底路径可能出现）。
 //
-// 卡片占位（HalfW/HalfH）也在这里派生（D121）：节点卡 = [徽标 | 标签]，斥力必须按
-// **卡片边缘**算，否则邻卡压字。占位取「标签可显时的最大卡宽」且**不随 zoom 变**
-// ——否则缩放就会改布局，违反 R3。
-//
-// HalfH 按**多行标签块的最坏缩放高度**预留（D126「多行占满卡片」）：标签可显时摘要
-// 换行到多行、把卡片撑高。取最坏缩放（zoom 下限处字号钳 10sp、盒宽随 z 缩小 ⇒
-// 行数最多、行高最大）作上界 ⇒ 任何 zoom 下文本都装得进卡。
+// 布局占位只认**小图形徽标**（HalfW/HalfH = 半径），不接收标签/卡片尺寸：卡片是缩放后的
+// 屏上呈现，放不下就退回徽标，不参与物理间距。这样同一套布局在总览与放大态都稳定，
+// 也不会再出现「按卡片撑开的间距 / 实际只画徽标」的错位（R3：缩放不改布局）。
 func relGeo(m *relModel, vis relVisible) (nodes []relGeoNode, anchorLocal int) {
 	local := make([]int, len(m.nodes))
 	for i := range local {
@@ -473,58 +566,27 @@ func relGeo(m *relModel, vis relVisible) (nodes []relGeoNode, anchorLocal int) {
 	for k, gi := range vis.nodes {
 		local[gi] = k
 	}
+	parentOf := make(map[int]int, len(vis.edges))
+	for _, e := range vis.edges {
+		parentOf[e[1]] = e[0]
+	}
 	nodes = make([]relGeoNode, len(vis.nodes))
 	anchorLocal = -1
 	for k, gi := range vis.nodes {
 		p := -1
-		if gp := m.nodes[gi].parent; gp >= 0 {
+		if gp, ok := parentOf[gi]; ok {
 			p = local[gp]
+		} else if gp := m.nodes[gi].parent; gp >= 0 {
+			p = local[gp] // 非折叠且边缺失时沿用原始父（预算兜底路径）
 		}
 		r := m.nodes[gi].weight * relNodeBaseDp / 2 // 徽标半径（= 节点半径，dp）
-		// 半宽 = 卡片半宽的**精确**值（徽标半 + 左右内边距 + 间距 + 标签区半宽），
-		// 与 relmap_frame 的 nodeCardBox 同规则——少算内边距会让邻卡压掉最后一个字。
 		nodes[k] = relGeoNode{
 			Parent: p, Level: m.nodes[gi].level, Weight: m.nodes[gi].weight,
-			HalfW: r + 2*relCardPadDp + relCardGapDp + relLabelMaxDp/2,
-			HalfH: relCardHalfH(m, gi),
+			HalfW: r, HalfH: r,
 		}
 		if gi == m.anchor {
 			anchorLocal = k
 		}
 	}
 	return nodes, anchorLocal
-}
-
-// relCardHalfH 节点卡半高（世界 dp）= max(徽标半径, 标签块半高) + 上下内边距。
-// 标签块按最坏缩放估（relLabelBlockWorst）；无摘要时退化为徽标 + 内边距。
-// 标签文案 = 摘要原文（无 Role 前缀，见 relLabelText），故只估这一种文本。
-func relCardHalfH(m *relModel, gi int) float64 {
-	nd := m.nodes[gi]
-	half := nd.weight * relNodeBaseDp / 2
-	if _, h, _ := relLabelBlockWorst(nd.snippet); h/2 > half {
-		half = h / 2
-	}
-	return half + relCardPadV
-}
-
-// relLabelBlockWorst 标签文本块的世界尺寸**上界**（dp）：宽 = 估宽（封顶
-// relLabelMaxDp）、高 = 行数 × relLabelLineHDp。行数按最坏缩放规则的字宽
-// （relLabelEmDp，= zoom 下限处 1em 的世界宽度）估 ⇒ 上界。绘制侧
-// （relGraph.labelBlock）按当前缩放给出精确值，恒不超过本上界。
-func relLabelBlockWorst(txt string) (w, h float64, lines int) {
-	if txt == "" {
-		return 0, 0, 0
-	}
-	est := relEstTextW(txt, relLabelEmDp)
-	lines = int(math.Ceil(est / relLabelMaxDp))
-	if lines < 1 {
-		lines = 1
-	}
-	if lines > relLabelLines {
-		lines = relLabelLines
-	}
-	if est > relLabelMaxDp {
-		est = relLabelMaxDp
-	}
-	return est, float64(lines) * relLabelLineHDp, lines
 }

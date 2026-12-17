@@ -30,6 +30,15 @@ func (g *relGraph) isRoot(li int) bool {
 	return g.nodeRole(li) == conversation.RoleRoot
 }
 
+// isInjectGroup 本地索引 li 是否为折叠后的注入组（显示为「注入 ×N」）。
+func (g *relGraph) isInjectGroup(li int) bool {
+	if g.model == nil || li < 0 || li >= len(g.vis.nodes) {
+		return false
+	}
+	_, ok := g.vis.groups[g.vis.nodes[li]]
+	return ok
+}
+
 // nodeRole 本地索引 li 的节点角色；模型未就绪/越界 = ""（零值，不等于任何角色）。
 func (g *relGraph) nodeRole(li int) conversation.Role {
 	if g.model == nil || li < 0 || li >= len(g.vis.nodes) {
@@ -42,6 +51,10 @@ func (g *relGraph) nodeRole(li int) conversation.Role {
 // 不弹窗）；其余节点 = 开消息查看/编辑遮罩（D139）。根没有消息内容可查看，复制根节点的 ID
 // 才有意义（根节点 ID 即会话 ID，D19）。
 func (g *relGraph) activateNode(gtx layout.Context, u *UI, st *historyState, li int) {
+	if g.isInjectGroup(li) {
+		st.expandInjectGroup(g.model.nodes[g.vis.nodes[li]].id)
+		return
+	}
 	if g.isRoot(li) {
 		g.copyNodeID(gtx, st, li, i18n.T("ui.relmap.toast.copied_session"))
 		return
@@ -85,7 +98,7 @@ func (g *relGraph) gotoNode(u *UI, st *historyState, li int) {
 // 会话根不弹菜单（2026-10-25 用户批注：根整份菜单删掉；武装阶段已拦，这里是纵深防御——
 // 将来命中链/抬起判定有变动也不会复发）。
 func (g *relGraph) openNodeMenu(u *UI, li int) {
-	if g.isRoot(li) {
+	if g.isRoot(li) || g.isInjectGroup(li) {
 		return
 	}
 	ctx := g.nodeMenuCtx(u, li)
