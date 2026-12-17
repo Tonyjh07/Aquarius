@@ -104,6 +104,12 @@ func (m *Manager) Settle(ctx context.Context, id port.JobID) error {
 	return nil
 }
 
+// dropLedger 纯前台任务已交付并清理痕迹时抹掉台账条目：不必等报告送达，结果已经交给
+// 等待方。未知任务静默；写失败只记日志（下次启动多报一条残留，不影响任务本身）。
+func (m *Manager) dropLedger(id port.JobID) {
+	_ = m.Settle(context.Background(), id)
+}
+
 // updateLedger 读-改-写整份台账（进程内串行；跨进程只有启动对账会读，且读即清）。
 func (m *Manager) updateLedger(edit func(*ledgerDoc)) error {
 	m.ledgerMu.Lock()

@@ -1,7 +1,6 @@
 package jobproc
 
 import (
-	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -90,25 +89,5 @@ func TestDecodeUTF8CodePageLeavesBytes(t *testing.T) {
 	t.Parallel()
 	if got := decodeWithCodePage("a\xffb", 65001); got != "a\xffb" {
 		t.Fatalf("got % x, want 原样", got)
-	}
-}
-
-// TestCapBufferStringDecodes Run 的字节→文本出口按 D41 解码，截断标注附在解码之后。
-func TestCapBufferStringDecodes(t *testing.T) {
-	// 固定代码页：这个用例断的是「出口真的解码」，不是「本机是哪张表」。
-	defer func(old func() uint32) { consoleCP = old }(consoleCP)
-	consoleCP = func() uint32 { return 936 }
-	b := &capBuffer{max: 8}
-	b.Write([]byte("\xd6\xd0\xce\xc4")) // 4 字节 GBK 中文
-	b.Write([]byte(strings.Repeat("x", 64)))
-	got := b.String()
-	if !strings.Contains(got, "中文") {
-		t.Fatalf("未解码: %q", got)
-	}
-	if !strings.Contains(got, "output exceeded the capture cap") {
-		t.Fatalf("缺截断标注: %q", got)
-	}
-	if !utf8.ValidString(got) {
-		t.Fatalf("非法 UTF-8: % x", got)
 	}
 }

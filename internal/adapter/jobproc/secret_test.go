@@ -188,18 +188,25 @@ func TestStartMissingSecretNoLog(t *testing.T) {
 	}
 }
 
-// TestRunSubstitutesValue 同步通道也走同一份解析：子进程拿到的是真值。
-func TestRunSubstitutesValue(t *testing.T) {
+// TestStartSubstitutesValue 统一 Start 路径也走同一份解析：子进程拿到的是真值。
+func TestStartSubstitutesValue(t *testing.T) {
 	m, err := New(t.TempDir(), Options{Secrets: fakeSecrets{"K": "sk-1"}})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	defer m.Close()
-	res, err := m.Run(context.Background(), helperSpec(t, t.TempDir(), "echo", "got", "@@secret:K@@"))
+	job, err := m.Start(context.Background(), helperSpec(t, t.TempDir(), "echo", "got", "@@secret:K@@"))
 	if err != nil {
-		t.Fatalf("run: %v", err)
+		t.Fatalf("start: %v", err)
 	}
-	if !strings.Contains(res.Output, "got sk-1") {
-		t.Fatalf("输出 = %q, want 真值", res.Output)
+	if _, err := m.Wait(context.Background(), job.ID); err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	logs, err := m.Logs(context.Background(), job.ID, 0)
+	if err != nil {
+		t.Fatalf("logs: %v", err)
+	}
+	if !strings.Contains(logs, "got sk-1") {
+		t.Fatalf("输出 = %q, want 真值", logs)
 	}
 }

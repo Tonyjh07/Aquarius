@@ -3,10 +3,12 @@ package toolbuiltin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
@@ -19,20 +21,31 @@ import (
 // 通常不再二次截断；用户调小限额时由 Runner 兜底。
 const maxTermOut = 16000
 
+// defaultTermWait limits.tool_timeout_sec 缺省时的等待上限（与配置缺省 60s 一致）。
+const defaultTermWait = 60 * time.Second
+
 // termExec 终端命令同步执行。执行类工具：不实现 FileTarget，
 // 按工具列判定（D22 两列分工：Risk=Confirm，仅 full-access 免确认）。
 type termExec struct {
-	jobs    port.JobRunner
-	secrets port.ModelSecrets
+	jobs      port.JobManager
+	secrets   port.ModelSecrets
+	waitLimit time.Duration
 }
 
-var _ port.Tool = (*termExec)(nil)
+var (
+	_ port.Tool        = (*termExec)(nil)
+	_ port.Interactive = (*termExec)(nil)
+)
+
+// Interactive 等待上限自己管（到点转身落后台并回运行回执），不吃 Runner 缺省超时。
+func (t *termExec) Interactive() bool { return true }
 
 func (t *termExec) Spec() tool.Spec {
 	return tool.Spec{
 		Name: "term_exec",
-		Description: "Run a terminal command line synchronously (timeout is governed by the run limits; output is truncated head-and-tail " +
-			"and transcoded to UTF-8, so there is no need to switch the console code page with chcp). " +
+		Description: "Run a terminal command line synchronously. It waits up to the per-call tool time limit; " +
+			"if the command is still running when the limit is reached, the task is moved to the background and the running receipt with its task ID is returned (use job_wait to collect it later). " +
+			"Output is truncated head-and-tail and transcoded to UTF-8, so there is no need to switch the console code page with chcp. " +
 			"Windows runs via cmd /c, others via sh -c; a non-zero exit is treated as failure and brings back the output. " +
 			"To use a stored secret, either write @@secret:NAME@@ where the value should go or name it in env. " +
 			"The command keeps the placeholder and env keeps secret:NAME, so neither the stored value nor the transcript reveals it; " +
@@ -99,15 +112,101 @@ func (t *termExec) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 	}
 	// 模型给出的是完整命令行字符串：包一层平台 shell 执行（不做分词，
 	// 引号/管道/重定向语义交给 shell，用户经 Confirmer 逐次过目）。
-	res, err := jobs.Run(ctx, spec)
+	job, err := jobs.Start(ctx, spec)
 	if err != nil {
-		return tool.Result{}, err // ctx 取消等装配级错误由 Runner 归类上抛
+		if ctx.Err() != nil {
+			return tool.Result{}, ctx.Err()
+		}
+		return tool.Result{}, fmt.Errorf("start: %w", err) // 启动失败/引用用不了：模型可纠正或点名的错误
 	}
-	if res.CallID == "" {
-		res.CallID = call.ID
+	limit := t.waitLimit
+	if limit <= 0 {
+		limit = defaultTermWait
 	}
-	res.Output = trimHeadTail(res.Output, maxTermOut)
+	// 同步只是「有等待方挂着」：等上限到点由挂接层解除挂接并转曾脱附，任务不杀。
+	wctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	j, err := jobs.Wait(wctx, job.ID)
+	if err != nil {
+		switch {
+		case errors.Is(err, port.ErrJobDetached):
+			// 等待上限到点或界面解除挂接：任务已落后台，回带任务 ID 的运行回执。
+			return termRunningResult(call.ID, j, limit), nil
+		case ctx.Err() != nil:
+			return tool.Result{}, ctx.Err() // 本轮中止（结果随取消不回填；挂接层已处理任务去留）
+		case errors.Is(wctx.Err(), context.DeadlineExceeded):
+			// 未套挂接装饰器（测试/重放）：自己标曾脱附、不杀进程，回运行回执。
+			bg := context.Background()
+			_ = jobs.Detach(bg, job.ID)
+			snap, serr := jobs.Status(bg, job.ID)
+			if serr != nil {
+				return tool.Result{}, fmt.Errorf("wait for task: %w", serr)
+			}
+			if snap.Status == port.JobRunning {
+				return termRunningResult(call.ID, snap, limit), nil
+			}
+			j = snap // 到点瞬间刚好结束：按终态回填
+		default:
+			return tool.Result{}, fmt.Errorf("wait for task: %w", err)
+		}
+	}
+	res := termResult(ctx, jobs, j, call.ID)
+	// 输出已从日志读出（结果交付）：纯前台任务痕迹此时清理；曾脱附的由任务管理器保留。
+	_ = jobs.Forget(context.Background(), job.ID)
 	return res, nil
+}
+
+// termRunningResult 等待到上限、任务转入后台后的运行回执（带任务 ID，供 job_wait 收回）。
+func termRunningResult(callID tool.CallID, j port.Job, limit time.Duration) tool.Result {
+	secs := int(limit / time.Second)
+	if secs < 1 {
+		secs = 1
+	}
+	return tool.Result{
+		CallID: callID,
+		OK:     true,
+		Output: fmt.Sprintf("task %s is still running after waiting %ds; it was detached to the background and will be reported when it finishes (job_status/job_logs remain available)",
+			j.ID, secs),
+	}
+}
+
+// termResult 终态回执：命令输出（去掉日志记账行后保头尾截断），失败附退出码。
+func termResult(ctx context.Context, mgr port.JobReader, j port.Job, callID tool.CallID) tool.Result {
+	res := tool.Result{CallID: callID}
+	logs, lerr := mgr.Logs(ctx, j.ID, 0)
+	if lerr == nil {
+		res.Output = termOutput(logs, j)
+	} else {
+		res.Output = "log unavailable: " + lerr.Error()
+	}
+	switch {
+	case j.Status == port.JobDone:
+		res.OK = true
+	case j.ExitCode != 0:
+		res.Err = fmt.Sprintf("exit code %d", j.ExitCode)
+	default:
+		res.Err = fmt.Sprintf("task ended: %s", j.Status)
+	}
+	return res
+}
+
+// termOutput 从任务日志里取命令输出：去掉首行命令头与末尾退出标记（日志自身的记账
+// 行，不是命令输出），再按保头尾截断到 maxTermOut。
+func termOutput(logs string, j port.Job) string {
+	rest, ok := strings.CutPrefix(logs, "$ ")
+	if !ok {
+		return trimHeadTail(logs, maxTermOut)
+	}
+	if i := strings.IndexByte(rest, '\n'); i >= 0 {
+		logs = rest[i+1:]
+	} else {
+		logs = ""
+	}
+	marker := fmt.Sprintf("[exit code=%d status=%s]", j.ExitCode, j.Status)
+	if i := strings.LastIndex(logs, marker); i >= 0 && strings.TrimSpace(logs[i+len(marker):]) == "" {
+		logs = strings.TrimRight(logs[:i], "\r\n")
+	}
+	return trimHeadTail(logs, maxTermOut)
 }
 
 // getter 模型侧取值。nil 库 = 取值一律失败（工具照样可用，只是引用用不了）。

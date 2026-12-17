@@ -3,6 +3,7 @@ package toolbuiltin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -81,11 +82,12 @@ func (t *jobStart) Execute(ctx context.Context, call tool.Call) (tool.Result, er
 		return tool.Result{}, fmt.Errorf("workdir must be an absolute path (defaults to the home directory), got %q", a.WorkDir)
 	}
 	job, err := jobs.Start(ctx, port.JobSpec{
-		Command: a.Command,
-		Args:    a.Args,
-		Env:     a.Env, // 值是 secret:NAME 时由任务管理器取值（命令与台账里只有占位符）
-		WorkDir: wd,    // 用校验过的 trim 值（审查修复：尾空格的路径校验通过却启动失败）
-		Timeout: time.Duration(a.TimeoutSec) * time.Second,
+		Command:  a.Command,
+		Args:     a.Args,
+		Env:      a.Env, // 值是 secret:NAME 时由任务管理器取值（命令与台账里只有占位符）
+		WorkDir:  wd,    // 用校验过的 trim 值（审查修复：尾空格的路径校验通过却启动失败）
+		Timeout:  time.Duration(a.TimeoutSec) * time.Second,
+		Detached: true, // 启动即脱附：没有前台等待方，终态由 watcher 交付
 	})
 	if err != nil {
 		return tool.Result{}, fmt.Errorf("start task: %w", err)
@@ -351,9 +353,16 @@ func (t *jobKill) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	return okResult("killed " + string(id)), nil
 }
 
+// jobWaiter job_wait 的端口面：等终态、读日志，并在交付后清理纯前台任务的痕迹
+// （曾脱附的由实现自行保留）。
+type jobWaiter interface {
+	port.JobReader
+	port.JobForgetter
+}
+
 // jobWait 等后台任务收尾（Safe）：跑编译/测试这类确定会结束的任务时，直接在这一轮
 // 拿结果，不必等下一轮的报告（D189）。不传 timeout_sec = 一直等到结束（用户可中断）。
-type jobWait struct{ jobs port.JobReader }
+type jobWait struct{ jobs jobWaiter }
 
 func (t *jobWait) Spec() tool.Spec {
 	return tool.Spec{
@@ -419,9 +428,13 @@ func (t *jobWait) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	}
 	j, err := mgr.Wait(wctx, id)
 	if err != nil {
-		// 父 ctx 取消是装配级错误，照常上抛；自己等超时只回填"还在跑"。
+		// 父 ctx 取消是装配级错误，照常上抛；自己等超时/被解除挂接只回填"还在跑"。
 		if ctx.Err() != nil {
 			return tool.Result{}, ctx.Err()
+		}
+		if errors.Is(err, port.ErrJobDetached) {
+			return okResult(fmt.Sprintf("task %s is still running; it was detached to the background and will be reported when it finishes "+
+				"(job_status/job_logs remain available)", id)), nil
 		}
 		if wctx.Err() != nil {
 			return okResult(fmt.Sprintf("task %s is still running after waiting %ds; it will be reported when it finishes "+
@@ -429,7 +442,10 @@ func (t *jobWait) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 		}
 		return tool.Result{}, fmt.Errorf("wait for task: %w", err)
 	}
-	return okResult(jobWaitText(ctx, mgr, j)), nil
+	out := jobWaitText(ctx, mgr, j)
+	// 结果已拼好（日志已读完）：纯前台任务痕迹此时清理；曾脱附的由任务管理器保留。
+	_ = mgr.Forget(context.Background(), id)
+	return okResult(out), nil
 }
 
 // jobWaitText 终态回执：状态行 + 日志尾部（与 watcher 报告同一份规则，只是走工具

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -27,6 +26,9 @@ type waitJobs struct {
 	// killFinishes Kill 先把任务送进终态再返回（模拟进程被杀与 Wait 返回挨在一起）。
 	killFinishes bool
 	waitErr      error
+	killed       []port.JobID
+	detached     []port.JobID
+	forgot       []port.JobID
 	// entered 每次有调用方进到 Wait 的阻塞点就发一个信号：测试靠它判断
 	// 「还有谁在等」，否则「谁先拿到终态」只能靠调度，断言会时对时错。
 	entered chan struct{}
@@ -78,8 +80,31 @@ func (m *waitJobs) Start(_ context.Context, _ port.JobSpec) (port.Job, error) {
 	return j, nil
 }
 
-func (m *waitJobs) Run(context.Context, port.JobSpec) (tool.Result, error) {
-	return tool.Result{}, errors.New("waitJobs: Run 未脚本化")
+func (m *waitJobs) Detach(_ context.Context, id port.JobID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j, ok := m.jobs[id]
+	if !ok {
+		return errors.New("waitJobs: 没有任务")
+	}
+	if j.Status != port.JobRunning {
+		return errors.New("waitJobs: 任务已结束")
+	}
+	j.Detached = true
+	m.jobs[id] = j
+	m.detached = append(m.detached, id)
+	return nil
+}
+
+func (m *waitJobs) Forget(_ context.Context, id port.JobID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.forgot = append(m.forgot, id)
+	if j, ok := m.jobs[id]; ok && !j.Detached && j.Status != port.JobRunning {
+		delete(m.jobs, id)
+		delete(m.logs, id)
+	}
+	return nil
 }
 
 func (m *waitJobs) List(context.Context) ([]port.Job, error) {
@@ -114,6 +139,9 @@ func (m *waitJobs) Logs(_ context.Context, id port.JobID, tail int) (string, err
 }
 
 func (m *waitJobs) Kill(_ context.Context, id port.JobID) error {
+	m.mu.Lock()
+	m.killed = append(m.killed, id)
+	m.mu.Unlock()
 	if m.killErr != nil {
 		return m.killErr
 	}
@@ -511,6 +539,13 @@ func TestWatchingJobsWaitClaims(t *testing.T) {
 	if res.job.Status != port.JobDone {
 		t.Fatalf("status = %v", res.job.Status)
 	}
+	// 纯前台痕迹由消费结果的一方读完日志后经 Forget 清理，挂接层不提前删。
+	jobs.mu.Lock()
+	forgot := append([]port.JobID(nil), jobs.forgot...)
+	jobs.mu.Unlock()
+	if len(forgot) != 0 {
+		t.Fatalf("挂接层不该提前清理任务痕迹: forgot = %v", forgot)
+	}
 	select {
 	case in := <-inj.ch:
 		t.Fatalf("前台已领走结果，不该再注入: %+v", in)
@@ -534,8 +569,183 @@ func TestWatchingJobsWaitReleasesOnTimeout(t *testing.T) {
 	}
 	wctx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
 	defer cancel()
-	if _, err := j.Wait(wctx, job.ID); err == nil {
-		t.Fatal("超时应返回错误")
+	got, err := j.Wait(wctx, job.ID)
+	if !errors.Is(err, port.ErrJobDetached) {
+		t.Fatalf("超时应返回解除挂接: %v", err)
+	}
+	if got.Status != port.JobRunning || !got.Detached {
+		t.Fatalf("到点应回带运行快照并标曾脱附: %+v", got)
+	}
+	jobs.mu.Lock()
+	killed := append([]port.JobID(nil), jobs.killed...)
+	detached := append([]port.JobID(nil), jobs.detached...)
+	jobs.mu.Unlock()
+	if len(killed) != 0 {
+		t.Fatalf("到点只解除挂接、不该杀进程: killed = %v", killed)
+	}
+	if len(detached) != 1 || detached[0] != job.ID {
+		t.Fatalf("到点应把任务标曾脱附: detached = %v", detached)
+	}
+	jobs.finish(port.Job{ID: job.ID, Status: port.JobDone, StartedAt: time.Now(), EndedAt: time.Now()})
+	if in := waitInjection(t, inj.ch); !strings.Contains(in.Parts[0].Text, "status done") {
+		t.Fatalf("报告 = %q", in.Parts[0].Text)
+	}
+}
+
+// TestWatchingJobsDetachWakesWait 界面「转后台」：解除挂接并唤醒阻塞中的 Wait
+// 以运行快照 + ErrJobDetached 返回；任务不杀，终态仍由 watcher 交付。
+func TestWatchingJobsDetachWakesWait(t *testing.T) {
+	jobs := newWaitJobs()
+	jobs.startJob = port.Job{ID: "j1", Status: port.JobRunning}
+	inj := newCaptureInjector()
+	w := NewJobWatcher(JobWatcherOptions{Jobs: jobs, Injector: func() port.Injector { return inj }})
+	defer w.Close()
+	j := NewWatchingJobs(jobs, w)
+
+	ctx := port.WithSessionID(context.Background(), "c1")
+	job, err := j.Start(ctx, port.JobSpec{Command: "srv"})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	type waited struct {
+		job port.Job
+		err error
+	}
+	gotc := make(chan waited, 1)
+	go func() {
+		got, err := j.Wait(ctx, job.ID)
+		gotc <- waited{job: got, err: err}
+	}()
+	// 两路 Wait：watcher 与前台等待方。
+	for i := 0; i < 2; i++ {
+		select {
+		case <-jobs.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("第 %d 路 Wait 没进到阻塞点", i+1)
+		}
+	}
+	if err := j.Detach(context.Background(), job.ID); err != nil {
+		t.Fatalf("Detach: %v", err)
+	}
+	select {
+	case res := <-gotc:
+		if !errors.Is(res.err, port.ErrJobDetached) {
+			t.Fatalf("Wait err = %v, want ErrJobDetached", res.err)
+		}
+		if res.job.Status != port.JobRunning || !res.job.Detached {
+			t.Fatalf("Wait job = %+v, want running+detached", res.job)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Detach 没唤醒阻塞中的 Wait")
+	}
+	jobs.mu.Lock()
+	killed := append([]port.JobID(nil), jobs.killed...)
+	jobs.mu.Unlock()
+	if len(killed) != 0 {
+		t.Fatalf("转后台不该杀进程: killed = %v", killed)
+	}
+	jobs.finish(port.Job{ID: job.ID, Status: port.JobDone, StartedAt: time.Now(), EndedAt: time.Now()})
+	if in := waitInjection(t, inj.ch); !strings.Contains(in.Parts[0].Text, "status done") {
+		t.Fatalf("报告 = %q", in.Parts[0].Text)
+	}
+}
+
+// TestWatchingJobsWaitCancelKillsAttached 本轮被中止（父 ctx 取消）：终止仍附着的前台
+// 任务、清理痕迹，不再注入完成报告。
+func TestWatchingJobsWaitCancelKillsAttached(t *testing.T) {
+	jobs := newWaitJobs()
+	jobs.startJob = port.Job{ID: "j1", Status: port.JobRunning}
+	inj := newCaptureInjector()
+	w := NewJobWatcher(JobWatcherOptions{Jobs: jobs, Injector: func() port.Injector { return inj }})
+	defer w.Close()
+	j := NewWatchingJobs(jobs, w)
+
+	ctx, cancel := context.WithCancel(port.WithSessionID(context.Background(), "c1"))
+	job, err := j.Start(ctx, port.JobSpec{Command: "srv"})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	errc := make(chan error, 1)
+	go func() {
+		_, err := j.Wait(ctx, job.ID)
+		errc <- err
+	}()
+	for i := 0; i < 2; i++ {
+		select {
+		case <-jobs.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("第 %d 路 Wait 没进到阻塞点", i+1)
+		}
+	}
+	cancel()
+	select {
+	case err := <-errc:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait err = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("取消没唤醒 Wait")
+	}
+	jobs.mu.Lock()
+	killed := append([]port.JobID(nil), jobs.killed...)
+	forgot := append([]port.JobID(nil), jobs.forgot...)
+	jobs.mu.Unlock()
+	if len(killed) != 1 || killed[0] != job.ID {
+		t.Fatalf("取消应终止仍附着的前台任务: killed = %v", killed)
+	}
+	if len(forgot) != 1 || forgot[0] != job.ID {
+		t.Fatalf("取消终止后应清理纯前台痕迹: forgot = %v", forgot)
+	}
+	// 杀掉收尾后也不该再注入报告。
+	jobs.finish(port.Job{ID: job.ID, Status: port.JobKilled, StartedAt: time.Now(), EndedAt: time.Now()})
+	select {
+	case in := <-inj.ch:
+		t.Fatalf("本轮取消后不该再注入: %+v", in)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// TestWatchingJobsWaitCancelKeepsDetached 已脱附的任务不随本轮取消终止：归还归属，
+// 留在后台跑完并由 watcher 汇报。
+func TestWatchingJobsWaitCancelKeepsDetached(t *testing.T) {
+	jobs := newWaitJobs()
+	jobs.startJob = port.Job{ID: "j1", Status: port.JobRunning, Detached: true}
+	inj := newCaptureInjector()
+	w := NewJobWatcher(JobWatcherOptions{Jobs: jobs, Injector: func() port.Injector { return inj }})
+	defer w.Close()
+	j := NewWatchingJobs(jobs, w)
+
+	ctx, cancel := context.WithCancel(port.WithSessionID(context.Background(), "c1"))
+	job, err := j.Start(ctx, port.JobSpec{Command: "srv", Detached: true})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	errc := make(chan error, 1)
+	go func() {
+		_, err := j.Wait(ctx, job.ID)
+		errc <- err
+	}()
+	for i := 0; i < 2; i++ {
+		select {
+		case <-jobs.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("第 %d 路 Wait 没进到阻塞点", i+1)
+		}
+	}
+	cancel()
+	select {
+	case err := <-errc:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait err = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("取消没唤醒 Wait")
+	}
+	jobs.mu.Lock()
+	killed := append([]port.JobID(nil), jobs.killed...)
+	jobs.mu.Unlock()
+	if len(killed) != 0 {
+		t.Fatalf("已脱附任务不该被杀: killed = %v", killed)
 	}
 	jobs.finish(port.Job{ID: job.ID, Status: port.JobDone, StartedAt: time.Now(), EndedAt: time.Now()})
 	if in := waitInjection(t, inj.ch); !strings.Contains(in.Parts[0].Text, "status done") {

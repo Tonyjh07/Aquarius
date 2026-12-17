@@ -723,7 +723,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	if err := w.assembleDelegates(ctx, confirmer); err != nil {
 		return err
 	}
-	// 密钥读面交给任务管理器（SEC-4）：引用在 Start/Run 里解析，spec 本身只留占位符，
+	// 密钥读面交给任务管理器（SEC-4）：引用在 Start 里解析，spec 本身只留占位符，
 	// 台账、日志头与任务列表因此天然只见名字。
 	jobs, err := jobproc.New(filepath.Join(w.profileDir, "jobs"), jobproc.Options{Secrets: w.modelSecrets()})
 	if err != nil {
@@ -815,6 +815,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 			return p, err == nil
 		},
 		Jobs:           w.jobs,
+		ToolTimeout:    toolTimeout,
 		Secrets:        w.modelSecrets(),
 		SecretAdmin:    w.modelSecretAdmin(),
 		SecretAudit:    w.audit,

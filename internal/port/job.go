@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 )
 
 // JobID 后台任务标识。
@@ -24,16 +23,19 @@ const (
 	JobKilled  JobStatus = "killed"
 )
 
-// JobSpec 后台任务启动描述。
+// JobSpec 任务启动描述。
 type JobSpec struct {
 	Command string            `json:"command"`
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
 	WorkDir string            `json:"work_dir,omitempty"` // 进程 cwd（默认家目录），不是"工作区"
 	Timeout time.Duration     `json:"timeout,omitempty"`  // 0 = 不限时
+	// Detached 启动即脱附（job_start / background:true）：从第一刻起就没有前台等待方，
+	// 终态由 watcher 交付；未设则先作为前台任务等调用方挂接。
+	Detached bool `json:"detached,omitempty"`
 }
 
-// Job 后台任务运行时信息。
+// Job 任务运行时信息。
 type Job struct {
 	ID        JobID     `json:"id"`
 	Spec      JobSpec   `json:"spec"`
@@ -42,6 +44,9 @@ type Job struct {
 	ExitCode  int       `json:"exit_code"`
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at"`
+	// Detached 曾脱附：启动即后台，或前台等待期满/被解除挂接后转为后台。纯前台任务
+	// （从未脱附）的结果交付后即清理；脱附过的保留日志、记录与面板条目。
+	Detached bool `json:"detached,omitempty"`
 }
 
 // JobManager 后台任务端口：独立进程 + 日志写入磁盘 ~/.aquarius/jobs/<id>.log；
@@ -52,9 +57,10 @@ type Job struct {
 // 于是「这个工具会不会偷偷改任务」只能靠读实现来确认。
 type JobManager interface {
 	JobStarter
-	JobRunner
 	JobReader
 	JobKiller
+	JobDetacher
+	JobForgetter
 	JobReconciler
 }
 
@@ -88,14 +94,26 @@ type JobReconciler interface {
 	Settle(ctx context.Context, id JobID) error
 }
 
-// JobStarter 后台启动（job_start；watcher 装饰器也要）。
+// JobStarter 启动任务（唯一运行入口：job_start / term_exec / job_run 都从这里起）。
 type JobStarter interface {
 	Start(ctx context.Context, spec JobSpec) (Job, error)
 }
 
-// JobRunner 同步执行（term_exec）：跑完才返回，结果直接回填。
-type JobRunner interface {
-	Run(ctx context.Context, spec JobSpec) (tool.Result, error)
+// ErrJobDetached Wait 的等待方被解除挂接：任务仍在运行，终态改由 watcher 交付。
+// 等待上限到点与界面的「转后台」都走这里，调用方据此回带任务 ID 的 running 回执。
+var ErrJobDetached = errors.New("job detached; still running in background")
+
+// JobDetacher 解除当前等待方的挂接（界面「转后台」）：任务标记为曾脱附并继续运行，
+// 阻塞中的 Wait 立即以运行快照与 ErrJobDetached 返回。已终态或未知任务报错。
+type JobDetacher interface {
+	Detach(ctx context.Context, id JobID) error
+}
+
+// JobForgetter 清理纯前台任务的痕迹（终态结果已交付后）：删记录、日志文件与台账条目。
+// 曾脱附的任务保留（供面板与 job_logs 查）；任务仍在跑时记下待清，进入终态时由收割者清；
+// 未知任务静默。只给「自己等完结果」的工具用。
+type JobForgetter interface {
+	Forget(ctx context.Context, id JobID) error
 }
 
 // JobReader 只读查询：列表、状态、日志、等终态。四个工具与收尾观察者都只该拿这个。

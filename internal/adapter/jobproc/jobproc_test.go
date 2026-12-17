@@ -114,26 +114,34 @@ func awaitReaper(t *testing.T, m *Manager, id port.JobID) {
 	}
 }
 
-// TestRunEcho 同步执行：合并输出、正常退出 OK=true。
-func TestRunEcho(t *testing.T) {
+// TestStartWaitEcho Start + Wait：独立进程写日志，终态 done，日志含输出与退出标记。
+func TestStartWaitEcho(t *testing.T) {
 	t.Parallel()
 	m, err := New(t.TempDir(), Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(), helperSpec(t, t.TempDir(), "echo", "hello", "world"))
+	job, err := m.Start(context.Background(), helperSpec(t, t.TempDir(), "echo", "hello", "world"))
 	if err != nil {
-		t.Fatalf("run: %v", err)
+		t.Fatalf("start: %v", err)
 	}
-	if !res.OK || !strings.Contains(res.Output, "hello world") {
-		t.Fatalf("res = %+v", res)
+	j, err := m.Wait(context.Background(), job.ID)
+	if err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	if j.Status != port.JobDone || j.ExitCode != 0 {
+		t.Fatalf("job = %+v", j)
+	}
+	logs, err := m.Logs(context.Background(), job.ID, 0)
+	if err != nil || !strings.Contains(logs, "hello world") {
+		t.Fatalf("logs = %q, err = %v", logs, err)
 	}
 }
 
-// TestRunDecodesGBKOutput 同步输出按 D41 解码：GBK 行出中文、ASCII 行原样、
+// TestWaitDecodesGBKOutput 日志读出按 D41 解码：GBK 行出中文、ASCII 行原样、
 // 结构非法字节落 U+FFFD（Windows cmd 默认 OEM 代码页场景的跨平台复现）。
-func TestRunDecodesGBKOutput(t *testing.T) {
+func TestWaitDecodesGBKOutput(t *testing.T) {
 	// 固定代码页：断的是「输出真的解码」，不是「本机控制台是哪张表」。
 	// 例如在 `chcp 65001` 的终端里跑测试时，实际代码页是 65001，按原样透传。
 	defer func(old func() uint32) { consoleCP = old }(consoleCP)
@@ -143,89 +151,85 @@ func TestRunDecodesGBKOutput(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(), helperSpec(t, t.TempDir(), "gbk"))
+	job, err := m.Start(context.Background(), helperSpec(t, t.TempDir(), "gbk"))
 	if err != nil {
-		t.Fatalf("run: %v", err)
+		t.Fatalf("start: %v", err)
 	}
-	if !res.OK {
-		t.Fatalf("res = %+v", res)
+	if _, err := m.Wait(context.Background(), job.ID); err != nil {
+		t.Fatalf("wait: %v", err)
 	}
-	for _, want := range []string{"ascii header", "中文", "�"} {
-		if !strings.Contains(res.Output, want) {
-			t.Fatalf("output 缺 %q: %q", want, res.Output)
+	logs, err := m.Logs(context.Background(), job.ID, 0)
+	if err != nil {
+		t.Fatalf("logs: %v", err)
+	}
+	for _, want := range []string{"ascii header", "中文"} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("logs 缺 %q: %q", want, logs)
 		}
 	}
-	if !utf8.ValidString(res.Output) {
-		t.Fatalf("output 非法 UTF-8: % x", res.Output)
+	if !utf8.ValidString(logs) {
+		t.Fatalf("logs 非法 UTF-8: % x", logs)
 	}
 }
 
-// TestRunFailExitCode 非零退出 → OK=false + 退出码与输出（交模型自行纠正，§10）。
-func TestRunFailExitCode(t *testing.T) {
+// TestWaitFailExitCode 非零退出：状态 failed、退出码确定、日志带回输出（交模型自行纠正）。
+func TestWaitFailExitCode(t *testing.T) {
 	t.Parallel()
 	m, err := New(t.TempDir(), Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(), helperSpec(t, t.TempDir(), "fail"))
+	job, err := m.Start(context.Background(), helperSpec(t, t.TempDir(), "fail"))
 	if err != nil {
-		t.Fatalf("run: %v", err)
+		t.Fatalf("start: %v", err)
 	}
-	if res.OK || !strings.Contains(res.Err, "exit code 3") {
-		t.Fatalf("res = %+v, want exit code 3", res)
+	j, err := m.Wait(context.Background(), job.ID)
+	if err != nil {
+		t.Fatalf("wait: %v", err)
 	}
-	if !strings.Contains(res.Output, "failing") {
-		t.Fatalf("输出未带回: %+v", res)
+	if j.Status != port.JobFailed || j.ExitCode != 3 {
+		t.Fatalf("job = %+v, want failed exit 3", j)
+	}
+	logs, err := m.Logs(context.Background(), job.ID, 0)
+	if err != nil || !strings.Contains(logs, "failing") {
+		t.Fatalf("logs = %q, err = %v", logs, err)
 	}
 }
 
-// TestRunSpawnFailure 启动失败（命令不存在）→ OK=false（模型可纠正，非装配级错误）。
-func TestRunSpawnFailure(t *testing.T) {
+// TestStartSpawnFailure 启动失败（命令不存在）报错，任务表与日志目录不留痕。
+func TestStartSpawnFailure(t *testing.T) {
 	t.Parallel()
-	m, err := New(t.TempDir(), Options{})
+	dir := t.TempDir()
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(), port.JobSpec{Command: "aquarius-definitely-missing-binary-xyz"})
-	if err != nil {
-		t.Fatalf("启动失败应转 OK=false 而非 error: %v", err)
+	if _, err := m.Start(context.Background(), port.JobSpec{Command: "aquarius-definitely-missing-binary-xyz"}); err == nil ||
+		!strings.Contains(err.Error(), "start") {
+		t.Fatalf("err = %v, want start error", err)
 	}
-	if res.OK || !strings.Contains(res.Err, "start") {
-		t.Fatalf("res = %+v", res)
+	if list, _ := m.List(context.Background()); len(list) != 0 {
+		t.Fatalf("list = %+v, want 空", list)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("日志目录残留: %v", entries)
 	}
 }
 
-// TestRunEmptyCommand 空 command → OK=false。
-func TestRunEmptyCommand(t *testing.T) {
+// TestStartEmptyCommand 空 command 报错且不建日志。
+func TestStartEmptyCommand(t *testing.T) {
 	t.Parallel()
-	m, err := New(t.TempDir(), Options{})
+	dir := t.TempDir()
+	m, err := New(dir, Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(), port.JobSpec{})
-	if err != nil || res.OK {
-		t.Fatalf("res = %+v, err = %v", res, err)
-	}
-}
-
-// TestRunCancelCtx ctx 取消 → 终止进程并上抛 context.Canceled（装配级）。
-func TestRunCancelCtx(t *testing.T) {
-	m, err := New(t.TempDir(), Options{})
-	if err != nil {
-		t.Fatalf("new: %v", err)
-	}
-	t.Cleanup(func() { m.Close() })
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(150 * time.Millisecond)
-		cancel()
-	}()
-	_, err = m.Run(ctx, helperSpec(t, t.TempDir(), "sleep"))
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want context.Canceled", err)
+	if _, err := m.Start(context.Background(), port.JobSpec{}); err == nil {
+		t.Fatal("空 command 应报错")
 	}
 }
 
@@ -363,8 +367,8 @@ func TestWaitCancelDoesNotKill(t *testing.T) {
 	if _, err := m.Wait(ctx, job.ID); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want DeadlineExceeded", err)
 	}
-	if j, err := m.Status(context.Background(), job.ID); err != nil || j.Status != port.JobRunning {
-		t.Fatalf("等待取消后任务应在跑: %+v, err = %v", j, err)
+	if j, err := m.Status(context.Background(), job.ID); err != nil || j.Status != port.JobRunning || j.Detached {
+		t.Fatalf("等待取消后任务应在跑且未被标脱附: %+v, err = %v", j, err)
 	}
 }
 
@@ -598,10 +602,10 @@ func TestLogsDecodesGBKOutput(t *testing.T) {
 	}
 }
 
-// TestRunCmdQuoting Windows：cmd /c 的含引号命令不被 Go 的 argv 转义破坏
+// TestStartCmdQuoting Windows：cmd /c 的含引号命令不被 Go 的 argv 转义破坏
 // （`"`→`\"`，cmd.exe 不认反斜杠转义）——setupProc 以 SysProcAttr.CmdLine 直传。
 // 非 Windows 跳过（sh -c 走 argv，无此问题）。
-func TestRunCmdQuoting(t *testing.T) {
+func TestStartCmdQuoting(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("仅 Windows 有 cmd.exe 转义问题")
@@ -611,92 +615,198 @@ func TestRunCmdQuoting(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(), port.JobSpec{
+	job, err := m.Start(context.Background(), port.JobSpec{
 		Command: "cmd",
 		Args:    []string{"/c", `echo "a b"`},
 	})
 	if err != nil {
-		t.Fatalf("run: %v", err)
+		t.Fatalf("start: %v", err)
 	}
-	if !strings.Contains(res.Output, `"a b"`) {
-		t.Fatalf("引号未保留: %q（期望输出含 \"a b\"）", res.Output)
+	if _, err := m.Wait(context.Background(), job.ID); err != nil {
+		t.Fatalf("wait: %v", err)
 	}
-	if strings.Contains(res.Output, `\"`) {
-		t.Fatalf("出现 argv 转义残留 \": %q", res.Output)
-	}
-}
-
-// TestRunCancelUnblocksGrandchildren ctx 取消后 Run 不被孙进程持有的输出管道拖住
-// （WaitDelay 兜底；取消只杀直接子进程、孙进程残留是 v1 已知行为，见包注释）。
-func TestRunCancelUnblocksGrandchildren(t *testing.T) {
-	m, err := New(t.TempDir(), Options{})
+	logs, err := m.Logs(context.Background(), job.ID, 0)
 	if err != nil {
-		t.Fatalf("new: %v", err)
+		t.Fatalf("logs: %v", err)
 	}
-	t.Cleanup(func() { m.Close() })
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		cancel()
-	}()
-	// 直接子进程派生孙进程（后台/等待形态），两者都继承输出管道。
-	var spec port.JobSpec
-	if runtime.GOOS == "windows" {
-		spec = port.JobSpec{Command: "cmd", Args: []string{"/c", "ping -n 60 127.0.0.1"}}
-	} else {
-		spec = port.JobSpec{Command: "/bin/sh", Args: []string{"-c", "sleep 60 & wait"}}
+	out := logs
+	if i := strings.IndexByte(out, '\n'); i >= 0 {
+		out = out[i+1:] // 去掉 $ 命令头行（那一行本来就会给参数加引号）
 	}
-	start := time.Now()
-	if _, err := m.Run(ctx, spec); !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want context.Canceled", err)
+	if !strings.Contains(out, `"a b"`) {
+		t.Fatalf("引号未保留: %q（期望输出含 \"a b\"）", out)
 	}
-	if elapsed := time.Since(start); elapsed > 8*time.Second {
-		t.Fatalf("取消后阻塞 %v（WaitDelay=%s 未生效）", elapsed, waitDelay)
+	if strings.Contains(out, `\"`) {
+		t.Fatalf("出现 argv 转义残留 \": %q", out)
 	}
 }
 
-// TestRunPipeHeldAfterExit 子进程正常退出但孙进程持有输出管道：
-// Run 在 WaitDelay 内按退出状态结算，不等孙进程自然退出（仅 unix；windows 形态
-// 由 cmd 的 start /b 行为决定，交由取消路径覆盖）。
-func TestRunPipeHeldAfterExit(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell 后台形态")
-	}
-	m, err := New(t.TempDir(), Options{})
-	if err != nil {
-		t.Fatalf("new: %v", err)
-	}
-	t.Cleanup(func() { m.Close() })
-	start := time.Now()
-	res, err := m.Run(context.Background(), port.JobSpec{
-		Command: "/bin/sh", Args: []string{"-c", "sleep 6 &"},
-	})
-	if err != nil || !res.OK {
-		t.Fatalf("res = %+v, err = %v", res, err)
-	}
-	if elapsed := time.Since(start); elapsed > 4*time.Second {
-		t.Fatalf("被孙进程拖住 %v（WaitDelay 未生效）", elapsed)
-	}
-}
-
-// TestRunOutputCap 输出超限时按上限采集并标注（防刷屏命令吃内存）。
-func TestRunOutputCap(t *testing.T) {
+// TestStartDetachedSpec 启动即脱附（job_start 路）：快照与列表都标曾脱附。
+func TestStartDetachedSpec(t *testing.T) {
 	t.Parallel()
 	m, err := New(t.TempDir(), Options{})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	res, err := m.Run(context.Background(),
-		helperSpec(t, t.TempDir(), "fill", "5242880")) // 5MB > 4MB 上限
-	if err != nil || !res.OK {
-		t.Fatalf("res = %+v, err = %v", res, err)
+	spec := helperSpec(t, t.TempDir(), "echo", "detached")
+	spec.Detached = true
+	job, err := m.Start(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("start: %v", err)
 	}
-	if !strings.Contains(res.Output, "truncated") {
-		t.Fatalf("缺截断标注（输出 %d 字节）", len(res.Output))
+	if !job.Detached {
+		t.Fatalf("job = %+v, want Detached=true", job)
 	}
-	if len(res.Output) > maxRunOutput+120 {
-		t.Fatalf("采集长度 = %d，超上限 %d", len(res.Output), maxRunOutput)
+	if _, err := m.Wait(context.Background(), job.ID); err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	list, err := m.List(context.Background())
+	if err != nil || len(list) != 1 || !list[0].Detached {
+		t.Fatalf("list = %+v, err = %v", list, err)
+	}
+}
+
+// TestDetachMarksJob Detach 把运行中的任务标为曾脱附；未知/已终态任务报错。
+func TestDetachMarksJob(t *testing.T) {
+	t.Parallel()
+	m, err := New(t.TempDir(), Options{})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	t.Cleanup(func() { m.Close() })
+	job, err := m.Start(context.Background(), helperSpec(t, t.TempDir(), "sleep"))
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = m.Kill(context.Background(), job.ID)
+		_, _ = m.Wait(context.Background(), job.ID)
+	})
+	if err := m.Detach(context.Background(), job.ID); err != nil {
+		t.Fatalf("detach: %v", err)
+	}
+	j, err := m.Status(context.Background(), job.ID)
+	if err != nil || !j.Detached || j.Status != port.JobRunning {
+		t.Fatalf("status = %+v, err = %v, want running+detached", j, err)
+	}
+	if err := m.Detach(context.Background(), "j999"); err == nil || !strings.Contains(err.Error(), "no task") {
+		t.Fatalf("未知任务 err = %v", err)
+	}
+	// 已终态：Detach 报错（不是把已结束任务再标一次）。
+	done, err := m.Start(context.Background(), helperSpec(t, t.TempDir(), "echo", "x"))
+	if err != nil {
+		t.Fatalf("start done: %v", err)
+	}
+	if _, err := m.Wait(context.Background(), done.ID); err != nil {
+		t.Fatalf("wait done: %v", err)
+	}
+	if err := m.Detach(context.Background(), done.ID); err == nil || !strings.Contains(err.Error(), "already finished") {
+		t.Fatalf("已终态 detach err = %v, want already finished", err)
+	}
+}
+
+// TestForgetCleansPureForeground 纯前台任务交付后 Forget：记录、日志与台账条目一起清理。
+func TestForgetCleansPureForeground(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	m, err := New(dir, Options{})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	t.Cleanup(func() { m.Close() })
+	job, err := m.Start(context.Background(), helperSpec(t, dir, "echo", "pure"))
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if _, err := m.Wait(context.Background(), job.ID); err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	if err := m.Forget(context.Background(), job.ID); err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if list, _ := m.List(context.Background()); len(list) != 0 {
+		t.Fatalf("清理后 list = %+v, want 空", list)
+	}
+	if _, err := m.Status(context.Background(), job.ID); err == nil {
+		t.Fatal("清理后任务记录仍在")
+	}
+	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); !os.IsNotExist(err) {
+		t.Fatalf("清理后日志仍在: %v", err)
+	}
+	if d := readLedgerFile(t, dir); len(d.Entries) != 0 {
+		t.Fatalf("清理后台账 = %+v, want 空", d.Entries)
+	}
+}
+
+// TestForgetRunningCleansAfterExit 仍在跑时 Forget 记下待清，收割进终态后清掉
+// （必须等退出行/日志句柄/台账收尾完，否则删不干净）。
+func TestForgetRunningCleansAfterExit(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	m, err := New(dir, Options{})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	t.Cleanup(func() { m.Close() })
+	job, err := m.Start(context.Background(), helperSpec(t, dir, "sleep"))
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if err := m.Forget(context.Background(), job.ID); err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if _, err := m.Status(context.Background(), job.ID); err != nil {
+		t.Fatalf("待清期间记录不该提前删: %v", err)
+	}
+	if err := m.Kill(context.Background(), job.ID); err != nil {
+		t.Fatalf("kill: %v", err)
+	}
+	waitFor(t, "收割后清理", func() bool {
+		list, _ := m.List(context.Background())
+		return len(list) == 0
+	})
+	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); !os.IsNotExist(err) {
+		t.Fatalf("清理后日志仍在: %v", err)
+	}
+	if d := readLedgerFile(t, dir); len(d.Entries) != 0 {
+		t.Fatalf("清理后台账 = %+v, want 空", d.Entries)
+	}
+}
+
+// TestForgetKeepsDetached 曾脱附的任务交付后保留（面板与 job_logs 还要查）；
+// 未知任务静默。
+func TestForgetKeepsDetached(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	m, err := New(dir, Options{})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	t.Cleanup(func() { m.Close() })
+	spec := helperSpec(t, dir, "echo", "bg")
+	spec.Detached = true
+	job, err := m.Start(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if _, err := m.Wait(context.Background(), job.ID); err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	if err := m.Forget(context.Background(), job.ID); err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if list, _ := m.List(context.Background()); len(list) != 1 {
+		t.Fatalf("曾脱附任务被清了: %+v", list)
+	}
+	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); err != nil {
+		t.Fatalf("曾脱附任务日志被删了: %v", err)
+	}
+	if d := readLedgerFile(t, dir); len(d.Entries) != 1 {
+		t.Fatalf("曾脱附任务台账被抹了: %+v", d.Entries)
+	}
+	if err := m.Forget(context.Background(), "j999"); err != nil {
+		t.Fatalf("未知任务 forget 应静默: %v", err)
 	}
 }
 

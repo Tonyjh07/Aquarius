@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -27,6 +28,9 @@ type Deps struct {
 	PathOf PathOf           // 记忆文档名 → 磁盘路径（FileTarget 申报）
 	// Jobs 任务端口（term_exec / job_*）
 	Jobs port.JobManager
+	// ToolTimeout limits.tool_timeout_sec：Runner 对非交互类工具的缺省超时，也是
+	// term_exec 这类自己管理等待的工具的等待上限（front-end 到点落后台、不杀进程）。
+	ToolTimeout time.Duration
 	// Secrets 模型侧的密钥读写面（SEC-3）：命令里的 @@secret:NAME@@ 与 env 的
 	// secret:NAME 都经它取值。nil = 引用一律报「用不了」，工具本身照常可用。
 	Secrets port.ModelSecrets
@@ -88,7 +92,7 @@ func allTools(d Deps) []port.Tool {
 		&fileDelete{sandbox: d.Sandbox},
 		&thinkTool{},
 		&sleepTool{},
-		&termExec{jobs: d.Jobs, secrets: d.Secrets},
+		&termExec{jobs: d.Jobs, secrets: d.Secrets, waitLimit: d.ToolTimeout},
 		&secretPut{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretForget{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretList{secrets: d.Secrets},
@@ -329,6 +333,7 @@ var (
 	_ port.Tool        = (*thinkTool)(nil)
 	_ port.Tool        = (*sleepTool)(nil)
 	_ port.Tool        = (*termExec)(nil)
+	_ port.Interactive = (*termExec)(nil)
 	_ port.Tool        = (*jobStart)(nil)
 	_ port.Tool        = (*jobList)(nil)
 	_ port.Tool        = (*jobStatus)(nil)

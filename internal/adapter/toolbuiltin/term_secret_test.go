@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
@@ -35,16 +34,16 @@ func (f fakeSecrets) UsableNames(context.Context) ([]string, error) {
 //
 // 两套平台形态分开断言：POSIX 双引号内不带外层引号，Windows 换 %AQ_n% 并把值放进 Env。
 func TestTermExecSubstitutesReference(t *testing.T) {
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	_, err := te.Execute(context.Background(), call(`{"command":"curl -H \"X: @@secret:K@@\" https://x"}`))
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if len(jobs.ran) != 1 {
-		t.Fatalf("ran = %v", jobs.ran)
+	if len(jobs.started) != 1 {
+		t.Fatalf("ran = %v", jobs.started)
 	}
-	spec := jobs.ran[0]
+	spec := jobs.started[0]
 	line := spec.Args[len(spec.Args)-1]
 	if runtime.GOOS == "windows" {
 		if !strings.Contains(line, `"X: %AQ_1%"`) {
@@ -68,12 +67,12 @@ func TestTermExecBareReferencePOSIX(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("裸引用在 Windows 被拒，见 TestTermExecReferenceOutsideQuotesWindows")
 	}
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "a;b"}}
 	if _, err := te.Execute(context.Background(), call(`{"command":"echo @@secret:K@@"}`)); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if got := jobs.ran[0].Args[1]; got != `echo 'a;b'` {
+	if got := jobs.started[0].Args[1]; got != `echo 'a;b'` {
 		t.Fatalf("命令行 = %q", got)
 	}
 }
@@ -83,14 +82,14 @@ func TestTermExecReferenceOutsideQuotesWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("只关 Windows：其它平台裸上下文是合法位置")
 	}
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "a&b"}}
 	_, err := te.Execute(context.Background(), call(`{"command":"curl @@secret:K@@"}`))
 	if err == nil || !strings.Contains(err.Error(), "double quotes") {
 		t.Fatalf("err = %v, want 双引号提示", err)
 	}
-	if len(jobs.ran) != 0 {
-		t.Fatalf("报错后不该执行：%v", jobs.ran)
+	if len(jobs.started) != 0 {
+		t.Fatalf("报错后不该执行：%v", jobs.started)
 	}
 }
 
@@ -99,14 +98,14 @@ func TestTermExecReferenceInSingleQuotes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("单引号约束是 POSIX 的")
 	}
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "v"}}
 	_, err := te.Execute(context.Background(), call(`{"command":"echo '@@secret:K@@'"}`))
 	if err == nil || !strings.Contains(err.Error(), "single quotes") {
 		t.Fatalf("err = %v, want 单引号提示", err)
 	}
-	if len(jobs.ran) != 0 {
-		t.Fatalf("报错后不该执行：%v", jobs.ran)
+	if len(jobs.started) != 0 {
+		t.Fatalf("报错后不该执行：%v", jobs.started)
 	}
 }
 
@@ -115,20 +114,20 @@ func TestTermExecReferenceInSingleQuotes(t *testing.T) {
 // 命令写成双引号内，是为了让两条平台都走到取值这一层——Windows 的裸引用会先
 // 撞上位置约束，测出来的就不是「取不到」了。
 func TestTermExecMissingSecret(t *testing.T) {
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{}}
 	_, err := te.Execute(context.Background(), call(`{"command":"echo \"@@secret:NOPE@@\""}`))
 	if err == nil || !strings.Contains(err.Error(), "NOPE") || !strings.Contains(err.Error(), "not usable") {
 		t.Fatalf("err = %v, want 点名 NOPE 且说用不了", err)
 	}
-	if len(jobs.ran) != 0 {
-		t.Fatalf("报错后不该执行：%v", jobs.ran)
+	if len(jobs.started) != 0 {
+		t.Fatalf("报错后不该执行：%v", jobs.started)
 	}
 }
 
 // TestTermExecNoSecretStore 没装配密钥库时引用明确报「用不了」，工具本身照常可用。
 func TestTermExecNoSecretStore(t *testing.T) {
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs}
 	if _, err := te.Execute(context.Background(), call(`{"command":"echo \"@@secret:K@@\""}`)); err == nil ||
 		!strings.Contains(err.Error(), "not usable") {
@@ -144,13 +143,13 @@ func TestTermExecNoSecretStore(t *testing.T) {
 // 工具侧的职责是「把占位符递下去」：spec 里留着 secret:NAME，真值由 jobproc 解析。
 // 这样 term_exec 与 job_start 共用一份规则，工具层也不必自己读库。
 func TestTermExecEnvPassedDown(t *testing.T) {
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	args := `{"command":"curl -H \"X: $TOKEN\" https://x","env":{"TOKEN":"secret:K","PLAIN":"hello"}}`
 	if _, err := te.Execute(context.Background(), call(args)); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	spec := jobs.ran[0]
+	spec := jobs.started[0]
 	if spec.Env["TOKEN"] != "secret:K" {
 		t.Fatalf("Env[TOKEN] = %q, want 占位符递下去", spec.Env["TOKEN"])
 	}
@@ -166,13 +165,13 @@ func TestTermExecEnvPassedDown(t *testing.T) {
 //
 // 这条锁住责任划分——工具层要是又开始自己校验，两处规则迟早对不上。
 func TestTermExecEnvUnvalidatedHere(t *testing.T) {
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs}
 	if _, err := te.Execute(context.Background(), call(`{"command":"x","env":{"A-B":"v"}}`)); err != nil {
 		t.Fatalf("工具层不该自己判 env 名：%v", err)
 	}
-	if got := jobs.ran[0].Env["A-B"]; got != "v" {
-		t.Fatalf("Env = %v, want 原样递下去", jobs.ran[0].Env)
+	if got := jobs.started[0].Env["A-B"]; got != "v" {
+		t.Fatalf("Env = %v, want 原样递下去", jobs.started[0].Env)
 	}
 }
 
@@ -181,13 +180,13 @@ func TestTermExecEnvAndWindowsInline(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("内联通道是 Windows 的")
 	}
-	jobs := &fakeJobs{runRes: tool.Result{OK: true}}
+	jobs := &fakeJobs{}
 	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	args := `{"command":"curl \"X: @@secret:K@@\"","env":{"AQ_1":"mine","OTHER":"v"}}`
 	if _, err := te.Execute(context.Background(), call(args)); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	env := jobs.ran[0].Env
+	env := jobs.started[0].Env
 	if env["AQ_1"] != "sk-1" {
 		t.Fatalf("AQ_1 = %q, want 我们注入的真值覆盖同名的用户值", env["AQ_1"])
 	}

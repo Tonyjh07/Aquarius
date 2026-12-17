@@ -1,13 +1,13 @@
 // Package jobproc 实现 port.JobManager（§5.8）：
-//   - 后台任务 = 独立进程，stdout/stderr 写入磁盘 <logDir>/<id>.log；
-//   - 任务表 v1 内存态（D8），进程内互斥更新（watcher goroutine 写、/jobs 读，过 -race）；
-//   - 任务不随会话取消（§10：Start 不绑定调用方 ctx），job_kill 显式终止
+//   - 任务 = 独立进程，stdout/stderr 写入磁盘 <logDir>/<id>.log；
+//   - 任务表内存态（D8），进程内互斥更新（watcher goroutine 写、/jobs 读，过 -race）；
+//   - 进程生命周期不绑调用方 ctx（§10：Start 不随调用方取消），job_kill 显式终止
 //     （Windows 杀进程树 / unix 杀进程组）；Timeout 到点自动终止。
 //
-// 同步执行 Run（term_exec 路）响应 ctx：取消即终止**直接**子进程并上抛，
-// WaitDelay 兜住"孙进程持有输出管道"的拖累（否则会被拖到孙进程退出），
-// 输出按 maxRunOutput 限长采集。Run 的 error 只会是 ctx 取消——
-// 启动失败/非零退出/管道超时都转 Result{OK:false}（工具侧可回填模型纠正）。
+// 所有命令都走 Start（日志、台账、密钥解析、进程属性只有这一条路）；前台还是后台不是
+// 进程属性，而是有没有等待方在等同一任务：Start 可带 Detached 直接落后台，前台等待方
+// 解除挂接后由 Detach 标记曾脱附。终态结果只交付一次，纯前台任务交付后可用 Forget 清掉
+// 记录、日志与台账。
 package jobproc
 
 import (
@@ -25,7 +25,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -34,14 +33,6 @@ var _ port.JobWatcher = (*Manager)(nil)
 
 // logWindow Logs 的读取窗口上限（超大日志只读末尾这一窗口，防爆内存/上下文）。
 const logWindow = 1 << 20 // 1MB
-
-// maxRunOutput Run 的输出采集上限：刷屏命令不得吃满内存
-// （后续仍有工具保头尾截断与 ToolRunner 的 tool_output_chars 裁剪）。
-const maxRunOutput = 4 << 20 // 4MB
-
-// waitDelay Run 等待输出管道关闭的上限：取消后孙进程仍持有管道句柄时，
-// 到点强制关管道返回，Run 不会被孙进程拖住。
-const waitDelay = 2 * time.Second
 
 // Options 管理器依赖。
 type Options struct {
@@ -78,6 +69,8 @@ type jobRec struct {
 	logFile  *os.File
 	killed   bool // 显式 Kill（区分自然退出）
 	timedOut bool // Timeout 到点终止
+	// forget 纯前台任务已交付、却仍在跑时记下的待清标记：收割者写完终态后清掉记录与日志。
+	forget bool
 	// timer Timeout 的定时器（无超时任务为 nil）。由收割者 Stop：任务早退之后
 	// 该定时器已经没有意义，留着只是白占一个 timer。
 	timer *time.Timer
@@ -102,8 +95,9 @@ func New(logDir string, opts Options) (*Manager, error) {
 	}, nil
 }
 
-// Start 后台启动任务：独立进程 + 日志写入磁盘，返回即刻快照（Status=running）。
-// 不绑定调用方 ctx（§10：会话取消不影响后台任务）；spec.Timeout>0 到点自动终止。
+// Start 启动任务：独立进程 + 日志写入磁盘，返回即刻快照（Status=running）。
+// 不绑定调用方 ctx（§10：会话/调用取消不影响任务）；spec.Timeout>0 到点自动终止。
+// 这是唯一执行入口：命令一律从这里起，前台与后台只是等待与归属不同。
 func (m *Manager) Start(ctx context.Context, spec port.JobSpec) (port.Job, error) {
 	if err := ctx.Err(); err != nil {
 		return port.Job{}, err
@@ -142,7 +136,8 @@ func (m *Manager) Start(ctx context.Context, spec port.JobSpec) (port.Job, error
 		return port.Job{}, fmt.Errorf("start %s: %w", spec.Command, err)
 	}
 	rec := &jobRec{
-		job:     port.Job{ID: id, Spec: spec, Status: port.JobRunning, PID: cmd.Process.Pid, StartedAt: time.Now()},
+		job: port.Job{ID: id, Spec: spec, Status: port.JobRunning, PID: cmd.Process.Pid,
+			StartedAt: time.Now(), Detached: spec.Detached},
 		logPath: logPath,
 		cmd:     cmd,
 		logFile: logFile,
@@ -175,87 +170,79 @@ func (m *Manager) Start(ctx context.Context, spec port.JobSpec) (port.Job, error
 	return m.snap(rec), nil
 }
 
-// Run 同步执行（term_exec 路）：限长采集合并输出，ctx 取消即终止直接子进程。
-// 退出码非 0 / 启动失败 / 输出管道被孙进程拖到 WaitDelay → Result{OK:false}
-// （§10 交模型自行纠正）；error 只留给 ctx 取消（装配级，Runner/Agent 据此归类）。
-func (m *Manager) Run(ctx context.Context, spec port.JobSpec) (tool.Result, error) {
+// Detach 把任务标为曾脱附（转后台）：只对仍在运行的任务有效；已终态/未知任务报错。
+// 等待方的唤醒由装饰器侧负责（本方法只管任务表事实）。
+func (m *Manager) Detach(ctx context.Context, id port.JobID) error {
 	if err := ctx.Err(); err != nil {
-		return tool.Result{}, err
+		return err
 	}
-	if strings.TrimSpace(spec.Command) == "" {
-		return tool.Result{OK: false, Err: "missing command"}, nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.byID[id]
+	if !ok {
+		return fmt.Errorf("no task %s", id)
 	}
-	resolved, rerr := m.resolveSpec(ctx, spec)
-	if rerr != nil {
-		return tool.Result{}, rerr // 引用用不了：整条不执行，错误点名到具体密钥
+	if r.job.Status != port.JobRunning {
+		return fmt.Errorf("task %s already finished (%s)", id, r.job.Status)
 	}
-	cmd := exec.CommandContext(ctx, resolved.Command, resolved.Args...)
-	applySpec(cmd, resolved)
-	setupProc(cmd)
-	cmd.WaitDelay = waitDelay
-	buf := &capBuffer{max: maxRunOutput}
-	cmd.Stdout, cmd.Stderr = buf, buf // 同一实例：exec 保证对可比较 writer 串行 Write
-	// 取消只终止直接子进程（如 cmd/sh），孙进程可能残留——v1 接受，整树终止由
-	// Start + killTree 承担；但孙进程持有输出管道不再拖住返回（WaitDelay 兜底）。
-	err := cmd.Run()
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return tool.Result{}, ctxErr
-	}
-	out := buf.String()
-	if err != nil {
-		// 直接子进程已退出、管道被孙进程拖到 WaitDelay：按进程退出状态结算。
-		if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil {
-			if cmd.ProcessState.Success() {
-				return tool.Result{OK: true, Output: out}, nil
-			}
-			return tool.Result{
-				OK:     false,
-				Output: out,
-				Err:    fmt.Sprintf("exit code %d", cmd.ProcessState.ExitCode()),
-			}, nil
-		}
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			return tool.Result{
-				OK:     false,
-				Output: out,
-				Err:    fmt.Sprintf("exit code %d", ee.ExitCode()),
-			}, nil
-		}
-		return tool.Result{OK: false, Output: out, Err: "start: " + err.Error()}, nil
-	}
-	return tool.Result{OK: true, Output: out}, nil
+	r.job.Detached = true
+	return nil
 }
 
-// capBuffer 限长输出缓冲：写满即丢弃后续数据并置截断标记。
-// Stdout/Stderr 为同一实例时，exec 保证 Write 串行调用，无需加锁。
-type capBuffer struct {
-	buf       strings.Builder
-	max       int
-	truncated bool
-}
-
-func (b *capBuffer) Write(p []byte) (int, error) {
-	if b.truncated {
-		return len(p), nil
+// Forget 清理纯前台任务的痕迹：终态后删记录、日志文件与台账条目；曾脱附的任务保留；
+// 仍在跑时记下待清标记，由收割者进终态后清；未知任务静默。
+func (m *Manager) Forget(ctx context.Context, id port.JobID) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	if remain := b.max - b.buf.Len(); len(p) > remain {
-		b.buf.Write(p[:remain])
-		b.truncated = true
-	} else {
-		b.buf.Write(p)
+	m.mu.Lock()
+	r, ok := m.byID[id]
+	if !ok {
+		m.mu.Unlock()
+		return nil
 	}
-	return len(p), nil
-}
-
-// String 采集到的内容（按 D41 解码为 UTF-8）；发生截断时附标注
-// （不可信输出只作文本回填，§9）。
-func (b *capBuffer) String() string {
-	out := decodeOutput(b.buf.String())
-	if b.truncated {
-		return out + "\n...[output exceeded the capture cap, truncated]"
+	if r.job.Detached {
+		m.mu.Unlock()
+		return nil
 	}
-	return out
+	if r.job.Status == port.JobRunning {
+		r.forget = true
+		m.mu.Unlock()
+		return nil
+	}
+	done := r.done
+	m.mu.Unlock()
+	// 等收割者写完退出行、关掉日志句柄、标完台账再删：Windows 上句柄未关删不掉，
+	// 台账也还在写最后一行。
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	m.mu.Lock()
+	r, ok = m.byID[id]
+	if !ok {
+		m.mu.Unlock()
+		return nil
+	}
+	if r.job.Detached {
+		m.mu.Unlock()
+		return nil
+	}
+	logPath := r.logPath
+	m.mu.Unlock()
+	// 先清日志与台账，最后再删记录：记录消失即代表痕迹已清干净，外部以 List/Status
+	// 判定清理完成不会再撞上「记录没了、文件还在」的中间态。
+	if logPath != "" {
+		_ = os.Remove(logPath)
+	}
+	m.dropLedger(id)
+	m.mu.Lock()
+	if cur, ok := m.byID[id]; ok && cur == r {
+		delete(m.byID, id)
+	}
+	m.mu.Unlock()
+	return nil
 }
 
 // List 按启动时间升序返回全部任务快照。
@@ -505,6 +492,7 @@ func (m *Manager) wait(r *jobRec) {
 	r.job.EndedAt = time.Now()
 	done := r.done
 	timer := r.timer
+	discard := r.forget
 	m.mu.Unlock()
 	// 进程已经退出：超时定时器不必再触发（触发后被 Status 守卫吃掉，纯属空转）。
 	if timer != nil {
@@ -518,6 +506,10 @@ func (m *Manager) wait(r *jobRec) {
 	// 醒来后取快照必然看得到终态）。
 	close(done)
 	m.notify() // 状态变了：面板按事件刷新，任务表本身仍是唯一事实源
+	if discard {
+		// 纯前台任务在进终态前已交付并记下待清：日志/台账收尾完再删，免得删早。
+		_ = m.Forget(context.Background(), r.job.ID)
+	}
 }
 
 // Watch 登记任务表变更订阅（port.JobWatcher）：任务启动与进入终态各投一次信号。

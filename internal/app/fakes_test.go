@@ -277,21 +277,19 @@ func (r *fakeRunner) Execute(_ context.Context, call tool.Call) (tool.Result, er
 // 任务端口替身（M3 /jobs）
 // ---------------------------------------------------------------------------
 
-// fakeJobs 脚本化 port.JobManager：返回预设任务/日志，记录终止调用。
+// fakeJobs 脚本化 port.JobManager：返回预设任务/日志，记录终止与清理调用。
 type fakeJobs struct {
 	jobs     []port.Job
 	logs     map[port.JobID]string
 	killed   []port.JobID
+	detached []port.JobID
+	forgot   []port.JobID
 	lastTail int
 	err      error
 }
 
 func (f *fakeJobs) Start(context.Context, port.JobSpec) (port.Job, error) {
 	return port.Job{}, errors.New("fakeJobs: Start 未脚本化")
-}
-
-func (f *fakeJobs) Run(context.Context, port.JobSpec) (tool.Result, error) {
-	return tool.Result{}, errors.New("fakeJobs: Run 未脚本化")
 }
 
 func (f *fakeJobs) List(context.Context) ([]port.Job, error) { return f.jobs, f.err }
@@ -315,6 +313,16 @@ func (f *fakeJobs) Logs(_ context.Context, id port.JobID, tail int) (string, err
 
 func (f *fakeJobs) Kill(_ context.Context, id port.JobID) error {
 	f.killed = append(f.killed, id)
+	return nil
+}
+
+func (f *fakeJobs) Detach(_ context.Context, id port.JobID) error {
+	f.detached = append(f.detached, id)
+	return nil
+}
+
+func (f *fakeJobs) Forget(_ context.Context, id port.JobID) error {
+	f.forgot = append(f.forgot, id)
 	return nil
 }
 

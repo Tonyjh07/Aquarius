@@ -34,8 +34,8 @@ var _ replay.Executor = (*replayExec)(nil)
 // newReplayExec 造一个真执行面，同时返回它的清理函数。
 //
 // Deps 只需 Jobs（让 term_exec / job_* 可用）与 Sandbox（相对路径报错提示）。任务日志
-// 落在临时目录：term_exec 走同步 Run 不写日志，job_* 起的任务写进去，退出前由 cleanup
-// 收走。密钥面刻意留 nil——重放不建密钥库，也不该把密钥从历史命令里还原进内存。
+// 落在临时目录：term_exec 与 job_* 走同一条 Start 路径写日志，退出前由 cleanup 收走。
+// 密钥面刻意留 nil——重放不建密钥库，也不该把密钥从历史命令里还原进内存。
 func newReplayExec() (replay.Executor, func(), error) {
 	logDir, err := os.MkdirTemp("", "aquarius-replay-jobs-")
 	if err != nil {
