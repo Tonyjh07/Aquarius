@@ -242,6 +242,47 @@ func (m *model) dropConfirms() {
 	m.u.publishConfirm(nil)
 }
 
+// abortConfirm 撤下被外部取消的那条确认（按 reply 通道认人，不动队列里其他确认）。
+// 不记允许/拒绝，只在原来的位置留一句「已由其他端处理」，避免看起来像没发生过。
+func (m *model) abortConfirm(reply chan port.ConfirmAnswer) {
+	note := i18n.T("ui.confirm.strip_remote")
+	dropEntry := func(pc *pendingConfirm) {
+		if pc == nil {
+			return
+		}
+		if pc.chip >= 0 && pc.chip < len(m.blocks) {
+			if c := m.blocks[pc.chip].chip; c != nil && c.confirmQ != "" {
+				c.confirmA = note
+			}
+		}
+		if pc.chip < 0 && pc.bi >= 0 && pc.bi < len(m.blocks) {
+			if es := m.blocks[pc.bi].confirms; pc.ci >= 0 && pc.ci < len(es) && es[pc.ci].a == "" {
+				es[pc.ci].a = note
+				es[pc.ci].silent = true
+			}
+		}
+	}
+	if m.confirm != nil && m.confirm.reply == reply {
+		dropEntry(m.confirm)
+		m.confirm = nil
+		m.confirmChip = -1
+		m.u.levelPickOpen = false
+		if next := m.takeConfirm(); next != nil {
+			m.activateConfirm(next)
+		} else {
+			m.u.publishConfirm(nil)
+		}
+		return
+	}
+	for i, pc := range m.confirmQueue {
+		if pc != nil && pc.reply == reply {
+			dropEntry(pc)
+			m.confirmQueue = append(m.confirmQueue[:i], m.confirmQueue[i+1:]...)
+			return
+		}
+	}
+}
+
 // confirmEcho 应答回显文案（D86/D282）：改档位 / 允许 / 拒绝 / 拒绝：<原因>（原因消毒
 // 同问句；Allow 时忽略原因）。chip confirmA 与 plain 行回显共用。
 func confirmEcho(ans port.ConfirmAnswer) string {

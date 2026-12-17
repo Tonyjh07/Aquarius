@@ -123,6 +123,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.confirm.strip_pending":      "{n} waiting",
 	"ui.confirm.strip_silent":       "{n} unanswered",
 	"ui.confirm.strip_unanswered":   "not answered (turn ended)",
+	"ui.confirm.strip_remote":       "handled on another client",
 
 	// ── 附件
 	"ui.attach.pasted_image":  "Pasted image",

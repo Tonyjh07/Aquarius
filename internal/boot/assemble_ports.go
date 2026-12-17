@@ -18,6 +18,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/audioplay"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/blobfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/exchange"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/filesapi"
@@ -440,6 +441,10 @@ func (w *wiring) injector() port.Injector {
 // buildPresenter 装配输出器扇出（D28/D14）：Presenter 装饰器包住实际 UI，仅
 // output.notify 开启时装配；app 与 repl 均不感知输出器，Deliver 失败只记日志（§5.7）。
 func (w *wiring) buildPresenter() {
+	if w.ctlEvents == nil {
+		w.ctlEvents = ctl.NewEventLog(0)
+		w.ctlConfirms = newConfirmBroker(w.ctlEvents)
+	}
 	var outs []port.OutputAdapter
 	if w.cfg.Output.Notify {
 		outs = append(outs, notify.New(notifySenderImpl(runtime.GOOS)))
@@ -466,7 +471,7 @@ func (w *wiring) buildPresenter() {
 	// 事件寻址（多会话）：焦点门贴着界面，只把焦点会话的增量放进转写区；输出器在它外层，
 	// 后台会话跑完照样发通知。会话出口再套一层 Scoped 盖 ID（下面那行），顺序是契约。
 	w.presenter = &outputsPresenter{
-		inner: decorate.FocusGate(w.ui, w.focusID),
+		inner: w.wrapPresenterTap(decorate.FocusGate(w.ui, w.focusID)),
 		outs:  outs,
 		log: func(err error) {
 			w.note(logging.LevelWarn, logging.UI, "log.ui.output_failed",

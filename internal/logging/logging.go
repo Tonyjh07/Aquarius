@@ -87,10 +87,11 @@ const (
 	Perm      Context = "perm"
 	UI        Context = "ui"
 	Web       Context = "web"
+	Ctl       Context = "ctl"
 )
 
 // Contexts 全部已登记的上下文（测试按该清单校验枚举没被随手加宽）。
-var Contexts = []Context{Boot, Attach, LLM, Audio, Job, Delegate, Plugin, Skill, Character, Session, Trash, Perm, UI, Web}
+var Contexts = []Context{Boot, Attach, LLM, Audio, Job, Delegate, Plugin, Skill, Character, Session, Trash, Perm, UI, Web, Ctl}
 
 const (
 	// defaultCap 单文件上限，超出轮转一代（规则同 audit.log）。

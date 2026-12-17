@@ -71,6 +71,8 @@ var zhLogTexts = map[string]string{
 	"log.act.boot_ready":        "可以开始对话",
 	"log.boot.stage":            "启动到 {stage}：{ms}ms",
 	"log.boot.listening":        "服务器已开始监听：{addr}",
+	"log.ctl.listening":         "控制台已开始监听：实例 {instance}，socket {socket}",
+	"log.ctl.unavailable":       "控制台 socket 未启动：{err}",
 	"log.boot.startup":          "启动完成：{total}ms（最慢 {slowest}）",
 	"log.boot.persona_missing": "人格模块树存在缺失引用 {missing}（检查 prompts.modules / " +
 		"prompts.persona）",

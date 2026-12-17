@@ -383,19 +383,7 @@ func (g *relGraph) frame(gtx layout.Context, th *material.Theme, u *UI, st *hist
 		g.everFit = true
 		g.fitView()
 	}
-	if act := g.viewPending; act != vaNone {
-		g.viewPending = vaNone
-		switch act {
-		case vaFitAll:
-			g.fitAll()
-		case vaFocusLine:
-			g.focusScope(focusScopeLine)
-		case vaFocusNode:
-			g.focusScope(focusScopeNode)
-		case vaLocate:
-			g.focusIndex(g.locateIdx)
-		}
-	}
+	g.applyViewPending()
 	// 输入区 = 本栏矩形（clip）：本窗是「左栏会话列表 + 右图」两栏（§5.4），右图被
 	// layout.Flexed 放在左栏之后转置的变换里绘制。若指针输入 op 仍挂在**根区域**
 	// （整窗、单位变换）上，事件位置是窗口坐标，与绘制坐标相差一个左栏宽——点击整体
@@ -446,12 +434,7 @@ func (g *relGraph) frame(gtx layout.Context, th *material.Theme, u *UI, st *hist
 	// 纵向盒心居中），同时把 zoom 收到「当前盒装得下」——**不是硬锁**（硬锁会把整树的平移
 	// 抵消掉，用户看不见动，见 followSpanStep 的 D140 记录）。收敛后再留一条**收敛尾巴**把
 	// 滞后走完。**拖节点期间冻结**（D121：拖节点与拖空白必须区分开，拖节点不动视场）。
-	if g.fitFollow && g.dragNode < 0 {
-		moving := g.lay != nil && !g.lay.settled
-		if !g.followSpanStep(false) && !moving {
-			g.fitFollow = false
-		}
-	}
+	g.stepViewFollow()
 	if g.sol == nil {
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			l := material.Body2(th, i18n.T("ui.relmap.not_ready"))
@@ -464,6 +447,36 @@ func (g *relGraph) frame(gtx layout.Context, th *material.Theme, u *UI, st *hist
 	// （文案派生 `relStatementOf` 与其测试仍在，恢复时只需重接 hover + drawTooltip）。
 	// 右键菜单（D132）不自绘：openNodeMenu 投 shell，与主界面气泡菜单同一呈现。
 	return layout.Dimensions{Size: gtx.Constraints.Max}
+}
+
+// applyViewPending 消费显式取景动作（fitAll / 聚焦 / 定位）。
+func (g *relGraph) applyViewPending() {
+	act := g.viewPending
+	if act == vaNone {
+		return
+	}
+	g.viewPending = vaNone
+	switch act {
+	case vaFitAll:
+		g.fitAll()
+	case vaFocusLine:
+		g.focusScope(focusScopeLine)
+	case vaFocusNode:
+		g.focusScope(focusScopeNode)
+	case vaLocate:
+		g.focusIndex(g.locateIdx)
+	}
+}
+
+// stepViewFollow 视图跟随：运动期间相机缓慢逼近目标视场；拖节点期间冻结（D140/D121）。
+func (g *relGraph) stepViewFollow() {
+	if !g.fitFollow || g.dragNode >= 0 {
+		return
+	}
+	moving := g.lay != nil && !g.lay.settled
+	if !g.followSpanStep(false) && !moving {
+		g.fitFollow = false
+	}
 }
 
 // tickLayout 物理步进（D126）：无 pin 时自由收敛；拖动中带「临时固定锚」——被拖者跟手，

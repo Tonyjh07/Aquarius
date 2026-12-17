@@ -24,6 +24,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/acpgate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/diagram"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/draftfs"
@@ -447,6 +448,10 @@ type wiring struct {
 	client    port.LLM
 	ui        uiFrontend
 	presenter *outputsPresenter
+	// 控制台（CTL）：事件流水、确认中转与本地 socket 服务端；装入 run 后常驻。
+	ctlEvents   *ctl.EventLog
+	ctlConfirms *confirmBroker
+	ctlServer   *ctl.Server
 
 	// assembleAudio 填充（D179）：录音/播放恒在，识别与合成按配置现建；mic 是
 	// /mic 与界面语音键共用的摄取器。
@@ -549,11 +554,10 @@ func preflight(args []string, stdout, stderr io.Writer) (f bootFlags, code int, 
 	return f, 0, false
 }
 
+// run 程序主体（标准流可注入，便于端到端回放测试）。返回进程退出码。
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	// `replay` 子命令在 flag 解析与摘控制台之前分流：它的全部输出就是终端上的几行字，
-	// 且只读会话目录——没有模型、没有 GUI、也没有需要装配的端口。
-	if isReplayCmd(args) {
-		return runReplay(args[1:], stdout, stderr)
+	if code, done := runSubcommand(args, stdin, stdout, stderr); done {
+		return code
 	}
 	f, code, done := preflight(args, stdout, stderr)
 	if done {
@@ -626,6 +630,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(w.stdout)
 	}()
 	w.stage("ui")
+	w.wrapCtlUI()
 	w.buildPresenter()
 	// 审计要先于确认链就位：决策模型的判定落在同一条 audit.log（D290）。开不出来只降级，
 	// 不拦启动——审计是旁路记录，进不去比少记几行严重得多。
@@ -638,7 +643,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	w.stage("audit")
 	w.buildDecider()
 	// 逐次确认（§5.11 Confirmer 矩阵）与提问通道（D184）：默认都走前端交互面。
-	tc := toolChannelsFor(w.ui, w.unattendedFor, w.wrapDecide)
+	tc := toolChannelsFor(w.toolUI(), w.unattendedFor, w.wrapDecide)
 	w.stage("decide")
 	if err := w.assembleTools(ctx, tc.toolConfirmer, tc.toolAsker); err != nil {
 		return w.abort("%v", err)
@@ -934,6 +939,8 @@ func (w *wiring) mainLoop(ctx context.Context) int {
 	loopCtx, stopWaiting := context.WithCancel(ctx)
 	defer stopWaiting()
 	w.sessHost.armQuit(stopWaiting)
+	w.startCtlServer()
+	defer w.closeCtlServer()
 	serial := w.uiSerial()
 	for {
 		if serial {

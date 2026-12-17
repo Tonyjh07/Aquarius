@@ -125,6 +125,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.confirm.strip_pending":      "待答 {n}",
 	"ui.confirm.strip_silent":       "未答 {n}",
 	"ui.confirm.strip_unanswered":   "未作答（本轮已结束）",
+	"ui.confirm.strip_remote":       "已由其他端处理",
 
 	// ── 附件（attach.go / paste.go / model_submit.go）
 	"ui.attach.pasted_image":  "粘贴的图片",

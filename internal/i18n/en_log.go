@@ -68,6 +68,8 @@ var enLogTexts = map[string]string{
 	"log.act.boot_ready":        "ready for input",
 	"log.boot.stage":            "startup reached {stage}: {ms}ms",
 	"log.boot.listening":        "server listening on {addr}",
+	"log.ctl.listening":         "console listening on instance {instance} socket {socket}",
+	"log.ctl.unavailable":       "console socket unavailable: {err}",
 	"log.boot.startup":          "startup complete: {total}ms (slowest {slowest})",
 	"log.boot.persona_missing": "persona module tree has missing references {missing} " +
 		"(check prompts.modules / prompts.persona)",

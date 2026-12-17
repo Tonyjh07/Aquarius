@@ -76,6 +76,10 @@ type (
 		ans   port.ConfirmAnswer
 		share *confirmShare
 	}
+	// confirmCancelMsg 确认被外部取消（如控制台先答）：撤下没人等的确认态，不记拒绝。
+	confirmCancelMsg struct {
+		reply chan port.ConfirmAnswer
+	}
 	// drainMsg 排空标记（Close 投递：处理到该标记即代表此前 post 全部落进状态机）。
 	drainMsg struct{ done chan struct{} }
 	// eofMsg 输入流结束（关窗/外部泵投递；err 非空 = 读取错误，Next 原样上抛）。
@@ -160,6 +164,56 @@ func (u *UI) apply(msg uiMsg) bool {
 		}
 		u.editor.SetText(m.text)
 		u.focusPending = true
+	case copyMsg, quoteMsg, attachMsg, pasteMsg, thumbMsg:
+		u.applyDraftMsg(m)
+	case imgMsg:
+		// D207：转写区缩略图就绪（内容寻址键；迟到与重投都按首份为准）。
+		u.applyImg(m)
+	case askMsg:
+		u.m.startAsk(m.req, m.reply)
+	case askDoneMsg:
+		u.m.endAsk()
+		if u.expanded {
+			u.setExpanded(false)
+		}
+	case confirmMsg:
+		u.m.startConfirm(m.req, m.reply)
+	case confirmResultMsg:
+		// D157：带快照身份的应答（历史窗弹窗）只对**同一次**确认生效——迟到应答丢弃，
+		// 不得误答刚好新起的下一条确认。无身份（Confirm 侧自行收尾）照旧直接应答。
+		if m.share != nil && (u.m.confirm == nil || u.m.confirm.share != m.share) {
+			break
+		}
+		u.m.replyConfirm(m.ans)
+	case confirmCancelMsg:
+		u.m.abortConfirm(m.reply)
+	case eofMsg:
+		u.signalEOF(m.err)
+	case drainMsg:
+		close(m.done)
+	case showExpandMsg:
+		u.beginExpand() // 呼出 = 召回 + 展开（D50 召回、D54 动画）
+	case openImageMsg:
+		u.openImage(m.ref) // D379：历史窗分片页 → 预览次窗（单实例，原地换图）
+	case toggleExpandMsg:
+		u.toggleExpand() // 互切；动画中反向续跑（D54）
+	case themeMsg:
+		u.applyTheme(m.mode) // 热生效（下一帧重绘，§15.4；事件循环 goroutine 独占）
+	case sysThemeMsg:
+		if u.themeMode == "system" {
+			u.applyTheme("system") // 仅 system 档跟随；固定档忽略广播
+		}
+	case voiceMsg:
+		u.finishVoice(m.text, m.err)
+	case quitMsg:
+		return false
+	}
+	return true
+}
+
+// applyDraftMsg 输入草稿相关的桥接消息：复制、引用、暂存附件、粘贴与缩略图回填。
+func (u *UI) applyDraftMsg(msg uiMsg) {
+	switch m := msg.(type) {
 	case copyMsg:
 		u.pendingCopy = m.text // D92：记账，frame 内 flushCopy 落剪贴板
 	case quoteMsg:
@@ -184,47 +238,7 @@ func (u *UI) apply(msg uiMsg) bool {
 				break
 			}
 		}
-	case imgMsg:
-		// D207：转写区缩略图就绪（内容寻址键；迟到与重投都按首份为准）。
-		u.applyImg(m)
-	case askMsg:
-		u.m.startAsk(m.req, m.reply)
-	case askDoneMsg:
-		u.m.endAsk()
-		if u.expanded {
-			u.setExpanded(false)
-		}
-	case confirmMsg:
-		u.m.startConfirm(m.req, m.reply)
-	case confirmResultMsg:
-		// D157：带快照身份的应答（历史窗弹窗）只对**同一次**确认生效——迟到应答丢弃，
-		// 不得误答刚好新起的下一条确认。无身份（Confirm 侧自行收尾）照旧直接应答。
-		if m.share != nil && (u.m.confirm == nil || u.m.confirm.share != m.share) {
-			break
-		}
-		u.m.replyConfirm(m.ans)
-	case eofMsg:
-		u.signalEOF(m.err)
-	case drainMsg:
-		close(m.done)
-	case showExpandMsg:
-		u.beginExpand() // 呼出 = 召回 + 展开（D50 召回、D54 动画）
-	case openImageMsg:
-		u.openImage(m.ref) // D379：历史窗分片页 → 预览次窗（单实例，原地换图）
-	case toggleExpandMsg:
-		u.toggleExpand() // 互切；动画中反向续跑（D54）
-	case themeMsg:
-		u.applyTheme(m.mode) // 热生效（下一帧重绘，§15.4；事件循环 goroutine 独占）
-	case sysThemeMsg:
-		if u.themeMode == "system" {
-			u.applyTheme("system") // 仅 system 档跟随；固定档忽略广播
-		}
-	case voiceMsg:
-		u.finishVoice(m.text, m.err)
-	case quitMsg:
-		return false
 	}
-	return true
 }
 
 // drainInbox 全量排空收件箱（每事件先应用再渲染，§15.5）；false = 循环应退出。

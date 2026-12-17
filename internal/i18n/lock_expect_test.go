@@ -60,7 +60,7 @@ var testDataLiterals = map[string][]string{
 	"internal/adapter/uigui/select_test.go": {"缩放因子是 "},
 	// 服务器前端的输入队列与流式增量：断言的是**用户数据与模型输出**（客户端发来的正文、
 	// 流里的一段词）原样过线，与界面语言无关。
-	"internal/adapter/httplink/server_test.go": {"你好", "首"},
+	"internal/adapter/httplink/server_test.go": {"你好", "首", "会话一", "完整正文"},
 	// decisions 维护规则 7：断言的是 `docs/decisions.md` 的行首标记，属**写入磁盘的内容**
 	// （文档格式契约），不随界面语言变。正文里再出现它就失败，是这条锁的用途本身。
 	"internal/boot/decisions_index_test.go": {"- **状态**："},

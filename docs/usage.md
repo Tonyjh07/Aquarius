@@ -1,5 +1,5 @@
 # 参考手册
-<!-- docs-sync: 2026-12-16 @ cf965bb -->
+<!-- docs-sync: 2026-12-17 @ bdb0284 -->
 
 > **第一次使用请先看[用户手册](guide.md)**——那本按「怎么用起来」写，不要求懂编程；
 > 本文是逐条命令与参数的速查，写给要抠细节的人。
@@ -135,6 +135,25 @@ aquarius replay <ID> --run --into out/    # 或全部写到 out/ 下，按原目
   某个时刻就用 `--until` 截断重放。
 - **要照当时那样真的再跑一遍**才用 `--repro`（碰原路径、默认关闭）。全部参数见
   [development.md](development.md) 的「重放一个会话」。
+
+## 终端控制台（`aquarius ctl`）
+
+运行中的实例在本地 socket 上开放控制台（Windows：`%LOCALAPPDATA%\Aquarius\aquarius-<实例>.sock`；
+Unix：`$XDG_RUNTIME_DIR` 或临时目录）。用同一份二进制连接：
+
+```
+aquarius ctl                         # 交互模式
+aquarius ctl -c "sessions"           # 单条命令
+aquarius ctl -c "events --since 0"   # 按游标取事件
+aquarius ctl watch --since 0         # 持续看新事件
+aquarius ctl -i work -c "status"     # 指定实例（缺省 default）
+```
+
+常用命令：`status`、`sessions`、`session <id>`、`pending`、`confirm <id> [--persist]`、
+`deny <id> [原因]`、`send <文本>`、`cancel [id]`、`events [--since <游标>] [--wait <时长>]`、
+`quota`、`env`、`reload`、`stop`、`quit`。`send` 把文本当作用户输入投给当前会话，`goal` 与
+`agent` 转给对应的斜杠命令；`confirm` 与桌面界面的确认同权，先答者生效。没有运行实例时直接
+说明原因并列出可用 socket，不会卡住；非 UTF-8 控制台（如 Windows 936）输出按控制台代码页转码。
 
 ## 内置工具（模型自行调用）
 

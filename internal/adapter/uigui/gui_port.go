@@ -250,6 +250,7 @@ func (u *UI) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Confirm
 			u.post(confirmResultMsg{ans: ans})
 			return ans, nil
 		case <-ctx.Done():
+			u.post(confirmCancelMsg{reply: reply})
 			return port.ConfirmAnswer{}, ctx.Err()
 		}
 	}
