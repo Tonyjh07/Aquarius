@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -29,28 +30,28 @@ const (
 	modeClockTree = "tree"
 )
 
-// clockStamp 生成时钟段的文本（进模型上下文，英文——D275 口径，同 dateChangeNoteFmt）。
+// clockStamp 生成时钟段的文本（进模型上下文，英文——D275 口径，同 modeltext.DateChangeNote）。
 //
 // 三段：日期时刻（时区偏移 + 星期）、本 Turn 已跑多久、第二轮起附上一批工具各自耗时。
 // 模型要的是「现在几点、刚才那步等了多久」，不是全程流水——耗时只报上一批。
 func clockStamp(now time.Time, buf *turnBuffer, mode string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Current time: %s (UTC%s, %s).",
+	b.WriteString(modeltext.ClockCurrent(
 		now.Local().Format("2006-01-02 15:04:05"),
 		now.Local().Format("-07:00"),
-		now.Local().Weekday().String())
+		now.Local().Weekday().String()))
 	if buf == nil { // buildRequest 无缓冲的调用方（UsageReport 一类）：只有时刻，没有计时
 		return b.String()
 	}
 	if !buf.turnStart.IsZero() {
-		fmt.Fprintf(&b, " This turn has been running for %s.", elapsedHuman(now.Sub(buf.turnStart)))
+		b.WriteString(modeltext.ClockTurnElapsed(elapsedHuman(now.Sub(buf.turnStart))))
 	}
 	if len(buf.lastBatch) > 0 {
 		items := make([]string, 0, len(buf.lastBatch))
 		for _, d := range buf.lastBatch {
-			items = append(items, fmt.Sprintf("%s %s", d.name, elapsedHuman(d.d)))
+			items = append(items, d.name+" "+elapsedHuman(d.d))
 		}
-		fmt.Fprintf(&b, " Previous tool batch: %s.", strings.Join(items, ", "))
+		b.WriteString(modeltext.ClockLastBatch(strings.Join(items, ", ")))
 	}
 	return b.String()
 }
@@ -86,7 +87,7 @@ func elapsedHuman(d time.Duration) string {
 
 // userClockSuffix tree 模式给历史 user 消息末尾拼的时刻行（D317：装配期投影，不落节点）。
 func userClockSuffix(at time.Time) string {
-	return fmt.Sprintf("\n[At: %s (UTC%s, %s)]",
+	return modeltext.UserClockSuffix(
 		at.Local().Format("2006-01-02 15:04"),
 		at.Local().Format("-07:00"),
 		at.Local().Weekday().String())

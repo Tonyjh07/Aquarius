@@ -14,6 +14,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -280,7 +281,7 @@ func TestContextNoteSwitch(t *testing.T) {
 			}
 			text.WriteString(sec.Text)
 		}
-		if got := strings.Contains(text.String(), untrustedDataNote); got == off {
+		if got := strings.Contains(text.String(), modeltext.UntrustedDataNote); got == off {
 			t.Fatalf("off=%v：正文含常驻声明 = %v", off, got)
 		}
 		if hasNote == off {

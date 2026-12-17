@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -91,7 +92,7 @@ func (a *Agent) attachSystemNotes(ctx context.Context, c *conversation.Conversat
 	// 视图里「一段 = 实际有内容」，不为关掉的段留空壳。
 	if !a.cfg.ContextOff.Note {
 		marks = append(marks, sectionMark{Msg: 0, Part: len(msgs[0].Content), Kind: labelNote})
-		msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + untrustedDataNote})
+		msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + modeltext.UntrustedDataNote})
 	}
 	return msgs, marks
 }

@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -89,21 +89,17 @@ func (s *Session) badDiagrams(nodes []conversation.Message) []badDiagram {
 // diagramRepairText 回写正文：够模型定位、够它知道该改成什么，不解释渲染原理。
 func diagramRepairText(bad []badDiagram) string {
 	var b strings.Builder
-	b.WriteString("Diagram parse failure in your last reply")
+	b.WriteString(modeltext.DiagramFailureHeading)
 	if len(bad) > 1 {
-		fmt.Fprintf(&b, " (%d blocks)", len(bad))
+		b.WriteString(modeltext.DiagramMultiBlocksSuffix(len(bad)))
 	}
 	b.WriteString(":\n")
 	for _, d := range bad {
-		fmt.Fprintf(&b, "- block %d, starts at line %d", d.index, d.line)
-		if d.kind != "" {
-			fmt.Fprintf(&b, " (%s)", d.kind)
-		}
-		fmt.Fprintf(&b, ": %v\n", d.err)
+		b.WriteString(modeltext.DiagramBadBlockLine(d.index, d.line))
+		b.WriteString(modeltext.DiagramBlockKind(d.kind))
+		b.WriteString(modeltext.DiagramParseError(d.err))
 	}
-	b.WriteString("Rewrite only those fenced blocks so they parse: use flowchart, sequenceDiagram, " +
-		"classDiagram, erDiagram or stateDiagram-v2; if the relationship is easier to describe " +
-		"in words, drop the fence instead.")
+	b.WriteString(modeltext.DiagramRepairTail)
 	return b.String()
 }
 

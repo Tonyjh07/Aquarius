@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -51,43 +52,42 @@ func (s *Session) ReportUnfinished(ctx context.Context, items []port.UnfinishedJ
 // unfinishedReport 组装对账正文（进模型上下文，英文；日志段是不可信进程输出，单独围栏）。
 func unfinishedReport(it port.UnfinishedJob) string {
 	var b strings.Builder
-	b.WriteString("A task had not finished when Aquarius last exited.\n")
-	fmt.Fprintf(&b, "Task: %s\n", it.Job.ID)
+	b.WriteString(modeltext.JobReconcileHeading)
+	b.WriteString(modeltext.JobReconcileTask(string(it.Job.ID)))
 	if cmd := jobCommandLine(it.Job.Spec); cmd != "" {
-		fmt.Fprintf(&b, "Command: %s\n", cmd)
+		b.WriteString(modeltext.JobReconcileCommand(cmd))
 	}
 	if !it.Job.StartedAt.IsZero() {
-		fmt.Fprintf(&b, "Started: %s", it.Job.StartedAt.Format(time.RFC3339))
+		b.WriteString(modeltext.JobReconcileStarted(it.Job.StartedAt.Format(time.RFC3339)))
 		if ran := time.Since(it.Job.StartedAt); ran > 0 {
-			fmt.Fprintf(&b, " (%.0fs before this startup)", ran.Seconds())
+			b.WriteString(modeltext.JobReconcileRanAgo(ran.Seconds()))
 		}
 		b.WriteString("\n")
 	}
 	switch {
 	case it.Alive:
-		fmt.Fprintf(&b, "State: it may still be running as PID %d — nothing supervises it any more.\n", it.Job.PID)
+		b.WriteString(modeltext.JobReconcileStateAlive(it.Job.PID))
 	case it.Job.Status != port.JobRunning && it.Job.Status != "":
 		// 跑完了、报告没送到（D264）：结论是确定的，只是没进过上下文。
-		fmt.Fprintf(&b, "State: it finished (%s, exit code %d) but the completion report never reached this session.\n",
-			it.Job.Status, it.Job.ExitCode)
+		b.WriteString(modeltext.JobReconcileStateFinished(string(it.Job.Status), it.Job.ExitCode))
 	default:
-		b.WriteString("State: it has already exited; the exit code was never recorded.\n")
+		b.WriteString(modeltext.JobReconcileStateExited)
 	}
 	if it.LogPath != "" {
-		fmt.Fprintf(&b, "Log: %s\n", it.LogPath)
+		b.WriteString(modeltext.JobReconcileLogPath(it.LogPath))
 	}
 	if !it.Deadline.IsZero() {
-		fmt.Fprintf(&b, "Deadline: it was due to stop by %s.\n", it.Deadline.Format(time.RFC3339))
+		b.WriteString(modeltext.JobReconcileDeadline(it.Deadline.Format(time.RFC3339)))
 	}
 	tail := strings.TrimRight(it.LogTail, "\n")
 	if strings.TrimSpace(tail) == "" {
-		b.WriteString("The log is empty.")
+		b.WriteString(modeltext.JobReconcileLogEmpty)
 		return b.String()
 	}
-	b.WriteString("Last log lines:\n")
-	fmt.Fprintf(&b, "<injected-context source=\"%s\">\n", escapeFenceAttr("job:"+string(it.Job.ID)))
-	b.WriteString(neutralizeFence(tail))
-	b.WriteString("\n</injected-context>")
+	b.WriteString(modeltext.JobReconcileLastLog)
+	b.WriteString(modeltext.InjectFenceOpen(modeltext.EscapeFenceAttr("job:"+string(it.Job.ID))) + "\n")
+	b.WriteString(modeltext.NeutralizeFence(tail))
+	b.WriteString("\n" + modeltext.InjectFenceClose)
 	return b.String()
 }
 
@@ -144,41 +144,39 @@ func (s *Session) ReportUnfinishedDelegates(ctx context.Context, items []port.Un
 // unfinishedDelegateReport 组装转交对账正文（进模型上下文，英文）。
 func unfinishedDelegateReport(it port.UnfinishedDelegate) string {
 	var b strings.Builder
-	b.WriteString("A delegation had not finished when Aquarius last exited.\n")
-	fmt.Fprintf(&b, "Delegation: %s (agent %s)\n", it.ID, it.Agent)
+	b.WriteString(modeltext.DelegateReconcileHeading)
+	b.WriteString(modeltext.DelegateReconcileDelegation(string(it.ID), it.Agent))
 	if it.WorkDir != "" {
-		fmt.Fprintf(&b, "Work dir: %s\n", it.WorkDir)
+		b.WriteString(modeltext.DelegateReconcileWorkDir(it.WorkDir))
 	}
 	if !it.StartedAt.IsZero() {
-		fmt.Fprintf(&b, "Started: %s", it.StartedAt.Format(time.RFC3339))
+		b.WriteString(modeltext.DelegateReconcileStarted(it.StartedAt.Format(time.RFC3339)))
 		if ran := time.Since(it.StartedAt); ran > 0 {
-			fmt.Fprintf(&b, " (%.0fs before this startup)", ran.Seconds())
+			b.WriteString(modeltext.DelegateReconcileRanAgo(ran.Seconds()))
 		}
 		b.WriteString("\n")
 	}
 	switch {
 	case it.EndedAt.IsZero():
-		b.WriteString("State: it was still running when the app exited; the agent process was terminated, " +
-			"so its report never arrived and no work after that point can be trusted as finished.\n")
+		b.WriteString(modeltext.DelegateReconcileStateAlive)
 	case it.Stop == "killed":
-		b.WriteString("State: it was stopped on request, but that happened while the app was closing " +
-			"and the report never reached this session.\n")
+		b.WriteString(modeltext.DelegateReconcileStateStopped)
 	default:
 		stop := it.Stop
 		if stop == "" {
 			stop = "unknown"
 		}
-		fmt.Fprintf(&b, "State: it finished (stop=%s) but the report never reached this session.\n", stop)
+		b.WriteString(modeltext.DelegateReconcileStateFinished(stop))
 	}
 	if errText := strings.TrimSpace(it.Error); errText != "" {
-		fmt.Fprintf(&b, "It reported: %s\n", errText)
+		b.WriteString(modeltext.DelegateReconcileReported(errText))
 	}
 	if task := strings.TrimSpace(it.Task); task != "" {
-		b.WriteString("The task it was given:\n")
-		fmt.Fprintf(&b, "<injected-context source=\"%s\">\n", escapeFenceAttr("delegate:"+it.Agent))
-		b.WriteString(neutralizeFence(task))
-		b.WriteString("\n</injected-context>")
+		b.WriteString(modeltext.DelegateReconcileTaskHeading)
+		b.WriteString(modeltext.InjectFenceOpen(modeltext.EscapeFenceAttr("delegate:"+it.Agent)) + "\n")
+		b.WriteString(modeltext.NeutralizeFence(task))
+		b.WriteString("\n" + modeltext.InjectFenceClose)
 	}
-	b.WriteString("\nNothing supervises it any more: if this work still matters, hand it over again.")
+	b.WriteString(modeltext.DelegateReconcileFooter)
 	return b.String()
 }

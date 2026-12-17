@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -21,8 +22,8 @@ func composeChar(t *testing.T, spec PromptSpec) string {
 const envBlockZero = "Runtime environment:\n- Current date: 2026-10-18"
 
 // modeBlockZero 零配置下 @mode 的展开（MODE-1）：共同前言 + 三档判据，档间换行。
-var modeBlockZero = modePreamble + "\n" + modeTierText(modeStrict) + "\n" +
-	modeTierText(modeStandard) + "\n" + modeTierText(modeProactive)
+var modeBlockZero = modeltext.ModePreamble + "\n" + modeltext.ModeTierText(modeStrict) + "\n" +
+	modeltext.ModeTierText(modeStandard) + "\n" + modeltext.ModeTierText(modeProactive)
 
 // TestComposeCharacterFields 卡字段进模块树（§5.17/D247）：字段各成独立叶子，
 // 默认模式下用户人格在前、卡的人格段接上；空字段不出（不计缺失）。
@@ -35,7 +36,7 @@ func TestComposeCharacterFields(t *testing.T) {
 	}}
 	got := composeChar(t, spec)
 
-	want := defaultSystem + "\n\n" + envBlockZero + "\n\n" + modeBlockZero + "\n\n" +
+	want := modeltext.DefaultSystem + "\n\n" + envBlockZero + "\n\n" + modeBlockZero + "\n\n" +
 		"You are Aria.\nDescription:\nA helpful bot.\nPersonality:\nCalm\nScenario:\nA quiet room"
 	if got != want {
 		t.Fatalf("character compose mismatch:\n--- got ---\n%s\n--- want ---\n%s", got, want)
@@ -155,7 +156,7 @@ func TestComposeCharacterConstantBook(t *testing.T) {
 // TestComposeNoCharacterByteIdentical 安全绳（§5.17）：不带卡时输出逐字节不变——
 // 这是整批角色卡改动的底线；`@char.*` 是条件内置，留在引用里也不改普通会话的输出。
 func TestComposeNoCharacterByteIdentical(t *testing.T) {
-	baseline := defaultSystem + "\n\n" + envBlockZero + "\n\n" + modeBlockZero
+	baseline := modeltext.DefaultSystem + "\n\n" + envBlockZero + "\n\n" + modeBlockZero
 
 	got, missing := NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, fixedNow).Compose()
 	if got != baseline {

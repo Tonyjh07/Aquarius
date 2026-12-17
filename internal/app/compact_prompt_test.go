@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // TestCompactPromptInitial 首次压缩提示词：模板 + 规则 + 只总结言行 + 禁续写/工具。
 func TestCompactPromptInitial(t *testing.T) {
-	p := compactPrompt(false)
+	p := modeltext.CompactPrompt(false)
 	for _, want := range []string{
 		"another agent to resume the work",
 		"## Objective", "## Requirements", "## Decisions",
@@ -31,7 +32,7 @@ func TestCompactPromptInitial(t *testing.T) {
 
 // TestCompactPromptUpdate 链式压缩提示词：合并为一份、新历史优先、对齐工作状态与下一步。
 func TestCompactPromptUpdate(t *testing.T) {
-	p := compactPrompt(true)
+	p := modeltext.CompactPrompt(true)
 	for _, want := range []string{
 		"consolidated summary",
 		"Newer history always takes precedence",
@@ -62,8 +63,8 @@ func TestHasSummarySection(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := hasSummarySection(tc.text); got != tc.want {
-				t.Fatalf("hasSummarySection(%q) = %v, want %v", tc.text, got, tc.want)
+			if got := modeltext.HasSummarySection(tc.text); got != tc.want {
+				t.Fatalf("HasSummarySection(%q) = %v, want %v", tc.text, got, tc.want)
 			}
 		})
 	}
@@ -194,7 +195,7 @@ func TestAgentCompactUpdatesExistingSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assemble: %v", err)
 	}
-	if len(msgs) != 1 || msgText(msgs[0]) != summaryPrefix+merged {
+	if len(msgs) != 1 || msgText(msgs[0]) != modeltext.SummaryPrefix+merged {
 		t.Fatalf("msgs = %+v, want 水位裁剪后仅 [新摘要]", msgs)
 	}
 }

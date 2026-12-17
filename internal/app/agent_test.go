@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -695,7 +696,7 @@ func TestAgentCompactSummarizesAndSetsWatermark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assemble: %v", err)
 	}
-	if len(msgs) != 1 || msgs[0].Role != port.PromptSystem || msgText(msgs[0]) != summaryPrefix+summaryText {
+	if len(msgs) != 1 || msgs[0].Role != port.PromptSystem || msgText(msgs[0]) != modeltext.SummaryPrefix+summaryText {
 		t.Fatalf("msgs = %+v, want 水位裁剪后仅 [摘要]", msgs)
 	}
 	if err := c.Validate(); err != nil {
@@ -790,10 +791,10 @@ func TestBuildRequestConfigFallbackWithoutPersona(t *testing.T) {
 	if len(req.Messages) != 4 {
 		t.Fatalf("messages = %d, want 4 (config system, 摘要, 新问题, 档位行): %+v", len(req.Messages), req.Messages)
 	}
-	if req.Messages[0].Role != port.PromptSystem || !strings.HasPrefix(req.Messages[0].Content[0].Text, defaultSystem) {
+	if req.Messages[0].Role != port.PromptSystem || !strings.HasPrefix(req.Messages[0].Content[0].Text, modeltext.DefaultSystem) {
 		t.Fatalf("messages[0] = %+v, want 内置 system 兜底", req.Messages[0])
 	}
-	if req.Messages[1].Role != port.PromptSystem || msgText(req.Messages[1]) != summaryPrefix+"摘要" {
+	if req.Messages[1].Role != port.PromptSystem || msgText(req.Messages[1]) != modeltext.SummaryPrefix+"摘要" {
 		t.Fatalf("messages[1] = %+v, want 摘要水位", req.Messages[1])
 	}
 	if req.Messages[2].Role != port.PromptUser || req.Messages[2].Content[0].Text != "新问题" {
@@ -818,7 +819,7 @@ func TestBuildRequestFallbackSystemIncludesEnv(t *testing.T) {
 		t.Fatalf("buildRequest: %v", err)
 	}
 	sys := req.Messages[0].Content[0].Text
-	if !strings.HasPrefix(sys, defaultSystem) || !strings.Contains(sys, "Runtime environment:") ||
+	if !strings.HasPrefix(sys, modeltext.DefaultSystem) || !strings.Contains(sys, "Runtime environment:") ||
 		!strings.Contains(sys, "- Platform: linux/amd64") {
 		t.Fatalf("system = %q", sys)
 	}

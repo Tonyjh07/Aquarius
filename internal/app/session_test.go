@@ -14,6 +14,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -151,7 +152,7 @@ func TestNewSessionWritesPersonaFirstNode(t *testing.T) {
 	if persona.Role != conversation.RoleSystem || persona.Parent != path[0].ID {
 		t.Fatalf("persona = %+v, want system under root", persona)
 	}
-	if len(persona.Content) != 1 || !strings.HasPrefix(persona.Content[0].Text, defaultSystem) {
+	if len(persona.Content) != 1 || !strings.HasPrefix(persona.Content[0].Text, modeltext.DefaultSystem) {
 		t.Fatalf("persona content = %+v, want 内置默认人格", persona.Content)
 	}
 	if s.Current().Head != persona.ID {

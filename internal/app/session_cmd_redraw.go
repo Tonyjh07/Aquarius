@@ -9,12 +9,12 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -79,19 +79,14 @@ func (s *Session) execRedraw(ctx context.Context, cmd port.Command) (string, err
 // 模型对「解析失败」和「用户不满意」两种输入的应对不同，措辞不能混。
 func manualRedrawText(f diagramFence, lintErr error) string {
 	var b strings.Builder
-	b.WriteString("The user asked to redraw the diagram in your earlier reply:\n")
-	fmt.Fprintf(&b, "- block %d, starts at line %d", f.index, f.open)
-	if f.kind != "" {
-		fmt.Fprintf(&b, " (%s)", f.kind)
-	}
+	b.WriteString(modeltext.ManualRedrawHeading)
+	b.WriteString(modeltext.DiagramBadBlockLine(f.index, f.open))
+	b.WriteString(modeltext.DiagramBlockKind(f.kind))
 	if lintErr != nil {
-		fmt.Fprintf(&b, ": %v\n", lintErr)
+		b.WriteString(modeltext.DiagramParseError(lintErr))
 	} else {
-		b.WriteString("\n")
+		b.WriteString(modeltext.ManualRedrawNoKind)
 	}
-	b.WriteString("Rewrite only that fenced block and reply with the replacement block alone; " +
-		"nothing else in the earlier reply changes. Use flowchart, sequenceDiagram, " +
-		"classDiagram, erDiagram or stateDiagram-v2; if the relationship is easier to " +
-		"describe in words, say so instead of drawing it.")
+	b.WriteString(modeltext.ManualRedrawTail)
 	return b.String()
 }

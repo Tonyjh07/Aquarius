@@ -1,9 +1,10 @@
 package app
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // HostFacts 宿主自述的取值（HOST-1）：装配根填，app 只负责拆成 `@host.*` 内置模块。
@@ -44,39 +45,16 @@ type HostFacts struct {
 func hostLines(h HostFacts) map[string]string {
 	lines := map[string]string{}
 	if s := strings.TrimSpace(h.Surface); s != "" {
-		lines["@host.surface"] = "- Surface: " + s
+		lines["@host.surface"] = modeltext.HostSurface(s)
 	}
 	if len(h.Render) > 0 {
-		lines["@host.render"] = "- Rendering: " + strings.Join(h.Render, " ")
+		lines["@host.render"] = modeltext.HostRender(strings.Join(h.Render, " "))
 	}
 	if d := strings.TrimSpace(h.DataDir); d != "" {
-		lines["@host.storage"] = fmt.Sprintf("- Data directory: %s (sessions, config.json, skills, attachments).",
-			strconv.Quote(d))
+		lines["@host.storage"] = modeltext.HostStorage(strconv.Quote(d))
 	}
-	if tail := h.helpTail(); tail != "" {
+	if tail := modeltext.HostHelpTail(h.HelpTool, h.BuiltinSkills); tail != "" {
 		lines["@host.help"] = tail
 	}
 	return lines
-}
-
-// helpTail 末行：把「事实」与「做法」的去处分清楚，而不是都塞进常驻块。
-//
-// 有 host_help 的构建在末尾带一句折叠工具提示：目录里没有的工具不等于本构建没有它，
-// 模型看到短列表时最容易得出「工具就这些」的结论，然后把能做到的事说成做不到。
-// 零值仍一行不出（「空组不出」是直接构造组合器那条路径的兼容底线）。
-func (h HostFacts) helpTail() string {
-	var tail string
-	switch {
-	case h.HelpTool && h.BuiltinSkills:
-		tail = "- For commands, the storage layout, export formats and what this build cannot do, call host_help; " +
-			"task procedures are in the skills marked [built-in]."
-	case h.HelpTool:
-		tail = "- For commands, the storage layout, export formats and what this build cannot do, call host_help."
-	case h.BuiltinSkills:
-		tail = "- Task procedures are in the skills marked [built-in]."
-	}
-	if h.HelpTool {
-		tail += " Tools missing from your list are folded out: call tool_search to bring one back by name."
-	}
-	return tail
 }

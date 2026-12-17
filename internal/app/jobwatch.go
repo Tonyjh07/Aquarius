@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -275,7 +275,7 @@ func (p *JobWatcher) report(ctx context.Context, id port.JobID, j port.Job, sess
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, jobReportFmt, id, j.Status, j.ExitCode, dur.Round(time.Second))
+	b.WriteString(modeltext.JobReport(string(id), string(j.Status), j.ExitCode, dur.Round(time.Second).String()))
 	logs, err := p.jobs.Logs(ctx, id, jobReportLogTail)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -287,14 +287,14 @@ func (p *JobWatcher) report(ctx context.Context, id port.JobID, j port.Job, sess
 	}
 	logs = strings.TrimRight(logs, "\n")
 	if strings.TrimSpace(logs) == "" {
-		b.WriteString(jobLogEmpty)
+		b.WriteString(modeltext.JobLogEmpty)
 	} else {
-		b.WriteString(jobLogNote)
-		fmt.Fprintf(&b, "<injected-context source=\"%s\">\n", escapeFenceAttr(source))
+		b.WriteString(modeltext.JobLogNote)
+		b.WriteString(modeltext.InjectFenceOpen(modeltext.EscapeFenceAttr(source)) + "\n")
 		// 日志是外部进程写的：正文里的闭合标签必须中和，否则一行日志就能提前收尾，
 		// 把后面伪装成宿主说明（D170）。报告整体是宿主事实，装配层不会再包一层。
-		b.WriteString(neutralizeFence(logs))
-		b.WriteString("\n</injected-context>")
+		b.WriteString(modeltext.NeutralizeFence(logs))
+		b.WriteString("\n" + modeltext.InjectFenceClose)
 	}
 	if ctx.Err() != nil {
 		return // 关停已撤销 watcher：报告不再实现

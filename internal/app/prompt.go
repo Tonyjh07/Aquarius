@@ -12,6 +12,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -169,7 +170,7 @@ func (c *PersonaComposer) composeParts() (text, tail string, missing []string) {
 	// 内置默认人格——用户借此把人格首段整个关掉（纯尾段人格也走这条）。
 	explicitNone := stripNoneLines(&text)
 	if strings.TrimSpace(text) == "" && tail == "" && !explicitNone {
-		text = defaultSystem
+		text = modeltext.DefaultSystem
 	}
 	return text, tail, missing
 }
@@ -316,10 +317,10 @@ func (c *PersonaComposer) charModules(cp *CharacterPrompt, u string) map[string]
 	if replacementMode(cp) {
 		orig = u
 	}
-	mods["@char.identity"] = leafModule(expandMacros("You are "+char+".", char, user, date, ""))
-	mods["@char.description"] = leafModule(labelled("Description", expandMacros(cp.Description, char, user, date, "")))
-	mods["@char.personality"] = leafModule(labelled("Personality", expandMacros(cp.Personality, char, user, date, "")))
-	mods["@char.scenario"] = leafModule(labelled("Scenario", expandMacros(cp.Scenario, char, user, date, "")))
+	mods["@char.identity"] = leafModule(expandMacros(modeltext.CharIdentity(char), char, user, date, ""))
+	mods["@char.description"] = leafModule(labelled(modeltext.CharLabelDescription, expandMacros(cp.Description, char, user, date, "")))
+	mods["@char.personality"] = leafModule(labelled(modeltext.CharLabelPersonality, expandMacros(cp.Personality, char, user, date, "")))
+	mods["@char.scenario"] = leafModule(labelled(modeltext.CharLabelScenario, expandMacros(cp.Scenario, char, user, date, "")))
 	mods["@char.system"] = leafModule(expandMacros(cp.System, char, user, date, orig))
 	mods["@char.book"] = leafModule(constantBookText(cp, char, user, date))
 	return mods
@@ -341,7 +342,7 @@ func constantBookText(cp *CharacterPrompt, char, user, date string) string {
 			continue
 		}
 		if title := strings.TrimSpace(expandMacros(e.Comment, char, user, date, "")); title != "" {
-			sections = append(sections, "## "+title+"\n"+body)
+			sections = append(sections, modeltext.CharBookSection(title, body))
 		} else {
 			sections = append(sections, body)
 		}
@@ -415,9 +416,9 @@ func (c *PersonaComposer) buildBaseModules() (mods, tails map[string]PromptModul
 	defHead, defTail := splitTail(c.expandPromptText(defaultPersonaText(c.spec.Legacy)))
 	mods = map[string]PromptModule{
 		"@default": {Text: defHead},
-		"@env":     {Text: "Runtime environment:", Children: builtinEnvRefs},
-		"@host":    {Text: "Host facts for this build:", Children: builtinHostRefs},
-		"@mode":    {Text: modePreamble, Children: builtinModeRefs},
+		"@env":     {Text: modeltext.EnvHeading, Children: builtinEnvRefs},
+		"@host":    {Text: modeltext.HostHeading, Children: builtinHostRefs},
+		"@mode":    {Text: modeltext.ModePreamble, Children: builtinModeRefs},
 	}
 	if defTail != "" {
 		tails["@default"] = PromptModule{Text: defTail}
@@ -436,7 +437,7 @@ func (c *PersonaComposer) buildBaseModules() (mods, tails map[string]PromptModul
 	// 子模块本身照样登记为空模块，引用了也不算「缺失」。
 	switch c.spec.ModeForm {
 	case modeFormInline:
-		mods["@mode"] = PromptModule{Text: modePreamble}
+		mods["@mode"] = PromptModule{Text: modeltext.ModePreamble}
 	case modeFormOff:
 		mods["@mode"] = PromptModule{}
 	}
@@ -444,9 +445,9 @@ func (c *PersonaComposer) buildBaseModules() (mods, tails map[string]PromptModul
 		mods[name] = PromptModule{}
 	}
 	if c.spec.ModeForm != modeFormInline && c.spec.ModeForm != modeFormOff {
-		mods["@mode.a"] = PromptModule{Text: modeTierText(modeStrict)}
-		mods["@mode.b"] = PromptModule{Text: modeTierText(modeStandard)}
-		mods["@mode.c"] = PromptModule{Text: modeTierText(modeProactive)}
+		mods["@mode.a"] = PromptModule{Text: modeltext.ModeTierText(modeStrict)}
+		mods["@mode.b"] = PromptModule{Text: modeltext.ModeTierText(modeStandard)}
+		mods["@mode.c"] = PromptModule{Text: modeltext.ModeTierText(modeProactive)}
 	}
 	for name, text := range envLines(c.env) {
 		mods[name] = PromptModule{Text: text}
@@ -457,7 +458,7 @@ func (c *PersonaComposer) buildBaseModules() (mods, tails map[string]PromptModul
 			mods[name] = PromptModule{}
 		}
 	}
-	mods["@env.date"] = PromptModule{Text: "- Current date: " + c.now().Format("2006-01-02")}
+	mods["@env.date"] = PromptModule{Text: modeltext.EnvDate(c.now().Format("2006-01-02"))}
 	// @host 同规则：没有值的子模块置空，整组没有一行时整组不出。
 	for name, text := range hostLines(c.spec.Host) {
 		mods[name] = PromptModule{Text: text}
@@ -498,30 +499,28 @@ func defaultPersonaText(legacy string) string {
 	if s := strings.TrimSpace(legacy); s != "" {
 		return s
 	}
-	return defaultSystem
+	return modeltext.DefaultSystem
 }
 
 // envLines 环境信息内置模块取值（D37 规则）：字段为空不出行（空值不回传）。
 func envLines(env RuntimeEnv) map[string]string {
 	lines := map[string]string{}
 	if env.Platform != "" {
-		lines["@env.platform"] = "- Platform: " + env.Platform
+		lines["@env.platform"] = modeltext.EnvPlatform(env.Platform)
 	}
 	// 界面形态由 `@host.surface` 报（那是「这条构建怎么显示」），这里只剩终端能力：同一份
 	// ui.kind 写两处必然漂移，而 gui 下也没有终端可报。TERM 为空即不出行。
 	if env.TERM != "" {
-		lines["@env.terminal"] = "- Terminal: TERM=" + env.TERM
+		lines["@env.terminal"] = modeltext.EnvTerminal(env.TERM)
 	}
 	// 沙盒提示必须是绝对路径——不能建议一个会被同一规则再拒的相对路径（139d585）。
 	if filepath.IsAbs(env.SandboxDir) {
-		lines["@env.sandbox"] = fmt.Sprintf("- Privileged sandbox directory: %q (writes there skip confirmation from the strict permission level upward).",
-			env.SandboxDir)
+		lines["@env.sandbox"] = modeltext.EnvSandbox(env.SandboxDir)
 	}
 	// @env.timeout 保留参数的规则（D38/D171）：`job_run` 的 `timeout_sec` 是任务时限、
 	// 自有语义，不参与保留参数（runner 按 schema 判定），所以这里不能写成"任何工具"。
 	if env.ToolTimeoutSec > 0 {
-		lines["@env.timeout"] = fmt.Sprintf("- Tool timeout: default %ds per call; pass the optional \"timeout_sec\" argument (1-%d) on any tool call to override it for that call (tools whose schema declares their own \"timeout_sec\" keep their own meaning).",
-			env.ToolTimeoutSec, port.MaxCallTimeoutSec)
+		lines["@env.timeout"] = modeltext.EnvTimeout(env.ToolTimeoutSec, port.MaxCallTimeoutSec)
 	}
 	return lines
 }
@@ -697,7 +696,7 @@ func assemblePathLabeled(ctx context.Context, path []conversation.Message, opt a
 			// 摘要是模型写的、且吸收了其上的不可信内容，进去时标成"上下文"（D170）：
 			// 否则等于把命令输出/文件内容经摘要洗成系统设定。persona 不套这句。
 			if i == watermarkIdx {
-				parts = append([]port.PromptPart{{Kind: port.PromptText, Text: summaryPrefix}}, parts...)
+				parts = append([]port.PromptPart{{Kind: port.PromptText, Text: modeltext.SummaryPrefix}}, parts...)
 				label = labelSummary
 			}
 			out = append(out, assembledMessage{
@@ -811,42 +810,19 @@ func projectInjection(ctx context.Context, m conversation.Message, opt assembleO
 	// 围栏正文同样中和闭合标签（D170 规则二）：否则外部内容可以提前收尾，
 	// 把后文伪装成围栏之外的用户/宿主说明。
 	fenced := make([]port.PromptPart, 0, len(parts)+2)
-	fenced = append(fenced, port.PromptPart{Kind: port.PromptText, Text: injectFenceNote})
+	fenced = append(fenced, port.PromptPart{Kind: port.PromptText, Text: modeltext.InjectFenceNote})
 	fenced = append(fenced, port.PromptPart{
 		Kind: port.PromptText,
-		Text: fmt.Sprintf(injectFenceOpen, escapeFenceAttr(m.Source)),
+		Text: modeltext.InjectFenceOpen(modeltext.EscapeFenceAttr(m.Source)),
 	})
 	for _, p := range parts {
 		if p.Kind == port.PromptText {
-			p.Text = neutralizeFence(p.Text)
+			p.Text = modeltext.NeutralizeFence(p.Text)
 		}
 		fenced = append(fenced, p)
 	}
-	fenced = append(fenced, port.PromptPart{Kind: port.PromptText, Text: injectFenceClose})
+	fenced = append(fenced, port.PromptPart{Kind: port.PromptText, Text: modeltext.InjectFenceClose})
 	return &port.PromptMessage{Role: port.PromptUser, Content: fenced}, nil
-}
-
-// neutralizeFence 中和注入正文里的围栏闭合标签（大小写不敏感）。
-//
-// 只动这一个标签，不整体做 HTML 转义：查询串、代码片段、正则里的 `<` `>` 一旦被改写，
-// 模型读到的东西就和真实文件不一致，而模型要靠读到的内容做判断。
-func neutralizeFence(s string) string {
-	lower := strings.ToLower(s)
-	for {
-		i := strings.Index(lower, injectFenceClose)
-		if i < 0 {
-			return s
-		}
-		s = s[:i] + "&lt;/injected-context&gt;" + s[i+len(injectFenceClose):]
-		lower = strings.ToLower(s)
-	}
-}
-
-// escapeFenceAttr 转义围栏属性值（§9）：`"` 与 `<`/`>` 是标签边界字符，来源名可能来自
-// 外部（MCP 工具名），不能让来源名把围栏提前闭合。
-func escapeFenceAttr(s string) string {
-	r := strings.NewReplacer(`"`, "&quot;", "<", "&lt;", ">", "&gt;")
-	return r.Replace(s)
 }
 
 // assembleAssistantNode 把一个 assistant 节点按工具分片边界切段投影（D95 Turn 粒度）：
@@ -964,14 +940,14 @@ func toolImageMessage(ctx context.Context, toolName string, refs []tool.ImageRef
 		return nil, nil
 	}
 	parts := make([]port.PromptPart, 0, len(refs)+1)
-	parts = append(parts, port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(toolImageNoteFmt, toolName)})
+	parts = append(parts, port.PromptPart{Kind: port.PromptText, Text: modeltext.ToolImageNote(toolName)})
 	for _, ref := range refs {
 		if !opt.vision {
-			parts = append(parts, port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(imageUnsupportedFmt, ref.Name)})
+			parts = append(parts, port.PromptPart{Kind: port.PromptText, Text: modeltext.ImageUnsupported(ref.Name)})
 			continue
 		}
 		if opt.blobs == nil {
-			parts = append(parts, port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(imageOmittedFmt, ref.Name)})
+			parts = append(parts, port.PromptPart{Kind: port.PromptText, Text: modeltext.ImageOmitted(ref.Name)})
 			continue
 		}
 		rc, err := opt.blobs.Get(ctx, conversation.BlobRef{Hash: ref.Hash, MIME: ref.MIME, Name: ref.Name, Size: ref.Size})
@@ -1020,11 +996,11 @@ func assembleParts(ctx context.Context, parts []conversation.Part, opt assembleO
 				continue
 			}
 			if !opt.vision {
-				out = append(out, port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(imageUnsupportedFmt, p.Ref.Name)})
+				out = append(out, port.PromptPart{Kind: port.PromptText, Text: modeltext.ImageUnsupported(p.Ref.Name)})
 				continue
 			}
 			if opt.blobs == nil {
-				out = append(out, port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(imageOmittedFmt, p.Ref.Name)})
+				out = append(out, port.PromptPart{Kind: port.PromptText, Text: modeltext.ImageOmitted(p.Ref.Name)})
 				continue
 			}
 			rc, err := opt.blobs.Get(ctx, *p.Ref)
@@ -1066,20 +1042,20 @@ func thinkingText(parts []conversation.Part) string {
 // 正文进模型上下文，按硬规则用英文（D36）；模型是唯一读者。
 func toolResultText(res *tool.Result) string {
 	if res == nil {
-		return toolNoOutput
+		return modeltext.ToolNoOutput
 	}
 	text := strings.TrimSpace(res.Output)
 	if res.OK {
 		if text == "" {
-			return toolNoOutput
+			return modeltext.ToolNoOutput
 		}
 		return text
 	}
 	e := res.Err
 	if e == "" {
-		e = toolFailedNoReason
+		e = modeltext.ToolFailedNoReason
 	}
-	out := toolFailedPrefix + e
+	out := modeltext.ToolFailedPrefix + e
 	if text != "" {
 		out += "\n" + text
 	}

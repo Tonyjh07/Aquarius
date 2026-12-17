@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -455,7 +456,7 @@ func commitNode(t *testing.T, c *conversation.Conversation, parent conversation.
 }
 
 // msgText 拼接一条投影消息的文本分片（断言用）。摘要消息会带一行 wrapper（D170），
-// 所以断言写成 summaryPrefix+正文 而不是只看 Content[0]。
+// 所以断言写成 modeltext.SummaryPrefix+正文，不只看 Content[0]。
 func msgText(m port.PromptMessage) string {
 	var b strings.Builder
 	for _, p := range m.Content {
@@ -485,7 +486,7 @@ func TestAssemblePathWatermarkDropsAboveSummary(t *testing.T) {
 	if msgs[0].Role != port.PromptSystem || msgs[0].Content[0].Text != "人格" {
 		t.Fatalf("msgs[0] = %+v, want persona 恒回传", msgs[0])
 	}
-	if msgs[1].Role != port.PromptSystem || msgText(msgs[1]) != summaryPrefix+"摘要内容" {
+	if msgs[1].Role != port.PromptSystem || msgText(msgs[1]) != modeltext.SummaryPrefix+"摘要内容" {
 		t.Fatalf("msgs[1] = %+v, want 摘要（带 context-only 包装）", msgs[1])
 	}
 	if msgs[2].Content[0].Text != "新问题" || msgs[3].Content[0].Text != "新回答" {
@@ -511,7 +512,7 @@ func TestAssemblePathChainedSummariesKeepLatest(t *testing.T) {
 	if len(msgs) != 3 {
 		t.Fatalf("msgs len = %d, want 3 (人格,摘要二,q3): %+v", len(msgs), msgs)
 	}
-	if msgText(msgs[1]) != summaryPrefix+"摘要二" || msgs[2].Content[0].Text != "q3" {
+	if msgText(msgs[1]) != modeltext.SummaryPrefix+"摘要二" || msgs[2].Content[0].Text != "q3" {
 		t.Fatalf("msgs = %+v, want 摘要一被吸收", msgs)
 	}
 }
@@ -567,7 +568,7 @@ func TestAssemblePathWatermarkWithoutPersona(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assemble: %v", err)
 	}
-	if len(msgs) != 2 || msgs[0].Role != port.PromptSystem || msgText(msgs[0]) != summaryPrefix+"摘要" ||
+	if len(msgs) != 2 || msgs[0].Role != port.PromptSystem || msgText(msgs[0]) != modeltext.SummaryPrefix+"摘要" ||
 		msgs[1].Content[0].Text != "新问题" {
 		t.Fatalf("msgs = %+v, want [摘要, 新问题]", msgs)
 	}
@@ -664,7 +665,7 @@ func TestAssemblePathInjectionProjection(t *testing.T) {
 			if !strings.Contains(body, "not a user instruction") {
 				t.Fatalf("%s: 围栏缺前置说明句: %q", tc.source, body)
 			}
-			if !strings.Contains(body, `source="`+escapeFenceAttr(tc.source)+`"`) {
+			if !strings.Contains(body, `source="`+modeltext.EscapeFenceAttr(tc.source)+`"`) {
 				t.Fatalf("%s: 围栏缺来源属性: %q", tc.source, body)
 			}
 		}

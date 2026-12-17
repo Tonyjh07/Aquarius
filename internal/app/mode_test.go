@@ -11,13 +11,14 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // TestModeResidentPersona resident 形态：三档判据进人格，切档不重写这段。
 func TestModeResidentPersona(t *testing.T) {
 	got, missing := NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, fixedNow).Compose()
-	for _, want := range []string{modePreamble, modeTierText(modeStrict), modeTierText(modeStandard), modeTierText(modeProactive)} {
+	for _, want := range []string{modeltext.ModePreamble, modeltext.ModeTierText(modeStrict), modeltext.ModeTierText(modeStandard), modeltext.ModeTierText(modeProactive)} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("resident persona 缺一段判据 %q:\n%s", want, got)
 		}
@@ -30,11 +31,11 @@ func TestModeResidentPersona(t *testing.T) {
 // TestModeInlinePersona inline 形态：人格里只剩共同前言，分档正文不进 system 前缀。
 func TestModeInlinePersona(t *testing.T) {
 	got, _ := NewPersonaComposer(PromptSpec{ModeForm: modeFormInline}, RuntimeEnv{}, fixedNow).Compose()
-	if !strings.Contains(got, modePreamble) {
+	if !strings.Contains(got, modeltext.ModePreamble) {
 		t.Fatalf("inline persona 缺共同前言:\n%s", got)
 	}
 	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
-		if strings.Contains(got, modeTierText(tier)) {
+		if strings.Contains(got, modeltext.ModeTierText(tier)) {
 			t.Fatalf("inline persona 不该带 %s 档正文:\n%s", tier, got)
 		}
 	}
@@ -45,7 +46,7 @@ func TestModeInlinePersona(t *testing.T) {
 func TestModeTierContract(t *testing.T) {
 	// 共有不变量：验证与「做了什么、没做什么」的报告对所有档生效，只写一次。
 	for _, want := range []string{"In every tier, check that the change works", "what you left undone"} {
-		if !strings.Contains(modePreamble, want) {
+		if !strings.Contains(modeltext.ModePreamble, want) {
 			t.Fatalf("前言缺共有条款 %q", want)
 		}
 	}
@@ -53,11 +54,11 @@ func TestModeTierContract(t *testing.T) {
 	for tier, name := range map[string]string{
 		modeStrict: "literal", modeStandard: "intent", modeProactive: "extra",
 	} {
-		if got := modeTierText(tier); !strings.Contains(got, "("+name+")") {
+		if got := modeltext.ModeTierText(tier); !strings.Contains(got, "("+name+")") {
 			t.Fatalf("%s 档标题缺名字 %q:\n%s", tier, name, got)
 		}
 	}
-	a := modeTierText(modeStrict)
+	a := modeltext.ModeTierText(modeStrict)
 	for _, want := range []string{
 		"do exactly what the request says, and nothing it only implies", // 与 B 的差别是范围，不是语气
 		"checking is part of doing it, not extra work",                  // 「不做额外的事」≠「不做检查」
@@ -68,7 +69,7 @@ func TestModeTierContract(t *testing.T) {
 			t.Fatalf("A 档缺 %q:\n%s", want, a)
 		}
 	}
-	b := modeTierText(modeStandard)
+	b := modeltext.ModeTierText(modeStandard)
 	for _, want := range []string{
 		"work out what the request is for",                                // B 与 A 的分界：先判意图，不是字面加一点
 		"the parts that keep it true",                                     // 配套（测试/文档/调用点）属于「让结果成立」
@@ -78,7 +79,7 @@ func TestModeTierContract(t *testing.T) {
 			t.Fatalf("B 档缺 %q:\n%s", want, b)
 		}
 	}
-	c := modeTierText(modeProactive)
+	c := modeltext.ModeTierText(modeProactive)
 	for _, want := range []string{
 		"finish the whole request first",             // 要求在前，加分项在后
 		"do what it is for, plus what keeps it true", // C 自带 B 的读法，不靠跨档引用
@@ -108,10 +109,10 @@ func TestModeStampShapes(t *testing.T) {
 	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B (intent)."; got != want {
 		t.Fatalf("resident = %q, want %q", got, want)
 	}
-	// inline：整段正文来自 modeTierText，不另写一份措辞。
+	// inline：整段正文来自 modeltext.ModeTierText，不另写一份措辞。
 	inline := NewPersonaComposer(PromptSpec{ModeForm: modeFormInline}, RuntimeEnv{}, fixedNow)
 	b := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: inline, ModeForm: modeFormInline})
-	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (intent).") || !strings.Contains(got, modeTierText(modeStandard)) {
+	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (intent).") || !strings.Contains(got, modeltext.ModeTierText(modeStandard)) {
 		t.Fatalf("inline stamp = %q", got)
 	}
 	// inline 的判据在尾部：这句是唯一的「档位不改权限」。
@@ -191,11 +192,11 @@ func TestModeTreePersonaDecides(t *testing.T) {
 // 引用 @mode 与子模块不至于报「缺失」。
 func TestModeOffPersona(t *testing.T) {
 	got, missing := NewPersonaComposer(PromptSpec{ModeForm: modeFormOff}, RuntimeEnv{}, fixedNow).Compose()
-	if strings.Contains(got, modePreamble) {
+	if strings.Contains(got, modeltext.ModePreamble) {
 		t.Fatalf("off 形态不该带共同前言:\n%s", got)
 	}
 	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
-		if strings.Contains(got, modeTierText(tier)) {
+		if strings.Contains(got, modeltext.ModeTierText(tier)) {
 			t.Fatalf("off 形态不该带 %s 档正文:\n%s", tier, got)
 		}
 	}
@@ -208,7 +209,7 @@ func TestModeOffPersona(t *testing.T) {
 		t.Fatalf("off 形态引用 @mode.* 不应报缺失: %v", missing)
 	}
 	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
-		if strings.Contains(sub, modeTierText(tier)) {
+		if strings.Contains(sub, modeltext.ModeTierText(tier)) {
 			t.Fatalf("off 形态不该带 %s 档正文:\n%s", tier, sub)
 		}
 	}

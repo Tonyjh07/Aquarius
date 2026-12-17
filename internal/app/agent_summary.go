@@ -18,6 +18,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -32,10 +33,10 @@ var ErrNoHistoryAbove = errors.New("agent: no history above target")
 // 返回（调用方不写入会话树）。返回（摘要正文, 两次生成的累计用量, 错误）。
 func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, history []port.PromptMessage, existing bool) (string, conversation.Usage, error) {
 	// 自定义提示词整体替换内置模板（不区分首次/链式：用户给的是一份完整提示）。
-	// 小节校验是自家模板的形状，跟着一起跳过；空输出重试与 summaryPrefix 包装不是模板
+	// 小节校验是自家模板的形状，跟着一起跳过；空输出重试与摘要前置包装不是模板
 	// 的一部分，照旧保留。
 	custom := strings.TrimSpace(a.manageConfig().Prompt) != ""
-	prompt := compactPrompt(existing)
+	prompt := modeltext.CompactPrompt(existing)
 	if custom {
 		prompt = a.manageConfig().Prompt
 	}
@@ -47,7 +48,7 @@ func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, 
 	base = append(base, history...)
 	base = append(base, port.PromptMessage{
 		Role:    port.PromptUser,
-		Content: []port.PromptPart{{Kind: port.PromptText, Text: compactNudge}},
+		Content: []port.PromptPart{{Kind: port.PromptText, Text: modeltext.CompactNudge}},
 	})
 
 	var (
@@ -61,7 +62,7 @@ func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, 
 			_ = a.ui.Emit(ctx, port.NoticeEvent{Text: i18n.T("compact.retry_notice")})
 			msgs = append(msgs, port.PromptMessage{
 				Role:    port.PromptUser,
-				Content: []port.PromptPart{{Kind: port.PromptText, Text: compactRetryReminder}},
+				Content: []port.PromptPart{{Kind: port.PromptText, Text: modeltext.CompactRetryReminder}},
 			})
 		}
 		buf := newTurnBuffer(id)
@@ -80,7 +81,7 @@ func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, 
 		}
 		usage = usage.Add(buf.round)
 		text = strings.TrimSpace(buf.text.String())
-		if text != "" && (custom || hasSummarySection(text)) {
+		if text != "" && (custom || modeltext.HasSummarySection(text)) {
 			break
 		}
 		if attempt == 1 {

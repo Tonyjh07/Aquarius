@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // fixedNow @env.date 断言用固定时刻（会话创建当天）。
@@ -24,7 +26,7 @@ func TestPersonaComposerEnv(t *testing.T) {
 
 	// 零环境：默认人格 + 环境块（此时仅日期行）。
 	got := compose(RuntimeEnv{})
-	if !strings.HasPrefix(got, defaultSystem) {
+	if !strings.HasPrefix(got, modeltext.DefaultSystem) {
 		t.Fatalf("base prompt not kept:\n%s", got)
 	}
 	if !strings.Contains(got, "Runtime environment:") || !strings.Contains(got, "- Current date: 2026-10-18") {
@@ -165,14 +167,14 @@ func TestPersonaComposeTree(t *testing.T) {
 	t.Run("默认引用与回落默认人格", func(t *testing.T) {
 		// persona 空 ⇒ 默认 ["@default","@env"]。
 		got, _ := NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, fixedNow).Compose()
-		if !strings.HasPrefix(got, defaultSystem) || !strings.Contains(got, "Runtime environment:") {
+		if !strings.HasPrefix(got, modeltext.DefaultSystem) || !strings.Contains(got, "Runtime environment:") {
 			t.Fatalf("default refs wrong:\n%s", got)
 		}
 		// persona 全部缺失 ⇒ 整段空 ⇒ 回落内置默认人格。
 		spec := PromptSpec{Persona: []string{"nope"}}
 		got, missing := NewPersonaComposer(spec, RuntimeEnv{}, fixedNow).Compose()
-		if got != defaultSystem {
-			t.Fatalf("fallback = %q, want defaultSystem", got)
+		if got != modeltext.DefaultSystem {
+			t.Fatalf("fallback = %q, want default system", got)
 		}
 		if len(missing) != 1 || missing[0] != "nope" {
 			t.Fatalf("missing = %v", missing)

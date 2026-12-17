@@ -12,6 +12,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -166,7 +167,7 @@ func TestCompressToolOutputs(t *testing.T) {
 	}
 	got := compressToolOutputs(msgs, 10)
 	text := got[0].Content[0].Text
-	if !strings.Contains(text, toolClippedNote) || len([]rune(text)) > 10+len([]rune(toolClippedNote)) {
+	if !strings.Contains(text, modeltext.ToolClippedNote) || len([]rune(text)) > 10+len([]rune(modeltext.ToolClippedNote)) {
 		t.Fatalf("压缩结果 = %q", text)
 	}
 	if msgs[0].Content[0].Text != long || got[1].Content[0].Text != "keep" {

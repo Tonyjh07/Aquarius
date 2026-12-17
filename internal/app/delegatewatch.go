@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -323,15 +324,14 @@ func (w *DelegateWatcher) deliver(ctx context.Context, id port.DelegateID, in po
 // 输出一起丢掉。
 func delegateFailureText(id port.DelegateID, agent string, run port.DelegateRun, err error) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Delegation %s to %s failed: %s", id, agent, strings.TrimSpace(err.Error()))
+	fmt.Fprintf(&b, "%s", modeltext.DelegationFailed(string(id), agent, strings.TrimSpace(err.Error())))
 	if body := strings.TrimSpace(run.Report); body != "" {
-		fmt.Fprintf(&b, "\n\nIt had produced this much before failing (partial, tool calls=%d):\n\n%s",
-			run.ToolCalls, body)
+		fmt.Fprintf(&b, "%s%s", modeltext.DelegationPartial(run.ToolCalls), body)
 	}
 	if len(run.Notes) > 0 {
-		b.WriteString("\n\nNotes:\n")
+		b.WriteString(modeltext.DelegationNotesHeading)
 		for _, n := range run.Notes {
-			b.WriteString("- " + n + "\n")
+			b.WriteString(modeltext.DelegationNote(n))
 		}
 	}
 	return b.String()

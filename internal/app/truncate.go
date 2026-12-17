@@ -5,25 +5,14 @@ package app
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // defaultToolOutputChars limits.tool_output_chars 的内置默认（与旧配置模板同值）。
 const defaultToolOutputChars = 20000
-
-// toolClippedNote 随请求发给模型的省略标注：进入模型上下文的字符串一律英文。
-const toolClippedNote = "\n[tool output clipped]"
-
-// truncateNoteFmt 截断后给模型的交代（`context.manage` 截断档）：模型看到的历史从中间
-// 开始，而它分不清「宿主裁掉了」与「对话本来就从这开始」。不说这一句，它会把缺失当成
-// 事实（否认之前说过的话，或把已经答过的问题再问一遍）。与压缩摘要的
-// `[Conversation summary of earlier turns; ...]` 同一个思路：省略要留痕。
-const truncateNoteFmt = "\n\n[Host note: %d earlier messages are not shown because they did " +
-	"not fit the context window. This conversation does not start at the first message you " +
-	"see; if something from before that point matters, ask the user.]"
 
 // appendTruncateNote 把交代拼到首条 system 末尾，并记一段标签给 `/context` 看。
 // 不改条数与角色：插入一条独立 system 会在部分端点被判非法，而动 user 消息又会
@@ -34,7 +23,7 @@ func appendTruncateNote(req *port.GenerateRequest, marks []sectionMark, omitted 
 	}
 	part := len(req.Messages[0].Content)
 	req.Messages[0].Content = append(req.Messages[0].Content,
-		port.PromptPart{Kind: port.PromptText, Text: fmt.Sprintf(truncateNoteFmt, omitted)})
+		port.PromptPart{Kind: port.PromptText, Text: modeltext.TruncateNote(omitted)})
 	return append(marks, sectionMark{Msg: 0, Part: part, Kind: labelTruncated})
 }
 
@@ -122,7 +111,7 @@ func compressToolOutputs(msgs []port.PromptMessage, limit int) []port.PromptMess
 			if len(runes) <= limit {
 				continue
 			}
-			p.Text = string(runes[:limit]) + toolClippedNote
+			p.Text = string(runes[:limit]) + modeltext.ToolClippedNote
 		}
 	}
 	return out

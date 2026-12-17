@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -61,7 +62,7 @@ func (s *Session) newCharacterConversation(card port.CharacterCard, start Charac
 	c.PersonaTail = start.PersonaTail
 	prompt := start.Persona
 	if strings.TrimSpace(prompt) == "" {
-		prompt = defaultSystem
+		prompt = modeltext.DefaultSystem
 	}
 	persona := conversation.Message{
 		ID:        s.ids.MessageID(),

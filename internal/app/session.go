@@ -12,6 +12,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -651,7 +652,7 @@ func NewConversation(d NewConversationDeps) (*conversation.Conversation, error) 
 	c.Settings = d.Settings.Clone()
 	prompt, _ := d.Persona.Compose() // D144/S7：人格模块树展开（@env.date = 会话创建当天）
 	if strings.TrimSpace(prompt) == "" {
-		prompt = defaultSystem
+		prompt = modeltext.DefaultSystem
 	}
 	c.PersonaTail = d.Persona.ComposeTail() // PRESET：人格尾注入段随人格一起快照
 	persona := conversation.Message{

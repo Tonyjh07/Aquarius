@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -224,7 +225,7 @@ func TestBuildRequestAppendsTail(t *testing.T) {
 	rec := &recorder{}
 	a := newAgent(t, llm, rec, Deps{}, Config{ApplyPostHistory: true})
 	c := conversation.New(conversation.ID("tail"), "t")
-	commitNode(t, c, conversation.MessageID(c.ID), conversation.RoleSystem, "persona\n"+modePreamble)
+	commitNode(t, c, conversation.MessageID(c.ID), conversation.RoleSystem, "persona\n"+modeltext.ModePreamble)
 	commitNode(t, c, c.Head, conversation.RoleUser, "hi")
 	c.Tail = "Stay in character."
 
@@ -274,7 +275,7 @@ func TestBuildRequestBlankTailSkipped(t *testing.T) {
 	rec := &recorder{}
 	a := newAgent(t, llm, rec, Deps{}, Config{ApplyPostHistory: true})
 	c := conversation.New(conversation.ID("tail-blank"), "t")
-	commitNode(t, c, conversation.MessageID(c.ID), conversation.RoleSystem, "persona\n"+modePreamble)
+	commitNode(t, c, conversation.MessageID(c.ID), conversation.RoleSystem, "persona\n"+modeltext.ModePreamble)
 	commitNode(t, c, c.Head, conversation.RoleUser, "hi")
 	c.Tail = "   \n  "
 

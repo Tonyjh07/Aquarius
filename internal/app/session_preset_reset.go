@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // ResetPresetConversation 把一份已载入会话的人格换成给定的全局文本与尾段，并清掉
@@ -81,5 +82,5 @@ func (s *Session) globalPersona() (string, string) {
 		text, _ := s.persona.Compose()
 		return text, s.persona.ComposeTail()
 	}
-	return defaultSystem, ""
+	return modeltext.DefaultSystem, ""
 }

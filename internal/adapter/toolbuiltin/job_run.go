@@ -13,6 +13,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -194,7 +195,7 @@ func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 		return tool.Result{}, fmt.Errorf("start: %w", err) // 启动失败/引用用不了：模型可纠正或点名的错误
 	}
 	if p.background {
-		return jobRunningResult(call.ID, job, fmt.Sprintf("started (pid=%d); it will be reported when it finishes (job_wait / job_logs remain available)", job.PID)), nil
+		return jobRunningResult(call.ID, job, modeltext.JobStarted(job.PID)), nil
 	}
 	if t.onCall != nil {
 		t.onCall(call.ID, job)
@@ -225,7 +226,7 @@ func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, i
 		switch {
 		case errors.Is(err, port.ErrJobDetached):
 			// 等待上限到点或界面解除挂接：任务已落后台，回带任务 ID 的运行回执。
-			return jobRunningResult(callID, j, "still running; it was detached to the background and will be reported when it finishes (job_wait / job_logs remain available)"), nil
+			return jobRunningResult(callID, j, modeltext.JobDetachedDetail), nil
 		case ctx.Err() != nil:
 			return tool.Result{}, ctx.Err() // 本轮中止（结果随取消不回填；挂接层已处理任务去留）
 		case errors.Is(wctx.Err(), context.DeadlineExceeded):
@@ -366,6 +367,6 @@ func trimHeadTail(s string, max int) string {
 	}
 	keep := max / 2
 	return string(r[:keep]) +
-		fmt.Sprintf("\n...[output too long: middle %d chars omitted, %d chars total]\n", len(r)-2*keep, len(r)) +
+		modeltext.TrimHeadTailNote(len(r)-2*keep, len(r)) +
 		string(r[len(r)-keep:])
 }

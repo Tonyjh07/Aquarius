@@ -11,10 +11,10 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -58,7 +58,7 @@ func (a *Agent) noteDateChange(ctx context.Context, c *conversation.Conversation
 		ID:        a.ids.MessageID(),
 		Parent:    c.Head,
 		Role:      conversation.RoleInject,
-		Content:   []conversation.Part{{Kind: conversation.PartText, Text: fmt.Sprintf(dateChangeNoteFmt, today, lastDay)}},
+		Content:   []conversation.Part{{Kind: conversation.PartText, Text: modeltext.DateChangeNote(today, lastDay)}},
 		Source:    dateNoteSource,
 		Trust:     conversation.TrustHost,
 		CreatedAt: a.clock.Now(),

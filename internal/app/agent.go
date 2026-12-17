@@ -16,6 +16,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -143,8 +144,8 @@ type Config struct {
 // 与 `limits` 那类旋钮不同，这几位管的是「数据与指令的边界」和「每轮固定追加的文案」，
 // 所以关掉一个就少一段可解释的内容，代价要写在配置文档里而不是藏在这里。
 type ContextOff struct {
-	// Note 常驻数据声明（untrustedDataNote）：关掉后首条 system 不再有那一句。
-	// 注入围栏前的说明句（injectFenceNote）不跟着关——它属于注入本身。
+	// Note 常驻数据声明（modeltext.UntrustedDataNote）：关掉后首条 system 不再有那一句。
+	// 注入围栏前的说明句（modeltext.InjectFenceNote）不跟着关——它属于注入本身。
 	Note bool
 	// DateNote 跨日日期说明：关掉后 noteDateChange 直接返回，不落节点、不发事件。
 	DateNote bool
@@ -822,7 +823,7 @@ func (a *Agent) memoryBlock(ctx context.Context, msgs []port.PromptMessage, id c
 		return "", ""
 	}
 	// 段标题也占预算：截断留出它的份额，否则「截到预算」之后还是会超。
-	if b := budget - estimateTokens(memoryHeading); budget > 0 && b > 0 {
+	if b := budget - estimateTokens(modeltext.MemoryHeading); budget > 0 && b > 0 {
 		budget = b
 	}
 	text, cut := truncateToBudget(blk.Text, budget)
@@ -831,7 +832,7 @@ func (a *Agent) memoryBlock(ctx context.Context, msgs []port.PromptMessage, id c
 		// 写日志：这一段在 /context 里可见，用户能直接看到记忆被砍了。
 		blk.Detail = strings.TrimPrefix(blk.Detail+"+truncated", "+")
 	}
-	return memoryHeading + text, blk.Detail
+	return modeltext.MemoryHeading + text, blk.Detail
 }
 
 // memoryBudget 本轮记忆段的软预算（D337 决策 6）：窗口上限减去已装配部分与输出预留，

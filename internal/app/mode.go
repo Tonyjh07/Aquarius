@@ -20,6 +20,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -39,93 +40,6 @@ const (
 	modeFormInline   = "inline"
 	modeFormOff      = "off"
 )
-
-// modePreamble `@mode` 组的组头：三档各管什么范围（按模型可自由发挥的余量分）、档位不改
-// 权限、三档共有的验收与交代、以哪一行为准。这一段在两种形态下都常驻（inline 形态下它
-// 就是整个 `@mode`）。
-//
-// 三条共有的不变量写在这里而不是每档各抄一遍：验证与「做了什么、没做什么」的报告是三档
-// 共有的义务，只有范围不同——写一次才不会某一档漏掉。
-//
-// 分档的判据是**提示词的精细度**，不是「干得多还是少」：A 只认字面，B 认字面背后的意图，
-// C 在意图之外还允许加分。所以 B 不是「A 加一点」，而是换了一种读法——先判断用户要什么，
-// 再去做；这一点必须写进 B 自己的正文，只在组头提一句会被读成语气差别。
-const modePreamble = "Work mode tiers set how much room you have beyond the literal request: A literal, " +
-	"B intent, C extra. The tier never changes permissions — tool confirmation, destructive actions and " +
-	"injection trust are identical in all three. In every tier, check that the change works before you " +
-	"report it, and say what you did and what you left undone. The active tier is the last `Work mode` " +
-	"line in this request; if there is none, use B."
-
-// modeTierText 单档的判据正文（进模型上下文，英文——D275 口径，不进 i18n 表）。
-//
-// 每档四段：做到哪、模糊怎么办、不做什么、什么时候停。只写「严谨」「自由」这类形容词
-// 模型无法判定，等于没写，所以每段都落到可执行的动作上。
-//
-// 「模糊怎么办」是 A 档最容易被漏掉的一段：只说「按字面」而不说字面本身有歧义时怎么
-// 处理，模型要么自己挑一个读法（越界），要么硬着头皮做（做错）。这一档要的是**先问**：
-// 读法一旦分岔，任何自选解读都是代替用户决定，而 A 档的全部价值就是不替用户决定。
-func modeTierText(tier string) string {
-	switch tier {
-	case modeStrict:
-		// 「字面优先」要写死：只写「做点明的事」，模型会把它读成「认真做这件事」，
-		// 与 B 的差别就变成语气而不是范围。验证也得点名，否则「不做额外的事」会被
-		// 连读成「不做检查」。
-		return "Work mode A (literal): do exactly what the request says, and nothing it only implies.\n" +
-			"- Do: the change the user named, in the place they named, and confirm it works — " +
-			"checking is part of doing it, not extra work.\n" +
-			"- If the request is ambiguous: ask one short question that names the readings you see, and " +
-			"change nothing until the user answers. Do not pick a reading yourself, and do not widen the " +
-			"scope while waiting.\n" +
-			"- Don't: fix adjacent problems, refactor, rename, reformat, or add tests and docs the request " +
-			"did not name — report them instead.\n" +
-			"- Stop: when the named thing cannot be done without touching something outside it, or when a " +
-			"step is destructive — ask first."
-	case modeProactive:
-		// 顺序写死「先完成要求、再加分」：反过来的版本会把要求本身晾着去追加分项，
-		// 而用户要的正是「在完成用户要求内容的情况下」同步做。加分项要有属性（可逆、
-		// 便宜），否则「加分」会被读成重写。末尾两份清单是为了让人一眼看出哪部分是
-		// 自己没要求的。
-		return "Work mode C (extra): finish the request, then add the extras the user would ask for next.\n" +
-			"- Do: finish the whole request first — do what it is for, plus what keeps it true. Then, on " +
-			"top of that, add the bonus work this delivery clearly deserves — the edge case, the missing " +
-			"example, the consistency touch-up, the obvious next step. Every extra must be reversible " +
-			"and cheap.\n" +
-			"- Don't: use \"extra\" as cover for a redesign, a new public contract, a new dependency, or " +
-			"anything the user excluded. Never leave the requested part unfinished while chasing extras.\n" +
-			"- Stop: when an extra would be irreversible, over budget, or against the request — skip it " +
-			"and say why.\n" +
-			"- End: report the requested work and the extras as two separate lists, so the user can see " +
-			"what was asked and what was added."
-	default:
-		// B 的判据不是「A 放宽一点」，而是换读法：先判断这次要的是哪个结果，再让那个
-		// 结果成立，包括让它成立的配套（测试、会过期的文档、会断的调用点）。同时把
-		// 「不扩到相邻功能」写死，否则「合理发挥」会被读成「顺手做别的」。
-		return "Work mode B (intent): deliver what the user actually wants, not just the words they used. " +
-			"This is the default tier.\n" +
-			"- Do: work out what the request is for, then do what makes that true — including the parts " +
-			"that keep it true: tests for the behaviour you changed, a doc line that would now be wrong, " +
-			"a call site that would break.\n" +
-			"- If the intent is unclear: take the most likely reading, state it in one line at the start, " +
-			"and proceed. Ask only when two readings would mean materially different work.\n" +
-			"- Don't: expand into neighbouring features, rewrite what already works, add dependencies, " +
-			"or do drive-by cleanups.\n" +
-			"- Stop: before deleting data or changing a public contract — ask first."
-	}
-}
-
-// modeTierName 单档的英文显示名（尾部那行同时给代号和名字——只给一个字母，模型得跨几万
-// token 回溯 `@mode` 才知道 A 是什么）。取与判据同义的词，不用「任务」「整件事」这类
-// 通用说法：那会让 C 被读成「把活干完」，而这一档加的是要求之外的加分项。
-func modeTierName(tier string) string {
-	switch tier {
-	case modeStrict:
-		return "literal"
-	case modeProactive:
-		return "extra"
-	default:
-		return "intent"
-	}
-}
 
 // normalizeModeTier 接受 `/mode` 与配置里的取值：a/b/c，大小写不敏感；也认 strict /
 // standard / proactive。不认识的返回 false。
@@ -191,11 +105,11 @@ func (a *Agent) appendModeTail(personaText string, msgs []port.PromptMessage, ma
 // modeEnabledText 人格文本里是否带 `@mode` 的展开内容：共同前言或任一档判据。
 // resident 带前言与三档、inline 只带前言、未引用 `@mode` 两者都没有。
 func modeEnabledText(personaText string) bool {
-	if strings.Contains(personaText, modePreamble) {
+	if strings.Contains(personaText, modeltext.ModePreamble) {
 		return true
 	}
 	for _, tier := range []string{modeStrict, modeStandard, modeProactive} {
-		if strings.Contains(personaText, modeTierText(tier)) {
+		if strings.Contains(personaText, modeltext.ModeTierText(tier)) {
 			return true
 		}
 	}
@@ -235,16 +149,10 @@ func messageContentText(m conversation.Message) string {
 
 // modeStamp 尾部那行（连同 inline 形态的整段判据）。位置必须在所有缓存前缀之后。
 // 只在已启用工作档位时调用：resident 的判据在人格里，尾部只放指针；inline 的判据每轮
-// 从 modeTierText 取，不另写一份措辞。
+// 从 modeltext.ModeTierText 取，不另写一份措辞。
 func (a *Agent) modeStamp() string {
 	tier := a.modeState()
-	head := "Work mode = " + tier + " (" + modeTierName(tier) + ")"
-	if a.modeInline() {
-		// inline 形态下判据在尾部、不在人格里：一句「不改权限」得跟着走，否则人格里只有
-		// 共同前言，读不出档位与权限无关。
-		return head + ". The tier never changes permissions.\n\n" + modeTierText(tier)
-	}
-	return head + "."
+	return modeltext.ModeStamp(tier, modeltext.ModeTierName(tier), a.modeInline())
 }
 
 // execMode 实现 /mode：无参显示当前档与三档一句话；有参切换（档位随会话落盘，MODE-4）。

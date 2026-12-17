@@ -18,6 +18,7 @@ import (
 	"context"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -118,7 +119,7 @@ func (s *Session) landRewindNote(ctx context.Context) {
 		ID:        s.ids.MessageID(),
 		Parent:    s.cur.Head,
 		Role:      conversation.RoleInject,
-		Content:   []conversation.Part{{Kind: conversation.PartText, Text: branchNoteText}},
+		Content:   []conversation.Part{{Kind: conversation.PartText, Text: modeltext.BranchNote}},
 		Source:    branchNoteSource,
 		Trust:     conversation.TrustHost,
 		CreatedAt: s.clock.Now(),

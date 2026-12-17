@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -46,13 +47,13 @@ func (s *Session) execSkill(ctx context.Context, args []string) (string, error) 
 
 	var b strings.Builder
 	if doc.Info.Builtin {
-		fmt.Fprintf(&b, skillInjectBuiltinFmt, doc.Info.Name)
+		b.WriteString(modeltext.SkillInjectBuiltin(doc.Info.Name))
 		b.WriteString(doc.Body)
-		b.WriteString(skillInjectBuiltinTail)
+		b.WriteString(modeltext.SkillInjectBuiltinTail)
 	} else {
-		fmt.Fprintf(&b, skillInjectNoteFmt, doc.Info.Name)
+		b.WriteString(modeltext.SkillInjectNote(doc.Info.Name))
 		b.WriteString(doc.Body)
-		fmt.Fprintf(&b, skillInjectDirFmt, doc.Info.Dir)
+		b.WriteString(modeltext.SkillInjectDir(doc.Info.Dir))
 	}
 
 	noTrigger := false

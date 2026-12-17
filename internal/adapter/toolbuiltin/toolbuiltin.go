@@ -15,6 +15,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -308,9 +309,9 @@ func okResult(out string) tool.Result { return tool.Result{OK: true, Output: out
 // no memory documents yet」这类同义分叉。
 const (
 	// emptyEntries 列举类工具没有条目（目录为空、没有记忆文档、没有后台任务）。
-	emptyEntries = "(no entries)"
+	emptyEntries = modeltext.ToolEmptyEntries
 	// emptyMatches 检索类工具没有命中（文件名搜索、记忆关键词检索）。
-	emptyMatches = "(no matches)"
+	emptyMatches = modeltext.ToolEmptyMatches
 )
 
 // 声明 port 接口实现（编译期护栏）。

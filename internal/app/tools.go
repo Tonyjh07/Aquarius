@@ -3,10 +3,10 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -54,11 +54,10 @@ type contextCompactTool struct{ a *Agent }
 
 func contextCompactSpec() tool.Spec {
 	return tool.Spec{
-		Name: "context_compact",
-		Description: "Compact this conversation's history into a single summary node; turns above that point are no longer sent back. " +
-			"Call it when the context grows too long or you want to deliberately drop mid-conversation details.",
-		Schema: jsonSchemaEmptyObject(),
-		Risk:   tool.Safe,
+		Name:        "context_compact",
+		Description: modeltext.ContextCompactDescription,
+		Schema:      jsonSchemaEmptyObject(),
+		Risk:        tool.Safe,
 	}
 }
 
@@ -83,29 +82,28 @@ func (t *routedCompactTool) Execute(ctx context.Context, _ tool.Call) (tool.Resu
 	if a == nil {
 		// 会话在跑（工具是她调的），但宿主手里没有它的运行态：说明装配漏了一处。
 		// 报出来而不是静默压别人的树。
-		return tool.Result{OK: false, Err: "context_compact: no live runtime for this conversation"}, nil
+		return tool.Result{OK: false, Err: modeltext.ContextCompactNoRuntime}, nil
 	}
 	return compactInto(ctx, a, c)
 }
 
 // errNoConversationCtx 工具被放在会话之外执行（不该发生，但返回值的措辞要一致）。
 func errNoConversationCtx() (tool.Result, error) {
-	return tool.Result{OK: false, Err: "no current conversation context (context_compact only runs inside a conversation turn)"}, nil
+	return tool.Result{OK: false, Err: modeltext.ContextCompactNoContext}, nil
 }
 
 // compactInto 压一次并把结果说成人话（两条注册路径共用，免得回执措辞漂移）。
 func compactInto(ctx context.Context, a *Agent, c *conversation.Conversation) (tool.Result, error) {
 	node, absorbed, err := a.Compact(ctx, c)
 	if errors.Is(err, ErrNothingToCompact) {
-		return tool.Result{OK: true, Output: "nothing to compact (no new content above the summary)"}, nil
+		return tool.Result{OK: true, Output: modeltext.ContextCompactNothing}, nil
 	}
 	if err != nil {
 		return tool.Result{}, err
 	}
 	return tool.Result{
-		OK: true,
-		Output: fmt.Sprintf("compacted %d history messages into 1 summary (in=%d out=%d tokens)",
-			absorbed, node.Usage.InputTokens, node.Usage.OutputTokens),
+		OK:     true,
+		Output: modeltext.ContextCompactDone(absorbed, node.Usage.InputTokens, node.Usage.OutputTokens),
 	}, nil
 }
 

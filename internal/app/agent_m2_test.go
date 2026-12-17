@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -124,7 +125,7 @@ func TestRunMemoryBudgetTruncates(t *testing.T) {
 	if !strings.Contains(memSec.Detail, "truncated") {
 		t.Fatalf("截断没记在段细目上：%q", memSec.Detail)
 	}
-	if n := estimateTokens(strings.TrimPrefix(memSec.Text, memoryHeading)); n > src.gotQuery.BudgetTokens {
+	if n := estimateTokens(strings.TrimPrefix(memSec.Text, modeltext.MemoryHeading)); n > src.gotQuery.BudgetTokens {
 		t.Fatalf("截断后仍 %d tokens > 预算 %d", n, src.gotQuery.BudgetTokens)
 	}
 }
