@@ -142,7 +142,7 @@ func (l Level) File(inSandbox bool, op Op) Decision {
 	}
 }
 
-// Tool 执行类工具判定（term_exec/job_start 等的唯一判据，D22）：
+// Tool 执行类工具判定（job_run 的唯一判据，D22）：
 // Safe 全等级免确认；Confirm 仅 full-access 免、其余逐次。
 func (l Level) Tool(risk tool.Risk) Decision {
 	if risk == tool.Safe {

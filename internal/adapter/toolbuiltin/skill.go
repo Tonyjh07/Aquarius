@@ -16,7 +16,7 @@ import (
 //
 // 第一级是**工具描述**里那份清单（只有 name + description）：模型靠该清单决定要不要载入；
 // 第二级是这里的执行结果（整篇 SKILL.md 正文 + 技能目录绝对路径）；第三级是
-// references/、scripts/、assets/ —— 不新造工具，模型拿到目录后用 file_read / term_exec
+// references/、scripts/、assets/ —— 不新造工具，模型拿到目录后用 file_read / job_run
 // 自己深入（后者照常走权限矩阵与逐次确认）。
 const (
 	// skillListBudget 清单总字符预算（第一级进每轮的工具声明，必须封顶）。
@@ -43,7 +43,7 @@ const (
 		"and the instructions above are complete."
 	skillDirFmt = "\n\nSkill directory: %s\n" +
 		"The skill may ship references/, scripts/ and assets/ there: read them with file_read, " +
-		"and run scripts with term_exec (which asks the user first)."
+		"and run scripts with job_run (which asks the user first)."
 	skillTruncatedFmt = "\n\n[skill body truncated at %d characters; continue with file_read on %s from line %d]"
 	skillNoSkills     = "no skills are installed"
 	skillNoName       = "skill name is required (the available skills are listed in this tool's description)"
@@ -63,7 +63,7 @@ func (t *skillTool) Spec() tool.Spec {
 		"this description lists only the names and one-line summaries. " +
 		"Call this tool when the task matches one of them, then follow the returned instructions. " +
 		"Skill folders may also hold references/, scripts/ and assets/: after loading, the folder " +
-		"path is returned so you can read or run those with file_read and term_exec when the " +
+		"path is returned so you can read or run those with file_read and job_run when the " +
 		"instructions tell you to.\n\n"
 	desc += t.listing()
 	return tool.Spec{

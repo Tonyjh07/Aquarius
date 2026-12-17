@@ -26,10 +26,10 @@ type PathOf func(name string) (string, bool)
 type Deps struct {
 	Memory port.MemoryStore // 记忆存储；nil = memory_* 报未配置
 	PathOf PathOf           // 记忆文档名 → 磁盘路径（FileTarget 申报）
-	// Jobs 任务端口（term_exec / job_*）
+	// Jobs 任务端口（job_*）
 	Jobs port.JobManager
 	// ToolTimeout limits.tool_timeout_sec：Runner 对非交互类工具的缺省超时，也是
-	// term_exec 这类自己管理等待的工具的等待上限（front-end 到点落后台、不杀进程）。
+	// job_run 这类自己管理等待的工具的等待上限（到点解除挂接、不杀进程）。
 	ToolTimeout time.Duration
 	// Secrets 模型侧的密钥读写面（SEC-3）：命令里的 @@secret:NAME@@ 与 env 的
 	// secret:NAME 都经它取值。nil = 引用一律报「用不了」，工具本身照常可用。
@@ -92,14 +92,12 @@ func allTools(d Deps) []port.Tool {
 		&fileDelete{sandbox: d.Sandbox},
 		&thinkTool{},
 		&sleepTool{},
-		&termExec{jobs: d.Jobs, secrets: d.Secrets, waitLimit: d.ToolTimeout},
+		&jobRun{jobs: d.Jobs, secrets: d.Secrets, waitLimit: d.ToolTimeout},
 		&secretPut{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretForget{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretList{secrets: d.Secrets},
-		&jobStart{jobs: d.Jobs},
 		&jobWait{jobs: d.Jobs},
 		&jobList{jobs: d.Jobs},
-		&jobStatus{jobs: d.Jobs},
 		&jobLogs{jobs: d.Jobs},
 		&jobKill{jobs: d.Jobs},
 		&watchStart{watches: d.Watches},
@@ -217,14 +215,12 @@ var displayNameKeys = map[string]string{
 	"file_delete":    "tool.label.file_delete",
 	"think":          "tool.label.think",
 	"sleep":          "tool.label.sleep",
-	"term_exec":      "tool.label.term_exec",
 	"secret_put":     "tool.label.secret_put",
 	"secret_forget":  "tool.label.secret_forget",
 	"secret_list":    "tool.label.secret_list",
-	"job_start":      "tool.label.job_start",
+	"job_run":        "tool.label.job_run",
 	"job_wait":       "tool.label.job_wait",
 	"job_list":       "tool.label.job_list",
-	"job_status":     "tool.label.job_status",
 	"job_logs":       "tool.label.job_logs",
 	"job_kill":       "tool.label.job_kill",
 	"window_list":    "tool.label.window_list",
@@ -332,11 +328,11 @@ var (
 	_ port.FileTarget  = (*fileDelete)(nil)
 	_ port.Tool        = (*thinkTool)(nil)
 	_ port.Tool        = (*sleepTool)(nil)
-	_ port.Tool        = (*termExec)(nil)
-	_ port.Interactive = (*termExec)(nil)
-	_ port.Tool        = (*jobStart)(nil)
+	_ port.Tool        = (*jobRun)(nil)
+	_ port.Interactive = (*jobRun)(nil)
+	_ port.Tool        = (*jobWait)(nil)
+	_ port.Interactive = (*jobWait)(nil)
 	_ port.Tool        = (*jobList)(nil)
-	_ port.Tool        = (*jobStatus)(nil)
 	_ port.Tool        = (*jobLogs)(nil)
 	_ port.Tool        = (*jobKill)(nil)
 	_ port.Tool        = (*windowList)(nil)

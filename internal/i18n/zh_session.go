@@ -144,7 +144,7 @@ var zhSessionTexts = map[string]string{
 
 	// /jobs
 	"usage.jobs":              "用法: /jobs [list|logs <id> [行数]|kill <id>]",
-	"session.jobs.empty":      "（暂无后台任务；模型可用 job_start 启动）",
+	"session.jobs.empty":      "（暂无后台任务；模型可用 job_run 启动）",
 	"usage.jobs_logs":         "用法: /jobs logs <id> [行数]（缺省最后 50 行）",
 	"session.jobs.bad_tail":   "/jobs logs 行数须为正整数",
 	"session.jobs.logs_empty": "任务 {id} 日志为空",

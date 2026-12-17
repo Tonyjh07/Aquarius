@@ -290,7 +290,7 @@ func TestToolsSnapshotCarriesPolicy(t *testing.T) {
 		switch b.Name {
 		case "file_write":
 			got = b.Policy
-		case "term_exec":
+		case "job_run":
 			exec = b.Exec
 		}
 	}
@@ -298,7 +298,7 @@ func TestToolsSnapshotCarriesPolicy(t *testing.T) {
 		t.Fatalf("file_write 档位 = %q", got)
 	}
 	if !exec {
-		t.Fatalf("term_exec 应带执行类标记")
+		t.Fatalf("job_run 应带执行类标记")
 	}
 	_ = w
 }

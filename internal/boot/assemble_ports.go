@@ -1325,7 +1325,7 @@ func (w *wiring) modelSecrets() port.ModelSecrets {
 }
 
 // modelSecretAdmin 模型侧的密钥写面（SEC-7）：与读面同一份库，单独取接口是为了让
-// 只读消费方（term_exec / jobproc / probe）不必拿到写能力。nil 判法同 modelSecrets。
+// 只读消费方（job_run / jobproc / probe）不必拿到写能力。nil 判法同 modelSecrets。
 func (w *wiring) modelSecretAdmin() port.SecretAdmin {
 	if w.secretsBin == nil {
 		return nil

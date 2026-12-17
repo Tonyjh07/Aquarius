@@ -17,7 +17,7 @@ import (
 // 调用方拿到错误就什么都不执行。
 //
 // 两条通道都在这里解析：env 的 `secret:NAME` 与 command/args 的 `@@secret:NAME@@`。
-// 后者按 argv 处理（值原样放入，不经 shell 引号）——整条 shell 行由 term_exec 自己
+// 后者按 argv 处理（值原样放入，不经 shell 引号）——整条 shell 行由 job_run 自己
 // 解析，只有它知道该按哪套 shell 转义。
 func (m *Manager) resolveSpec(ctx context.Context, spec port.JobSpec) (port.JobSpec, error) {
 	out := spec

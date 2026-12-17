@@ -168,7 +168,7 @@ func (o Overrides) Apply(base Decision, origin Origin, tool, target string) Deci
 // 二次确认——单条策略会被忘掉，全局面板有明确的心理预期，一条策略没有。
 //
 // 清单是代码常量而不是配置：这类判定跟着工具的语义走，不是用户可以调的旋钮。
-var execToolNames = []string{"term_exec", "job_start"}
+var execToolNames = []string{"job_run"}
 
 // IsExec 该工具是否执行类（命令/任务由模型现编）。
 func IsExec(tool string) bool {

@@ -109,16 +109,19 @@ func newAllTools(mem port.MemoryStore, pathOf PathOf) []port.Tool {
 }
 
 // ---------------------------------------------------------------------------
-// term_exec
+// job_run
 // ---------------------------------------------------------------------------
 
-// TestTermExecShellWrap 命令行包平台 shell 执行（windows=cmd /c，其余=sh -c）。
-func TestTermExecShellWrap(t *testing.T) {
+// TestJobRunShellWrap 命令行包平台 shell 执行（windows=cmd /c，其余=sh -c）。
+func TestJobRunShellWrap(t *testing.T) {
 	jobs := &fakeJobs{logs: "$ x\nhello\n"}
-	te := &termExec{jobs: jobs}
-	res, err := te.Execute(context.Background(), call(`{"command":"echo hello"}`))
+	jr := &jobRun{jobs: jobs}
+	res, err := jr.Execute(context.Background(), call(`{"command":"echo hello"}`))
 	if err != nil || !res.OK || !strings.Contains(res.Output, "hello") {
 		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if !strings.Contains(res.Output, "job j001 status=done exit=0") {
+		t.Fatalf("回执缺统一状态行: %q", res.Output)
 	}
 	if len(jobs.started) != 1 {
 		t.Fatalf("started = %v", jobs.started)
@@ -133,35 +136,74 @@ func TestTermExecShellWrap(t *testing.T) {
 		t.Fatalf("shell spec = %+v, want %s %s 'echo hello'", spec, wantCmd, wantArg)
 	}
 	if spec.Detached {
-		t.Fatalf("term_exec 前台启动不应标启动即脱附: %+v", spec)
+		t.Fatalf("job_run 前台启动不应标启动即脱附: %+v", spec)
 	}
 }
 
-// TestTermExecRejectsEmpty 空命令报错（模型可纠正）。
-func TestTermExecRejectsEmpty(t *testing.T) {
-	te := &termExec{jobs: &fakeJobs{}}
-	if _, err := te.Execute(context.Background(), call(`{"command":"  "}`)); err == nil ||
+// TestJobRunRejectsInvalid job_run 参数校验：空命令、非法 JSON、background 与
+// wait_sec 冲突、负/超上限、相对 workdir 全部拒收且不启动。
+func TestJobRunRejectsInvalid(t *testing.T) {
+	jobs := &fakeJobs{}
+	jr := &jobRun{jobs: jobs}
+	if _, err := jr.Execute(context.Background(), call(`{"command":"  "}`)); err == nil ||
 		!strings.Contains(err.Error(), "command") {
-		t.Fatalf("err = %v", err)
+		t.Fatalf("空命令 err = %v", err)
 	}
-	if _, err := te.Execute(context.Background(), call(`not-json`)); err == nil {
+	if _, err := jr.Execute(context.Background(), call(`not-json`)); err == nil {
 		t.Fatal("非法参数应报错")
 	}
+	cases := []struct {
+		args string
+		want string
+	}{
+		{`{"command":"x","background":true,"wait_sec":1}`, "cannot be used together"},
+		{`{"command":"x","timeout_sec":-1}`, "timeout_sec must be non-negative"},
+		{`{"command":"x","timeout_sec":9999999999}`, "timeout_sec exceeds the upper bound"},
+		{`{"command":"x","wait_sec":-1}`, "wait_sec must be non-negative"},
+		{`{"command":"x","wait_sec":9999999999}`, "wait_sec exceeds the upper bound"},
+		{`{"command":"x","workdir":"rel/dir"}`, "must be an absolute path"},
+	}
+	for _, c := range cases {
+		if _, err := jr.Execute(context.Background(), call(c.args)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s: err = %v, want 含 %q", c.args, err, c.want)
+		}
+	}
+	if len(jobs.started) != 0 {
+		t.Fatalf("非法参数不应启动: started = %v", jobs.started)
+	}
+	if _, err := (&jobRun{}).Execute(context.Background(), call(`{"command":"x"}`)); err == nil ||
+		!strings.Contains(err.Error(), "not available in this build") {
+		t.Fatalf("未装配任务管理器 err = %v", err)
+	}
 }
 
-// TestTermExecSpecEncodingNote 工具声明告知模型输出自动转 UTF-8、无须 chcp（D41）。
-func TestTermExecSpecEncodingNote(t *testing.T) {
-	spec := (&termExec{}).Spec()
+// TestJobRunSpecEncodingNote 工具声明告知模型输出自动转 UTF-8、无须 chcp（D41），
+// 并声明统一参数。
+func TestJobRunSpecEncodingNote(t *testing.T) {
+	spec := (&jobRun{}).Spec()
+	if spec.Name != "job_run" {
+		t.Fatalf("name = %q", spec.Name)
+	}
 	if !strings.Contains(spec.Description, "UTF-8") || !strings.Contains(spec.Description, "chcp") {
 		t.Fatalf("description 应提示输出自动转 UTF-8/无须 chcp: %q", spec.Description)
 	}
+	for _, want := range []string{"background", "wait_sec", "job_wait", "job_list", "job_logs", "job_kill"} {
+		if !strings.Contains(spec.Description, want) {
+			t.Fatalf("description 缺 %q: %s", want, spec.Description)
+		}
+	}
+	for _, prop := range []string{"command", "env", "workdir", "background", "timeout_sec", "wait_sec"} {
+		if !strings.Contains(string(spec.Schema), `"`+prop+`"`) {
+			t.Fatalf("schema 缺参数 %q: %s", prop, spec.Schema)
+		}
+	}
 }
 
-// TestTermExecTrimsHeadTail 超长输出保头尾截断（§4.3）。
-func TestTermExecTrimsHeadTail(t *testing.T) {
+// TestJobRunTrimsHeadTail 超长输出保头尾截断（§4.3），回执共用 16K 上限。
+func TestJobRunTrimsHeadTail(t *testing.T) {
 	long := strings.Repeat("A", 10000) + strings.Repeat("B", 10000) + strings.Repeat("C", 30000)
-	te := &termExec{jobs: &fakeJobs{logs: long}}
-	res, err := te.Execute(context.Background(), call(`{"command":"x"}`))
+	jr := &jobRun{jobs: &fakeJobs{logs: long}}
+	res, err := jr.Execute(context.Background(), call(`{"command":"x"}`))
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -171,57 +213,69 @@ func TestTermExecTrimsHeadTail(t *testing.T) {
 	if !strings.Contains(res.Output, "middle") {
 		t.Fatalf("缺省略标注: %.120q", res.Output)
 	}
-	if n := len([]rune(res.Output)); n > maxTermOut+400 { // 状态行/提示前缀与标注行的余量
-		t.Fatalf("截断后长度 = %d, 超上限 %d", n, maxTermOut)
+	if n := len([]rune(res.Output)); n > maxJobOut+400 { // 状态行/提示前缀与标注行的余量
+		t.Fatalf("截断后长度 = %d, 超上限 %d", n, maxJobOut)
 	}
 }
 
-// TestTermExecNilJobs 未装配任务管理器时明确报错（不 panic）。
-func TestTermExecNilJobs(t *testing.T) {
-	te := &termExec{}
-	if _, err := te.Execute(context.Background(), call(`{"command":"x"}`)); err == nil ||
-		!strings.Contains(err.Error(), "not available in this build") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-// TestTermExecInteractive term_exec 自己管等待上限（到点落后台），不吃 Runner 缺省超时。
-func TestTermExecInteractive(t *testing.T) {
-	var it port.Interactive = &termExec{}
+// TestJobRunInteractive job_run 自己管等待上限（到点落后台），不吃 Runner 缺省超时。
+func TestJobRunInteractive(t *testing.T) {
+	var it port.Interactive = &jobRun{}
 	if !it.Interactive() {
-		t.Fatal("term_exec 应申报 Interactive")
+		t.Fatal("job_run 应申报 Interactive")
 	}
 }
 
-// TestTermExecFailureResult 非零退出：OK=false + exit code，输出与状态行同形回填。
-func TestTermExecFailureResult(t *testing.T) {
+// TestJobRunFailureResult 非零退出：OK=false + exit code，统一状态行带退出码与耗时。
+func TestJobRunFailureResult(t *testing.T) {
 	jobs := &fakeJobs{
-		logs:    "boom\n",
-		waitJob: &port.Job{Status: port.JobFailed, ExitCode: 3},
+		logs: "$ false\nboom\n[exit code=3 status=failed]",
+		waitJob: &port.Job{Status: port.JobFailed, ExitCode: 3,
+			StartedAt: time.Unix(100, 0), EndedAt: time.Unix(102, 0)},
 	}
-	te := &termExec{jobs: jobs}
-	res, err := te.Execute(context.Background(), call(`{"command":"false"}`))
+	jr := &jobRun{jobs: jobs}
+	res, err := jr.Execute(context.Background(), call(`{"command":"false"}`))
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
 	if res.OK || !strings.Contains(res.Err, "exit code 3") {
 		t.Fatalf("res = %+v, want failure exit code 3", res)
 	}
-	for _, want := range []string{"boom"} {
+	for _, want := range []string{"job j001 status=failed exit=3 duration=2s", "boom", "untrusted process output"} {
 		if !strings.Contains(res.Output, want) {
 			t.Fatalf("output = %q, want 含 %q", res.Output, want)
 		}
 	}
-	if strings.Contains(res.Output, "exit code=") {
+	if strings.Contains(res.Output, "[exit code=3") {
 		t.Fatalf("日志记账行不该当命令输出回填: %q", res.Output)
-	}
-	// 结果回填时任务已终态：term_exec 不再碰任务表（纯前台清理由挂接层在 Wait 成功后做）。
-	if len(jobs.killed) != 0 {
-		t.Fatalf("正常失败退出不该走终止: killed = %v", jobs.killed)
 	}
 	// 输出已从日志读出，纯前台任务痕迹随即清理。
 	if len(jobs.forgot) != 1 || jobs.forgot[0] != "j001" {
 		t.Fatalf("交付后应清理纯前台任务痕迹: forgot = %v", jobs.forgot)
+	}
+}
+
+// TestJobRunBackground background:true 立即返回 running 回执，任务启动即脱附，
+// workdir 用 trim 后的绝对路径。
+func TestJobRunBackground(t *testing.T) {
+	jobs := &fakeJobs{}
+	jr := &jobRun{jobs: jobs}
+	res, err := jr.Execute(context.Background(), call(`{"command":"srv","background":true,"workdir":" /tmp ","timeout_sec":5}`))
+	if err != nil || !res.OK {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if !strings.Contains(res.Output, "job j001 status=running") || !strings.Contains(res.Output, "started") {
+		t.Fatalf("background 回执 = %q", res.Output)
+	}
+	if len(jobs.started) != 1 {
+		t.Fatalf("started = %v", jobs.started)
+	}
+	spec := jobs.started[0]
+	if !spec.Detached || spec.WorkDir != "/tmp" || spec.Timeout != 5*time.Second {
+		t.Fatalf("spec = %+v", spec)
+	}
+	if len(jobs.forgot) != 0 {
+		t.Fatalf("后台任务不该清理: forgot = %v", jobs.forgot)
 	}
 }
 
@@ -233,16 +287,17 @@ func (w *waitBlockJobs) Wait(ctx context.Context, _ port.JobID) (port.Job, error
 	return port.Job{}, ctx.Err()
 }
 
-// TestTermExecWaitLimitDetaches 等待上限到点：只解除挂接、不杀进程，回带任务 ID 的
+// TestJobRunWaitLimitDetaches 等待上限到点：只解除挂接、不杀进程，回带任务 ID 的
 // running 回执（未套装饰器的路径自行标曾脱附）。
-func TestTermExecWaitLimitDetaches(t *testing.T) {
+func TestJobRunWaitLimitDetaches(t *testing.T) {
 	jobs := &waitBlockJobs{&fakeJobs{jobs: []port.Job{{ID: "j001", Status: port.JobRunning}}}}
-	te := &termExec{jobs: jobs, waitLimit: 20 * time.Millisecond}
-	res, err := te.Execute(context.Background(), call(`{"command":"long"}`))
+	jr := &jobRun{jobs: jobs, waitLimit: 20 * time.Millisecond}
+	res, err := jr.Execute(context.Background(), call(`{"command":"long"}`))
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if !res.OK || !strings.Contains(res.Output, "j001") || !strings.Contains(res.Output, "still running") {
+	if !res.OK || !strings.Contains(res.Output, "job j001 status=running") ||
+		!strings.Contains(res.Output, "still running") {
 		t.Fatalf("res = %+v, want running receipt with task id", res)
 	}
 	if len(jobs.killed) != 0 {
@@ -256,61 +311,24 @@ func TestTermExecWaitLimitDetaches(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// job_*
-// ---------------------------------------------------------------------------
-
-// TestJobStartSpecs job_start 参数映射与缺参校验。
-func TestJobStartSpecs(t *testing.T) {
-	jobs := &fakeJobs{}
-	js := &jobStart{jobs: jobs}
-	args := `{"command":"srv","args":["--port","1"],"workdir":"/tmp","timeout_sec":5}`
-	res, err := js.Execute(context.Background(), call(args))
-	if err != nil || !res.OK || !strings.Contains(res.Output, "j001") {
+// TestJobRunWaitSecZeroReturnsRunning 显式 wait_sec:0 立即解除挂接并回 running。
+func TestJobRunWaitSecZeroReturnsRunning(t *testing.T) {
+	jobs := &waitBlockJobs{&fakeJobs{jobs: []port.Job{{ID: "j001", Status: port.JobRunning}}}}
+	jr := &jobRun{jobs: jobs, waitLimit: time.Hour}
+	res, err := jr.Execute(context.Background(), call(`{"command":"long","wait_sec":0}`))
+	if err != nil || !res.OK || !strings.Contains(res.Output, "status=running") {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	spec := jobs.started[0]
-	if spec.Command != "srv" || len(spec.Args) != 2 || spec.WorkDir != "/tmp" ||
-		spec.Timeout != 5*time.Second {
-		t.Fatalf("spec = %+v", spec)
-	}
-	if _, err := js.Execute(context.Background(), call(`{}`)); err == nil {
-		t.Fatal("缺 command 应报错")
-	}
-	if !jobs.started[0].Detached {
-		t.Fatal("job_start 应启动即脱附（无前台等待方）")
-	}
-	// §14 M3 遗留：负 timeout_sec 与相对 workdir 拒收。
-	if _, err := js.Execute(context.Background(), call(`{"command":"srv","timeout_sec":-1}`)); err == nil ||
-		!strings.Contains(err.Error(), "non-negative") {
-		t.Fatalf("负 timeout_sec err = %v, want 拒收", err)
-	}
-	// 上限：防 Duration 乘法溢出（审查修复）。
-	if _, err := js.Execute(context.Background(), call(`{"command":"srv","timeout_sec":9999999999}`)); err == nil ||
-		!strings.Contains(err.Error(), "exceeds the upper bound") {
-		t.Fatalf("超上限 timeout_sec err = %v, want 拒收", err)
-	}
-	// 校验与启动同值：带尾空格的绝对路径以 trim 后的值启动（审查修复）。
-	if _, err := js.Execute(context.Background(), call(`{"command":"srv","workdir":"/tmp "}`)); err != nil {
-		t.Fatalf("带尾空格的根起始 workdir 应接受: %v", err)
-	}
-	if got := jobs.started[len(jobs.started)-1].WorkDir; got != "/tmp" {
-		t.Fatalf("WorkDir = %q, want trim 后的 /tmp", got)
-	}
-	if _, err := js.Execute(context.Background(), call(`{"command":"srv","workdir":"rel/dir"}`)); err == nil ||
-		!strings.Contains(err.Error(), "must be an absolute path") {
-		t.Fatalf("相对 workdir err = %v, want 拒收", err)
-	}
-	// 根起始路径（Windows 无盘符规则）仍接受。
-	if _, err := js.Execute(context.Background(), call(`{"command":"srv","workdir":"/tmp"}`)); err != nil {
-		t.Fatalf("根起始 workdir 应接受: %v", err)
-	}
-	if len(jobs.started) != 3 {
-		t.Fatalf("非法参数不应启动: started=%d, want 3（两次合法 /tmp + 尾空格 trim）", len(jobs.started))
+	if len(jobs.detached) != 1 || jobs.detached[0] != "j001" {
+		t.Fatalf("detached = %v", jobs.detached)
 	}
 }
 
-// TestJobListOutput job_list 输出格式与空表提示。
+// ---------------------------------------------------------------------------
+// job_* 管理面
+// ---------------------------------------------------------------------------
+
+// TestJobListOutput job_list 无 id 时列任务与空表提示。
 func TestJobListOutput(t *testing.T) {
 	jl := &jobList{jobs: &fakeJobs{}}
 	res, err := jl.Execute(context.Background(), call(`{}`))
@@ -328,24 +346,23 @@ func TestJobListOutput(t *testing.T) {
 	}
 }
 
-// TestJobStatusAndPrefixResolve job_status 精确/前缀解析、未知 ID 报错。
-func TestJobStatusAndPrefixResolve(t *testing.T) {
-	now := time.Now()
-	js := &jobStatus{jobs: &fakeJobs{jobs: []port.Job{{
+// TestJobListSingleID job_list 带 id 吸收旧 job_status：前缀解析、统一状态行、
+// 未知 ID 报错。
+func TestJobListSingleID(t *testing.T) {
+	now := time.Unix(200, 0)
+	jl := &jobList{jobs: &fakeJobs{jobs: []port.Job{{
 		ID: "j001", Status: port.JobDone, PID: 7, ExitCode: 0,
 		StartedAt: now, EndedAt: now.Add(time.Second),
+		Spec: port.JobSpec{Command: "sh", Args: []string{"-c", "true"}},
 	}}}}
-	res, err := js.Execute(context.Background(), call(`{"id":"j0"}`)) // 唯一前缀
-	if err != nil || !res.OK || !strings.Contains(res.Output, "status=done") ||
-		!strings.Contains(res.Output, "exit=0") {
+	res, err := jl.Execute(context.Background(), call(`{"id":"j0"}`)) // 唯一前缀
+	if err != nil || !res.OK || !strings.Contains(res.Output, "job j001 status=done exit=0 duration=1s") ||
+		!strings.Contains(res.Output, "pid=7") || !strings.Contains(res.Output, "command=sh -c true") {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	if _, err := js.Execute(context.Background(), call(`{"id":"j999"}`)); err == nil ||
+	if _, err := jl.Execute(context.Background(), call(`{"id":"j999"}`)); err == nil ||
 		!strings.Contains(err.Error(), "no task") {
 		t.Fatalf("err = %v", err)
-	}
-	if _, err := js.Execute(context.Background(), call(`{}`)); err == nil {
-		t.Fatal("缺 id 应报错")
 	}
 }
 
@@ -386,8 +403,8 @@ func TestJobKill(t *testing.T) {
 	}
 }
 
-// TestJobWaitReturnsResult job_wait：等到终态就地回填状态行与日志尾部，
-// 不传 timeout_sec 一直等（D189）。
+// TestJobWaitReturnsResult job_wait：等到终态就地回填统一状态行与日志尾部，
+// 不传 wait_sec 一直等（D189）。
 func TestJobWaitReturnsResult(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	jobs := &fakeJobs{
@@ -402,13 +419,13 @@ func TestJobWaitReturnsResult(t *testing.T) {
 	if err != nil || !res.OK {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	for _, want := range []string{"j001 status=done exit=0 duration=1m30s", "untrusted process output", "line one", "line two"} {
+	for _, want := range []string{"job j001 status=done exit=0 duration=1m30s", "untrusted process output", "line one", "line two"} {
 		if !strings.Contains(res.Output, want) {
 			t.Fatalf("output = %q, want 含 %q", res.Output, want)
 		}
 	}
-	if len(jobs.runTails) != 1 || jobs.runTails[0] != defaultJobLogsTail {
-		t.Fatalf("tails = %v, want [%d]", jobs.runTails, defaultJobLogsTail)
+	if len(jobs.runTails) != 1 || jobs.runTails[0] != 0 {
+		t.Fatalf("tails = %v, want [0] 全窗口", jobs.runTails)
 	}
 	if len(jobs.forgot) != 1 || jobs.forgot[0] != "j001" {
 		t.Fatalf("交付后应清理纯前台任务痕迹: forgot = %v", jobs.forgot)
@@ -417,13 +434,32 @@ func TestJobWaitReturnsResult(t *testing.T) {
 	if _, err := jw.Execute(context.Background(), call(`{}`)); err == nil {
 		t.Fatal("缺 id 应报错")
 	}
-	if _, err := jw.Execute(context.Background(), call(`{"id":"j001","timeout_sec":-1}`)); err == nil ||
-		!strings.Contains(err.Error(), "non-negative") {
-		t.Fatalf("负 timeout_sec err = %v, want 拒收", err)
+	if _, err := jw.Execute(context.Background(), call(`{"id":"j001","wait_sec":-1}`)); err == nil ||
+		!strings.Contains(err.Error(), "must be non-negative") {
+		t.Fatalf("负 wait_sec err = %v, want 拒收", err)
 	}
-	if _, err := jw.Execute(context.Background(), call(`{"id":"j001","timeout_sec":9999999999}`)); err == nil ||
+	if _, err := jw.Execute(context.Background(), call(`{"id":"j001","wait_sec":9999999999}`)); err == nil ||
 		!strings.Contains(err.Error(), "exceeds the upper bound") {
-		t.Fatalf("超上限 timeout_sec err = %v, want 拒收", err)
+		t.Fatalf("超上限 wait_sec err = %v, want 拒收", err)
+	}
+}
+
+// TestJobReceiptSharedShape job_run 与 job_wait 对同一终态任务产出同一份回执正文。
+func TestJobReceiptSharedShape(t *testing.T) {
+	now := time.Unix(300, 0)
+	job := port.Job{ID: "j001", Status: port.JobDone, ExitCode: 0, StartedAt: now, EndedAt: now.Add(time.Second)}
+	runJobs := &fakeJobs{logs: "same\n", waitJob: &job}
+	waitJobs := &fakeJobs{logs: "same\n", jobs: []port.Job{job}}
+	r1, err := (&jobRun{jobs: runJobs}).Execute(context.Background(), call(`{"command":"x"}`))
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	r2, err := (&jobWait{jobs: waitJobs}).Execute(context.Background(), call(`{"id":"j001"}`))
+	if err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	if r1.Output != r2.Output {
+		t.Fatalf("回执不同形:\nrun:  %q\nwait: %q", r1.Output, r2.Output)
 	}
 }
 
@@ -448,11 +484,12 @@ func TestJobWaitTimeoutKeepsTaskRunning(t *testing.T) {
 	jobs := &blockingJobs{fakeJobs: fakeJobs{jobs: []port.Job{{ID: "j001", Status: port.JobRunning}}}}
 	jw := &jobWait{jobs: jobs}
 	start := time.Now()
-	res, err := jw.Execute(context.Background(), call(`{"id":"j001","timeout_sec":1}`))
+	res, err := jw.Execute(context.Background(), call(`{"id":"j001","wait_sec":1}`))
 	if err != nil || !res.OK {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	if !strings.Contains(res.Output, "still running after waiting 1s") {
+	if !strings.Contains(res.Output, "job j001 status=running") ||
+		!strings.Contains(res.Output, "still running after waiting 1s") {
 		t.Fatalf("output = %q", res.Output)
 	}
 	if el := time.Since(start); el < 900*time.Millisecond {

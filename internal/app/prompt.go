@@ -517,7 +517,7 @@ func envLines(env RuntimeEnv) map[string]string {
 		lines["@env.sandbox"] = fmt.Sprintf("- Privileged sandbox directory: %q (writes there skip confirmation from the strict permission level upward).",
 			env.SandboxDir)
 	}
-	// @env.timeout 保留参数的规则（D38/D171）：`job_start` 的 `timeout_sec` 是任务超时、
+	// @env.timeout 保留参数的规则（D38/D171）：`job_run` 的 `timeout_sec` 是任务时限、
 	// 自有语义，不参与保留参数（runner 按 schema 判定），所以这里不能写成"任何工具"。
 	if env.ToolTimeoutSec > 0 {
 		lines["@env.timeout"] = fmt.Sprintf("- Tool timeout: default %ds per call; pass the optional \"timeout_sec\" argument (1-%d) on any tool call to override it for that call (tools whose schema declares their own \"timeout_sec\" keep their own meaning).",

@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-11-30 @ 53cf4f8 -->
+<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -144,7 +144,7 @@ Root(实节点, ID=会话ID, role=root)
 | `internal/adapter/repl` | REPL Presenter + Prompter（标准输入输出） |
 | `internal/adapter/storejson` | 一会话一 JSON + 一代 .bak |
 | `internal/adapter/memoryfs` | 记忆存储：全局 memories.md + 会话 `<id>.memory.md`（D23） |
-| `internal/adapter/toolbuiltin` | 内置工具：memory_* / file_* / think / term_exec / job_* / web_search / web_fetch / watch_start / screen_capture / window_list / ask_user / delegate / skill（经端口契约接入，D13） |
+| `internal/adapter/toolbuiltin` | 内置工具：memory_* / file_* / think / job_run / job_* / web_search / web_fetch / watch_start / screen_capture / window_list / ask_user / delegate / skill（经端口契约接入，D13） |
 | `internal/adapter/toolrun` | ToolRunner 门面：权限判定 → 确认 → 超时 → 裁剪（D25） |
 | `pluginapi/v1` | 对外稳定契约（独立 go.mod，已落位；与 port 类型互不引用） |
 | `docs/` | 文档（本目录）：地图见 [README.md](README.md) |
@@ -168,7 +168,7 @@ Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源�
 | `ConversationStore` | storejson | **M0 ✓** | in-memory |
 | `Presenter` / `Prompter` | repl（行式）+ uitui（TUI，D33）+ uigui（GUI 悬浮球，D43/§15） | repl **M0 ✓** / uitui **M4 ✓** / uigui M5（主体 ✓） | 收集器 / 脚本队列 |
 | `Clock` / `IDGen` / `Secrets` | 系统时钟 / ULID / env | **M0 ✓** | 固定 / 递增 / map |
-| `Tool` | toolbuiltin（memory_*/file_*/think/sleep + M3 的 term_exec/job_*）+ app 的 context_compact + mcpgate 的 `mcp:<server>:<tool>` | **M2 ✓**（M3 扩充，M4+MCP） | fake tool |
+| `Tool` | toolbuiltin（memory_*/file_*/think/sleep + M3 的 job_*）+ app 的 context_compact + mcpgate 的 `mcp:<server>:<tool>` | **M2 ✓**（M3 扩充，M4+MCP） | fake tool |
 | `ToolRunner` | toolrun（权限判定/确认/超时/裁剪，D25） | **M2 ✓** | fake runner |
 | `Confirmer` | repl 确认（读行 y/N）；uitui 确认对话（D33）；uigui 输入栏确认态（D43） | **M1 ✓** | 脚本应答 |
 | `MemoryStore` | memoryfs（全局 memories.md + 会话记忆，D23） | **M2 ✓** | in-memory |

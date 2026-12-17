@@ -32,7 +32,7 @@ func TestSpecsDeriveLimitsFromConstants(t *testing.T) {
 		{"file_list", fmt.Sprint(maxListEntries)},
 		{"file_search", fmt.Sprint(maxSearchHits)},
 		{"job_logs", fmt.Sprint(defaultJobLogsTail)},
-		{"job_start", fmt.Sprint(maxJobTimeoutSec)},
+		{"job_run", fmt.Sprint(maxJobTimeoutSec)},
 		{"job_wait", fmt.Sprint(maxJobTimeoutSec)},
 		{"sleep", fmt.Sprint(port.MaxCallTimeoutSec)},
 		{"watch_start", fmt.Sprint(watchMinIntervalSec)},

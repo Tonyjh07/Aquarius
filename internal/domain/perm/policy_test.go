@@ -99,7 +99,7 @@ func TestAutoAllow(t *testing.T) {
 	if dir.Mode != ModeAllow || dir.Dir != wantDir || dir.Tool != "file_write" {
 		t.Errorf("文件类 = %+v, want dir=%s", dir, wantDir)
 	}
-	exec := AutoAllow(OriginTool, "term_exec", filepath.FromSlash("/proj/a"), true)
+	exec := AutoAllow(OriginTool, "job_run", filepath.FromSlash("/proj/a"), true)
 	if exec.Dir != "" || exec.Mode != ModeAllow {
 		t.Errorf("执行类 = %+v, want 工具级", exec)
 	}
@@ -158,16 +158,14 @@ func TestParsePolicyNames(t *testing.T) {
 	}
 }
 
-// TestIsExec 执行类判定：只有命令/任务由模型现编的那两个算执行类；其余内置工具
+// TestIsExec 执行类判定：只有模型现编命令的 job_run 算执行类；其余内置工具
 // （含写文件）不是——写文件有目标路径，执行类没有可预审的内容。
 func TestIsExec(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"term_exec", "job_start"} {
-		if !IsExec(name) {
-			t.Fatalf("%s 应是执行类", name)
-		}
+	if !IsExec("job_run") {
+		t.Fatal("job_run 应是执行类")
 	}
-	for _, name := range []string{"", "file_write", "file_read", "web_fetch", "mcp:s:run"} {
+	for _, name := range []string{"", "term_exec", "job_start", "job_wait", "file_write", "file_read", "web_fetch", "mcp:s:run"} {
 		if IsExec(name) {
 			t.Fatalf("%s 不该是执行类", name)
 		}

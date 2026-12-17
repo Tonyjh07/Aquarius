@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-16 @ 215c8e7 -->
+<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -223,7 +223,7 @@ UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
 | adapter | **契约测试**：storejson / blobfs / jobproc / memoryfs 用临时目录；LLM 用 httptest 假 SSE 录制流回放；toolrun 全等级矩阵表 + 脚本确认器 | `adapter/storejson/store_test.go`、`adapter/llm/openai_test.go`、`adapter/toolrun/runner_test.go` |
 | tokenizer | **官方向量比对**：期望值由 Python `tokenizers` 一次性生成入库（`testdata/gen_*.py`）；fixture 全离线跑，真实 DeepSeek 词表向量需 `AQUARIUS_TOKENIZER_JSON=<路径>`（缺省跳过） | `adapter/llm/tokenizer/tokenizer_test.go` |
 | MCP | **假 server 契约**：测试内起假 MCP server（stdio）跑通发现 / 调用 / 超时 / 崩溃重启 / 授权拒绝 | `internal/adapter/mcpgate/mcpgate_test.go` |
-| e2e | **进程内装配回放**：`run(args, stdin, stdout, stderr)` + 假服务喂 stdin 断言 stdout（含工具确认 y/n、权限等级矩阵、`term_exec`/`job` 流程）；编译出二进制后由 repl 适配器喂 stdin 断言 stdout 也可，装配假 MCP server 验证 `mcp:` 工具完整流程 | `internal/boot/main_test.go` |
+| e2e | **进程内装配回放**：`run(args, stdin, stdout, stderr)` + 假服务喂 stdin 断言 stdout（含工具确认 y/n、权限等级矩阵、`job_run`/`job` 流程）；编译出二进制后由 repl 适配器喂 stdin 断言 stdout 也可，装配假 MCP server 验证 `mcp:` 工具完整流程 | `internal/boot/main_test.go` |
 
 修 bug 先写复现测试；新行为补测试。测试替身放测试文件内或 `internal/adapter/fake/`。
 测试文件不受分层铁律约束——借用真实适配器做跨层验收（如「摄取 → 附件入库 → 装配内联」）是允许的。
@@ -427,7 +427,7 @@ aquarius replay <ID> --run --repro       # 真复现：原参数、原路径重�
 - **三个执行面**：影子（内存推演，缺省）、安全真执行（`--live`）与真复现（`--repro`）。影子面
   始终跑一遍，它是唯一能落盘的来源；`--live` 按原参数把**文件工具**再跑一遍，写类映射到
   `--into`，原路径不动；`--repro` 则是要"照当时那样真的再来一遍"时用的——按原参数、**原路径**、
-  原顺序执行**全部工具**，包括 `term_exec` 写脚本再执行、`job_*` 起的长任务这些"账外动作"。
+  原顺序执行**全部工具**，包括 `job_run` 写脚本再执行、`job_*` 起的长任务这些"账外动作"。
 - **真复现的前置条件与口径**：`--repro` 会碰原路径，**默认关闭**，必须显式点名。开跑前先打印
   一条提示：这些文件要与 AI 改动前完全一致，否则编辑可能因找不到原文而失败。写入/执行出错
   记成 `WARN` 并继续往后跑（复现要看的是整条链跑完后的状态），**不计入失败数、不改退出码**；
@@ -437,7 +437,7 @@ aquarius replay <ID> --run --repro       # 真复现：原参数、原路径重�
 - **先看账本**：每个路径的写/改/删次数、终态字节、能否复原。这个会话**只编辑过、从没写过**
   的文件没有完整基线，账本标成「无基线」并且不会被写出——历史里只有若干 old→new 片段，
   拼不出整篇。
-- **账外动作**：`term_exec` / `run_code` / `job_*` / `delegate*` 里的 `rm`、脚本、重定向改了
+- **账外动作**：`job_run` / `run_code` / `job_*` / `delegate*` 里的 `rm`、脚本、重定向改了
   什么，历史里只有输出文本，复原它等于猜。账本按工具名点出条数，那些改动要靠 `--until`
   截断到某个时刻再人工核对。
 - **安全规则**（代码里落成，不是文档约定）：不带 `--run` 不落盘；`--live` 的写类调用必须给

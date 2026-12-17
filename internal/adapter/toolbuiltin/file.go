@@ -27,7 +27,7 @@ import (
 
 // 单页读取预算（D169）：行数、字符、单行长度三重上限。
 //
-// 字符预算（16000）刻意略小于缺省的 tool_output_chars（20000），与 term_exec 的
+// 字符预算（16000）刻意略小于缺省的 tool_output_chars（20000），与 job_run 的
 // 保头尾预算同规则——这样 ToolRunner 的统一裁剪不会二次触发，页尾那条
 // 「continue with offset」才不会被裁掉；分页是 file_read 唯一的截断方式。
 const (

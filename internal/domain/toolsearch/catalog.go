@@ -35,7 +35,7 @@ var DefaultPinned = []string{
 	"file_read",
 	"file_write",
 	"file_edit",
-	"term_exec",
+	"job_run",
 	"job_wait",
 	"file_grep",
 }

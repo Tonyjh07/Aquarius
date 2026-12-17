@@ -480,7 +480,7 @@ func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 	}
 
 	// 单次调用超时覆盖（D38）：保留参数 timeout_sec（1–port.MaxCallTimeoutSec，允许高于
-	// config 缺省）；schema 自声明该参数的工具（job_start）不参与保留参数、原样下传。
+	// config 缺省）；schema 自声明该参数的工具（job_run）不参与保留参数、原样下传。
 	// 值域外/非整数 → OK=false 回填让模型纠正（不静默夹取，避免 0 被误读为不限时）。
 	// D184：声明 Interactive 的工具（ask_user）缺省不吃超时——等人应答不是「卡住」；
 	// 模型显式给了 timeout_sec 仍照给（自己要求的期限要认）。
@@ -692,7 +692,7 @@ func timeoutResult(call tool.Call, d time.Duration) tool.Result {
 }
 
 // applyCallTimeout 解析保留参数 timeout_sec（D38）：
-//   - schema 自声明该参数的工具（job_start 的任务超时语义）不参与保留参数，原样下传缺省超时；
+//   - schema 自声明该参数的工具（job_run 的任务时限语义）不参与保留参数，原样下传缺省超时；
 //   - 非整数或值域外 → 错误（回填让模型纠正，不静默夹取——0 会被误读为不限时）；
 //   - 命中时参数从 Args 剥离后下传（MCP 服务端不收未知参数）。
 func applyCallTimeout(spec tool.Spec, call tool.Call, def time.Duration) (tool.Call, time.Duration, error) {

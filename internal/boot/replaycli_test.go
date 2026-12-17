@@ -252,7 +252,7 @@ func seedReplayConv(t *testing.T, dataDir string, parts []conversation.Part) con
 }
 
 // TestReplayReproRunsFileWriteThenCommand 真复现的核心链路：file_write 写脚本到原路径，
-// 紧跟着 term_exec 真去执行它。两件事都要真的发生，不是影子推演、不是跳过。
+// 紧跟着 job_run 真去执行它。两件事都要真的发生，不是影子推演、不是跳过。
 func TestReplayReproRunsFileWriteThenCommand(t *testing.T) {
 	data := t.TempDir()
 	script := filepath.Join(data, "scripts", "hello.py")
@@ -261,7 +261,7 @@ func TestReplayReproRunsFileWriteThenCommand(t *testing.T) {
 	writeArgs, _ := json.Marshal(map[string]any{"path": script, "content": "open('" +
 		filepath.ToSlash(marker) + "','w').write('ok')"})
 	// 用当前可执行程序跑脚本不现实（Python 未必装），改成让命令写标记文件——
-	// term_exec 真的跑起来这件事，用标记文件是否存在来证明，且跨平台。
+	// job_run 真的跑起来这件事，用标记文件是否存在来证明，且跨平台。
 	// 路径加双引号：Windows cmd 与 POSIX sh 都认，临时目录含空格也不会被截断。
 	cmdLine := `echo ran > "` + marker + `"`
 	execArgs, _ := json.Marshal(map[string]any{"command": cmdLine})
@@ -270,7 +270,7 @@ func TestReplayReproRunsFileWriteThenCommand(t *testing.T) {
 			CallID: "c1", Name: "file_write", Args: writeArgs, Result: okReplayRes("c1"),
 		}},
 		{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
-			CallID: "c2", Name: "term_exec", Args: execArgs, Result: okReplayRes("c2"),
+			CallID: "c2", Name: "job_run", Args: execArgs, Result: okReplayRes("c2"),
 		}},
 	})
 
@@ -283,13 +283,13 @@ func TestReplayReproRunsFileWriteThenCommand(t *testing.T) {
 	if b, err := os.ReadFile(script); err != nil || !strings.Contains(string(b), "open(") {
 		t.Fatalf("script not written to original path: %q, err=%v", b, err)
 	}
-	// term_exec 真跑了命令：标记文件出现。
+	// job_run 真跑了命令：标记文件出现。
 	if b, err := os.ReadFile(marker); err != nil || !strings.Contains(string(b), "ran") {
 		t.Fatalf("command did not really run (marker missing): %q, err=%v", b, err)
 	}
 	// 输出里有真复现的模式名与命令调用，警告不计失败所以退出码是 0（上面已验）。
-	if !strings.Contains(out.String(), "term_exec") {
-		t.Fatalf("output missing term_exec step:\n%s", out.String())
+	if !strings.Contains(out.String(), "job_run") {
+		t.Fatalf("output missing job_run step:\n%s", out.String())
 	}
 }
 

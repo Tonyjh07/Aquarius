@@ -1,10 +1,11 @@
 package boot
 
-// main_job_test.go 终端与后台任务：term_exec 执行与拒绝、任务生命周期、
+// main_job_test.go 命令与后台任务：job_run 执行与拒绝、任务生命周期、
 // 杀掉长任务。
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,21 +17,50 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 )
 
-// jobEchoSpec 平台安全的 echo 后台任务参数（job_start 的 command/args）。
-func jobEchoSpec(t *testing.T) string {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		return `{"command":"cmd","args":["/c","echo","job-e2e"]}`
+// jobToolOutputText 从请求 JSON 里递归找带 log tail 且提到 quoted e2e 的字符串
+// （解码后的工具回填正文，不受 JSON 转义干扰）。
+func jobToolOutputText(raw []byte) string {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
 	}
-	return `{"command":"/bin/sh","args":["-c","echo job-e2e"]}`
+	var walk func(any) string
+	walk = func(x any) string {
+		switch t := x.(type) {
+		case string:
+			if strings.Contains(t, "quoted e2e") && strings.Contains(t, "log tail") {
+				return t
+			}
+		case []any:
+			for _, e := range t {
+				if s := walk(e); s != "" {
+					return s
+				}
+			}
+		case map[string]any:
+			for _, e := range t {
+				if s := walk(e); s != "" {
+					return s
+				}
+			}
+		}
+		return ""
+	}
+	return walk(v)
 }
 
-// TestRunTermExecE2E M3 验收①：term_exec 经确认路径执行，
+// jobEchoSpec 平台安全的 echo 后台任务参数（job_run 的 shell 行 + background）。
+func jobEchoSpec(t *testing.T) string {
+	t.Helper()
+	return `{"command":"echo job-e2e","background":true}`
+}
+
+// TestRunJobRunE2E M3 验收①：job_run 经确认路径执行，
 // 输出回填给模型（第二次请求可见）、tool 节点 OK 写入会话树。
 // 命令带引号（Windows 回归：cmd /c 的原始命令行不得被 argv 转义破坏）。
-func TestRunTermExecE2E(t *testing.T) {
+func TestRunJobRunE2E(t *testing.T) {
 	srv, reqs := rawScriptServer(t, [][]string{
-		{toolCallData("call_te", "term_exec", `{"command":"echo \"quoted e2e\""}`)},
+		{toolCallData("call_te", "job_run", `{"command":"echo \"quoted e2e\""}`)},
 		{contentData("执行完成")},
 	})
 	dir := t.TempDir()
@@ -41,33 +71,27 @@ func TestRunTermExecE2E(t *testing.T) {
 		t.Fatalf("code = %d, out = %q", code, out.String())
 	}
 	got := out.String()
-	for _, want := range []string{"[y/N]", "term_exec", "[tool ok]", "执行完成"} {
+	for _, want := range []string{"[y/N]", "job_run", "[tool ok]", "执行完成"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("stdout 缺 %q: %q", want, got)
 		}
 	}
-	// 引号语义（只截结果段；工具参数 JSON 预览本身含 \" 转义，不算破坏）：
-	// sh -c 吃掉引号（quoted e2e）；cmd /c 保留引号且结果段不出现 \" 残留。
-	idx := strings.Index(got, "[tool ok]")
-	if idx < 0 {
-		t.Fatalf("stdout 缺 [tool ok]: %q", got)
-	}
-	okSeg := got[idx:]
-	if nl := strings.IndexAny(okSeg, "\r\n"); nl >= 0 {
-		okSeg = okSeg[:nl]
-	}
-	if runtime.GOOS == "windows" {
-		if !strings.Contains(okSeg, `"quoted e2e"`) || strings.Contains(okSeg, `\"`) {
-			t.Fatalf("cmd /c 引号被 argv 转义破坏: %q", okSeg)
-		}
-	} else if !strings.Contains(okSeg, "quoted e2e") {
-		t.Fatalf("结果段缺命令输出: %q", okSeg)
-	}
 	if reqs.len() != 2 {
 		t.Fatalf("llm requests = %d, want 2", reqs.len())
 	}
-	if !strings.Contains(string(reqs.at(1).body), "quoted e2e") {
+	// 引号语义（工具参数 JSON 预览本身含转义，不算破坏）：
+	// sh -c 吃掉引号（quoted e2e）；cmd /c 保留引号且结果段不出现反斜杠残留。
+	// REPL 预览会截断多行回执，所以解析第二次请求，看回填给模型的完整输出字符串。
+	outText := jobToolOutputText(reqs.at(1).body)
+	if outText == "" {
 		t.Fatalf("第二次请求应回填命令输出: %.400s", reqs.at(1).body)
+	}
+	if runtime.GOOS == "windows" {
+		if !strings.Contains(outText, `"quoted e2e"`) || strings.Contains(outText, `\"quoted e2e\"`) {
+			t.Fatalf("cmd /c 引号被转义破坏: %q", outText)
+		}
+	} else if !strings.Contains(outText, "quoted e2e") {
+		t.Fatalf("结果缺命令输出: %q", outText)
 	}
 	c := loadTree(t, dir)
 	tp, ok := findToolPart(c)
@@ -76,10 +100,10 @@ func TestRunTermExecE2E(t *testing.T) {
 	}
 }
 
-// TestRunTermExecRejectE2E strict 下拒绝确认：不执行、OK=false 回填（工具列 D22）。
-func TestRunTermExecRejectE2E(t *testing.T) {
+// TestRunJobRunRejectE2E strict 下拒绝确认：不执行、OK=false 回填（工具列 D22）。
+func TestRunJobRunRejectE2E(t *testing.T) {
 	srv, _ := rawScriptServer(t, [][]string{
-		{toolCallData("call_te", "term_exec", `{"command":"echo should-not-run"}`)},
+		{toolCallData("call_te", "job_run", `{"command":"echo should-not-run"}`)},
 		{contentData("好的，不执行。")},
 	})
 	dir := t.TempDir()
@@ -116,7 +140,7 @@ func findJobInject(convs []*conversation.Conversation) (*conversation.Conversati
 	return nil, ""
 }
 
-// TestRunJobLifecycleE2E M3 验收②：job_start 后台启动（经确认），`/jobs` 列表可见、
+// TestRunJobLifecycleE2E M3 验收②：job_run 后台启动（经确认），`/jobs` 列表可见、
 // `/jobs logs` 日志可查（日志写入磁盘 ~/.aquarius/jobs/<id>.log），任务结束后完成报告
 // 落进会话并起一轮（D189）。
 //
@@ -125,7 +149,7 @@ func findJobInject(convs []*conversation.Conversation) (*conversation.Conversati
 // 再喂后段。/jobs logs 放最后一段，正好也验了「日志在任务结束后仍可查」。
 func TestRunJobLifecycleE2E(t *testing.T) {
 	srv, reqs := rawScriptServer(t, [][]string{
-		{toolCallData("call_js", "job_start", jobEchoSpec(t))},
+		{toolCallData("call_js", "job_run", jobEchoSpec(t))},
 		{contentData("已启动。")},
 		{contentData("收到完成报告。")},
 	})
@@ -175,7 +199,7 @@ func TestRunJobLifecycleE2E(t *testing.T) {
 		t.Fatal("程序未退出")
 	}
 	got := out.String()
-	for _, want := range []string{"[y/N]", "job_start", "已启动。", "j001"} {
+	for _, want := range []string{"[y/N]", "job_run", "已启动。", "j001"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("stdout 缺 %q: %q", want, got)
 		}
@@ -218,15 +242,15 @@ func longSleepSpec(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		// ping 计时在无交互控制台下可靠等待（timeout 会因 stdin 重定向报错）。
-		return `{"command":"ping","args":["-n","30","127.0.0.1"]}`
+		return `{"command":"ping -n 30 127.0.0.1","background":true}`
 	}
-	return `{"command":"sleep","args":["30"]}`
+	return `{"command":"sleep 30","background":true}`
 }
 
 // TestRunJobKillE2E M3：`/jobs kill` 终止后台任务（full-access 免确认启动）。
 func TestRunJobKillE2E(t *testing.T) {
 	srv, _ := rawScriptServer(t, [][]string{
-		{toolCallData("call_js", "job_start", longSleepSpec(t))},
+		{toolCallData("call_js", "job_run", longSleepSpec(t))},
 		{contentData("已启动。")},
 	})
 	dir := t.TempDir()

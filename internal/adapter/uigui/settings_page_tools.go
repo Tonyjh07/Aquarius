@@ -149,7 +149,7 @@ func builtinGroups(builtins []BuiltinToolState) []builtinGroup {
 			return "memory"
 		case strings.HasPrefix(name, "job_"), strings.HasPrefix(name, "watch_"):
 			return "jobs"
-		case name == "term_exec", name == "think", name == "sleep":
+		case name == "think", name == "sleep":
 			return "cmds"
 		case name == "web_search", name == "web_fetch",
 			name == "window_list", name == "screen_capture":

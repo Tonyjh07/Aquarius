@@ -30,7 +30,7 @@ type JobSpec struct {
 	Env     map[string]string `json:"env,omitempty"`
 	WorkDir string            `json:"work_dir,omitempty"` // 进程 cwd（默认家目录），不是"工作区"
 	Timeout time.Duration     `json:"timeout,omitempty"`  // 0 = 不限时
-	// Detached 启动即脱附（job_start / background:true）：从第一刻起就没有前台等待方，
+	// Detached 启动即脱附（job_run 的 background:true）：从第一刻起就没有前台等待方，
 	// 终态由 watcher 交付；未设则先作为前台任务等调用方挂接。
 	Detached bool `json:"detached,omitempty"`
 }
@@ -94,7 +94,7 @@ type JobReconciler interface {
 	Settle(ctx context.Context, id JobID) error
 }
 
-// JobStarter 启动任务（唯一运行入口：job_start / term_exec / job_run 都从这里起）。
+// JobStarter 启动任务（唯一运行入口 job_run 走这条，前台/后台都是同一实体）。
 type JobStarter interface {
 	Start(ctx context.Context, spec JobSpec) (Job, error)
 }

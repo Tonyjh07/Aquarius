@@ -162,9 +162,9 @@ This is the only tool you can call directly in this mode: every other tool is re
 Dialect: a subset of Python. No while, no try/except, no recursion, no top-level for/if (they are allowed inside functions — your whole program is wrapped in a function, so plain statements and return work). Loops use "for x in items". Deduplicate with dict keys, not sets.
 Every tool result is a dict: {"ok": true, "output": "..."} or {"ok": false, "error": "..."}. Branch on "ok" — failed calls never raise.
 Tools that produce images (e.g. screen_capture) work here: the picture itself is attached to the conversation when the script finishes; the binding dict only carries its reference under "images" — you cannot view pixels inside the script.
-Use tools.parallel to fan out; results come back in input order. Each entry is a dict with exactly two keys, "tool" (the bare tool name — "term_exec", never "tools.term_exec") and "args" (the tool's arguments dict):
+Use tools.parallel to fan out; results come back in input order. Each entry is a dict with exactly two keys, "tool" (the bare tool name — "job_run", never "tools.job_run") and "args" (the tool's arguments dict):
   tools.parallel([
-    {"tool": "term_exec", "args": {"command": "git status"}},
+    {"tool": "job_run", "args": {"command": "git status"}},
     {"tool": "file_read", "args": {"path": "README.md"}},
   ])
 Budgets (hard): at most `)

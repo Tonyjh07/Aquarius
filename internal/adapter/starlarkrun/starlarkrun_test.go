@@ -275,13 +275,13 @@ func TestDescribeEchoesScript(t *testing.T) {
 // 而是每条回一句可照改的形状错误；描述文本里也钉了完整示例。
 func TestParallelBadShape(t *testing.T) {
 	f := runnerFixture()
-	res := runCode(t, f, specsFn(f), `rs = tools.parallel([{"recipient_name": "tools.term_exec", "parameters": {"command": "dir"}}])`+"\n"+`return rs[0]["error"]`)
+	res := runCode(t, f, specsFn(f), `rs = tools.parallel([{"recipient_name": "tools.job_run", "parameters": {"command": "dir"}}])`+"\n"+`return rs[0]["error"]`)
 	if !res.OK || !strings.Contains(res.Output, "parallel entry needs") || strings.Contains(res.Output, "unknown tool") {
 		t.Fatalf("res = %+v, want 形状报因", res)
 	}
 	// 描述里钉住形状示例（模型照抄即对）。
 	desc := New(Deps{Inner: f, AllSpecs: specsFn(f)}).Spec().Description
-	for _, want := range []string{`"tool": "term_exec"`, "bare tool name", "never \"tools.term_exec\""} {
+	for _, want := range []string{`"tool": "job_run"`, "bare tool name", "never \"tools.job_run\""} {
 		if !strings.Contains(desc, want) {
 			t.Fatalf("描述缺 %q", want)
 		}

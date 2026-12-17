@@ -191,6 +191,7 @@ func loadConfig(path string) (*fileConfig, error) {
 	if err := detectLegacyModelConfig(path, data); err != nil {
 		return nil, err
 	}
+	data = migrateLegacyToolNamesJSON(path, data)
 	var cfg fileConfig
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.Tf("cmd.config.err.parse", "path", path), err)

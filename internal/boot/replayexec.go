@@ -10,7 +10,7 @@ package boot
 // 不会让结果更安全——确认框里没有当时的上下文，用户只能凭记忆按允许；真正的安全
 // 边界在 --repro 的显式开关与前置提示上。
 //
-// 这里比只有 --live 时多接了一个 JobManager：term_exec / job_* 没有它就会报
+// 这里比只有 --live 时多接了一个 JobManager：job_run / job_* 没有它就会报
 // "本构建未提供"，那样 --repro 就复现不了"写脚本再执行"这条最关键的链。
 
 import (
@@ -33,8 +33,8 @@ var _ replay.Executor = (*replayExec)(nil)
 
 // newReplayExec 造一个真执行面，同时返回它的清理函数。
 //
-// Deps 只需 Jobs（让 term_exec / job_* 可用）与 Sandbox（相对路径报错提示）。任务日志
-// 落在临时目录：term_exec 与 job_* 走同一条 Start 路径写日志，退出前由 cleanup 收走。
+// Deps 只需 Jobs（让 job_run / job_* 可用）与 Sandbox（相对路径报错提示）。任务日志
+// 落在临时目录：job_run 与 job_* 走同一条 Start 路径写日志，退出前由 cleanup 收走。
 // 密钥面刻意留 nil——重放不建密钥库，也不该把密钥从历史命令里还原进内存。
 func newReplayExec() (replay.Executor, func(), error) {
 	logDir, err := os.MkdirTemp("", "aquarius-replay-jobs-")

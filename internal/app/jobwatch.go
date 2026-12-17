@@ -131,7 +131,7 @@ func NewJobWatcher(opts JobWatcherOptions) *JobWatcher {
 }
 
 // Watch 登记一条后台任务（D189）：ctx 只用来取启动会话，watcher 自身用脱离 Turn
-// 的 context——job_start 的 ctx 在轮末会被取消，直接沿用会立刻停摆。
+// 的 context——job_run 的 ctx 在轮末会被取消，直接沿用会立刻停摆。
 func (p *JobWatcher) Watch(ctx context.Context, id port.JobID, _ port.JobSpec) {
 	if p == nil || p.jobs == nil || id == "" {
 		return

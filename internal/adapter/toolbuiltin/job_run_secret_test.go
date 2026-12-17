@@ -35,7 +35,7 @@ func (f fakeSecrets) UsableNames(context.Context) ([]string, error) {
 // 两套平台形态分开断言：POSIX 双引号内不带外层引号，Windows 换 %AQ_n% 并把值放进 Env。
 func TestTermExecSubstitutesReference(t *testing.T) {
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	_, err := te.Execute(context.Background(), call(`{"command":"curl -H \"X: @@secret:K@@\" https://x"}`))
 	if err != nil {
 		t.Fatalf("execute: %v", err)
@@ -68,7 +68,7 @@ func TestTermExecBareReferencePOSIX(t *testing.T) {
 		t.Skip("裸引用在 Windows 被拒，见 TestTermExecReferenceOutsideQuotesWindows")
 	}
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "a;b"}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{"K": "a;b"}}
 	if _, err := te.Execute(context.Background(), call(`{"command":"echo @@secret:K@@"}`)); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestTermExecReferenceOutsideQuotesWindows(t *testing.T) {
 		t.Skip("只关 Windows：其它平台裸上下文是合法位置")
 	}
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "a&b"}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{"K": "a&b"}}
 	_, err := te.Execute(context.Background(), call(`{"command":"curl @@secret:K@@"}`))
 	if err == nil || !strings.Contains(err.Error(), "double quotes") {
 		t.Fatalf("err = %v, want 双引号提示", err)
@@ -99,7 +99,7 @@ func TestTermExecReferenceInSingleQuotes(t *testing.T) {
 		t.Skip("单引号约束是 POSIX 的")
 	}
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "v"}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{"K": "v"}}
 	_, err := te.Execute(context.Background(), call(`{"command":"echo '@@secret:K@@'"}`))
 	if err == nil || !strings.Contains(err.Error(), "single quotes") {
 		t.Fatalf("err = %v, want 单引号提示", err)
@@ -115,7 +115,7 @@ func TestTermExecReferenceInSingleQuotes(t *testing.T) {
 // 撞上位置约束，测出来的就不是「取不到」了。
 func TestTermExecMissingSecret(t *testing.T) {
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{}}
 	_, err := te.Execute(context.Background(), call(`{"command":"echo \"@@secret:NOPE@@\""}`))
 	if err == nil || !strings.Contains(err.Error(), "NOPE") || !strings.Contains(err.Error(), "not usable") {
 		t.Fatalf("err = %v, want 点名 NOPE 且说用不了", err)
@@ -128,7 +128,7 @@ func TestTermExecMissingSecret(t *testing.T) {
 // TestTermExecNoSecretStore 没装配密钥库时引用明确报「用不了」，工具本身照常可用。
 func TestTermExecNoSecretStore(t *testing.T) {
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs}
+	te := &jobRun{jobs: jobs}
 	if _, err := te.Execute(context.Background(), call(`{"command":"echo \"@@secret:K@@\""}`)); err == nil ||
 		!strings.Contains(err.Error(), "not usable") {
 		t.Fatalf("err = %v, want 用不了", err)
@@ -144,7 +144,7 @@ func TestTermExecNoSecretStore(t *testing.T) {
 // 这样 term_exec 与 job_start 共用一份规则，工具层也不必自己读库。
 func TestTermExecEnvPassedDown(t *testing.T) {
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	args := `{"command":"curl -H \"X: $TOKEN\" https://x","env":{"TOKEN":"secret:K","PLAIN":"hello"}}`
 	if _, err := te.Execute(context.Background(), call(args)); err != nil {
 		t.Fatalf("execute: %v", err)
@@ -166,7 +166,7 @@ func TestTermExecEnvPassedDown(t *testing.T) {
 // 这条锁住责任划分——工具层要是又开始自己校验，两处规则迟早对不上。
 func TestTermExecEnvUnvalidatedHere(t *testing.T) {
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs}
+	te := &jobRun{jobs: jobs}
 	if _, err := te.Execute(context.Background(), call(`{"command":"x","env":{"A-B":"v"}}`)); err != nil {
 		t.Fatalf("工具层不该自己判 env 名：%v", err)
 	}
@@ -181,7 +181,7 @@ func TestTermExecEnvAndWindowsInline(t *testing.T) {
 		t.Skip("内联通道是 Windows 的")
 	}
 	jobs := &fakeJobs{}
-	te := &termExec{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
+	te := &jobRun{jobs: jobs, secrets: fakeSecrets{"K": "sk-1"}}
 	args := `{"command":"curl \"X: @@secret:K@@\"","env":{"AQ_1":"mine","OTHER":"v"}}`
 	if _, err := te.Execute(context.Background(), call(args)); err != nil {
 		t.Fatalf("execute: %v", err)
@@ -197,7 +197,7 @@ func TestTermExecEnvAndWindowsInline(t *testing.T) {
 
 // TestTermDescribe ShowsTheReferences 确认摘要念出密钥名，绝不念值。
 func TestTermDescribeShowsTheReferences(t *testing.T) {
-	spec := (&termExec{}).Spec()
+	spec := (&jobRun{}).Spec()
 	if spec.Describe == nil {
 		t.Fatal("term_exec 应申报 Describe：确认面要看得出会用到哪几把钥匙")
 	}
@@ -218,7 +218,7 @@ func TestTermDescribeShowsTheReferences(t *testing.T) {
 // 期望值从文案表拼，不写死中文：中文表改了这条测试跟着走，而不是变成
 // 「含某个词就算过」。
 func TestTermDescribeWithoutRefs(t *testing.T) {
-	got := termDescribe(json.RawMessage(`{"command":"  go   test ./...  "}`))
+	got := jobRunDescribe(json.RawMessage(`{"command":"  go   test ./...  "}`))
 	want := i18n.Tf("tool.cmd.describe.line", "command", "go test ./...")
 	if got != want {
 		t.Fatalf("摘要 = %q, want %q", got, want)
@@ -228,7 +228,7 @@ func TestTermDescribeWithoutRefs(t *testing.T) {
 // TestTermDescribeTruncatesLongCommand 超长命令截断，摘要不许无限长。
 func TestTermDescribeTruncatesLongCommand(t *testing.T) {
 	long := strings.Repeat("a", 400)
-	got := termDescribe(json.RawMessage(`{"command":"` + long + `"}`))
+	got := jobRunDescribe(json.RawMessage(`{"command":"` + long + `"}`))
 	if n := len([]rune(got)); n > 260 {
 		t.Fatalf("摘要长度 = %d，没截断：%q", n, got)
 	}
@@ -239,17 +239,17 @@ func TestTermDescribeTruncatesLongCommand(t *testing.T) {
 
 // TestTermDescribeBadArgs Describe 读不懂参数就让位给默认提示，不编半句。
 func TestTermDescribeBadArgs(t *testing.T) {
-	if got := termDescribe(json.RawMessage(`not-json`)); got != "" {
+	if got := jobRunDescribe(json.RawMessage(`not-json`)); got != "" {
 		t.Fatalf("坏参数 = %q, want 空（交给默认提示）", got)
 	}
-	if got := termDescribe(json.RawMessage(`{"command":"   "}`)); got != "" {
+	if got := jobRunDescribe(json.RawMessage(`{"command":"   "}`)); got != "" {
 		t.Fatalf("空命令 = %q, want 空", got)
 	}
 }
 
 // TestTermSpecMentionsEnv 工具声明要告诉模型 env 与引用两种用法（否则它不会用）。
 func TestTermSpecMentionsEnv(t *testing.T) {
-	spec := (&termExec{}).Spec()
+	spec := (&jobRun{}).Spec()
 	for _, want := range []string{"@@secret:", "env", "secret:NAME", "double quotes"} {
 		if !strings.Contains(spec.Description, want) {
 			t.Fatalf("描述缺 %q：%s", want, spec.Description)
@@ -269,7 +269,7 @@ func TestTermSpecMentionsEnv(t *testing.T) {
 // TestTermExecSecretRefs 权限层申报引用（SEC-6）：命令里的 @@ 与 env 里的 secret:
 // 都算，普通 env 值与非法参数不算。
 func TestTermExecSecretRefs(t *testing.T) {
-	te := &termExec{}
+	te := &jobRun{}
 	got := te.SecretRefs(context.Background(),
 		call(`{"command":"curl -H \"X: @@secret:A@@\"","env":{"T":"secret:C","P":"plain"}}`))
 	if strings.Join(got, ",") != "A,C (T)" {

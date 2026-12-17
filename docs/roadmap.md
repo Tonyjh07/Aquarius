@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-17 @ 43c2a99 -->
+<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -194,6 +194,8 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
   API）、发布格式定稿与发版工具（RELPACK，`cmd/release` 按角色命名、裸文件 + 压缩包）、桌面
   操作骨架（CU-S0：`port.Computer`、能力协商与串行槽，暂无工具面）。
 - **v1.7（进行中）· CACHEWARN**：掉缓存提示。`/edit --keep` / `--copy` 修订前段或中段并保留后段历史、已有历史会话切换预设（含 `/settings reset preset` 与 `reset all`）执行前经 `port.Confirmer` 告知前缀缓存将失效并允许取消；取消后树、绑定与下一次请求前缀不变，Fresh 编辑、末尾节点与不进 prompt 的会话设置不提示。
+- **v1.7（进行中）· TASK**：命令任务统一前后台。单一任务实体、启动即写日志与台账、等待附着与 `Detach`、纯前台任务交付后清理已完成（见 `202132ea`）；模型面收敛为 `job_run` / `job_wait` / `job_list` / `job_logs` / `job_kill` 与旧配置名迁移写回已完成。剩余：`tasks.notify` / `tasks.auto_background` 开关、任务日志滚动清理、任务面板与聊天工具卡、文档与门禁。
+- **v1.7（进行中）· TASK 模型面**：命令与任务入口收敛为五个 `job_*` 工具。新增 `job_run`（唯一 shell 行运行入口，支持 `workdir`、`env`、`background`、`timeout_sec` 任务时限、`wait_sec` 本次等待上限；等待到上限解除挂接转后台、不杀进程），`job_wait` 改用 `wait_sec` 并在终态交付后清理纯前台痕迹，`job_list` 增加可选 `id` 吸收旧 `job_status`；`term_exec`、`job_start`、`job_status` 从模型面与权限执行类名单移除。执行回执统一由同一拼装函数产出（状态行 + 日志尾 + 不可信声明，失败带退出码），`job_run` 与 `job_wait` 同形。配置加载时把 `permissions.overrides`、`tools.disabled`、`tools.defer` 中的旧工具名映射为 `job_run` / `job_list` 并写回。设置窗、技能与脚本提示、重放与测试同步改用新名。
 - **v1.7（进行中）· PRESET**：提示词预设补完。设置窗新增「提示词预设」页（预设表、内置只读与同名覆盖、新建/编辑称呼与 persona 引用、删除二次确认、从当前会话存为预设）；「本会话」页增加预设绑定入口，经 `/preset` 命令切换。新增 `/preset save <名字>`：当前人格首段 + `[[tail]]` 尾段写进 `prompts.modules["preset.<名字>"]` 并登记预设。预设目录改为活壳，配置保存后从磁盘重建并整份换新，所有会话立即看到新预设。删除仍被引用的预设时活会话与离线会话回落「跟随全局」并列出受影响标题；删除覆盖内置项恢复内置。
 - **v1.7（进行中）· CTL**：终端控制台。`internal/adapter/ctl` 提供本地 AF_UNIX 单线 JSON 协议
   （事件环形流水、长轮询游标、确认转发）、客户端与 REPL / `-c` / `watch` 三种入口；装配根把

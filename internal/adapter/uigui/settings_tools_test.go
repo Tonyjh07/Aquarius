@@ -410,7 +410,7 @@ func TestToolsPageGroupsCollapse(t *testing.T) {
 	restoreLight(t)
 	snap := ToolsSnapshot{Revision: 1, Builtins: []BuiltinToolState{
 		{Name: "file_write", Label: "写入文件", Enabled: true},
-		{Name: "term_exec", Label: "执行命令", Enabled: true, Exec: true},
+		{Name: "job_run", Label: "运行命令", Enabled: true, Exec: true},
 	}}
 	u, f, _ := toolsPageUI(t, snap) // 驱动器默认全展开
 	f.page = pageTools
@@ -419,13 +419,13 @@ func TestToolsPageGroupsCollapse(t *testing.T) {
 		t.Fatalf("展开态应有组头与成员行")
 	}
 
-	// 点击组头收起 files 组：file_write 的成员行消失，cmds 组的 term_exec 不受影响。
+	// 点击组头收起 files 组：file_write 的成员行消失，jobs 组的 job_run 不受影响。
 	f.toolBtns["g:files"].Click()
 	toolsFrame(f, u)
 	if n := countKind(policyKinds(f), rowBuiltin); n != 1 {
-		t.Fatalf("files 收起后应只剩 cmds 一条成员行，实 %d", n)
+		t.Fatalf("files 收起后应只剩 jobs 一条成员行，实 %d", n)
 	}
-	f.toolBtns["g:cmds"].Click()
+	f.toolBtns["g:jobs"].Click()
 	toolsFrame(f, u)
 	if hasKind(policyKinds(f), rowBuiltin) {
 		t.Fatalf("两组全收起后不应有成员行")
@@ -443,10 +443,10 @@ func TestToolsPageGroupsCollapse(t *testing.T) {
 		t.Fatalf("普通工具展开不应带确认行：%v", got)
 	}
 
-	// 执行类成员行上的分段点「允许」→ 确认行跟随成员行出现（先展开 cmds 组）。
-	f.toolsFold["cmds"] = true
+	// 执行类成员行上的分段点「允许」→ 确认行跟随成员行出现（先展开 jobs 组）。
+	f.toolsFold["jobs"] = true
 	toolsFrame(f, u)
-	segClick(t, f, "term_exec", 2)
+	segClick(t, f, "job_run", 2)
 	toolsFrame(f, u)
 	if !hasKind(policyKinds(f), rowToolsConfirm) {
 		t.Fatalf("确认行应跟随成员行")

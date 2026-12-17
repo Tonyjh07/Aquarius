@@ -1,0 +1,331 @@
+package toolbuiltin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
+)
+
+// maxJobOut 任务执行回执的保头尾上限（§4.3"输出截断保头尾"）：头尾各半，
+// 总量略小于常见 tool_output_chars（20000），Runner 的统一裁剪通常不再二次截断。
+const maxJobOut = 16000
+
+// defaultJobWait limits.tool_timeout_sec 缺省时的等待上限（与配置缺省 60s 一致）。
+const defaultJobWait = 60 * time.Second
+
+// jobRun 唯一命令运行入口：一条 shell 行对应一个任务，前台阻塞等待或后台立即返回。
+// 执行类工具（D22 两列分工：Risk=Confirm，仅 full-access 免确认）。
+type jobRun struct {
+	jobs      port.JobManager
+	secrets   port.ModelSecrets
+	waitLimit time.Duration
+}
+
+var (
+	_ port.Tool        = (*jobRun)(nil)
+	_ port.Interactive = (*jobRun)(nil)
+)
+
+// Interactive 等待上限自己管（到点解除挂接、任务转后台），不吃 Runner 缺省超时。
+func (t *jobRun) Interactive() bool { return true }
+
+func (t *jobRun) Spec() tool.Spec {
+	return tool.Spec{
+		Name: "job_run",
+		Description: "Run a shell command line as a task. " +
+			"Windows runs via cmd /c, others via sh -c; a non-zero exit is treated as failure and brings back the output. " +
+			"Output is truncated head-and-tail and transcoded to UTF-8, so there is no need to switch the console code page with chcp. " +
+			"The call waits up to wait_sec (default: the per-call tool time limit); if the command is still running when the limit is reached, " +
+			"the task is detached to the background and the running receipt with its task ID is returned (use job_wait to collect it later). " +
+			"Pass background=true to start detached and return immediately; background and wait_sec cannot be combined. " +
+			"timeout_sec is the task's own timeout (0/omitted = no limit), not the tool-call wait limit. " +
+			"workdir sets the process working directory (absolute path; defaults to the home directory). " +
+			"To use a stored secret, either write @@secret:NAME@@ where the value should go or name it in env. " +
+			"The command keeps the placeholder and env keeps secret:NAME, so neither the stored value nor the transcript reveals it; " +
+			"env is the preferred form because it also stays out of the command line and the process list. " +
+			"A reference in double quotes works on both platforms; on POSIX a reference inside single quotes is refused, " +
+			"and on Windows a reference outside double quotes is refused. " +
+			"job_wait, job_list, job_logs and job_kill manage the task after it starts. May require user confirmation depending on the permission level.",
+		Schema: jsonSchema(fmt.Sprintf(`{
+			"type": "object",
+			"properties": {
+				"command": {"type": "string", "description": "the full shell command line to run"},
+				"env": {"type": "object", "additionalProperties": {"type": "string"},
+					"description": "environment variables for this command; a value of the form secret:NAME is replaced by that stored secret"},
+				"workdir": {"type": "string", "description": "working directory (absolute path; defaults to the home directory)"},
+				"background": {"type": "boolean", "description": "start detached and return a running receipt immediately (default false); cannot be combined with wait_sec"},
+				"timeout_sec": {"type": "integer", "minimum": 0, "maximum": %d, "description": "the task's own timeout in seconds (0/omitted = no limit, at most %d); this is not the tool-call wait limit"},
+				"wait_sec": {"type": "integer", "minimum": 0, "maximum": %d, "description": "how long this call may wait for the task to finish, in seconds (omitted = limits.tool_timeout_sec; 0 = return immediately; at most %d)"}
+			},
+			"required": ["command"]
+		}`, maxJobTimeoutSec, maxJobTimeoutSec, maxJobTimeoutSec, maxJobTimeoutSec)),
+		Risk:     tool.Confirm,
+		Describe: jobRunDescribe,
+	}
+}
+
+// jobRunParams job_run 的已校验参数（解析与执行拆开，函数各守百行闸门）。
+type jobRunParams struct {
+	command    string
+	env        map[string]string
+	workdir    string
+	background bool
+	timeoutSec int
+	waitSec    *int
+}
+
+// parseJobRunArgs 解码并校验 job_run 参数：互斥、边界与绝对路径。
+func parseJobRunArgs(call tool.Call) (jobRunParams, error) {
+	var a struct {
+		Command    string            `json:"command"`
+		Env        map[string]string `json:"env"`
+		WorkDir    string            `json:"workdir"`
+		Background bool              `json:"background"`
+		TimeoutSec int               `json:"timeout_sec"`
+		WaitSec    *int              `json:"wait_sec"`
+	}
+	if err := decodeArgs(call, &a); err != nil {
+		return jobRunParams{}, err
+	}
+	p := jobRunParams{
+		command: strings.TrimSpace(a.Command), env: a.Env, background: a.Background,
+		timeoutSec: a.TimeoutSec, waitSec: a.WaitSec,
+	}
+	if p.command == "" {
+		return jobRunParams{}, fmt.Errorf("missing command")
+	}
+	if p.background && p.waitSec != nil {
+		return jobRunParams{}, fmt.Errorf("background and wait_sec cannot be used together")
+	}
+	if p.timeoutSec < 0 {
+		return jobRunParams{}, fmt.Errorf("timeout_sec must be non-negative (0/omitted = no limit), got %d", p.timeoutSec)
+	}
+	if p.timeoutSec > maxJobTimeoutSec {
+		return jobRunParams{}, fmt.Errorf("timeout_sec exceeds the upper bound (<= %d seconds), got %d", maxJobTimeoutSec, p.timeoutSec)
+	}
+	if p.waitSec != nil {
+		w := *p.waitSec
+		if w < 0 {
+			return jobRunParams{}, fmt.Errorf("wait_sec must be non-negative, got %d", w)
+		}
+		if w > maxJobTimeoutSec {
+			return jobRunParams{}, fmt.Errorf("wait_sec exceeds the upper bound (<= %d seconds), got %d", maxJobTimeoutSec, w)
+		}
+	}
+	p.workdir = strings.TrimSpace(a.WorkDir)
+	if p.workdir != "" && !absWorkDir(p.workdir) {
+		return jobRunParams{}, fmt.Errorf("workdir must be an absolute path (defaults to the home directory), got %q", a.WorkDir)
+	}
+	return p, nil
+}
+
+// buildSpec 把已校验参数变成任务规格：展开命令里的内联密钥引用，包平台 shell。
+func (t *jobRun) buildSpec(ctx context.Context, p jobRunParams) (port.JobSpec, error) {
+	env := p.env
+	line := p.command
+	// 有引用才动命令；没有时逐字节保持原样（绝大多数命令走这条路）。
+	if secretref.HasRef(line) {
+		r, err := secretref.ResolveLine(ctx, line, secretref.PlatformStyle(), t.getter())
+		if err != nil {
+			return port.JobSpec{}, err // 已经点名到具体密钥与原因，整条不执行
+		}
+		line = r.Text
+		// Windows 内联通道把值放在 AQ_n 里：这里补进 Env，写在用户 env 之后，
+		// 同名的 AQ_n 由我们覆盖（那是我们自己的变量名）。
+		for k, v := range r.Env {
+			if env == nil {
+				env = make(map[string]string, len(r.Env))
+			}
+			env[k] = v
+		}
+	}
+	spec := shellSpec(line)
+	if len(env) > 0 {
+		// env 里的 `secret:NAME` 不在这一层展开：任务管理器统一解析（SEC-4），
+		// spec 交给下层时仍是占位符。
+		spec.Env = env
+	}
+	spec.WorkDir = p.workdir // 用校验过的 trim 值（尾空格的路径校验通过却启动失败）
+	spec.Timeout = time.Duration(p.timeoutSec) * time.Second
+	spec.Detached = p.background
+	return spec, nil
+}
+
+func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return tool.Result{}, err // 入口即响应取消（§10）
+	}
+	jobs, err := requireJobs(t.jobs, "job_run")
+	if err != nil {
+		return tool.Result{}, err
+	}
+	p, err := parseJobRunArgs(call)
+	if err != nil {
+		return tool.Result{}, err
+	}
+	spec, err := t.buildSpec(ctx, p)
+	if err != nil {
+		return tool.Result{}, err
+	}
+	job, err := jobs.Start(ctx, spec)
+	if err != nil {
+		if ctx.Err() != nil {
+			return tool.Result{}, ctx.Err()
+		}
+		return tool.Result{}, fmt.Errorf("start: %w", err) // 启动失败/引用用不了：模型可纠正或点名的错误
+	}
+	if p.background {
+		return jobRunningResult(call.ID, job, fmt.Sprintf("started (pid=%d); it will be reported when it finishes (job_wait / job_logs remain available)", job.PID)), nil
+	}
+	limit := t.waitLimit
+	if limit <= 0 {
+		limit = defaultJobWait
+	}
+	if p.waitSec != nil {
+		limit = time.Duration(*p.waitSec) * time.Second
+	}
+	return waitRunJob(ctx, jobs, call.ID, job.ID, limit)
+}
+
+// waitRunJob 同步等待 job_run 启动的任务：到点解除挂接回运行回执，完成则回终态回执。
+func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, id port.JobID, limit time.Duration) (tool.Result, error) {
+	// 同步只是「有等待方挂着」：等上限到点由挂接层解除挂接并转曾脱附，任务不杀。
+	wctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	j, err := jobs.Wait(wctx, id)
+	if err != nil {
+		switch {
+		case errors.Is(err, port.ErrJobDetached):
+			// 等待上限到点或界面解除挂接：任务已落后台，回带任务 ID 的运行回执。
+			return jobRunningResult(callID, j, "still running; it was detached to the background and will be reported when it finishes (job_wait / job_logs remain available)"), nil
+		case ctx.Err() != nil:
+			return tool.Result{}, ctx.Err() // 本轮中止（结果随取消不回填；挂接层已处理任务去留）
+		case errors.Is(wctx.Err(), context.DeadlineExceeded):
+			return detachAfterWait(ctx, jobs, callID, id, limit)
+		default:
+			return tool.Result{}, fmt.Errorf("wait for task: %w", err)
+		}
+	}
+	res := jobTerminalResult(ctx, jobs, j, callID)
+	// 输出已从日志读出（结果交付）：纯前台任务痕迹此时清理；曾脱附的由任务管理器保留。
+	_ = jobs.Forget(context.Background(), id)
+	return res, nil
+}
+
+// detachAfterWait 未套挂接装饰器（测试/重放）时自管等待上限：标曾脱附、不杀进程。
+func detachAfterWait(ctx context.Context, jobs port.JobManager, callID tool.CallID, id port.JobID, limit time.Duration) (tool.Result, error) {
+	bg := context.Background()
+	_ = jobs.Detach(bg, id)
+	snap, err := jobs.Status(bg, id)
+	if err != nil {
+		return tool.Result{}, fmt.Errorf("wait for task: %w", err)
+	}
+	if snap.Status == port.JobRunning {
+		return jobRunningResult(callID, snap, runningAfterWait(limit)), nil
+	}
+	return jobTerminalResult(ctx, jobs, snap, callID), nil // 到点瞬间刚好结束：按终态回填
+}
+
+// getter 模型侧取值。nil 库 = 取值一律失败（工具照样可用，只是引用用不了）。
+func (t *jobRun) getter() secretref.Getter {
+	if t.secrets == nil {
+		return nil
+	}
+	return t.secrets.GetForModel
+}
+
+// jobRunArgs job_run 的参数形态（确认摘要与权限位共用一次解析）。
+type jobRunArgs struct {
+	Command string            `json:"command"`
+	Env     map[string]string `json:"env"`
+}
+
+// secretNames 本次调用引用的密钥名（不含值）：命令里的 @@secret:NAME@@ 与 env 里的
+// `secret:NAME`。env 的名字后附变量名，好让用户认出「这把钥匙进哪个变量」。
+func (a jobRunArgs) secretNames() []string {
+	keys := make([]string, 0, len(a.Env))
+	for k, v := range a.Env {
+		if name, ok := strings.CutPrefix(v, "secret:"); ok {
+			keys = append(keys, name+" ("+k+")")
+		}
+	}
+	sort.Strings(keys)
+	return append(secretref.Collect(a.Command), keys...)
+}
+
+// SecretRefs 权限层申报引用（SEC-6）：只从原始参数扫名字，不读库。
+func (t *jobRun) SecretRefs(_ context.Context, call tool.Call) []string {
+	var a jobRunArgs
+	if err := json.Unmarshal(call.Args, &a); err != nil {
+		return nil
+	}
+	return a.secretNames()
+}
+
+// jobRunDescribe 确认摘要：命令一行 + 要注入的密钥名（不含值）。
+//
+// 引用在命令里是 @@secret:NAME@@、在 env 里是 secret:NAME，两者都只是占位符，
+// 所以这里能放心把名字念出来——用户判断的正是「这条命令要用哪几把钥匙」。
+func jobRunDescribe(args json.RawMessage) string {
+	var a jobRunArgs
+	if err := json.Unmarshal(args, &a); err != nil {
+		return "" // 参数读不懂就交给默认提示，别编一句半截的
+	}
+	return describeCommand(clipCommand(strings.TrimSpace(a.Command), 200), a.secretNames())
+}
+
+// describeCommand 命令类工具的确认摘要：命令行一行 + 要注入的密钥名（不含值）。
+func describeCommand(line string, names []string) string {
+	if line == "" {
+		return "" // 读不懂参数就交给默认提示，别编一句半截的
+	}
+	if len(names) == 0 {
+		return i18n.Tf("tool.cmd.describe.line", "command", line)
+	}
+	return i18n.Tf("tool.cmd.describe.with_refs", "command", line,
+		"count", len(names), "names", strings.Join(names, i18n.T("tool.cmd.describe.sep")))
+}
+
+// clipCommand 摘要里的命令截断：只在超长时折成一行，不改变短命令的样子。
+func clipCommand(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > max {
+		return string(r[:max]) + "..."
+	}
+	return s
+}
+
+// shellSpec 平台 shell 包装。
+func shellSpec(command string) port.JobSpec {
+	if runtime.GOOS == "windows" {
+		return port.JobSpec{Command: "cmd", Args: []string{"/c", command}}
+	}
+	return port.JobSpec{Command: "/bin/sh", Args: []string{"-c", command}}
+}
+
+// trimHeadTail 保头尾截断：头尾各 keep/2，中段以标注代替并给出原长。
+// 省略数按实际保留量（2×keep）计——max 为奇数时 keep*2 = max-1，
+// 若按 len-max 会少报 1（§14 M3 遗留）。
+func trimHeadTail(s string, max int) string {
+	if max <= 0 {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	keep := max / 2
+	return string(r[:keep]) +
+		fmt.Sprintf("\n...[output too long: middle %d chars omitted, %d chars total]\n", len(r)-2*keep, len(r)) +
+		string(r[len(r)-keep:])
+}
