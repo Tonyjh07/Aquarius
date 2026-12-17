@@ -232,6 +232,9 @@ func (w *wiring) newServerUI() error {
 			}
 			return ""
 		},
+		Tree:     sessionTree{p: &w.sessPtr},
+		Sessions: sessionList{p: &w.sessPtr},
+		Status:   w.uiStatus,
 	})
 	if err != nil {
 		return err

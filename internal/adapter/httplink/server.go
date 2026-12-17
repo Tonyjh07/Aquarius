@@ -26,6 +26,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 	"github.com/Tonyjh07/Aquarius/internal/wire"
 )
 
@@ -41,6 +42,12 @@ type Options struct {
 	Log func(format string, args ...any)
 	// Session 当前会话 ID（快照里带给客户端；可为 nil）。
 	Session func() conversation.ID
+	// Tree 当前会话的消息树只读视图（树面板与树编辑用；可为 nil）。
+	Tree port.TreeView
+	// Sessions 会话列表只读视图（左栏用；可为 nil）。
+	Sessions port.SessionLister
+	// Status 当前界面状态（模型、权限档、上下文用量等；可为 nil）。
+	Status func() uiapi.Status
 }
 
 // Server 一个服务器前端实例。零值不可用，用 New 建。
@@ -478,6 +485,18 @@ func (s *Server) dropPending(id string, res wire.ConfirmResolved) {
 
 // remember 记下最近提交的节点，供快照使用。
 func (s *Server) remember(ev port.Event) {
+	if _, ok := ev.(port.ClearEvent); ok {
+		s.mu.Lock()
+		s.recent = nil
+		s.mu.Unlock()
+		return
+	}
+	if _, ok := ev.(*port.ClearEvent); ok {
+		s.mu.Lock()
+		s.recent = nil
+		s.mu.Unlock()
+		return
+	}
 	var m conversation.Message
 	switch e := ev.(type) {
 	case port.CommittedEvent:
@@ -496,13 +515,48 @@ func (s *Server) remember(ev port.Event) {
 	s.mu.Unlock()
 }
 
-// snapshot 当前视图：会话、待答确认、最近节点。
+// snapshot 当前视图：会话、待答确认、最近节点、界面状态。
 type snapshot struct {
 	Version int                   `json:"version"`
 	Session string                `json:"session,omitempty"`
 	Pending []wire.ConfirmRequest `json:"pending,omitempty"`
 	Recent  []wire.Message        `json:"recent,omitempty"`
 	Clients int                   `json:"clients"`
+	Status  *statusView           `json:"status,omitempty"`
+}
+
+// statusView 状态行与概览面板的只读投影。字段缺省都用 omitempty，让空状态保持轻量。
+type statusView struct {
+	Model      string `json:"model,omitempty"`
+	Level      string `json:"level,omitempty"`
+	Effort     string `json:"effort,omitempty"`
+	Mode       string `json:"mode,omitempty"`
+	Profile    string `json:"profile,omitempty"`
+	Unattended bool   `json:"unattended,omitempty"`
+	Title      string `json:"title,omitempty"`
+	ConvID     string `json:"conv_id,omitempty"`
+	CtxTokens  int    `json:"ctx_tokens,omitempty"`
+	CtxMax     int    `json:"ctx_max,omitempty"`
+	CtxExact   bool   `json:"ctx_exact,omitempty"`
+	SumIn      int    `json:"sum_in,omitempty"`
+	SumOut     int    `json:"sum_out,omitempty"`
+	LastIn     int    `json:"last_in,omitempty"`
+	LastOut    int    `json:"last_out,omitempty"`
+}
+
+func (s *Server) status() *statusView {
+	if s.opts.Status == nil {
+		return nil
+	}
+	st := s.opts.Status()
+	return &statusView{
+		Model: st.Model, Level: st.Level, Effort: st.Effort, Mode: st.Mode,
+		Profile: st.Profile, Unattended: st.Unattended,
+		Title: st.Facts.Title, ConvID: st.Facts.ConvID,
+		CtxTokens: st.Facts.CtxTokens, CtxMax: st.Facts.CtxMax, CtxExact: st.Facts.CtxExact,
+		SumIn: st.Facts.SumIn, SumOut: st.Facts.SumOut,
+		LastIn: st.Facts.LastIn, LastOut: st.Facts.LastOut,
+	}
 }
 
 func (s *Server) snap() snapshot {
@@ -515,6 +569,93 @@ func (s *Server) snap() snapshot {
 	if s.opts.Session != nil {
 		out.Session = string(s.opts.Session())
 	}
+	out.Status = s.status()
+	return out
+}
+
+// sessionItem 左栏会话行。
+type sessionItem struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Messages  int       `json:"messages"`
+	Current   bool      `json:"current"`
+}
+
+type sessionsView struct {
+	Version  int           `json:"version"`
+	Current  string        `json:"current,omitempty"`
+	Sessions []sessionItem `json:"sessions"`
+}
+
+func (s *Server) sessions() sessionsView {
+	out := sessionsView{Version: wire.Version, Sessions: []sessionItem{}}
+	if s.opts.Session != nil {
+		out.Current = string(s.opts.Session())
+	}
+	if s.opts.Sessions == nil {
+		return out
+	}
+	for _, v := range s.opts.Sessions.List() {
+		out.Sessions = append(out.Sessions, sessionItem{
+			ID: string(v.ID), Title: v.Title, UpdatedAt: v.UpdatedAt,
+			Messages: v.Messages, Current: v.Current,
+		})
+	}
+	return out
+}
+
+// treeNode 树面板的单节点投影。
+type treeNode struct {
+	ID           string    `json:"id"`
+	Parent       string    `json:"parent,omitempty"`
+	Role         string    `json:"role"`
+	Snippet      string    `json:"snippet"`
+	Source       string    `json:"source,omitempty"`
+	Trigger      bool      `json:"trigger,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	EdgeKind     string    `json:"edge_kind,omitempty"`
+	SiblingIdx   int       `json:"sibling_idx,omitempty"`
+	SiblingCount int       `json:"sibling_count,omitempty"`
+}
+
+type treeEditView struct {
+	Active bool `json:"active"`
+	Edits  int  `json:"edits"`
+}
+
+type treeView struct {
+	Session  string       `json:"session,omitempty"`
+	Revision uint64       `json:"revision"`
+	Anchor   string       `json:"anchor,omitempty"`
+	Total    int          `json:"total"`
+	Nodes    []treeNode   `json:"nodes"`
+	Edit     treeEditView `json:"edit"`
+}
+
+func (s *Server) tree() treeView {
+	out := treeView{Nodes: []treeNode{}}
+	if s.opts.Session != nil {
+		out.Session = string(s.opts.Session())
+	}
+	if s.opts.Tree == nil {
+		return out
+	}
+	if g, ok := s.opts.Tree.Graph(); ok {
+		out.Revision = g.Revision
+		out.Anchor = string(g.Anchor)
+		out.Total = g.Total
+		out.Nodes = make([]treeNode, 0, len(g.Nodes))
+		for _, n := range g.Nodes {
+			out.Nodes = append(out.Nodes, treeNode{
+				ID: string(n.ID), Parent: string(n.Parent), Role: string(n.Role),
+				Snippet: n.Snippet, Source: n.Source, Trigger: n.Trigger,
+				CreatedAt: n.CreatedAt, EdgeKind: string(n.EdgeKind),
+				SiblingIdx: n.SiblingIdx, SiblingCount: n.SiblingCount,
+			})
+		}
+	}
+	out.Edit.Active, out.Edit.Edits = s.opts.Tree.TreeEditState()
 	return out
 }
 
@@ -523,15 +664,23 @@ func (s *Server) snap() snapshot {
 // ---------------------------------------------------------------------------
 
 func (s *Server) routes() http.Handler {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /", s.handlePage)
+	api.HandleFunc("GET /events", s.handleEvents)
+	api.HandleFunc("GET /snapshot", s.handleSnapshot)
+	api.HandleFunc("GET /sessions", s.handleSessions)
+	api.HandleFunc("GET /tree", s.handleTree)
+	api.HandleFunc("GET /node", s.handleNode)
+	api.HandleFunc("POST /input", s.handleInput)
+	api.HandleFunc("POST /command", s.handleCommand)
+	api.HandleFunc("POST /confirm", s.handleConfirm)
+	api.HandleFunc("POST /cancel", s.handleCancel)
+
+	// ECharts 是公开的第三方运行时，不含用户数据；单独放行，脚本标签才能直接引用。
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", s.handlePage)
-	mux.HandleFunc("GET /events", s.handleEvents)
-	mux.HandleFunc("GET /snapshot", s.handleSnapshot)
-	mux.HandleFunc("POST /input", s.handleInput)
-	mux.HandleFunc("POST /command", s.handleCommand)
-	mux.HandleFunc("POST /confirm", s.handleConfirm)
-	mux.HandleFunc("POST /cancel", s.handleCancel)
-	return s.withToken(mux)
+	mux.HandleFunc("GET /assets/echarts.min.js", s.handleECharts)
+	mux.Handle("/", s.withToken(api))
+	return mux
 }
 
 // withToken 令牌校验：回环监听且没配令牌时全放行；配了令牌就要求 Bearer 或 ?token=。
@@ -567,6 +716,39 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.snap())
+}
+
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.sessions())
+}
+
+func (s *Server) handleTree(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.tree())
+}
+
+// handleNode 返回节点正文全文（树面板选中节点时按需取，不把整树正文一次传完）。
+func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing id"})
+		return
+	}
+	if s.opts.Tree == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "tree unavailable"})
+		return
+	}
+	text, ok := s.opts.Tree.NodeText(conversation.MessageID(id))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "node not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"id": id, "text": text})
+}
+
+func (s *Server) handleECharts(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(ECharts())
 }
 
 type inputBody struct {

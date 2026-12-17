@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
+	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 	"github.com/Tonyjh07/Aquarius/internal/wire"
 )
 
@@ -376,5 +377,127 @@ func TestControlCommandsJumpQueue(t *testing.T) {
 	in, err := s.Next(context.Background())
 	if err != nil || in.Command == nil || in.Command.Name != "quit" {
 		t.Fatalf("优先队列没有先出 /quit：%+v err = %v", in, err)
+	}
+}
+
+type stubTree struct {
+	port.TreeView
+	graph port.TreeGraph
+	ok    bool
+	text  map[conversation.MessageID]string
+	edit  bool
+	edits int
+}
+
+func (s stubTree) Graph() (port.TreeGraph, bool) { return s.graph, s.ok }
+func (s stubTree) NodeText(id conversation.MessageID) (string, bool) {
+	t, ok := s.text[id]
+	return t, ok
+}
+func (s stubTree) TreeEditState() (bool, int) { return s.edit, s.edits }
+
+type stubSessions []port.SessionSummary
+
+func (s stubSessions) List() []port.SessionSummary { return s }
+
+// TestTreeSessionsAndNodeEndpoints 树、会话列表与节点正文三个只读端点返回装配注入的数据。
+func TestTreeSessionsAndNodeEndpoints(t *testing.T) {
+	tree := stubTree{
+		graph: port.TreeGraph{
+			Revision: 7, Anchor: "m2", Total: 2,
+			Nodes: []port.GraphNode{
+				{ID: "m1", Role: "root"},
+				{ID: "m2", Parent: "m1", Role: "assistant", Snippet: "结果"},
+			},
+		},
+		ok: true, text: map[conversation.MessageID]string{"m2": "完整正文"}, edit: true, edits: 2,
+	}
+	s := newTestServer(t, Options{
+		Token: "tok",
+		Tree:  tree,
+		Sessions: stubSessions{
+			{ID: "s1", Title: "会话一", Messages: 3, Current: true},
+		},
+		Status: func() uiapi.Status {
+			return uiapi.Status{Model: "m", Level: "B", Facts: port.SessionFacts{Title: "会话一", CtxTokens: 12, CtxMax: 100}}
+		},
+	})
+	tok := "tok"
+	get := func(path string) *http.Response {
+		t.Helper()
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		res, err := http.Get("http://" + s.Addr() + path + sep + "token=" + tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := httpGet(s, "/tree"); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("缺令牌应当 401，得到 %d", res.StatusCode)
+	}
+	res := get("/tree")
+	var tv treeView
+	if err := json.NewDecoder(res.Body).Decode(&tv); err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || tv.Total != 2 || tv.Revision != 7 || len(tv.Nodes) != 2 || !tv.Edit.Active || tv.Edit.Edits != 2 {
+		t.Fatalf("tree = %+v status=%d", tv, res.StatusCode)
+	}
+	res = get("/sessions")
+	var sv sessionsView
+	if err := json.NewDecoder(res.Body).Decode(&sv); err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if len(sv.Sessions) != 1 || sv.Sessions[0].Title != "会话一" || !sv.Sessions[0].Current {
+		t.Fatalf("sessions = %+v", sv)
+	}
+	res = get("/node?id=m2")
+	var nv map[string]string
+	if err := json.NewDecoder(res.Body).Decode(&nv); err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if nv["text"] != "完整正文" {
+		t.Fatalf("node = %+v", nv)
+	}
+	res = httpGet(s, "/snapshot?token="+tok)
+	var snap snapshot
+	if err := json.NewDecoder(res.Body).Decode(&snap); err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if snap.Status == nil || snap.Status.Model != "m" || snap.Status.CtxTokens != 12 {
+		t.Fatalf("snapshot status = %+v", snap.Status)
+	}
+}
+
+// httpGet 用默认客户端发 GET（测试辅助）。
+func httpGet(s *Server, path string) *http.Response {
+	res, err := http.Get("http://" + s.Addr() + path)
+	if err != nil {
+		panic(err)
+	}
+	return res
+}
+
+// TestClearResetsRecent 清屏事件之后快照的最近节点也应清空；切换会话后回放不能混入旧会话。
+func TestClearResetsRecent(t *testing.T) {
+	s := newTestServer(t, Options{})
+	if err := s.Emit(context.Background(), port.HistoryEvent{Message: conversation.Message{ID: "m1", Role: "user"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.snap().Recent) == 0 {
+		t.Fatal("历史回放后 recent 不应为空")
+	}
+	if err := s.Emit(context.Background(), port.ClearEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.snap().Recent; len(got) != 0 {
+		t.Fatalf("清屏后 recent = %+v", got)
 	}
 }
