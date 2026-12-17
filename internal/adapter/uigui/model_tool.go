@@ -31,11 +31,32 @@ func (m *model) submitCommand(line string) bool {
 
 // addToolCall 新开一个工具调用 chip（D67：调用/确认/结果合并，默认折叠）。
 func (m *model) addToolCall(call tool.Call) {
-	m.blocks = append(m.blocks, block{kind: blockTool, chip: &toolChip{
+	c := &toolChip{
 		id:   call.ID,
 		name: call.Name,
 		args: sanitizeControl(string(call.Args)),
-	}})
+	}
+	if m.jobIDs != nil {
+		c.jobID = m.jobIDs[call.ID]
+	}
+	m.blocks = append(m.blocks, block{kind: blockTool, chip: c})
+}
+
+// bindJobCall 记录工具调用关联的任务 ID（工具侧通知；迟到通知也回填到已有 chip）。
+func (m *model) bindJobCall(callID tool.CallID, id port.JobID) {
+	if callID == "" || id == "" {
+		return
+	}
+	if m.jobIDs == nil {
+		m.jobIDs = map[tool.CallID]port.JobID{}
+	}
+	m.jobIDs[callID] = id
+	for i := len(m.blocks) - 1; i >= 0; i-- {
+		if c := m.blocks[i].chip; c != nil && c.id == callID {
+			c.jobID = id
+			return
+		}
+	}
 }
 
 // attachToolResult 按 CallID 回填最新匹配 chip（D67；并行调用交错不错配）；

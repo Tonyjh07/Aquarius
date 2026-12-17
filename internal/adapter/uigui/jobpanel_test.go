@@ -14,17 +14,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // fakeJobPanel 任务面板替身：内存表 + 记录 Kill 过谁 + 可注入的日志尾部。
 type fakeJobPanel struct {
-	mu      sync.Mutex
-	jobs    []port.Job
-	logs    string
-	logErr  error
-	killed  []port.JobID
-	watches int
+	mu       sync.Mutex
+	jobs     []port.Job
+	logs     string
+	logErr   error
+	killed   []port.JobID
+	detached []port.JobID
+	watches  int
 }
 
 func (f *fakeJobPanel) List(context.Context) ([]port.Job, error) {
@@ -59,6 +61,13 @@ func (f *fakeJobPanel) Kill(_ context.Context, id port.JobID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.killed = append(f.killed, id)
+	return nil
+}
+
+func (f *fakeJobPanel) Detach(_ context.Context, id port.JobID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.detached = append(f.detached, id)
 	return nil
 }
 
@@ -307,6 +316,52 @@ func TestJobStopCallsKill(t *testing.T) {
 	})
 	if j.killed[0] != "j1" || d.killed[0] != "d1" {
 		t.Fatalf("killed = %v / %v", j.killed, d.killed)
+	}
+}
+
+// TestJobDetachCallsDetach 运行中且未脱附的普通任务「转后台」走数据面 Detach；
+// 已脱附/委派/已结束的行不发。
+func TestJobDetachCallsDetach(t *testing.T) {
+	t.Parallel()
+	j := &fakeJobPanel{}
+	u := newJobUI(j, nil)
+	u.jpanel.rows = []jobRow{
+		{key: "j:j1", id: "j1", running: true},
+		{key: "j:j2", id: "j2", running: true, detached: true},
+		{key: "d:d1", id: "d1", running: true, deleg: true},
+		{key: "j:j3", id: "j3"},
+	}
+	u.detachJobRow(0)
+	u.detachJobRow(1)
+	u.detachJobRow(2)
+	u.detachJobRow(3)
+	waitUntil(t, "转后台调用落地", func() bool {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		return len(j.detached) == 1
+	})
+	if j.detached[0] != "j1" {
+		t.Fatalf("detached = %v, want j1", j.detached)
+	}
+}
+
+// TestChipJobButtonsBindAndGate 工具调用绑定任务后运行中的 chip 才显示任务操作按钮。
+func TestChipJobButtonsBindAndGate(t *testing.T) {
+	t.Parallel()
+	u := newJobUI(&fakeJobPanel{}, nil)
+	m := newModel(u)
+	m.addToolCall(tool.Call{ID: "c1", Name: "job_run"})
+	if u.chipJobButtons(m.blocks[0].chip) {
+		t.Fatal("未关联任务前不该显示按钮")
+	}
+	m.bindJobCall("c1", "j7")
+	c := m.blocks[0].chip
+	if c.jobID != "j7" || !u.chipJobButtons(c) {
+		t.Fatalf("绑定后 jobID = %q, buttons = %v", c.jobID, u.chipJobButtons(c))
+	}
+	c.done = true
+	if u.chipJobButtons(c) {
+		t.Fatal("完成后不该显示任务按钮")
 	}
 }
 

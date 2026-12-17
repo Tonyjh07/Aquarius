@@ -238,6 +238,7 @@ func (systemIDGen) CallID() tool.CallID               { return tool.CallID(conve
 type jobPanels struct {
 	jobs          port.JobReader
 	jobKill       port.JobKiller
+	jobDetach     port.JobDetacher
 	jobWatch      port.JobWatcher
 	delegateRuns  port.DelegateRunReader
 	delegateKill  port.Delegate
@@ -295,6 +296,18 @@ func (q jobsPanel) Kill(ctx context.Context, id port.JobID) error {
 		return errNoJobTable
 	}
 	return v.jobKill.Kill(ctx, id)
+}
+
+// Detach 解除等待方挂接（界面「转后台」）：任务继续运行，结果由 watcher 交付。
+func (q jobsPanel) Detach(ctx context.Context, id port.JobID) error {
+	v, ok := q.snapshot()
+	if !ok {
+		return errNoJobTable
+	}
+	if v.jobDetach == nil {
+		return errNoJobTable
+	}
+	return v.jobDetach.Detach(ctx, id)
 }
 
 // Watch 登记变更订阅；槽空时给一个什么都收不到的订阅（面板照常开，只是不会自己刷）。

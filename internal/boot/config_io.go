@@ -171,6 +171,7 @@ const defaultConfig = `{
   "mcpServers": {},
   "plugins": {},
   "permissions": { "level": "strict", "unattended": false },
+  "tasks": { "notify": true, "auto_background": true },
   "limits": {
     "max_turns": 64,
     "max_context_tokens": 256000,

@@ -29,8 +29,13 @@ type Deps struct {
 	// Jobs 任务端口（job_*）
 	Jobs port.JobManager
 	// ToolTimeout limits.tool_timeout_sec：Runner 对非交互类工具的缺省超时，也是
-	// job_run 这类自己管理等待的工具的等待上限（到点解除挂接、不杀进程）。
+	// job_run 这类自己管理等待的工具的默认等待上限（TASK：等待上限语义）。
 	ToolTimeout time.Duration
+	// AutoBackground tasks.auto_background：nil = 开。关 = job_run 等待到点终止任务。
+	AutoBackground *bool
+	// OnJobCall 前台 job_run / job_wait 绑定到任务时的通知（界面把聊天工具卡关联到任务）；
+	// nil = 不通知（无界面/测试）。
+	OnJobCall func(tool.CallID, port.Job)
 	// Secrets 模型侧的密钥读写面（SEC-3）：命令里的 @@secret:NAME@@ 与 env 的
 	// secret:NAME 都经它取值。nil = 引用一律报「用不了」，工具本身照常可用。
 	Secrets port.ModelSecrets
@@ -92,11 +97,12 @@ func allTools(d Deps) []port.Tool {
 		&fileDelete{sandbox: d.Sandbox},
 		&thinkTool{},
 		&sleepTool{},
-		&jobRun{jobs: d.Jobs, secrets: d.Secrets, waitLimit: d.ToolTimeout},
+		&jobRun{jobs: d.Jobs, secrets: d.Secrets, waitLimit: d.ToolTimeout,
+			autoBackground: d.AutoBackground, onCall: d.OnJobCall},
 		&secretPut{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretForget{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretList{secrets: d.Secrets},
-		&jobWait{jobs: d.Jobs},
+		&jobWait{jobs: d.Jobs, onCall: d.OnJobCall},
 		&jobList{jobs: d.Jobs},
 		&jobLogs{jobs: d.Jobs},
 		&jobKill{jobs: d.Jobs},

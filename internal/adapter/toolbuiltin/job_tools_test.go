@@ -324,6 +324,79 @@ func TestJobRunWaitSecZeroReturnsRunning(t *testing.T) {
 	}
 }
 
+// killLimitJobs Kill 把任务送进 killed 终态，Status/Wait 反映该终态。
+type killLimitJobs struct {
+	*fakeJobs
+	status port.JobStatus
+}
+
+func (k *killLimitJobs) Kill(ctx context.Context, id port.JobID) error {
+	if err := k.fakeJobs.Kill(ctx, id); err != nil {
+		return err
+	}
+	k.status = port.JobKilled
+	for i := range k.jobs {
+		if k.jobs[i].ID == id {
+			k.jobs[i].Status = port.JobKilled
+		}
+	}
+	return nil
+}
+
+func (k *killLimitJobs) Status(_ context.Context, id port.JobID) (port.Job, error) {
+	return port.Job{ID: id, Status: k.status}, nil
+}
+
+func (k *killLimitJobs) Wait(ctx context.Context, id port.JobID) (port.Job, error) {
+	if k.status == port.JobRunning {
+		<-ctx.Done()
+		return port.Job{}, ctx.Err()
+	}
+	return k.Status(ctx, id)
+}
+
+// TestJobRunWaitLimitKillsWhenAutoBackgroundOff tasks.auto_background=false：
+// 等待上限到点终止任务并回终态回执（不留在后台）。
+func TestJobRunWaitLimitKillsWhenAutoBackgroundOff(t *testing.T) {
+	jobs := &killLimitJobs{fakeJobs: &fakeJobs{}, status: port.JobRunning}
+	off := false
+	jr := &jobRun{jobs: jobs, waitLimit: 20 * time.Millisecond, autoBackground: &off}
+	res, err := jr.Execute(context.Background(), call(`{"command":"long"}`))
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if res.OK || !strings.Contains(res.Output, "status=killed") {
+		t.Fatalf("res = %+v, want failed killed receipt", res)
+	}
+	if len(jobs.killed) != 1 {
+		t.Fatalf("等待上限到点应终止任务: killed = %v", jobs.killed)
+	}
+	if len(jobs.detached) != 0 {
+		t.Fatalf("auto_background=false 不该转后台: detached = %v", jobs.detached)
+	}
+	if len(jobs.forgot) != 1 {
+		t.Fatalf("纯前台任务终止后应清理痕迹: forgot = %v", jobs.forgot)
+	}
+}
+
+// TestJobRunWaitSecZeroStillDetachesWithAutoBackgroundOff 显式 wait_sec:0 是调用方
+// 明确要求立即脱附，不受 auto_background=false 影响。
+func TestJobRunWaitSecZeroStillDetachesWithAutoBackgroundOff(t *testing.T) {
+	jobs := &waitBlockJobs{&fakeJobs{jobs: []port.Job{{ID: "j001", Status: port.JobRunning}}}}
+	off := false
+	jr := &jobRun{jobs: jobs, waitLimit: time.Hour, autoBackground: &off}
+	res, err := jr.Execute(context.Background(), call(`{"command":"long","wait_sec":0}`))
+	if err != nil || !res.OK || !strings.Contains(res.Output, "status=running") {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if len(jobs.killed) != 0 {
+		t.Fatalf("显式 wait_sec:0 不该杀任务: killed = %v", jobs.killed)
+	}
+	if len(jobs.detached) != 1 {
+		t.Fatalf("显式 wait_sec:0 应脱附: detached = %v", jobs.detached)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // job_* 管理面
 // ---------------------------------------------------------------------------

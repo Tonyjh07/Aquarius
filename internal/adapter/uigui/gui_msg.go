@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -97,6 +98,11 @@ type (
 	themeMsg struct{ mode string }
 	// sysThemeMsg 系统深浅变化（主窗 WM_SETTINGCHANGE 广播 → 仅 system 档重解析）。
 	sysThemeMsg struct{}
+	// jobCallMsg 工具调用绑定了任务（TASK：运行中的聊天工具卡显示转后台/停止按钮）。
+	jobCallMsg struct {
+		callID tool.CallID
+		jobID  port.JobID
+	}
 	// voiceMsg 语音键结果（D179）：text = 转写文本（回填输入框、不自动发送）；
 	// err 非空 = 录音/转写失败（状态行提示）。
 	voiceMsg struct {
@@ -141,6 +147,8 @@ func (u *UI) apply(msg uiMsg) bool {
 		u.sayAndNotify(m.text)
 	case jobErrMsg:
 		u.m.addErr(m.text) // 面板动作失败：「点了没反应」是最坏的回执
+	case jobCallMsg:
+		u.m.bindJobCall(m.callID, m.jobID)
 	case inputMsg:
 		u.m.submit(m.text)
 	case riskMsg:

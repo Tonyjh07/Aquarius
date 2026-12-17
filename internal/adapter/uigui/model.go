@@ -79,9 +79,10 @@ type block struct {
 type toolChip struct {
 	id       tool.CallID
 	name     string
-	args     string // 原始 JSON 参数
-	confirmQ string // 权限问句（"" = 未触发确认）
-	confirmA string // 应答（"允许"/"拒绝"；空 = 待应答/未触发）
+	args     string     // 原始 JSON 参数
+	jobID    port.JobID // 关联任务（运行中的 job_run / job_wait 工具卡操作按钮用）
+	confirmQ string     // 权限问句（"" = 未触发确认）
+	confirmA string     // 应答（"允许"/"拒绝"；空 = 待应答/未触发）
 	done     bool
 	ok       bool
 	result   string // 输出（ok）或错误（!ok）全文
@@ -122,7 +123,10 @@ type model struct {
 	uicommon.Transcript               // 转写语义状态机（共用）
 	sink                uicommon.Sink // 共用事件分流的 GUI 出口
 	blocks              []block
-	thinkAt             time.Time // 首个思考增量时刻（flush → ms 定稿耗时）
+	// jobIDs 工具调用 → 任务 ID（job_run/job_wait 启动/挂接任务时由工具侧通知，
+	// 供运行中的聊天工具卡显示「转后台 / 停止」；清屏时随块一起清掉）。
+	jobIDs  map[tool.CallID]port.JobID
+	thinkAt time.Time // 首个思考增量时刻（flush → ms 定稿耗时）
 
 	confirm *pendingConfirm
 	// confirmQueue 排队的后续确认：并行工具调用会同时举手要权限，界面一次只问一条，
@@ -345,6 +349,8 @@ func (m *model) clear() {
 	}
 	m.dropConfirms() // 块序随清屏重排，进行中的确认已经指不准 chip，一律收掉
 	m.blocks = nil
+	m.jobIDs = nil
+	m.u.chipJobCtls = nil
 	m.thinkAt = time.Time{}
 	m.u.scrollPx, m.u.contentH = 0, 0
 	m.u.followTail = true

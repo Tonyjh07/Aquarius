@@ -589,6 +589,7 @@ type DelegatePanel interface {
 type JobsPanel interface {
 	port.JobReader
 	port.JobKiller
+	port.JobDetacher
 	port.JobWatcher
 }
 

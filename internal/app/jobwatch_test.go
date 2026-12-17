@@ -854,3 +854,83 @@ func TestJobWatcherKeepsLedgerWhenUndelivered(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+// TestJobWatcherNotifyOff tasks.notify=false：后台完成不注入，任务记录与日志留表供查询，
+// 台账仍按已收尾处理。
+func TestJobWatcherNotifyOff(t *testing.T) {
+	jobs := newWaitJobs()
+	jobs.startJob = port.Job{ID: "j1", Status: port.JobRunning}
+	inj := newCaptureInjector()
+	settled := make(chan port.JobID, 1)
+	off := false
+	w := NewJobWatcher(JobWatcherOptions{
+		Jobs: jobs, Injector: func() port.Injector { return inj }, Notify: &off,
+		Landed: func(id port.JobID) { settled <- id },
+	})
+	defer w.Close()
+	ctx := port.WithSessionID(context.Background(), "c1")
+	job, err := jobs.Start(ctx, port.JobSpec{Command: "srv"})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	w.Watch(ctx, job.ID, port.JobSpec{Command: "srv"})
+	jobs.finish(port.Job{ID: job.ID, Status: port.JobDone, ExitCode: 0})
+	select {
+	case in := <-inj.ch:
+		t.Fatalf("notify=false 不该注入完成报告: %+v", in)
+	case <-time.After(80 * time.Millisecond):
+	}
+	if _, err := jobs.Status(context.Background(), job.ID); err != nil {
+		t.Fatalf("notify=false 仍应保留任务供查询: %v", err)
+	}
+	select {
+	case id := <-settled:
+		if id != job.ID {
+			t.Fatalf("销账 id = %q, want %q", id, job.ID)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("notify=false 仍应把台账按已收尾处理")
+	}
+}
+
+// TestWatchingJobsWaitLimitKillsWhenAutoBackgroundOff tasks.auto_background=false：
+// 等待到点终止仍附着的前台任务并交付终态，不标脱附也不注入完成报告。
+func TestWatchingJobsWaitLimitKillsWhenAutoBackgroundOff(t *testing.T) {
+	jobs := newWaitJobs()
+	jobs.killFinishes = true
+	jobs.startJob = port.Job{ID: "j1", Status: port.JobRunning}
+	inj := newCaptureInjector()
+	w := NewJobWatcher(JobWatcherOptions{Jobs: jobs, Injector: func() port.Injector { return inj }})
+	defer w.Close()
+	j := NewWatchingJobs(jobs, w, false)
+
+	ctx := port.WithSessionID(context.Background(), "c1")
+	job, err := j.Start(ctx, port.JobSpec{Command: "npm run watch"})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	wctx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	got, err := j.Wait(wctx, job.ID)
+	if err != nil {
+		t.Fatalf("等待到点应回终态而非错误: %v", err)
+	}
+	if got.Status != port.JobKilled {
+		t.Fatalf("等待到点应已终止，状态 = %s", got.Status)
+	}
+	jobs.mu.Lock()
+	killed := append([]port.JobID(nil), jobs.killed...)
+	detached := append([]port.JobID(nil), jobs.detached...)
+	jobs.mu.Unlock()
+	if len(killed) != 1 || killed[0] != job.ID {
+		t.Fatalf("到点应终止任务: killed = %v", killed)
+	}
+	if len(detached) != 0 {
+		t.Fatalf("auto_background=false 不该标脱附: detached = %v", detached)
+	}
+	select {
+	case in := <-inj.ch:
+		t.Fatalf("即时交付的结果不该再注入报告: %+v", in)
+	case <-time.After(50 * time.Millisecond):
+	}
+}

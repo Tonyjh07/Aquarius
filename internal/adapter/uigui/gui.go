@@ -537,6 +537,8 @@ type UI struct {
 	// 序稳定；视图态不进 model，会话重建后复位折叠）。仅事件循环 goroutine 读写。
 	chipOpen   map[int]bool
 	chipClicks []*widget.Clickable
+	// chipJobCtls 运行中任务工具卡的「转后台 / 停止」点击件（按块序缓存，规则同 chip）。
+	chipJobCtls map[int]*chipJobCtl
 
 	// 转写区图片缩略图（D207）：imgLookup = 内容寻址 → 已解好的方图（nil 值 =
 	// 解码失败的墓碑，不再重试）；imgLoading = 在途集合（同一张图只起一个 goroutine）；

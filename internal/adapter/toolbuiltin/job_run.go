@@ -26,9 +26,16 @@ const defaultJobWait = 60 * time.Second
 // jobRun 唯一命令运行入口：一条 shell 行对应一个任务，前台阻塞等待或后台立即返回。
 // 执行类工具（D22 两列分工：Risk=Confirm，仅 full-access 免确认）。
 type jobRun struct {
-	jobs      port.JobManager
-	secrets   port.ModelSecrets
-	waitLimit time.Duration
+	jobs           port.JobManager
+	secrets        port.ModelSecrets
+	waitLimit      time.Duration
+	autoBackground *bool
+	onCall         func(tool.CallID, port.Job)
+}
+
+// autoBackgroundOn tasks.auto_background（nil = 开）。
+func (t *jobRun) autoBackgroundOn() bool {
+	return t.autoBackground == nil || *t.autoBackground
 }
 
 var (
@@ -187,6 +194,9 @@ func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 	if p.background {
 		return jobRunningResult(call.ID, job, fmt.Sprintf("started (pid=%d); it will be reported when it finishes (job_wait / job_logs remain available)", job.PID)), nil
 	}
+	if t.onCall != nil {
+		t.onCall(call.ID, job)
+	}
 	limit := t.waitLimit
 	if limit <= 0 {
 		limit = defaultJobWait
@@ -194,12 +204,18 @@ func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 	if p.waitSec != nil {
 		limit = time.Duration(*p.waitSec) * time.Second
 	}
-	return waitRunJob(ctx, jobs, call.ID, job.ID, limit)
+	autoBackground := t.autoBackgroundOn()
+	// 显式 wait_sec:0 是调用方明确要求立即脱附（任务留后台），不受 auto_background=false 影响。
+	if p.waitSec != nil && *p.waitSec == 0 {
+		autoBackground = true
+	}
+	return waitRunJob(ctx, jobs, call.ID, job.ID, limit, autoBackground)
 }
 
-// waitRunJob 同步等待 job_run 启动的任务：到点解除挂接回运行回执，完成则回终态回执。
-func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, id port.JobID, limit time.Duration) (tool.Result, error) {
-	// 同步只是「有等待方挂着」：等上限到点由挂接层解除挂接并转曾脱附，任务不杀。
+// waitRunJob 同步等待 job_run 启动的任务：到点默认解除挂接回运行回执，完成则回终态回执；
+// autoBackground=false 时到点由挂接层终止任务并回终态回执。
+func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, id port.JobID, limit time.Duration, autoBackground bool) (tool.Result, error) {
+	// 同步只是「有等待方挂着」：等上限到点由挂接层决定脱附或终止。
 	wctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	j, err := jobs.Wait(wctx, id)
@@ -211,7 +227,7 @@ func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, i
 		case ctx.Err() != nil:
 			return tool.Result{}, ctx.Err() // 本轮中止（结果随取消不回填；挂接层已处理任务去留）
 		case errors.Is(wctx.Err(), context.DeadlineExceeded):
-			return detachAfterWait(ctx, jobs, callID, id, limit)
+			return detachAfterWait(ctx, jobs, callID, id, limit, autoBackground)
 		default:
 			return tool.Result{}, fmt.Errorf("wait for task: %w", err)
 		}
@@ -222,9 +238,31 @@ func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, i
 	return res, nil
 }
 
-// detachAfterWait 未套挂接装饰器（测试/重放）时自管等待上限：标曾脱附、不杀进程。
-func detachAfterWait(ctx context.Context, jobs port.JobManager, callID tool.CallID, id port.JobID, limit time.Duration) (tool.Result, error) {
+// detachAfterWait 未套挂接装饰器（测试/重放）时自管等待上限：默认标曾脱附、不杀进程；
+// autoBackground=false 时终止任务并按终态交付。
+func detachAfterWait(ctx context.Context, jobs port.JobManager, callID tool.CallID, id port.JobID, limit time.Duration, autoBackground bool) (tool.Result, error) {
 	bg := context.Background()
+	if !autoBackground {
+		if kerr := jobs.Kill(bg, id); kerr != nil {
+			if snap, serr := jobs.Status(bg, id); serr != nil || snap.Status == port.JobRunning {
+				return tool.Result{}, fmt.Errorf("stop task at wait limit: %w", kerr)
+			}
+		}
+		snap, err := jobs.Status(bg, id)
+		if err != nil {
+			return tool.Result{}, fmt.Errorf("wait for task: %w", err)
+		}
+		if snap.Status == port.JobRunning {
+			wctx, cancel := context.WithTimeout(bg, 2*time.Second)
+			defer cancel()
+			if done, werr := jobs.Wait(wctx, id); werr == nil {
+				snap = done
+			}
+		}
+		res := jobTerminalResult(ctx, jobs, snap, callID)
+		_ = jobs.Forget(bg, id)
+		return res, nil
+	}
 	_ = jobs.Detach(bg, id)
 	snap, err := jobs.Status(bg, id)
 	if err != nil {

@@ -11,11 +11,46 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
+
+// chipJobCtl 运行中工具卡的「转后台 / 停止」点击件（按块序缓存）。
+type chipJobCtl struct {
+	detach widget.Clickable
+	stop   widget.Clickable
+}
+
+// chipJobCtl 第 i 块工具卡的按钮点击件 get-or-create。
+func (u *UI) chipJobCtl(i int) *chipJobCtl {
+	if u.chipJobCtls == nil {
+		u.chipJobCtls = map[int]*chipJobCtl{}
+	}
+	c := u.chipJobCtls[i]
+	if c == nil {
+		c = &chipJobCtl{}
+		u.chipJobCtls[i] = c
+	}
+	return c
+}
+
+// chipJobButtons 该工具卡是否显示任务操作按钮：仍未完成且已关联任务（TASK）。
+func (u *UI) chipJobButtons(c *toolChip) bool {
+	return c != nil && !c.done && c.jobID != "" && u.opts.Jobs != nil
+}
+
+// chipJobBtn 工具卡头部右侧的小字钮。
+func (u *UI) chipJobBtn(gtx layout.Context, cl *widget.Clickable, label string, col color.NRGBA) layout.Dimensions {
+	return cl.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		l := material.Caption(u.th, label)
+		l.Color = col
+		l.MaxLines = 1
+		return l.Layout(gtx)
+	})
+}
 
 // chipClick 工具 chip 头部点击控件 get-or-create（D67：按块序缓存，块只增不减）。
 func (u *UI) chipClick(i int) *widget.Clickable {
@@ -115,6 +150,32 @@ func chipRaw(c *toolChip) rawContent {
 	return rawContent{title: i18n.Tf("ui.chat.chip_raw_title", "name", c.name), text: string(b)}
 }
 
+func (u *UI) toolChipHeader(gtx layout.Context, cl *widget.Clickable, c *toolChip, chipIdx int, header string) layout.Dimensions {
+	head := func(gtx layout.Context) layout.Dimensions {
+		return cl.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			l := material.Caption(u.th, header)
+			l.Color = tok().textMuted
+			l.MaxLines = 1
+			return l.Layout(gtx)
+		})
+	}
+	if !u.chipJobButtons(c) {
+		return head(gtx)
+	}
+	ctl := u.chipJobCtl(chipIdx)
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, head),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return u.chipJobBtn(gtx, &ctl.detach, i18n.T("ui.jobs.detach"), tok().textMuted)
+		}),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return u.chipJobBtn(gtx, &ctl.stop, i18n.T("ui.jobs.stop"), tok().textError)
+		}),
+	)
+}
+
 // toolChipRow 工具合并 chip（D67）：头部行可点击折叠/展开；展开体 = 参数（等宽全文）+
 // 权限问答（暗色）+ 结果全文。头部为点击热区不挂行选；参数/结果可选
 // （键位固定 2 = selCount，开合不漂移后续行序号）。手排纵列（D91 ②：量期知块偏移；
@@ -129,11 +190,7 @@ func (u *UI) toolChipRow(it blockView, rs *rowSel, cardR int) (layout.Widget, co
 	return func(gtx layout.Context) layout.Dimensions {
 		vs := beginVStack(gtx)
 		vs.add(func(gtx layout.Context) layout.Dimensions {
-			return cl.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l := material.Caption(u.th, header)
-				l.Color = tok().textMuted
-				return l.Layout(gtx)
-			})
+			return u.toolChipHeader(gtx, cl, c, it.chipIdx, header)
 		})
 		u.revealBody(vs, v, mdBlockGapDp, func(base image.Point) layout.Widget {
 			return func(gtx layout.Context) layout.Dimensions {

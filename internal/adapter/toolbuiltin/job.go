@@ -217,7 +217,10 @@ type jobWaiter interface {
 // jobWait 重新挂接任务并等待结果（Safe）：跑编译/测试这类确定会结束的任务时，直接
 // 在这一轮拿结果，不必等下一轮的报告（D189）。wait_sec 是本次等待上限，0/不传 =
 // 一直等到结束（用户可中断）。
-type jobWait struct{ jobs jobWaiter }
+type jobWait struct {
+	jobs   jobWaiter
+	onCall func(tool.CallID, port.Job)
+}
 
 func (t *jobWait) Spec() tool.Spec {
 	return tool.Spec{
@@ -270,6 +273,11 @@ func (t *jobWait) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	id, err := resolveJobID(ctx, mgr, arg)
 	if err != nil {
 		return tool.Result{}, err
+	}
+	if t.onCall != nil {
+		if cur, serr := mgr.Status(ctx, id); serr == nil && cur.Status == port.JobRunning {
+			t.onCall(call.ID, cur)
+		}
 	}
 	wctx := ctx
 	limit := time.Duration(a.WaitSec) * time.Second

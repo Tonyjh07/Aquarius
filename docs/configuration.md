@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
+<!-- docs-sync: 2026-12-17 @ 1068a8c -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -348,11 +348,20 @@ Confirm 仅 full-access 免）。**执行接入已生效**；插件能力授权�
 | `limits.max_context_tokens` | int | 256000 | 上下文预算**上限**：实际预算 = min(本值, 当前模型声明的 `context_window`)，见上文「上下文窗口」。硬保底由截断装饰器执行 |
 | `limits.compact_threshold` | float | 0.7 | 触发比例（×max_context_tokens）。`context.manage.compact.threshold` 出现后本键退为兼容别名；两者同时写启动报错，见 §context |
 | `limits.tool_output_chars` | int | 20000 | 工具结果截断 |
-| `limits.tool_timeout_sec` | int | 60 | 单次工具执行超时秒（模型可经保留参数 `timeout_sec` 逐次覆盖） |
+| `limits.tool_timeout_sec` | int | 60 | 单次工具执行超时秒；也是 `job_run` 缺省的前台等待上限（等待到上限默认转后台，见 `tasks.auto_background`；模型可经保留参数 `timeout_sec` 逐次覆盖） |
 
 缺省的 256k 是注意力、成本与长程任务三者的平衡点：再小，一轮读几个文件就撞自动压缩；再大，
 长会话里早期那些与当前话题关系不大的历史会一直占着注意力与费用。想更长或更省，改这一项即可——
 全局预算只管「我想用多少」，模型窗口更小时按窗口走。
+
+### tasks
+
+任务行为开关，默认都开；只写进 config，设置窗 v1 不提供这两项（改完重启生效）。
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `tasks.notify` | bool | true | 后台任务完成时是否注入完成报告。关 = 不注入；任务记录与日志仍保留，可用 `job_wait` / `job_list` / `job_logs` 查询，台账也按已收尾销账，下次启动不再重复报告 |
+| `tasks.auto_background` | bool | true | `job_run` 等待到 `wait_sec` 上限时是否自动转后台。关 = 到点终止仍附着的前台任务并按终态回执（旧行为）；显式 `wait_sec: 0` 是调用方要求立即脱附，不受此开关影响 |
 
 ### decide（模型辅助决策，实验性）
 
@@ -1096,6 +1105,7 @@ profile 配置 `<data>/profiles/default/config.json`：
   "mcpServers": {},
   "plugins": {},
   "permissions": { "level": "strict", "unattended": false },
+  "tasks": { "notify": true, "auto_background": true },
   "limits": {
     "max_turns": 64,
     "max_context_tokens": 256000,

@@ -28,6 +28,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -59,14 +60,15 @@ const (
 
 // jobRow 面板里的一行（任务或委派）：渲染与命中都用这份推导，不各算一遍。
 type jobRow struct {
-	key     string // 展开项的键（"j:<id>" / "d:<id>"）
-	id      string
-	deleg   bool
-	title   string
-	meta    string
-	state   string // running | done | failed | killed
-	running bool
-	started time.Time
+	key      string // 展开项的键（"j:<id>" / "d:<id>"）
+	id       string
+	deleg    bool
+	title    string
+	meta     string
+	state    string // running | done | failed | killed
+	running  bool
+	detached bool // 曾脱附（已后台；面板行不再显示「转后台」）
+	started  time.Time
 }
 
 // jobLogReply 日志 worker 的回投（seq = 发起时的序号，过期结果直接丢）。
@@ -93,9 +95,10 @@ type jobPanelState struct {
 	logSeq    int
 	logBusy   bool
 
-	rowClicks  []*widget.Clickable
-	stopClicks []*widget.Clickable
-	chipWin    image.Rectangle // 入口 chip 的窗口系矩形（面板锚定）
+	rowClicks    []*widget.Clickable
+	stopClicks   []*widget.Clickable
+	detachClicks []*widget.Clickable
+	chipWin      image.Rectangle // 入口 chip 的窗口系矩形（面板锚定）
 
 	mu       sync.Mutex
 	logReply jobLogReply
@@ -122,6 +125,19 @@ func (st *jobPanelState) stopClick(i int) *widget.Clickable {
 		st.stopClicks = append(st.stopClicks, new(widget.Clickable))
 	}
 	return st.stopClicks[i]
+}
+
+// detachClick 第 i 行的「转后台」点击件。
+func (st *jobPanelState) detachClick(i int) *widget.Clickable {
+	for len(st.detachClicks) <= i {
+		st.detachClicks = append(st.detachClicks, new(widget.Clickable))
+	}
+	return st.detachClicks[i]
+}
+
+// NoteJobCall 工具侧报告某次调用关联的任务（TASK）：投到事件循环回填聊天工具卡。
+func (u *UI) NoteJobCall(callID tool.CallID, id port.JobID) {
+	u.post(jobCallMsg{callID: callID, jobID: id})
 }
 
 // jobRunning 在跑的活数与其中最久一条的起始时刻（0 = 没有在跑的）。
@@ -309,19 +325,63 @@ func (u *UI) stopJobRow(i int) {
 	if !row.running {
 		return
 	}
+	if row.deleg {
+		id := port.DelegateID(row.id)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), jobStopGrace)
+			defer cancel()
+			if u.opts.DelegateRuns != nil {
+				if err := u.opts.DelegateRuns.Kill(ctx, id); err != nil {
+					u.post(jobErrMsg{text: i18n.Tf("ui.jobs.stop_failed", "id", id, "err", err)})
+				}
+			}
+			u.jobsDirty.Store(true)
+			u.invalidate()
+		}()
+		return
+	}
+	u.killJobID(port.JobID(row.id))
+}
+
+// detachJobRow 把第 i 行转后台（已脱附或委派没有这颗钮）。
+func (u *UI) detachJobRow(i int) {
+	st := &u.jpanel
+	if i >= len(st.rows) {
+		return
+	}
+	row := st.rows[i]
+	if !row.running || row.deleg || row.detached {
+		return
+	}
+	u.detachJobID(port.JobID(row.id))
+}
+
+// killJobID 终止任务（面板行与聊天工具卡共用）：成功由 watcher 装饰器撤 watcher 并销账。
+func (u *UI) killJobID(id port.JobID) {
+	if u.opts.Jobs == nil {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), jobStopGrace)
 		defer cancel()
-		var err error
-		if row.deleg {
-			if u.opts.DelegateRuns != nil {
-				err = u.opts.DelegateRuns.Kill(ctx, port.DelegateID(row.id))
-			}
-		} else if u.opts.Jobs != nil {
-			err = u.opts.Jobs.Kill(ctx, port.JobID(row.id))
+		if err := u.opts.Jobs.Kill(ctx, id); err != nil {
+			u.post(jobErrMsg{text: i18n.Tf("ui.jobs.stop_failed", "id", id, "err", err)})
 		}
-		if err != nil {
-			u.post(jobErrMsg{text: i18n.Tf("ui.jobs.stop_failed", "id", row.id, "err", err)})
+		u.jobsDirty.Store(true)
+		u.invalidate()
+	}()
+}
+
+// detachJobID 解除任务当前等待方的挂接（转后台）：任务继续跑，阻塞中的工具调用回 running 回执。
+func (u *UI) detachJobID(id port.JobID) {
+	if u.opts.Jobs == nil || id == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), jobReadGrace)
+		defer cancel()
+		if err := u.opts.Jobs.Detach(ctx, id); err != nil {
+			u.post(jobErrMsg{text: i18n.Tf("ui.jobs.detach_failed", "id", id, "err", err)})
 		}
 		u.jobsDirty.Store(true)
 		u.invalidate()
@@ -343,6 +403,12 @@ func (u *UI) jobClicks(gtx layout.Context) {
 	}
 	if !st.open {
 		return
+	}
+	for i := range st.rows {
+		if st.rows[i].running && !st.rows[i].deleg && !st.rows[i].detached && st.detachClick(i).Clicked(gtx) {
+			u.detachJobRow(i)
+			return
+		}
 	}
 	for i := range st.rows {
 		if st.rows[i].running && st.stopClick(i).Clicked(gtx) {
@@ -422,8 +488,10 @@ func (u *UI) jobRows() ([]jobRow, int) {
 		rows = append(rows, jobRow{
 			key: jobKey("j", string(j.ID)), id: string(j.ID),
 			title: jobLabel(j.Spec), state: string(j.Status),
-			meta:    i18n.Tf("ui.jobs.meta_job", "pid", j.PID, "at", j.StartedAt.Format("15:04:05")),
-			running: j.Status == port.JobRunning, started: j.StartedAt,
+			meta:     i18n.Tf("ui.jobs.meta_job", "pid", j.PID, "at", j.StartedAt.Format("15:04:05")),
+			running:  j.Status == port.JobRunning,
+			detached: j.Detached,
+			started:  j.StartedAt,
 		})
 	}
 	for _, r := range st.runs {

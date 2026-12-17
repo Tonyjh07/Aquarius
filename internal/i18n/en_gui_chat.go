@@ -270,6 +270,8 @@ var enGuiChatTexts = map[string]string{
 	"ui.jobs.state.killed":  "Stopped",
 	"ui.jobs.stop":          "Stop",
 	"ui.jobs.stop_failed":   "Could not stop {id}: {err}",
+	"ui.jobs.detach":        "Background",
+	"ui.jobs.detach_failed": "Could not move {id} to background: {err}",
 	"ui.jobs.meta_job":      "job · pid {pid} · {at}",
 	"ui.jobs.meta_delegate": "delegation · {agent} · {at}",
 	"ui.jobs.elapsed":       " · {took} so far",

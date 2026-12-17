@@ -38,6 +38,9 @@ type fileConfig struct {
 	Audio        audioConfig       `json:"audio"` // 语音识别与合成（D179）
 	Web          webConfig         `json:"web"`   // 联网搜索与抓取（D197）
 	Limits       limitsConfig      `json:"limits"`
+	// Tasks 任务行为开关（TASK）：notify 控制后台完成注入，auto_background 控制等待到点是否
+	// 自动转后台；键缺失都按开处理（与既有行为一致）。
+	Tasks tasksConfig `json:"tasks"`
 	// Tools 工具面（S6/D143）：内置工具禁用清单（热生效）。
 	Tools toolsConfig `json:"tools"`
 	// Skills 技能目录（D201）：额外技能根（绝对路径、按声明序，先命中者胜）。
@@ -785,7 +788,21 @@ type limitsConfig struct {
 	MaxTurns         int      `json:"max_turns"`
 	CompactThreshold *float64 `json:"compact_threshold,omitempty"` // 自动压缩阈值（D21 轨2）；context.manage.compact.threshold 出现后退为兼容别名
 	ToolOutputChars  int      `json:"tool_output_chars"`           // 工具结果截断（ToolRunner，M2）
-	ToolTimeoutSec   int      `json:"tool_timeout_sec"`            // 工具超时秒（ToolRunner，M2）
+	ToolTimeoutSec   int      `json:"tool_timeout_sec"`            // 前台工具默认等待上限（TASK：job_run 缺省等待，也是 Runner 非交互工具超时）
+}
+
+// tasksConfig 命令任务行为开关（TASK）：两键缺省都开。
+type tasksConfig struct {
+	Notify         *bool `json:"notify,omitempty"`          // 后台任务完成时注入完成报告；关 = 只能 job_wait/list/logs 查
+	AutoBackground *bool `json:"auto_background,omitempty"` // job_run 等待到上限自动转后台；关 = 到点终止（旧行为）
+}
+
+// tasksNotifyEnabled 后台完成注入是否开启（键缺失 = 开）。
+func (c tasksConfig) notifyEnabled() bool { return c.Notify == nil || *c.Notify }
+
+// tasksAutoBackgroundEnabled 等待到点是否自动转后台（键缺失 = 开）。
+func (c tasksConfig) autoBackgroundEnabled() bool {
+	return c.AutoBackground == nil || *c.AutoBackground
 }
 
 // defaultSecretRef 密钥引用缺省回落（D35）：api_key 为空时按该常量取用（resolveAPIKey 与

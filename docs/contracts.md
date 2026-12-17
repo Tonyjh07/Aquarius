@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
+<!-- docs-sync: 2026-12-17 @ 1068a8c -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -251,7 +251,7 @@
 | `file_grep` | 按**内容**递归搜索（D301）：返回 `路径:行号:内容`；`query` 缺省为字面量，`regex=true` 走 RE2；`ignore_case` 折叠大小写；跳过 `.git`/`.hg`/`.svn`/`node_modules`、二进制与大文件；命中/文件数/单文件大小三道上限 | Safe |
 | `file_edit` | 按精确子串替换（`old_string` 须唯一）；保留原换行与 BOM | Confirm |
 | `file_write` / `file_delete` | 覆盖写入 / 删除 | Confirm |
-| `job_run` | 唯一运行入口：一条 shell 行对应一个任务（`cmd /c` / `sh -c`）；`background=true` 立即返回 running 回执（与 `wait_sec` 互斥），否则最多等 `wait_sec`（缺省 `limits.tool_timeout_sec`），到点解除挂接、任务转后台不杀；`timeout_sec` 是任务自身时限；`workdir` 是进程 cwd；`env` 值可为 `secret:NAME`，命令里可写 `@@secret:NAME@@` | Confirm |
+| `job_run` | 唯一运行入口：一条 shell 行对应一个任务（`cmd /c` / `sh -c`）；`background=true` 立即返回 running 回执（与 `wait_sec` 互斥），否则最多等 `wait_sec`（缺省 `limits.tool_timeout_sec`），到点默认解除挂接、任务转后台不杀（`tasks.auto_background=false` 时终止任务并回终态）；显式 `wait_sec:0` 仍立即脱附；`timeout_sec` 是任务自身时限；`workdir` 是进程 cwd；`env` 值可为 `secret:NAME`，命令里可写 `@@secret:NAME@@` | Confirm |
 | `secret_put` | 模型自建密钥（SEC-7）：只写 `m/` 前缀、同名拒、默认可用、`m/*` 上限 32。值随调用参数进会话树与导出，**不做脱敏**（A 方案）；确认摘要与描述写明这一点 | Confirm |
 | `secret_forget` | 删除模型自建密钥（只认 `m/`；用户条目不可删；不存在即报错） | Confirm |
 | `secret_list` | 列出模型可用的密钥名（只给名字、不回值；`UsableNames` 是唯一数据源） | Safe |
@@ -291,6 +291,11 @@
   `tools.defer` 中的 `term_exec` / `job_start` 映射为 `job_run`、`job_status` 映射为 `job_list`
   并写回磁盘；禁用列表去重，`defer` 保留显式新名优先，权限例外同规则映射后取更严档位。权限
   `execToolNames` 只认 `job_run`。
+- **任务行为开关**（TASK）：`tasks.notify`（默认开；关 = 完成注入不发送，任务记录与日志保留供
+  `job_wait` / `job_list` / `job_logs` 查询，台账仍按已收尾销账）与 `tasks.auto_background`
+  （默认开；关 = `job_run` 等待到 `wait_sec` 上限时终止仍附着的前台任务并回终态，显式
+  `wait_sec:0` 仍立即脱附）。任务日志按最近 200 份 / 7 天滚动清理（启动建表与任务收尾时触发，
+  保护运行中任务与台账尚未收尾的日志）。
 - 工具声明与回填一律英文（D36）；任何调用可带**保留参数** `timeout_sec`（整数 1–3600）逐次覆盖缺省超时，
   schema 自声明该参数的工具（`job_run`：`timeout_sec` 是任务自身时限）不受保留参数约束（D38）。
 - **参数声明要能被机器和人都读到**（D191）：数值边界写进 schema 的 `minimum`/`maximum`（不只写在描述里），
@@ -2132,7 +2137,11 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
   任务结束时照常汇报。不吃默认工具超时（同 `ask_user`：自己管等待时长，`timeout_sec`
   与用户中断仍然生效）。
 - **取消**：`job_kill` 成功、会话切换（`/switch`/`/new`）或删除当前会话时撤销；会话关闭时
-  全部撤销（不泄漏 goroutine）。`/jobs` 的现状输出不变（手查仍然可用）。
+  全部撤销（不泄漏 goroutine）。`/jobs` 与任务面板读同一张任务表，运行中的前台任务启动即有
+  ID 并在其中可见；面板行与运行中的聊天工具卡提供「转后台」（调 `Detach`，阻塞中的
+  `job_run` / `job_wait` 以 running 回执返回）与「停止」；`tasks.notify=false` 时终态只销账不注入；
+  `tasks.auto_background=false` 时等待上限到点由挂接层终止任务并直接交付终态（撤销 watcher，
+  不再注入）。聊天工具卡的任务 ID 由工具侧 `OnJobCall` 回调经 UI 事件绑定。
 - **不做**：任务收尾观察者不是插件 API 的一部分，外部插件经 `Injector` 注入，不经这里。
 
 **观察器**（`app/watcher.go` + `internal/adapter/probe`）——盯**不确定**的外部状态（D190）：

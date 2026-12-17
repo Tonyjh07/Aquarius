@@ -18,6 +18,9 @@ import (
 type watchingJobs struct {
 	port.JobManager
 	watcher *JobWatcher
+	// autoBackground tasks.auto_background：true（缺省）= 等待到上限解除挂接，任务转后台；
+	// false = 到点终止并按终态交付（旧前台命令行为）。
+	autoBackground bool
 
 	// mu 保护 waiters，并把解除挂接与取消时「是否终止」串行化：否则取消分支刚看到
 	// 未脱附、并发的 Detach 又标了曾脱附，前台任务会被误杀。
@@ -31,11 +34,16 @@ type waitWaiter struct{ cancel context.CancelCauseFunc }
 var _ port.JobManager = (*watchingJobs)(nil)
 
 // NewWatchingJobs 给任务管理器套 watcher；jobs 或 watcher 为空时原样返回（测试/未接观察者）。
-func NewWatchingJobs(jobs port.JobManager, watcher *JobWatcher) port.JobManager {
+// autoBackground 可省略，缺省 true（等待上限到点不杀进程）；显式 false 时到点终止任务。
+func NewWatchingJobs(jobs port.JobManager, watcher *JobWatcher, autoBackground ...bool) port.JobManager {
 	if jobs == nil || watcher == nil {
 		return jobs
 	}
-	return &watchingJobs{JobManager: jobs, watcher: watcher}
+	enabled := true
+	if len(autoBackground) > 0 {
+		enabled = autoBackground[0]
+	}
+	return &watchingJobs{JobManager: jobs, watcher: watcher, autoBackground: enabled}
 }
 
 // Start 启动任务并登记 watcher（ctx 里的会话 ID 由 JobWatcher.Watch 取走）。
@@ -147,7 +155,8 @@ func (w *watchingJobs) detachedSnapshot(id port.JobID, release func(), claimed b
 	return j, port.ErrJobDetached
 }
 
-// waitLimitReached 等待上限到点：标曾脱附（不杀进程）并归还归属，返回运行快照。
+// waitLimitReached 等待上限到点：默认标曾脱附（不杀进程）并归还归属，返回运行快照；
+// tasks.auto_background=false 时按旧行为终止任务并交付终态。
 func (w *watchingJobs) waitLimitReached(id port.JobID, release func(), claimed bool) (port.Job, error) {
 	bg := context.Background()
 	j, err := w.JobManager.Status(bg, id)
@@ -157,6 +166,9 @@ func (w *watchingJobs) waitLimitReached(id port.JobID, release func(), claimed b
 	}
 	if j.Status != port.JobRunning {
 		return w.deliverTerminal(j, id, claimed)
+	}
+	if !w.autoBackground {
+		return w.killAtWaitLimit(id, release, claimed)
 	}
 	// 经 Detach 统一路径：标曾脱附并唤醒同任务的其他等待方。
 	if derr := w.Detach(bg, id); derr != nil {
@@ -174,6 +186,45 @@ func (w *watchingJobs) waitLimitReached(id port.JobID, release func(), claimed b
 	}
 	release()
 	return snap, port.ErrJobDetached
+}
+
+// killAtWaitLimit auto_background=false：等待到点终止仍附着的前台任务，等终态交付。
+// 判定与 Kill 在同一把锁内，并发的 Detach 要么先标曾脱附（这里不杀），要么被挡在锁外。
+func (w *watchingJobs) killAtWaitLimit(id port.JobID, release func(), claimed bool) (port.Job, error) {
+	bg := context.Background()
+	w.mu.Lock()
+	cur, err := w.JobManager.Status(bg, id)
+	if err != nil {
+		w.mu.Unlock()
+		release()
+		return port.Job{}, err
+	}
+	if cur.Status != port.JobRunning {
+		w.mu.Unlock()
+		return w.deliverTerminal(cur, id, claimed)
+	}
+	if cur.Detached {
+		w.mu.Unlock()
+		return w.detachedSnapshot(id, release, claimed)
+	}
+	killErr := w.JobManager.Kill(bg, id)
+	w.mu.Unlock()
+	if killErr != nil {
+		if now, serr := w.JobManager.Status(bg, id); serr == nil && now.Status != port.JobRunning {
+			return w.deliverTerminal(now, id, claimed)
+		}
+		release()
+		return port.Job{}, killErr
+	}
+	// 结果由本次等待即时交付：撤销 watcher，别再补一条完成报告。
+	w.watcher.Unwatch(id)
+	w.watcher.settle(id)
+	release()
+	j, err := w.JobManager.Wait(bg, id)
+	if err != nil {
+		return port.Job{}, err
+	}
+	return j, nil
 }
 
 // cancelWait 父 ctx 取消（本轮被中止）：仍附着的前台任务随本轮终止；已脱附的任务

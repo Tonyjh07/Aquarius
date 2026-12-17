@@ -31,6 +31,9 @@ type JobWatcher struct {
 	wake   func()
 	landed func(port.JobID)
 	log    port.Log
+	// Notify 是否注入完成报告（tasks.notify；nil = 开）。关 = 后台完成不注入，
+	// 任务记录仍留表供 job_wait / job_list / job_logs 查询。
+	notify *bool
 
 	sleep func(ctx context.Context, d time.Duration) bool
 
@@ -104,6 +107,9 @@ type JobWatcherOptions struct {
 	// Landed 报告已送达并写入磁盘后的回调（D264）：装配根用该回调从台账销账。nil = 不销账
 	// （测试、未接对账的装配），条目会留给下次启动对账。
 	Landed func(id port.JobID)
+	// Notify tasks.notify（TASK）：nil = 开（注入完成报告）；显式 false = 不注入，
+	// 终态仍留在任务表供查询，同时把台账清零（不再报告）。
+	Notify *bool
 	// Log watcher 失败、报告未送达等运行日志（D276，上下文固定 job）；nil = 丢弃。
 	Log port.Log
 	// Sleep 覆盖注入重试的等待（测试用；nil = 可取消的 time.Sleep）。
@@ -123,6 +129,7 @@ func NewJobWatcher(opts JobWatcherOptions) *JobWatcher {
 		wake:    opts.Wake,
 		landed:  opts.Landed,
 		log:     opts.Log,
+		notify:  opts.Notify,
 		sleep:   sleep,
 		root:    root,
 		cancel:  cancel,
@@ -236,6 +243,10 @@ func (p *JobWatcher) run(ctx context.Context, id port.JobID, e *jobEntry) {
 	if !e.takeByWatcher() {
 		return // 前台 job_wait 已经把这个结果交给模型了
 	}
+	if !p.notifyEnabled() {
+		p.settle(id) // 不再注入：台账清零，但任务表与日志保留供查询
+		return
+	}
 	p.report(ctx, id, j, e.session)
 }
 
@@ -303,6 +314,11 @@ func (p *JobWatcher) report(ctx context.Context, id port.JobID, j port.Job, sess
 	if p.wake != nil {
 		p.wake()
 	}
+}
+
+// notifyEnabled 后台完成注入是否开启（键缺失 = 开）。
+func (p *JobWatcher) notifyEnabled() bool {
+	return p.notify == nil || *p.notify
 }
 
 // settle 报告送达后抹掉台账条目（D264）；未接台账（测试/无对账装配）时跳过。

@@ -39,11 +39,19 @@ type Options struct {
 	// Secrets 模型侧密钥读面（SEC-4）：spec 里的密钥引用经它取值。nil = 引用
 	// 一律报「用不了」，其余功能照常——任务本身不因为库没装配就跑不起来。
 	Secrets port.ModelSecrets
+	// LogMaxFiles / LogMaxAge 任务日志保留份数与天数（TASK 滚动清理）：0 = 默认值
+	// （200 份 / 7 天）；测试可显式调小。
+	LogMaxFiles int
+	LogMaxAge   time.Duration
 }
 
 // Manager port.JobManager 实现。
 type Manager struct {
-	logDir  string
+	logDir      string
+	logMaxFiles int
+	logMaxAge   time.Duration
+	// pruneMu 串行化日志清理（启动与各任务收尾可能并发触发）。
+	pruneMu sync.Mutex
 	secrets port.ModelSecrets
 	mu      sync.Mutex
 	byID    map[port.JobID]*jobRec
@@ -87,12 +95,16 @@ func New(logDir string, opts Options) (*Manager, error) {
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create log directory %s: %w", logDir, err)
 	}
-	return &Manager{
-		logDir:     logDir,
-		secrets:    opts.Secrets,
-		byID:       map[port.JobID]*jobRec{},
-		ledgerPath: ledgerPathFor(logDir),
-	}, nil
+	m := &Manager{
+		logDir:      logDir,
+		logMaxFiles: opts.LogMaxFiles,
+		logMaxAge:   opts.LogMaxAge,
+		secrets:     opts.Secrets,
+		byID:        map[port.JobID]*jobRec{},
+		ledgerPath:  ledgerPathFor(logDir),
+	}
+	m.pruneLogs()
+	return m, nil
 }
 
 // Start 启动任务：独立进程 + 日志写入磁盘，返回即刻快照（Status=running）。
@@ -238,10 +250,15 @@ func (m *Manager) Forget(ctx context.Context, id port.JobID) error {
 	}
 	m.dropLedger(id)
 	m.mu.Lock()
+	removed := false
 	if cur, ok := m.byID[id]; ok && cur == r {
 		delete(m.byID, id)
+		removed = true
 	}
 	m.mu.Unlock()
+	if removed {
+		m.notify()
+	}
 	return nil
 }
 
@@ -510,6 +527,7 @@ func (m *Manager) wait(r *jobRec) {
 		// 纯前台任务在进终态前已交付并记下待清：日志/台账收尾完再删，免得删早。
 		_ = m.Forget(context.Background(), r.job.ID)
 	}
+	m.pruneLogs()
 }
 
 // Watch 登记任务表变更订阅（port.JobWatcher）：任务启动与进入终态各投一次信号。

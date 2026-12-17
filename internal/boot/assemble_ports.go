@@ -744,9 +744,11 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 					"log.act.deferred_next_start", "id", id, "err", err)
 			}
 		},
-		Log: w.logFrom,
+		Log:    w.logFrom,
+		Notify: w.cfg.Tasks.Notify,
 	})
-	w.jobs = app.NewWatchingJobs(jobs, w.jobWatch)
+	autoBackground := w.cfg.Tasks.autoBackgroundEnabled()
+	w.jobs = app.NewWatchingJobs(jobs, w.jobWatch, autoBackground)
 	// D190：观察器与任务收尾是两件事——任务有终态（等完成事件），观察器盯不确定的
 	// 外部状态（按模型给的节奏取样）。探针走端口，注入与唤醒复用同一条通道。
 	// 密钥读面交给探针（SEC-5）：kind=command 的引用在 exec 之前展开，
@@ -816,6 +818,12 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		},
 		Jobs:           w.jobs,
 		ToolTimeout:    toolTimeout,
+		AutoBackground: w.cfg.Tasks.AutoBackground,
+		OnJobCall: func(callID tool.CallID, j port.Job) {
+			if h, ok := w.ui.(interface{ NoteJobCall(tool.CallID, port.JobID) }); ok {
+				h.NoteJobCall(callID, j.ID)
+			}
+		},
 		Secrets:        w.modelSecrets(),
 		SecretAdmin:    w.modelSecretAdmin(),
 		SecretAudit:    w.audit,
@@ -913,6 +921,7 @@ func (w *wiring) publishJobPanels() {
 	w.jobPanels.Store(jobPanels{
 		jobs:          w.jobs,
 		jobKill:       w.jobs,
+		jobDetach:     w.jobs,
 		jobWatch:      w.jobMgr,
 		delegateRuns:  w.delegateMgr,
 		delegateKill:  w.delegates,

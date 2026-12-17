@@ -300,11 +300,24 @@ func (u *UI) updateClicks(gtx layout.Context) {
 	u.updateAskClicks(gtx) // D184：提问面板控件（进度段/选项/底部按钮/最小化）
 	// 工具 chip 头部点击 → 折叠/展开（D67；m.blocks 只增，块序即 chipIdx）。
 	for i, b := range u.m.blocks {
-		if b.kind == blockTool && b.chip != nil && u.chipClick(i).Clicked(gtx) {
-			if u.chipOpen == nil {
-				u.chipOpen = map[int]bool{}
+		if b.kind == blockTool && b.chip != nil {
+			c := b.chip
+			if u.chipClick(i).Clicked(gtx) {
+				if u.chipOpen == nil {
+					u.chipOpen = map[int]bool{}
+				}
+				u.chipOpen[i] = !u.chipOpen[i]
+				continue
 			}
-			u.chipOpen[i] = !u.chipOpen[i]
+			if u.chipJobButtons(c) {
+				ctl := u.chipJobCtl(i)
+				switch {
+				case ctl.detach.Clicked(gtx):
+					u.detachJobID(c.jobID)
+				case ctl.stop.Clicked(gtx):
+					u.killJobID(c.jobID)
+				}
+			}
 		}
 	}
 	// 思考块折叠行点击 → 展开/收起（D182；定稿默认折叠，流式条目没有折叠行）。

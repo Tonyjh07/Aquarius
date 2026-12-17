@@ -7,6 +7,7 @@ package uigui
 
 import (
 	"image"
+	"image/color"
 	"strings"
 
 	"gioui.org/layout"
@@ -164,12 +165,17 @@ func (u *UI) jobPanelHead(gtx layout.Context, r image.Rectangle) {
 func (u *UI) jobPanelRow(gtx layout.Context, i int, row jobRow, r image.Rectangle) {
 	st := &u.jpanel
 	stopLabel := i18n.T("ui.jobs.stop")
-	stopW := 0
+	detachLabel := i18n.T("ui.jobs.detach")
+	stopW, detachW := 0, 0
 	if row.running {
-		probe := material.Caption(u.th, stopLabel)
-		stopW = measureLabel(gtx, probe) + gtx.Dp(10)
+		stopW = measureLabel(gtx, material.Caption(u.th, stopLabel)) + gtx.Dp(10)
 	}
-	body := image.Rect(0, 0, r.Dx()-stopW, r.Dy())
+	showDetach := row.running && !row.deleg && !row.detached
+	if showDetach {
+		detachW = measureLabel(gtx, material.Caption(u.th, detachLabel)) + gtx.Dp(10)
+	}
+	actionsW := stopW + detachW
+	body := image.Rect(0, 0, r.Dx()-actionsW, r.Dy())
 	gtxBody := gtx
 	gtxBody.Constraints = layout.Exact(body.Size())
 	off := op.Offset(r.Min).Push(gtx.Ops)
@@ -185,22 +191,28 @@ func (u *UI) jobPanelRow(gtx layout.Context, i int, row jobRow, r image.Rectangl
 			})
 	})
 	off.Pop()
+	x := r.Max.X - actionsW
+	if showDetach {
+		rect := image.Rect(x, r.Min.Y, x+detachW, r.Max.Y)
+		u.jobActionBtn(gtx, st.detachClick(i), rect, detachLabel, tok().textMuted)
+		x += detachW
+	}
 	if row.running {
-		u.jobStopBtn(gtx, st.stopClick(i), r, stopW, stopLabel)
+		rect := image.Rect(x, r.Min.Y, x+stopW, r.Max.Y)
+		u.jobActionBtn(gtx, st.stopClick(i), rect, stopLabel, tok().textError)
 	}
 }
 
-// jobStopBtn 行右端的「停止」（错误色小字；整块可点）。
-func (u *UI) jobStopBtn(gtx layout.Context, cl *widget.Clickable, r image.Rectangle, w int, label string) {
-	box := image.Rect(r.Dx()-w, 0, r.Dx(), r.Dy())
+// jobActionBtn 行右端的操作小字钮（整块可点）。
+func (u *UI) jobActionBtn(gtx layout.Context, cl *widget.Clickable, r image.Rectangle, label string, col color.NRGBA) {
 	gtx2 := gtx
-	gtx2.Constraints = layout.Exact(box.Size())
-	off := op.Offset(image.Pt(r.Min.X+r.Dx()-w, r.Min.Y)).Push(gtx.Ops)
+	gtx2.Constraints = layout.Exact(r.Size())
+	off := op.Offset(r.Min).Push(gtx.Ops)
 	cl.Layout(gtx2, func(gtx layout.Context) layout.Dimensions {
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
 			l := material.Caption(u.th, label)
-			l.Color = tok().textError
+			l.Color = col
 			l.MaxLines = 1
 			return l.Layout(gtx)
 		})

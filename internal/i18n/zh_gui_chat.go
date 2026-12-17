@@ -272,6 +272,8 @@ var zhGuiChatTexts = map[string]string{
 	"ui.jobs.state.killed":  "已停止",
 	"ui.jobs.stop":          "停止",
 	"ui.jobs.stop_failed":   "停止 {id} 没成功：{err}",
+	"ui.jobs.detach":        "转后台",
+	"ui.jobs.detach_failed": "转后台 {id} 没成功：{err}",
 	"ui.jobs.meta_job":      "任务 · pid {pid} · {at}",
 	"ui.jobs.meta_delegate": "委派 · {agent} · {at}",
 	"ui.jobs.elapsed":       " · 已运行 {took}",
