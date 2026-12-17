@@ -545,8 +545,8 @@ func describeFn(specs []tool.Spec, index *toolsearch.Index) starlark.Value {
 		if err := starlark.UnpackPositionalArgs("describe", args, kwargs, 1, &name); err != nil {
 			return nil, err
 		}
-		// 名字先过检索的精确匹配：模型可能贴整串调用表达式（tools.term_exec），
-		// 也可能只写末段（term_exec）。索引里两种写法都登记过。
+		// 名字先过检索的精确匹配：模型可能贴整串调用表达式（tools.job_run），
+		// 也可能只写末段（job_run）。索引里两种写法都登记过。
 		entry, ok := index.Lookup(name)
 		if !ok {
 			return failDict("unknown tool: " + name), nil

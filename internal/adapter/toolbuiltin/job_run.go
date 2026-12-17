@@ -53,7 +53,9 @@ func (t *jobRun) Spec() tool.Spec {
 			"Windows runs via cmd /c, others via sh -c; a non-zero exit is treated as failure and brings back the output. " +
 			"Output is truncated head-and-tail and transcoded to UTF-8, so there is no need to switch the console code page with chcp. " +
 			"The call waits up to wait_sec (default: the per-call tool time limit); if the command is still running when the limit is reached, " +
-			"the task is detached to the background and the running receipt with its task ID is returned (use job_wait to collect it later). " +
+			"the task is detached to the background and the running receipt with its task ID is returned (use job_wait to collect it later), " +
+			"unless auto-background is disabled in config, in which case the task is stopped and its final receipt is returned. " +
+			"wait_sec=0 leaves the task running in the background and returns immediately. " +
 			"Pass background=true to start detached and return immediately; background and wait_sec cannot be combined. " +
 			"timeout_sec is the task's own timeout (0/omitted = no limit), not the tool-call wait limit. " +
 			"workdir sets the process working directory (absolute path; defaults to the home directory). " +
@@ -72,7 +74,7 @@ func (t *jobRun) Spec() tool.Spec {
 				"workdir": {"type": "string", "description": "working directory (absolute path; defaults to the home directory)"},
 				"background": {"type": "boolean", "description": "start detached and return a running receipt immediately (default false); cannot be combined with wait_sec"},
 				"timeout_sec": {"type": "integer", "minimum": 0, "maximum": %d, "description": "the task's own timeout in seconds (0/omitted = no limit, at most %d); this is not the tool-call wait limit"},
-				"wait_sec": {"type": "integer", "minimum": 0, "maximum": %d, "description": "how long this call may wait for the task to finish, in seconds (omitted = limits.tool_timeout_sec; 0 = return immediately; at most %d)"}
+				"wait_sec": {"type": "integer", "minimum": 0, "maximum": %d, "description": "how long this call may wait for the task to finish, in seconds (omitted = limits.tool_timeout_sec; 0 = leave the task running and return immediately; at most %d)"}
 			},
 			"required": ["command"]
 		}`, maxJobTimeoutSec, maxJobTimeoutSec, maxJobTimeoutSec, maxJobTimeoutSec)),

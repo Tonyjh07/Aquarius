@@ -63,7 +63,7 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.tools.group_fmt":              "{label}（{n}）",
 	"ui.page.tools.group_files":            "文件与编辑",
 	"ui.page.tools.group_memory":           "记忆",
-	"ui.page.tools.group_jobs":             "后台任务与观察",
+	"ui.page.tools.group_jobs":             "任务与观察",
 	"ui.page.tools.group_cmds":             "命令与脚本",
 	"ui.page.tools.group_net":              "联网与多模态",
 	"ui.page.tools.group_misc":             "交互与其他",

@@ -305,7 +305,7 @@ var zhCmdTexts = map[string]string{
 	"cmd.watch.p2.desc": "stop 时指定观察器 id",
 
 	// /jobs
-	"cmd.jobs.desc":    "后台任务管理（查看、日志、终止）",
+	"cmd.jobs.desc":    "任务管理（查看、日志、终止）",
 	"cmd.jobs.usage":   "[list|logs <id> [行数]|kill <id>]",
 	"cmd.jobs.p1.name": "子命令",
 	"cmd.jobs.p1.desc": "省略 = list",

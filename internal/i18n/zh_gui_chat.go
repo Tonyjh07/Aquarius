@@ -264,7 +264,7 @@ var zhGuiChatTexts = map[string]string{
 	// ── 后台任务面板（jobpanel.go，JOBUI）
 	"ui.jobs.chip_running":  "任务 {n} · {took}",
 	"ui.jobs.chip_idle":     "{n} 个任务",
-	"ui.jobs.title":         "后台任务",
+	"ui.jobs.title":         "任务",
 	"ui.jobs.count":         "{n} 条",
 	"ui.jobs.state.running": "运行中",
 	"ui.jobs.state.done":    "完成",
@@ -282,7 +282,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.jobs.log_failed":    "读不到日志",
 	"ui.jobs.no_log":        "委派不落运行日志；报告在结束时进会话。",
 	"ui.jobs.more":          "还有 {n} 条未列出",
-	"ui.jobs.hint":          "点一条看日志；停止只终止这一条，不影响会话",
+	"ui.jobs.hint":          "点一条看日志；转后台继续跑，停止只影响这一条",
 
 	// ── 危险档确认卡（riskconfirm.go，MODE-3）
 	"ui.risk.title":       "切换到完全访问？",

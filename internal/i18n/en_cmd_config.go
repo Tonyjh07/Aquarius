@@ -260,7 +260,7 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.asm.name.tts":              `Speech synthesis`,
 	"cmd.asm.err.skill_installer":   `Skill installer`,
 	"cmd.asm.err.characters_dir":    `Character card directory`,
-	"cmd.asm.err.no_job_table":      `The background task table is not ready yet`,
+	"cmd.asm.err.no_job_table":      `The task table is not ready yet`,
 	"cmd.asm.err.no_delegate_table": `The delegation table is not ready yet`,
 	"cmd.asm.notice.truncate": `Hard-limit truncation: context over budget, ` +
 		`dropped the {n} oldest messages`,

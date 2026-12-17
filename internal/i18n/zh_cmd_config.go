@@ -243,7 +243,7 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.asm.name.tts":              `语音合成`,
 	"cmd.asm.err.skill_installer":   `技能安装面`,
 	"cmd.asm.err.characters_dir":    `角色卡目录`,
-	"cmd.asm.err.no_job_table":      `后台任务表尚未就绪`,
+	"cmd.asm.err.no_job_table":      `任务表尚未就绪`,
 	"cmd.asm.err.no_delegate_table": `委派表尚未就绪`,
 	"cmd.asm.notice.truncate":       `硬保底截断：上下文超预算，已省略 {n} 条最旧消息`,
 	"cmd.asm.notice.fallback":       `模型服务 {from} 出现网络类错误，本轮已降级到 {to}`,

@@ -227,7 +227,7 @@ var zhGuiWelcomeTexts = map[string]string{
 	"ui.welcome.cmd.edit":            "修订某条消息（开新分支）",
 	"ui.welcome.cmd.memory":          "用系统编辑器打开记忆文件",
 	"ui.welcome.cmd.usage":           "查看 token 用量",
-	"ui.welcome.cmd.jobs":            "后台任务管理",
+	"ui.welcome.cmd.jobs":            "任务管理",
 	"ui.welcome.cmd.compact":         "触发上下文压缩",
 	"ui.welcome.usage.title":         "[标题]",
 	"ui.welcome.usage.id_prefix":     "<id 前缀>",

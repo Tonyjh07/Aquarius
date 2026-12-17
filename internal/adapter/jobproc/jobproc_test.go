@@ -683,8 +683,16 @@ func TestDetachMarksJob(t *testing.T) {
 		_ = m.Kill(context.Background(), job.ID)
 		_, _ = m.Wait(context.Background(), job.ID)
 	})
+	ch := make(chan struct{}, 1)
+	cancel := m.Watch(ch)
+	t.Cleanup(cancel)
 	if err := m.Detach(context.Background(), job.ID); err != nil {
 		t.Fatalf("detach: %v", err)
+	}
+	select {
+	case <-ch:
+	default:
+		t.Fatal("Detach 后应通知任务表变更")
 	}
 	j, err := m.Status(context.Background(), job.ID)
 	if err != nil || !j.Detached || j.Status != port.JobRunning {

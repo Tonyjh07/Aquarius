@@ -227,7 +227,7 @@ var enGuiWelcomeTexts = map[string]string{
 	"ui.welcome.cmd.edit":            "Revise a message (opens a new branch)",
 	"ui.welcome.cmd.memory":          "Open the memory file in the system editor",
 	"ui.welcome.cmd.usage":           "Show token usage",
-	"ui.welcome.cmd.jobs":            "Manage background jobs",
+	"ui.welcome.cmd.jobs":            "Manage jobs",
 	"ui.welcome.cmd.compact":         "Trigger context compaction",
 	"ui.welcome.usage.title":         "[title]",
 	"ui.welcome.usage.id_prefix":     "<id-prefix>",

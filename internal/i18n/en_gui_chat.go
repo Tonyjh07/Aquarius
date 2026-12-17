@@ -262,7 +262,7 @@ var enGuiChatTexts = map[string]string{
 	// ── background job panel (jobpanel.go, JOBUI)
 	"ui.jobs.chip_running":  "Jobs {n} · {took}",
 	"ui.jobs.chip_idle":     "{n} jobs",
-	"ui.jobs.title":         "Background jobs",
+	"ui.jobs.title":         "Jobs",
 	"ui.jobs.count":         "{n}",
 	"ui.jobs.state.running": "Running",
 	"ui.jobs.state.done":    "Done",
@@ -280,7 +280,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.jobs.log_failed":    "Could not read the log",
 	"ui.jobs.no_log":        "Delegations keep no run log; the report arrives in the session when they finish.",
 	"ui.jobs.more":          "{n} more not listed",
-	"ui.jobs.hint":          "Click a row for its log; Stop ends only that job, not the session",
+	"ui.jobs.hint":          "Click for log; Background keeps running; Stop ends only that job",
 
 	// ── full-access risk card (riskconfirm.go, MODE-3)
 	"ui.risk.title":       "Switch to full access?",

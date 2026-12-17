@@ -187,7 +187,7 @@ func TestJobRunSpecEncodingNote(t *testing.T) {
 	if !strings.Contains(spec.Description, "UTF-8") || !strings.Contains(spec.Description, "chcp") {
 		t.Fatalf("description 应提示输出自动转 UTF-8/无须 chcp: %q", spec.Description)
 	}
-	for _, want := range []string{"background", "wait_sec", "job_wait", "job_list", "job_logs", "job_kill"} {
+	for _, want := range []string{"background", "wait_sec", "auto-background", "job_wait", "job_list", "job_logs", "job_kill"} {
 		if !strings.Contains(spec.Description, want) {
 			t.Fatalf("description 缺 %q: %s", want, spec.Description)
 		}

@@ -140,7 +140,7 @@ var enSessionTexts = map[string]string{
 
 	// /jobs
 	"usage.jobs":              "Usage: /jobs [list|logs <id> [lines]|kill <id>]",
-	"session.jobs.empty":      "(no background jobs; the model can start one with job_run)",
+	"session.jobs.empty":      "(no jobs; the model can start one with job_run)",
 	"usage.jobs_logs":         "Usage: /jobs logs <id> [lines] (last 50 by default)",
 	"session.jobs.bad_tail":   "/jobs logs needs a positive integer line count",
 	"session.jobs.logs_empty": "Job {id} has an empty log",

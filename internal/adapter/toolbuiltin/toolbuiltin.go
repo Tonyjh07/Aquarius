@@ -260,7 +260,7 @@ func DisplayName(name string) string {
 func requireJobs[T any](jobs T, name string) (T, error) {
 	if any(jobs) == nil {
 		var zero T
-		return zero, fmt.Errorf("%s: background tasks are not available in this build", name)
+		return zero, fmt.Errorf("%s: task tools are not available in this build", name)
 	}
 	return jobs, nil
 }

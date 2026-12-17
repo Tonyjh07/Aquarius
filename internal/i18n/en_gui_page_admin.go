@@ -64,7 +64,7 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.tools.group_fmt":              "{label} ({n})",
 	"ui.page.tools.group_files":            "Files & editing",
 	"ui.page.tools.group_memory":           "Memory",
-	"ui.page.tools.group_jobs":             "Background jobs & watchers",
+	"ui.page.tools.group_jobs":             "Jobs & watchers",
 	"ui.page.tools.group_cmds":             "Commands & scripts",
 	"ui.page.tools.group_net":              "Web & multimodal",
 	"ui.page.tools.group_misc":             "Interaction & other",

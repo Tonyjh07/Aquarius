@@ -51,7 +51,7 @@ func (s *Session) ReportUnfinished(ctx context.Context, items []port.UnfinishedJ
 // unfinishedReport 组装对账正文（进模型上下文，英文；日志段是不可信进程输出，单独围栏）。
 func unfinishedReport(it port.UnfinishedJob) string {
 	var b strings.Builder
-	b.WriteString("A background task had not finished when Aquarius last exited.\n")
+	b.WriteString("A task had not finished when Aquarius last exited.\n")
 	fmt.Fprintf(&b, "Task: %s\n", it.Job.ID)
 	if cmd := jobCommandLine(it.Job.Spec); cmd != "" {
 		fmt.Fprintf(&b, "Command: %s\n", cmd)

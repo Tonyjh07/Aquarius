@@ -303,7 +303,7 @@ var enCmdTexts = map[string]string{
 	"cmd.watch.p2.desc": "the watcher id when stopping",
 
 	// /jobs
-	"cmd.jobs.desc":    "Background jobs (list, logs, kill)",
+	"cmd.jobs.desc":    "Jobs (list, logs, kill)",
 	"cmd.jobs.usage":   "[list|logs <id> [lines]|kill <id>]",
 	"cmd.jobs.p1.name": "subcommand",
 	"cmd.jobs.p1.desc": "omitted = list",

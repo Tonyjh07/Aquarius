@@ -234,7 +234,7 @@ func (t *hostHelp) storagePage() string {
 		"  attachments/        files referenced by messages - deleting one breaks that message",
 		"  exports/            default destination of /export",
 		"  import-sources/     copies kept from imports",
-		"  jobs/               background task records",
+		"  jobs/               task records",
 		"  logs/               crash logs and diagnostics",
 		"  trash/              deleted sessions (recoverable until purged)",
 		"  audit.log           tool-call audit trail",

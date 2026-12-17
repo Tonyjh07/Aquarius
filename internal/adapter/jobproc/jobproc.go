@@ -189,15 +189,19 @@ func (m *Manager) Detach(ctx context.Context, id port.JobID) error {
 		return err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	r, ok := m.byID[id]
 	if !ok {
+		m.mu.Unlock()
 		return fmt.Errorf("no task %s", id)
 	}
 	if r.job.Status != port.JobRunning {
-		return fmt.Errorf("task %s already finished (%s)", id, r.job.Status)
+		status := r.job.Status
+		m.mu.Unlock()
+		return fmt.Errorf("task %s already finished (%s)", id, status)
 	}
 	r.job.Detached = true
+	m.mu.Unlock()
+	m.notify()
 	return nil
 }
 

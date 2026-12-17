@@ -137,7 +137,7 @@ func (u *UI) jobPanelGeom(gtx layout.Context, n int, hasLog bool) jobPanelGeom {
 	return jobPanelGeom{card: card, head: head, rows: rows, log: logRect, foot: foot}
 }
 
-// jobPanelHead 标题行：左「后台任务」，右总条数。
+// jobPanelHead 标题行：左「任务」，右总条数。
 func (u *UI) jobPanelHead(gtx layout.Context, r image.Rectangle) {
 	gtx2 := gtx
 	gtx2.Constraints = layout.Exact(r.Size())

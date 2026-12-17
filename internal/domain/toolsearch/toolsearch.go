@@ -30,7 +30,7 @@ const (
 	// list_users 应排在 list_user_groups 之前。
 	brevityBoost = 0.5
 	// prefixWeight 4 字母以上的查询词也匹配更长词的前缀，按这个系数折算：
-	// 查 "term" 能命中 terminal / term_exec。
+	// 查 "scre" 能命中 screen_capture。
 	prefixWeight = 0.3
 	// prefixMinLen 前缀扩展的最短查询词长度。
 	prefixMinLen = 4
