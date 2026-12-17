@@ -357,6 +357,8 @@ type wiring struct {
 	sandboxDir  string
 	cfgPath     string
 	cfg         *fileConfig
+	// presetLive 提示词预设的活目录：配置里预设/模块保存后整份换新，所有会话共享同一实例。
+	presetLive *livePresets
 	// 版本检查（UPDATE）：惰性创建一次，跨「关于页」与启动检查共用同一份缓存。
 	updateOnce sync.Once
 	updateChk  *update.Checker

@@ -44,6 +44,8 @@ func (sessionPage) Rows(f *settingsForm) []rowDesc {
 		rows = append(rows, rowDesc{kind: rowSessCeiling, text: f.sess.view.Ceiling})
 	}
 	rows = append(rows,
+		sec(i18n.T("ui.page.session.sec.preset")),
+		rowDesc{kind: rowSessPreset},
 		sec(i18n.T("ui.page.session.sec.ctx")),
 		rowDesc{kind: rowSessBudget}, rowDesc{kind: rowSessCompact},
 	)
@@ -84,6 +86,9 @@ func (sessionPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 	case rowSessUnatt:
 		return f.sessRow(gtx, th, i18n.T("ui.page.session.unatt_label"), s.view.UnattHint,
 			s.unatt.layoutWrap(th, sessOnOffLabels(), sessPick(sessUnattValues, s.view.Unattended))), true
+	case rowSessPreset:
+		return f.sessRow(gtx, th, i18n.T("ui.page.session.preset_label"), s.view.PresetHint,
+			sessEditorWithApply(th, &s.preset, i18n.T("ui.page.session.preset_hint"), &s.applyPreset)), true
 	case rowSessCeiling:
 		return paperNote(th, r.text)(gtx), true
 	case rowSessBudget:
@@ -115,6 +120,18 @@ func (sessionPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	}
 	for s.applyCompact.Clicked(gtx) {
 		f.submitSession(SessionSettingsPatch{Threshold: strPtr(strings.TrimSpace(s.compact.Text()))})
+	}
+	for s.applyPreset.Clicked(gtx) {
+		name := strings.TrimSpace(s.preset.Text())
+		if name == "" {
+			name = "global"
+		}
+		if postCommand(u, uiCmdPreset, name) {
+			s.status, s.err = i18n.T("ui.page.session.preset_submitted"), false
+		} else {
+			s.status, s.err = i18n.T("ui.common.post_dropped"), true
+		}
+		f.refreshSessionSnapshot()
 	}
 	if i := s.think.clicked(gtx); i >= 0 {
 		f.submitSession(SessionSettingsPatch{Think: strPtr(sessValue(sessThinkValues, i))})

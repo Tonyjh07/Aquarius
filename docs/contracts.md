@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-16 @ cf965bb -->
+<!-- docs-sync: 2026-12-17 @ 5ba5a78 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2788,6 +2788,10 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 **提示词预设**（PRESET）：切换预设 = 修订会话首 system 节点（`Revise` 的 Carry 模式，历史
 整体转移）并改写 `settings.preset`；文本由装配根的预设目录按 `prompts.presets` 展开（与新建
 会话同一个 `PersonaComposer`）。掉的只是前缀缓存一次，树里 persona 节点仍是装配唯一真源。
+`/preset save <名字>` 把当前人格首段与尾段拼回文本（尾段写在 `[[tail]]` 之后）写进
+`prompts.modules["preset.<名字>"]`，并登记引用该模块的预设；写盘后装配根整份换新预设目录。
+删除仍被引用的预设时，绑定该名字的活会话在各自执行槽里回落全局人格与全局尾段，离线会话读盘
+改写后保存，均清空 `settings.preset`；删除结果列出受影响会话标题。
 
 **掉缓存提示**（CACHEWARN）：会在保留后段历史的前提下改写前缀的操作——`/edit` 以
 `--keep` / `--copy` 修订当前路径上的非末尾节点、`/preset` 切换（会话已有历史时）——执行前
@@ -2822,7 +2826,11 @@ system 消息，不发空壳。
 
 **界面端口**（`internal/adapter/uigui`，消费方定义）：`SessionSettingsAdmin{View, Patch}`，
 数据面 `SessionSettingsView` 是「控制值 + 已经取好词的来源说明」，写入 `SessionSettingsPatch`
-七项全指针、数值两项用文本承载（空 = 跟随默认，解析与范围校验在内核）。
+七项全指针、数值两项用文本承载（空 = 跟随默认，解析与范围校验在内核）；`preset` 只读展示绑定，
+切换经 `/preset` 命令通道。`PresetsAdmin{Snapshot, Save, Delete}` 管预设表：`Snapshot` 给内置与
+用户条目、可引用模块名与全局默认；`Save` 校验名字与引用后写 `prompts.presets` 并热刷新目录；
+`Delete` 删用户条目或内置覆盖（纯内置报错），清掉无人引用的生成模块，返回受影响会话标题与
+是否露回内置定义。
 
 **并发**：读走 `atomic.Pointer[conversation.Settings]` 快照（界面 goroutine 与主循环同时存在），
 `conversation.Settings` 字段只在会话 goroutine 里写；`adopt()` 是切会话时把旋钮一起带过来的
@@ -2833,7 +2841,8 @@ system 消息，不发空壳。
 
 **命令面**：`/settings`（报告 / `reset` / `budget` / `compact`）与 `/model`、`/think`、
 `/effort`、`/permission`、`/unattended` 全部改成本会话优先——不再写 config；`/preset`
-（PRESET）列预设、`/preset <名字>` 切换、`/preset global` 回跟随全局。
+（PRESET）列预设、`/preset <名字>` 切换、`/preset global` 回跟随全局、`/preset save <名字>`
+把当前人格文本存为预设。
 
 ### 7.16 多实例寻址（MA1 第一步）
 

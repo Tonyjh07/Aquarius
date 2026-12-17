@@ -12,6 +12,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.page.chat":       "Chat",
 	"ui.settings.page.memory":     "Memory",
 	"ui.settings.page.prompt":     "System prompt",
+	"ui.settings.page.presets":    "Presets",
 	"ui.settings.page.tools":      "Tools & MCP",
 	"ui.settings.page.plugins":    "Plugins",
 	"ui.settings.page.delegate":   "External agents",

@@ -127,6 +127,9 @@ type Options struct {
 	// 上面那颗 Settings 只差一个词，但两者管的不是一层——Settings 是部署（写 config、
 	// 重启生效），Session 是本会话（立即生效、不写 config）。nil = 该页只画一行说明。
 	Session SessionSettingsAdmin
+	// Presets 提示词预设管理面（PRESET）：设置窗「预设」页的预设表与删除动作。
+	// nil = 该页只读占位。
+	Presets PresetsAdmin
 	// ApplySettings 设置窗单一写回调（§15.7 装配根实现）：持久化核心档文本键并
 	// 返回待执行内核命令（diff 运行态；设置窗经 inCh 与键入同路径串行执行）；
 	// nil = 设置窗只读占位。

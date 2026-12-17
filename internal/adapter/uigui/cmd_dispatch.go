@@ -32,6 +32,7 @@ const (
 	uiCmdRedraw     = "redraw"
 	uiCmdMode       = "mode"
 	uiCmdEffort     = "effort"
+	uiCmdPreset     = "preset"
 )
 
 // uiCommand 一条界面动作与内核命令的对应关系。From 只写触发面，供排查用，不是事实来源；
@@ -65,6 +66,7 @@ var uiCommandTable = []uiCommand{
 	{Name: uiCmdRedraw, From: "diagram.redrawButton"},
 	{Name: uiCmdMode, From: "input.modeChip"},
 	{Name: uiCmdEffort, From: "input.knobPanel"},
+	{Name: uiCmdPreset, From: "settings.presetActions, settings.sessionPreset"},
 }
 
 // UICommandNames 返回界面会投给内核的命令名副本，供装配根与内核静态命令表对账。

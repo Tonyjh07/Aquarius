@@ -271,6 +271,7 @@ const (
 	pageChat              // 对话：限额
 	pageMemory            // 记忆：注入来源选择器（D372）
 	pagePrompt            // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览（S7b/D145 独立成页）
+	pagePresets           // 提示词预设：预设表 / 新建编辑 / 删除回落 / 从当前会话存为预设（PRESET）
 	pageTools             // 工具与 MCP：内置工具启停 + MCP 与插件管理（S6/D143 起升级为可交互管理面）
 	pagePlugins           // 插件：插件自己声明的参数（D347；字段不由内核定义）
 	pageDelegates         // 外部代理：清单 / 可用性 / 缺省 / 命令行编辑（D270）

@@ -31,6 +31,7 @@ func (w *wiring) newGUIUI(stdin io.Reader, stdout io.Writer) uiFrontend {
 		Status:              w.uiStatus,
 		Settings:            w.settingsSnapshot,
 		Session:             sessionSettingsAdmin{w: w}, // CFGSC：设置窗「本会话」页（读活会话、写立即生效）
+		Presets:             presetsAdmin{w: w},         // PRESET：设置窗「预设」页（预设表 / 删除回落 / 存为预设）
 		ApplySettings:       w.applySettings,
 		Profiles:            &profilesManager{dataDir: w.dir, current: w.profileName, profileCfg: w.cfgPath},                                                                                   // D110③：profile 区
 		ProviderMgr:         &providerManager{cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin, stderr: w.stderr, probe: w.probeForSettings, onStore: func() { w.secretsRev.Add(1) }}, // D110②：provider 编辑区（D161：明文入库；S9-6b/D163：写进密钥库后递增快照 Revision；S11-7③：能力探测走 /model probe 同一写回）

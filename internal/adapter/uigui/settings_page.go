@@ -68,6 +68,7 @@ var settingsPages = []settingsPage{
 	chatPage{},       // 对话：限额
 	memoryPage{},     // 记忆：注入来源选择器（D372）
 	promptPage{},     // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览
+	presetsPage{},    // 提示词预设：预设表 / 新建编辑 / 删除回落 / 存为预设（PRESET）
 	toolsPage{},      // 工具与 MCP：内置工具启停 + 插件管理
 	pluginsPage{},    // 插件：插件自己声明的参数（字段由插件给，宿主只渲染；D347）
 	delegatePage{},   // 外部代理：清单 / 可用性 / 缺省 / 命令行编辑（D270）

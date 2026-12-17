@@ -31,6 +31,7 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 				f.closeModelPick()
 			}
 			f.page = p
+			f.presetsLoaded = false // 换页后重进预设页重新取一次快照
 		}
 	}
 	// 搜索设置项（D384）：回车 / Esc、索引重建、结果点击。同样放在帧首——点中结果会改

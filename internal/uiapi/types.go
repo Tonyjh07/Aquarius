@@ -775,6 +775,8 @@ type SessionSettingsView struct {
 	// 「跟随默认」必须能与「设成 0」分开表达，而这两个框本来就只收用户敲的字。
 	MaxCtx    string
 	Threshold string
+	// Preset 本会话绑定的提示词预设名；"" = 跟随全局。
+	Preset string
 
 	ModelHint  string
 	ThinkHint  string
@@ -783,6 +785,8 @@ type SessionSettingsView struct {
 	UnattHint  string
 	MaxCtxHint string
 	ThreshHint string
+	// PresetHint 预设绑定状态与可选名（已取好词）。
+	PresetHint string
 	// Ceiling 部署上限的一句话说明（空 = 不设上限，该行不出现）。
 	Ceiling string
 }

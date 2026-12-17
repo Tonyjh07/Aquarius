@@ -116,6 +116,21 @@ type settingsForm struct {
 	charErr        bool                         // 反馈是否为错误
 	charAvatars    *avatarCache                 // 头像缓存（本窗独占；结果经通道回灌）
 
+	// 预设页（PRESET）：预设表、行内新建/编辑表单、从当前会话存为预设（经 /preset save 命令）。
+	presets        PresetsAdmin                 // nil = 只读占位（未接线）
+	presetsSnap    PresetsSnapshot              // 进入本页/刷新/动作后现取
+	presetsWired   bool                         // Options.Presets 是否已接线
+	presetsLoaded  bool                         // 本次进入本页是否已取过快照
+	presetBtns     map[string]*widget.Clickable // 动作按钮（get-or-create 按 key）
+	presetOpen     string                       // 展开编辑的预设名；"\x00new" = 新建表单
+	presetName     widget.Editor                // 表单：名字（仅新建可编辑）
+	presetUser     widget.Editor                // 表单：称呼
+	presetRefs     widget.Editor                // 表单：persona 引用（逗号/空格分隔）
+	presetSaveName widget.Editor                // 存为预设：名字
+	presetConfirm  string                       // 待删除的预设名（"" = 无；行内二次确认）
+	presetStatus   string                       // 反馈文案（状态行）
+	presetErr      bool                         // 反馈为错误态
+
 	// 密钥库页（S9-6b/D161）：数据面见 settings_secrets.go。动作**同步**（本地小文件 IO），
 	// 故没有工具页那套结果通道；`secretBtns` 按键名分派（动作按钮 + 行内二次确认）。
 	secrets       SecretsAdmin                 // nil = 只读占位（未接线）
@@ -444,7 +459,8 @@ func newSettingsFormState() *settingsForm {
 		polSegs:   map[string]*segmented{},
 		mpBtns:    map[string]*widget.Clickable{},
 		// 角色页头像异步解码的结果通道与记账（§5.17）。
-		charBtns: map[string]*widget.Clickable{},
+		charBtns:   map[string]*widget.Clickable{},
+		presetBtns: map[string]*widget.Clickable{},
 	}
 	// 头像缓存：异步结果回灌后催本窗重绘。回调**调用时**现取 f.win（次窗在
 	// newSettingsForm 返回后才赋值 runSecondary 的 w），故闭包捕获 f 而非 win 本身。
@@ -526,12 +542,10 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.plug.wired = f.plugins != nil
 	f.plug.admin = u.opts.PluginAdmin
 	f.reloadPluginSettings()
-	if u.opts.Characters != nil { // §5.17：角色卡清单（nil = 只读占位）
-		f.charWired = true
-		f.charactersSnap = u.opts.Characters() // 开窗即取一次（进入本页时帧首同款再取）
-	}
-	f.charSource.SingleLine = true
-	f.wireSession(u.opts.Session) // CFGSC：本会话页数据面（细节见 settings_session.go）
+	f.initCharacters(u)
+	f.charSource.SingleLine = true // §5.17：角色卡清单（nil = 只读占位）
+	f.initPresets(u)               // PRESET：设置窗预设页管理面（nil = 只读占位）
+	f.wireSession(u.opts.Session)  // CFGSC：本会话页数据面（细节见 settings_session.go）
 	if u.opts.Settings == nil {
 		return f
 	}

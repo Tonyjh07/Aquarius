@@ -27,7 +27,7 @@ func TestSettingsPageNamesContract(t *testing.T) {
 	t.Parallel()
 	// wantKeys 是页标识（Key，英文、不随语言变），wantNames 是 zh 下的显示名。两者分开锁：
 	// 页序与标识是契约，显示名只是取词结果——把中文当契约锁，加英文表时就会两头顾此失彼。
-	wantKeys := []string{"general", "session", "model", "providers", "secrets", "chat", "memory", "prompt", "tools", "plugins", "delegate", "skills", "characters", "web", "audio", "adv", "logs", "storage", "about"}
+	wantKeys := []string{"general", "session", "model", "providers", "secrets", "chat", "memory", "prompt", "presets", "tools", "plugins", "delegate", "skills", "characters", "web", "audio", "adv", "logs", "storage", "about"}
 	// 显示名与 pageName 同源：按生产规则从文案表按 Key 取词，不再锁死中文字面。
 	wantNames := make([]string, len(wantKeys))
 	for i, k := range wantKeys {
@@ -129,7 +129,11 @@ func TestSettingsNativeRowsCoveredEveryPage(t *testing.T) {
 		}},
 		ProviderMgr: &fakeProviderMgr{snap: []ProviderSnapshot{{Name: "a", Primary: true}}},
 		Session:     &fakeSessionAdmin{view: wiredSessionView()}, // 本会话页：七项行型全铺出来
-		Secrets:     secretsAdmin,
+		Presets: &fakePresetsAdmin{snap: PresetsSnapshot{Presets: []PresetView{
+			{Name: "direct", Builtin: true},
+			{Name: "work", UserName: "小明", Persona: []string{"@default", "work"}, SavedModule: "preset.work"},
+		}}},
+		Secrets: secretsAdmin,
 		Skills: &fakeSkillsAdmin{snap: SkillsSnapshot{
 			Revision:    1,
 			ManagedRoot: "/profile/skills",
@@ -163,11 +167,13 @@ func TestSettingsNativeRowsCoveredEveryPage(t *testing.T) {
 	f.syncSecretsSnapshot() // 同步密钥库快照（铺出条目行）
 	f.secretsStatus = "ok"  // 覆盖 rowSecretStatus 行型
 	f.page = pageSkills
-	f.syncSkillsSnapshot() // 同步技能快照（铺出技能/目录/警告行）
-	f.skillsStatus = "ok"  // 覆盖 rowSkillStatus 行型
-	f.charStatus = "ok"    // 覆盖 rowCharStatus 行型
-	f.provOpen = 0         // 展开首张 provider 卡片（覆盖字段/按钮行型；收起态只有摘要行）
-	f.sess.status = "ok"   // 覆盖 rowSessStatus 行型
+	f.syncSkillsSnapshot()      // 同步技能快照（铺出技能/目录/警告行）
+	f.skillsStatus = "ok"       // 覆盖 rowSkillStatus 行型
+	f.charStatus = "ok"         // 覆盖 rowCharStatus 行型
+	f.provOpen = 0              // 展开首张 provider 卡片（覆盖字段/按钮行型；收起态只有摘要行）
+	f.sess.status = "ok"        // 覆盖 rowSessStatus 行型
+	f.presetOpen = presetNewKey // 覆盖 rowPresetForm 行型
+	f.presetStatus = "ok"       // 覆盖 rowPresetStatus 行型
 	th := testTheme()
 
 	for p := 0; p < settingsPageCount; p++ {

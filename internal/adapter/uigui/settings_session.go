@@ -58,6 +58,8 @@ type sessionState struct {
 	model   widget.Editor
 	budget  widget.Editor
 	compact widget.Editor
+	// preset 提示词预设名（空 = 跟随全局）；切换走 /preset 命令，不经 SessionSettingsPatch。
+	preset widget.Editor
 
 	// 四组分段（点一下当场生效，没有模态）。
 	think  segmented
@@ -68,6 +70,7 @@ type sessionState struct {
 	applyModel   widget.Clickable
 	applyBudget  widget.Clickable
 	applyCompact widget.Clickable
+	applyPreset  widget.Clickable
 
 	status string // 最近一次改动 / 拒绝的反馈（本 goroutine 独占）
 	err    bool   // 反馈为错误态（红字）
@@ -87,7 +90,7 @@ func (f *settingsForm) wireSession(admin SessionSettingsAdmin) {
 // initSession 把三个编辑档设成单行（Enter 无提交语义，提交走按钮）。
 func (s *sessionState) init(admin SessionSettingsAdmin) {
 	s.admin = admin
-	for _, ed := range []*widget.Editor{&s.model, &s.budget, &s.compact} {
+	for _, ed := range []*widget.Editor{&s.model, &s.budget, &s.compact, &s.preset} {
 		ed.SingleLine = true
 	}
 }
@@ -124,12 +127,13 @@ func (s *sessionState) fillEditors() {
 	s.model.SetText(s.view.Model)
 	s.budget.SetText(s.view.MaxCtx)
 	s.compact.SetText(s.view.Threshold)
+	s.preset.SetText(s.view.Preset)
 	s.sig = s.editorsSig()
 }
 
 // editorsSig 三个编辑档对应值的签名（分隔符用 NUL：模型名里不会出现）。
 func (s *sessionState) editorsSig() string {
-	return s.view.Model + "\x00" + s.view.MaxCtx + "\x00" + s.view.Threshold
+	return s.view.Model + "\x00" + s.view.MaxCtx + "\x00" + s.view.Threshold + "\x00" + s.view.Preset
 }
 
 // submitSession 提交一次改动：成功绿字、失败红字，两种情况都立刻回读数据面

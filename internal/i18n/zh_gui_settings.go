@@ -13,6 +13,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.page.chat":       "对话",
 	"ui.settings.page.memory":     "记忆",
 	"ui.settings.page.prompt":     "系统提示词",
+	"ui.settings.page.presets":    "提示词预设",
 	"ui.settings.page.tools":      "工具与 MCP",
 	"ui.settings.page.plugins":    "插件",
 	"ui.settings.page.delegate":   "外部代理",

@@ -329,6 +329,15 @@ const (
 	rowSessBudget  // 上下文上限（编辑档 + 应用；只能收紧）
 	rowSessCompact // 压缩阈值（编辑档 + 应用）
 	rowSessStatus  // 改动反馈（不落卡；空则不出现）
+	rowSessPreset  // 提示词预设绑定（编辑档 + 应用；经 /preset 命令切换）
+	// 预设页（PRESET）：预设表、新建/编辑表单、从当前会话存为预设与反馈。
+	rowPresetNote
+	rowPresetItem
+	rowPresetForm
+	rowPresetNew
+	rowPresetSaveNote
+	rowPresetSaveRow
+	rowPresetStatus
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出

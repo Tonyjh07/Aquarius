@@ -62,6 +62,15 @@ func (f *settingsForm) drainCharPicks(u *UI) {
 	}
 }
 
+// initCharacters 开窗接线角色卡清单快照（未接线 = 只读占位）。
+func (f *settingsForm) initCharacters(u *UI) {
+	if u.opts.Characters == nil {
+		return
+	}
+	f.charWired = true
+	f.charactersSnap = u.opts.Characters() // 开窗即取一次（进入本页时帧首同款再取）
+}
+
 // syncCharactersSnapshot 角色页快照同步（仅在本页时现取，别页不空读盘）+ 头像结果排空。
 func (f *settingsForm) syncCharactersSnapshot(u *UI) {
 	if u == nil {

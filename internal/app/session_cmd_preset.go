@@ -29,14 +29,23 @@ type PromptPresets interface {
 	Builtin(name string) bool
 }
 
+// PromptPresetSaver 可选写侧：/preset save <名字> 把当前人格文本落到 prompts.modules
+// 并登记一条引用它的预设。未实现 = 只读预设目录，命令报「不能保存」。
+type PromptPresetSaver interface {
+	SaveSessionPreset(name, text, base string) error
+}
+
 // execPreset 实现 /preset：无参列预设与当前绑定；`/preset <名字>` 切换到该预设；
-// `/preset global` 回到跟随全局。
+// `/preset global` 回到跟随全局；`/preset save <名字>` 把当前人格文本存为预设。
 func (s *Session) execPreset(ctx context.Context, args []string) (string, error) {
 	if s.presets == nil {
 		return "", errors.New(i18n.T("session.preset.unavailable"))
 	}
 	if len(args) == 0 {
 		return s.presetReport(), nil
+	}
+	if strings.EqualFold(args[0], "save") {
+		return s.savePreset(args)
 	}
 	if len(args) != 1 {
 		return "", errors.New(i18n.T("usage.preset"))
@@ -100,6 +109,52 @@ func (s *Session) execPreset(ctx context.Context, args []string) (string, error)
 	}
 	return i18n.Tf("session.preset.switched", "name", presetLabel(target)), nil
 }
+
+// savePreset 实现 `/preset save <名字>`：当前人格首段与尾段拼回文本（尾段写回
+// `[[tail]]` 标记之后），文本落进 prompts.modules，预设引用该模块。当前会话不改绑。
+func (s *Session) savePreset(args []string) (string, error) {
+	if len(args) != 2 {
+		return "", errors.New(i18n.T("usage.preset"))
+	}
+	name := strings.TrimSpace(args[1])
+	if err := ValidatePresetName(name); err != nil {
+		return "", err
+	}
+	saver, ok := s.presets.(PromptPresetSaver)
+	if !ok {
+		return "", errors.New(i18n.T("session.preset.save_unavailable"))
+	}
+	path := s.cur.Path()
+	if len(path) < 2 || path[1].Role != conversation.RoleSystem {
+		return "", errors.New(i18n.T("session.preset.no_persona"))
+	}
+	head := strings.TrimSpace(personaText(path[1]))
+	tail := strings.TrimSpace(s.cur.PersonaTail)
+	text := head
+	if tail != "" {
+		text += "\n[[tail]]\n" + tail
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", errors.New(i18n.T("session.preset.save_empty"))
+	}
+	if err := saver.SaveSessionPreset(name, text, s.EffectiveSettings().Preset); err != nil {
+		return "", err
+	}
+	return i18n.Tf("session.preset.saved", "name", name, "module", PresetModuleName(name)), nil
+}
+
+// ValidatePresetName 预设名校验（命令面与设置面共用）：空名与 @ 前缀拒绝。
+func ValidatePresetName(name string) error {
+	n := strings.TrimSpace(name)
+	if n == "" || strings.HasPrefix(n, ReservedModulePrefix) {
+		return errors.New(i18n.T("session.preset.err.name"))
+	}
+	return nil
+}
+
+// PresetModuleName 存为预设时生成的用户模块名（不以 @ 开头，避开内置保留前缀）。
+func PresetModuleName(name string) string { return "preset." + strings.TrimSpace(name) }
 
 // presetReport 列出可用预设与当前绑定。
 func (s *Session) presetReport() string {

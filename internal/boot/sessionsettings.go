@@ -133,11 +133,26 @@ func (a sessionSettingsAdmin) View() uiapi.SessionSettingsView {
 		MaxCtxHint: sessBudgetHint(own, def, eff),
 		Threshold:  sessRatio(own.CompactThreshold),
 		ThreshHint: sessHint(sessRatio(own.CompactThreshold), sessRatio(def.CompactThreshold), sessRatio(eff.Threshold)),
+		Preset:     own.Preset,
 	}
 	if eff.PermCeiling != "" {
 		v.Ceiling = i18n.Tf("ui.page.session.ceiling", "level", eff.PermCeiling.String())
 	}
+	v.PresetHint = a.presetHint(own.Preset)
 	return v
+}
+
+// presetHint 预设绑定状态与可用名（本会话页只读展示；切换走 /preset 命令通道）。
+func (a sessionSettingsAdmin) presetHint(name string) string {
+	names := []string{}
+	if a.w.presetLive != nil {
+		names = a.w.presetLive.Names()
+	}
+	list := strings.Join(names, ", ")
+	if name == "" {
+		return i18n.Tf("ui.page.session.preset_global", "names", list)
+	}
+	return i18n.Tf("ui.page.session.preset_bound", "name", name, "names", list)
 }
 
 // Patch 界面提交一次会话级改动（nil 字段 = 不动）。数值在界面侧是文本，这里解析。
