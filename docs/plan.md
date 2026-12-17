@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-17 @ 202132e -->
+<!-- docs-sync: 2026-12-17 @ 43c2a99 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -48,7 +48,7 @@
 |---|---|---|---|
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
-| 1.7 | SRV3b、MA3a、MA3c、CTL | PRESET 提示词预设；CACHEWARN 掉缓存提示；CU S1（Windows 读）；TASK 命令任务统一前后台；INJECT 注入统一 | 未开始 |
+| 1.7 | SRV3b、MA3a、MA3c | CU S1（Windows 读）；TASK 命令任务统一前后台；INJECT 注入统一 | 进行中 |
 | 1.8 | SRV4b、SRV5、SRV6、MA3b | BACKUP 备份增量与加密；EXPORT 导出文件输出器；NOTIFY 通知改进程气泡 | 未开始 |
 | 1.9 | PERM、BUDGET、BUS、AUTO、CONNFIX | THEME 多颜色主题预设 | 未开始 |
 | 1.10 | GOAL、MA4、MA5 | MEM 记忆第二提供者；TTSW 语音流式合成 | 未开始 |
@@ -97,7 +97,6 @@ MA1、MA2 与 SRV3a 已做完、已从下表删去，结论见 D399 / D400 与 [
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
-| CACHEWARN（1.7） | 掉缓存提示：会让前缀缓存失效、又保留后段历史的操作（修订前段或中段节点、换提示词预设、改会进 prompt 的会话设置），执行前明确告知并允许取消。**只告知，不阻止** | 编辑前段节点、换预设时出提示且能取消；不进 prompt 的修改不提示；取消后树与下一次请求的前缀不变 |
 | TASK（1.7） | 命令任务统一前后台：一个任务实体（启动即写日志与台账，进程不绑工具 ctx；前台、后台只是有没有等待方挂着），`job_*` 五个工具同族（`job_run` 含 `background` 直接后台，`job_wait` 重新挂接，`job_list` / `job_logs` / `job_kill`），退役 `term_exec` / `job_start` / `job_status`；等待到上限自动落后台不杀、界面可转后台与终止；终态结果只交付一次，只有曾脱附且无等待方的任务才发完成报告（落点与档位见 INJECT）。细目见下 | 一条命令一个任务：等待到上限转后台且进程不杀、`background:true` 即返、`job_wait` 回来当场领结果不重复注入、面板能转后台和终止、旧配置名映射后权限不丢、模型面只剩 5 个 `job_*` 工具 |
 | INJECT（1.7） | 注入统一：Turn 活跃时在模型请求边界取走的注入写成当前 `assistant` 节点里的注入分片（`PartInject`），其余仍落 `RoleInject` 节点；每条注入声明 `Delivery`（`steer` / `queue`），`Trigger` 只管落 Node 后是否起轮；`steer` 入队即触发当前会话阻塞等待中的任务转后台，不杀进程。细目见下 | Turn 内多条注入仍只占一个 assistant 节点且投影角色与围栏正确；同边界用户引导先于注入；收场时 `steer` 续同一轮不记 `owedTurn`、`queue` 留轮末；无模型产出或取消时注入退回且不确认回执；回执随段落盘才算送达；`steer` 入队后等待中的任务转后台、Turn 拿 running 回执并翻到下一请求；轮外与异地注入不回归 |
 | NOTIFY（1.8） | 通知改自家进程气泡：弃外部命令，复用托盘基建在进程内发，顺带升级系统 toast | 后台完成时出气泡、点击回到该会话；全程无子进程；关掉通知后不出；发送失败不打断主流程 |
