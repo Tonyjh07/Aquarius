@@ -58,6 +58,16 @@ func (s *Session) execUnattended(ctx context.Context, args []string) (string, er
 	if s.perms == nil {
 		return "", errors.New("session: " + i18n.T("err.unattended_unwired"))
 	}
+	// 防呆（D402）：与 /permission always-ask 同一条——同时开启前先二次确认。
+	if want && s.levelNow() == perm.AlwaysAsk {
+		ok, cerr := s.confirm(ctx, i18n.T("session.combo.always_ask_unattended"))
+		if cerr != nil {
+			return "", cerr
+		}
+		if !ok {
+			return i18n.T("session.unattended.combo_canceled"), nil
+		}
+	}
 	token := "off"
 	if want {
 		token = "on"
@@ -100,6 +110,17 @@ func (s *Session) execPermission(ctx context.Context, cmd port.Command) (string,
 	}
 	if s.perms == nil {
 		return "", errors.New("session: " + i18n.T("err.permissions_unwired"))
+	}
+	// 防呆（D402）：always-ask 与无人值守叠加 = 所有需批准的调用当场被拒，只有
+	// think/sleep/ask_user 还能跑。显式要求这个组合时先过二次确认，取消则档位不变。
+	if level == perm.AlwaysAsk && s.unattendedOn() {
+		ok, cerr := s.confirm(ctx, i18n.T("session.combo.always_ask_unattended"))
+		if cerr != nil {
+			return "", cerr
+		}
+		if !ok {
+			return i18n.Tf("session.permission.combo_canceled", "level", s.levelNow()), nil
+		}
 	}
 	// CFGSC：档位落进**本会话**（D22 的档位从此是会话级设置的一项）。先落盘再生效，
 	// 与 /mode 同规则：写不进去就不动运行态，否则重启之后档位会莫名回到旧的。
@@ -411,12 +432,21 @@ func (s *Session) permissionReport() string {
 			mark = "* "
 		}
 		sandbox, other, free := l.Matrix()
+		readText := i18n.T("session.permission.read_free")
+		if l.File(false, perm.OpRead) != perm.Allow {
+			readText = i18n.T("session.permission.read_ask")
+		}
 		toolsText := i18n.T("session.permission.tools_ask")
 		if free {
 			toolsText = i18n.T("session.permission.tools_free")
 		}
-		// 列宽交给格式串（%-12s / %-2s）：语言只换词，对齐规则不变。
-		fmt.Fprintf(&b, "%s%-12s %s %s | %s %-2s | %s\n", mark, l,
+		if l == perm.AlwaysAsk {
+			toolsText = i18n.T("session.permission.tools_always_ask")
+		}
+		// 列宽交给格式串（%-12s / %-2s）：语言只换词，对齐规则不变。读列单列——
+		// always-ask 的读写都逐次，三格矩阵与 read-only 同形，光看格认不出区别。
+		fmt.Fprintf(&b, "%s%-12s %s %s | %s %s | %s %-2s | %s\n", mark, l,
+			i18n.T("session.permission.read"), readText,
 			i18n.T("session.permission.privileged"), sandbox,
 			i18n.T("session.permission.other"), other, toolsText)
 	}

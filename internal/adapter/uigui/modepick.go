@@ -6,8 +6,8 @@ package uigui
 // 而档位是离散的「用力程度」——刻度的位置、两端的档名、当前点的颜色都是自解释的。
 // 面板里放三段：工作模式（本会话）、推理强度（全局）、权限（全局）。
 //
-// 权限那段与另两段有意不同（D376）：不画节点之间的连线，只留四个点——连线把「连续可调」
-// 的滑轨语义画了出来，而权限是四档离散切换、误触一次就是全局写盘。点档仍走同一条安全门：
+// 权限那段与另两段有意不同（D376）：不画节点之间的连线，只留五个点——连线把「连续可调」
+// 的滑轨语义画了出来，而权限是离散档位切换、误触一次就是全局写盘。点档仍走同一条安全门：
 // 进 full-access 照旧弹确认卡（D375），不因为换了入口就免掉。
 
 import (
@@ -100,7 +100,7 @@ func (u *UI) effortIndex() int {
 	return -1
 }
 
-// permIndex 当前权限档在四档里的下标；-1 = 快照未就绪（这一行只留底轨）。
+// permIndex 当前权限档在档位表里的下标；-1 = 快照未就绪（这一行只留底轨）。
 func (u *UI) permIndex() int {
 	cur := u.currentPermLevel()
 	for i, lv := range permLevels {
@@ -334,8 +334,8 @@ func modeTierLabels() []string {
 	return out
 }
 
-// permTierLabels 权限四档的短名（刻度下方的档名）。完整档名（read-only…full-access）
-// 在卡宽里四个并排会挤到截断，两三字的短名够认。
+// permTierLabels 权限档的短名（刻度下方的档名）。完整档名（always-ask…full-access）
+// 在卡宽里五个并排会挤到截断，短名够认。
 func permTierLabels() []string {
 	out := make([]string, len(permLevels))
 	for i, lv := range permLevels {
@@ -416,7 +416,7 @@ func (u *UI) drawKnobTrack(gtx layout.Context, track image.Rectangle, n, cur, bt
 		paint.FillShape(gtx.Ops, fill, clip.Ellipse{Min: box.Min, Max: box.Max}.Op(gtx.Ops))
 	}
 	for i := 0; i < n; i++ {
-		if btnBase+i >= len(u.knobBtns) { // 槽表按当前档数固定（3+4+4）
+		if btnBase+i >= len(u.knobBtns) { // 槽表按当前档数固定（3+4+5）
 			break
 		}
 		x0, x1 := knobSlot(track, n, i)

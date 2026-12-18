@@ -16,6 +16,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	"github.com/Tonyjh07/Aquarius/internal/uiapi"
 )
@@ -56,6 +57,18 @@ func (w *wiring) prepareSessionSettings(manage app.ManageConfig) error {
 		CompactThreshold: manage.Threshold,
 	}
 	w.permCeiling = ceiling
+	// 配置层面同时写死 always-ask 与无人值守（含被上限压到 always-ask）时没有交互面
+	// 可弹确认卡：记一条告警，说明除 think/sleep/ask_user 外的调用都会被拒（D402）。
+	def := perm.DefaultLevel
+	if w.defLevel != nil {
+		def = w.defLevel.Get()
+	}
+	if ceiling != "" {
+		def = perm.Narrower(def, ceiling)
+	}
+	if def == perm.AlwaysAsk && w.cfg.Permissions.Unattended {
+		w.note(logging.LevelWarn, logging.Perm, "log.perm.always_ask_unattended", "log.act.all_but_inert_refused")
+	}
 	return nil
 }
 
@@ -118,22 +131,24 @@ func (a sessionSettingsAdmin) View() uiapi.SessionSettingsView {
 	}
 	own, eff, def := sess.SettingsNow(), sess.EffectiveSettings(), a.w.defaultSettings()
 	v := uiapi.SessionSettingsView{
-		Wired:      true,
-		Model:      own.Model,
-		ModelHint:  sessHint(own.Model, def.Model, eff.Model),
-		Think:      sessTri(own.Think),
-		ThinkHint:  sessHint(sessTri(own.Think), sessTri(def.Think), sessThinkText(eff.Think)),
-		Effort:     own.Effort,
-		EffortHint: sessHint(own.Effort, def.Effort, eff.Effort),
-		Permission: own.Permission,
-		PermHint:   sessPermHint(own, def, eff),
-		Unattended: sessTri(own.Unattended),
-		UnattHint:  sessHint(sessTri(own.Unattended), sessTri(def.Unattended), sessOnOffText(eff.Unattended)),
-		MaxCtx:     sessTokens(own.MaxContextTokens),
-		MaxCtxHint: sessBudgetHint(own, def, eff),
-		Threshold:  sessRatio(own.CompactThreshold),
-		ThreshHint: sessHint(sessRatio(own.CompactThreshold), sessRatio(def.CompactThreshold), sessRatio(eff.Threshold)),
-		Preset:     own.Preset,
+		Wired:               true,
+		Model:               own.Model,
+		ModelHint:           sessHint(own.Model, def.Model, eff.Model),
+		Think:               sessTri(own.Think),
+		ThinkHint:           sessHint(sessTri(own.Think), sessTri(def.Think), sessThinkText(eff.Think)),
+		Effort:              own.Effort,
+		EffortHint:          sessHint(own.Effort, def.Effort, eff.Effort),
+		Permission:          own.Permission,
+		PermHint:            sessPermHint(own, def, eff),
+		Unattended:          sessTri(own.Unattended),
+		UnattHint:           sessHint(sessTri(own.Unattended), sessTri(def.Unattended), sessOnOffText(eff.Unattended)),
+		EffectivePermission: eff.Permission.String(),
+		EffectiveUnattended: eff.Unattended,
+		MaxCtx:              sessTokens(own.MaxContextTokens),
+		MaxCtxHint:          sessBudgetHint(own, def, eff),
+		Threshold:           sessRatio(own.CompactThreshold),
+		ThreshHint:          sessHint(sessRatio(own.CompactThreshold), sessRatio(def.CompactThreshold), sessRatio(eff.Threshold)),
+		Preset:              own.Preset,
 	}
 	if eff.PermCeiling != "" {
 		v.Ceiling = i18n.Tf("ui.page.session.ceiling", "level", eff.PermCeiling.String())

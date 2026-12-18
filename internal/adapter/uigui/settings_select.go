@@ -187,6 +187,10 @@ func (f *settingsForm) pickerFrame(gtx layout.Context, th *material.Theme) (layo
 				f.askPermRisk(c, c.values[i])
 				return layout.Dimensions{}, false
 			}
+			if f.comboPermNeeded(c, i) {
+				f.askComboPerm(c, c.values[i])
+				return layout.Dimensions{}, false
+			}
 			c.choose(i)
 			f.closePicker()
 			return layout.Dimensions{}, false

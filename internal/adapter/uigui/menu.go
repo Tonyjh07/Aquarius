@@ -19,11 +19,11 @@ const (
 	cmdHistory  = 104 // 功能窗入口（§15.7/D60：会话历史占位壳）
 	cmdSettings = 106 // 功能窗入口（§15.7/D60：设置窗核心档）
 	cmdNew      = 107 // 新对话（logo 右键菜单，D72：注入 /new 与键入同路径）
-	cmdPermBase = 108 // 权限子菜单四档基值（D73：+i 对齐 settings.go permLevels 序）
+	cmdPermBase = 108 // 权限子菜单基值（D73：+i 对齐 settings.go permLevels 序）
 	// 无人值守勾选项（D185 规则四：与 /unattended 同路径）。ID 必须避开权限子菜单的
 	// [cmdPermBase, cmdPermBase+len(permLevels)) 区间——分发先按区间拦，落在里面会被
-	// 当成某档权限（112 = 108+4，紧随其后）。
-	cmdUnattended = 112
+	// 当成某档权限（五档占 108–112，紧随其后取 113）。
+	cmdUnattended = 113
 	// 注：105 曾为 cmdWelcome（欢迎窗入口）。D141 起欢迎窗**入口移入设置窗**，两个菜单都
 	// 不带此项，该 ID 及分发分支删除（不留死码）。
 
@@ -72,7 +72,7 @@ type menuIt struct {
 	id      uintptr
 	label   string
 	checked bool
-	sub     []menuIt // 非空 = 二级菜单（D73：权限四档）
+	sub     []menuIt // 非空 = 二级菜单（D73：权限档）
 	// disabled 置灰不可点（D258 树编辑期）：项消失会读成「不支持」，灰掉才读成「现在不行」。
 	disabled bool
 }
@@ -90,7 +90,7 @@ func logoMenuItems(level string, topMost, unattended bool) []menuIt {
 		{id: cmdNew, label: i18n.T("ui.menu.new_chat")},
 		{id: cmdTopMost, label: i18n.T("ui.menu.topmost"), checked: topMost},
 		{id: cmdUnattended, label: i18n.T("ui.menu.unattended"), checked: unattended}, // D185：越界即拒
-		{label: i18n.T("ui.menu.permission"), sub: permSub},                           // D73：二级菜单四档，当前档打勾
+		{label: i18n.T("ui.menu.permission"), sub: permSub},                           // D73：二级菜单各档，当前档打勾
 		{id: cmdHistory, label: i18n.T("ui.menu.msg_history")},
 		{id: cmdSettings, label: i18n.T("ui.menu.settings")},
 		{id: cmdToggle, label: i18n.T("ui.menu.hide")},

@@ -16,11 +16,11 @@ import (
 
 // permLevelCount 权限档的档数（D282 档位列表的控件数组长度；与 permLevels 同源，
 // 由 TestPermLevelCount 锁住）。
-const permLevelCount = 4
+const permLevelCount = 5
 
 var (
-	// permLevels 权限档（§5/D22，与 domain/perm.Level 对齐）：规范值本身就是展示名。
-	permLevels = []string{"read-only", "strict", "permissive", "full-access"}
+	// permLevels 权限档（§9/D22，与 domain/perm.Levels 同序：最严在前）：规范值本身就是展示名。
+	permLevels = []string{"always-ask", "read-only", "strict", "permissive", "full-access"}
 	// effortValues 推理档位键值（D34）：首项 "" = 未设（清除态）。
 	effortValues = []string{"", "minimal", "low", "medium", "high"}
 	// themeValues 主题档键值（§15.4/D61：system|light|dark）。

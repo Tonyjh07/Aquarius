@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
@@ -84,6 +85,11 @@ func (s *Session) resetSettings(ctx context.Context, args []string) (string, err
 			Model: &empty, Think: &empty, Effort: &empty, Permission: &empty,
 			Unattended: &empty, MaxCtxTokens: &zero, Threshold: &zeroF, Preset: &empty,
 		}
+		if ok, err := s.confirmComboPatch(ctx, p); err != nil {
+			return "", err
+		} else if !ok {
+			return i18n.T("session.settings.reset_combo_canceled"), nil
+		}
 		if err := s.SetSessionSettings(ctx, p); err != nil {
 			return "", err
 		}
@@ -100,10 +106,30 @@ func (s *Session) resetSettings(ctx context.Context, args []string) (string, err
 		return "", errors.New(i18n.Tf("session.settings.reset_unknown", "field", field,
 			"fields", strings.Join(settingsFields, ", ")))
 	}
+	if ok, err := s.confirmComboPatch(ctx, p); err != nil {
+		return "", err
+	} else if !ok {
+		return i18n.T("session.settings.reset_combo_canceled"), nil
+	}
 	if err := s.SetSessionSettings(ctx, p); err != nil {
 		return "", err
 	}
 	return i18n.Tf("session.settings.reset_done", "field", field), nil
+}
+
+// confirmComboPatch 重置把生效态带进「always-ask 与无人值守同开」时先二次确认（D402）；
+// 非法补丁交给 SetSessionSettings 自己报错，已经是同开状态也不重复问。
+func (s *Session) confirmComboPatch(ctx context.Context, p SessionSettingsPatch) (bool, error) {
+	prev := s.SettingsNow()
+	next, err := patchSettings(prev, p, s.resolve(prev).PermCeiling)
+	if err != nil {
+		return true, nil
+	}
+	cur, n := s.resolve(prev), s.resolve(next)
+	if n.Permission != perm.AlwaysAsk || !n.Unattended || (cur.Permission == perm.AlwaysAsk && cur.Unattended) {
+		return true, nil
+	}
+	return s.confirm(ctx, i18n.T("session.combo.always_ask_unattended"))
 }
 
 // resetPatch 单字段的「恢复默认」提交；字段名不认识返回 false。

@@ -90,6 +90,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.knob.note":              "Mode is saved with the session · effort and permissions are global",
 	"ui.knob.note_nomode":       "Effort and permissions are global",
 	"ui.knob.title_perm":        "Permissions",
+	"ui.perm.short.always-ask":  "Ask all",
 	"ui.perm.short.read-only":   "Read",
 	"ui.perm.short.strict":      "Strict",
 	"ui.perm.short.permissive":  "Loose",
@@ -304,4 +305,16 @@ var enGuiChatTexts = map[string]string{
 	"ui.risk.check":       "I understand the risk and take responsibility for my data",
 	"ui.risk.scroll_hint": "Scroll to the end to enable this",
 	"ui.risk.confirm":     "Switch to full access",
+
+	// combo guard card (always-ask + unattended, D402)
+	"ui.risk.combo.title":       "Enable always-ask and unattended together?",
+	"ui.risk.combo.lead":        "Under always-ask every tool call needs confirmation; with unattended on, nobody can approve and they are refused on the spot:",
+	"ui.risk.combo.tools":       "Tool calls",
+	"ui.risk.combo.tools_desc":  "Everything except think, sleep and ask_user needs approval and is refused here (file reads included)",
+	"ui.risk.combo.exempt":      "Still runs",
+	"ui.risk.combo.exempt_desc": "think and sleep run as usual; ask_user returns that the user is away",
+	"ui.risk.combo.scope":       "This lasts as long as both are on; turning either one off restores normal behavior.",
+	"ui.risk.combo.hint":        "Are you sure you want every tool call refused?",
+	"ui.risk.combo.confirm":     "Enable both anyway",
+	"ui.risk.combo.canceled":    "Canceled: permission level unchanged",
 }

@@ -225,6 +225,24 @@ func (m *model) hotCommand(line string) bool {
 		return false // 未接热路径：仍走命令通道（轮末生效）
 	}
 	m.addCommand(line) // 回显与正常命令同一处（命令折叠条）
+	// 防呆（D402）：切 always-ask 且会话无人值守开着时先弹组合确认卡；确认后才改档。
+	if strings.TrimSpace(in.Command.Args[0]) == "always-ask" && m.u.opts.Status != nil && m.u.opts.Status().Unattended {
+		u := m.u
+		u.risk.after = func() { u.focusPending = true }
+		u.risk.askWith(comboRisk(), func(ok bool) {
+			if !ok {
+				m.attachCommandOut(i18n.T("ui.risk.combo.canceled"))
+				return
+			}
+			txt, err := u.opts.Perms.SetLevel("always-ask")
+			if err != nil {
+				m.addErr(err.Error())
+				return
+			}
+			m.attachCommandOut(txt)
+		})
+		return true
+	}
 	txt, err := m.u.opts.Perms.SetLevel(in.Command.Args[0])
 	if err != nil {
 		m.addErr(err.Error())

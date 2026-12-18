@@ -178,6 +178,21 @@ func (f *settingsForm) welcomeRow(gtx layout.Context, th *material.Theme) layout
 // en 文案长 1.4 倍，前一格吃满后提示被压成一列一个字（实测 849×700 窗口下就是一列竖排）。
 // 夹到 60% 后，左格在该上限内按自然宽排，右格拿剩下的全部。
 func (f *settingsForm) unattendedRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
+	prev := f.unattend.Value
+	dims := f.unattendedRowBox(gtx, th)
+	// 防呆（D402）：权限档已是 always-ask 时勾无人值守，先过组合确认卡；取消则退回未勾。
+	if !prev && f.unattend.Value && f.perm.value() == "always-ask" {
+		f.unattend.Value = false
+		f.risk.askWith(comboRisk(), func(ok bool) {
+			if ok {
+				f.unattend.Value = true
+			}
+		})
+	}
+	return dims
+}
+
+func (f *settingsForm) unattendedRowBox(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	return f.fieldRow(gtx, th, i18n.T("ui.page.general.unattended_label"), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

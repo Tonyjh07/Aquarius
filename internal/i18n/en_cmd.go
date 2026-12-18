@@ -198,7 +198,7 @@ var enCmdTexts = map[string]string{
 	"cmd.mic.p1.desc": "recording length; 60 by default, the ceiling comes from the provider's audio size limit",
 
 	// /permission
-	"cmd.permission.desc":  "Show or switch the permission level (read-only/strict/permissive/full-access)",
+	"cmd.permission.desc":  "Show or switch the permission level (always-ask/read-only/strict/permissive/full-access)",
 	"cmd.permission.usage": "[level]",
 
 	// /unattended

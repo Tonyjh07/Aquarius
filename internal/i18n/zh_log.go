@@ -160,6 +160,8 @@ var zhLogTexts = map[string]string{
 	"log.perm.decide_unconfigured":   "决策模型没启用：decide.mode={mode}，但端点或模型名没配全",
 	"log.perm.decide_unusable":       "决策模型没启用：decide.mode={mode}，客户端建不出来：{err}",
 	"log.perm.decide_ready":          "决策模型就绪：{model}（{mode}）",
+	"log.perm.always_ask_unattended": "启动配置同时开启总是询问与无人值守",
+	"log.act.all_but_inert_refused":  "除 think/sleep/ask_user 外所有调用都会被拒",
 
 	// 会话、转交与前端
 	"log.session.replay_failed":             "历史回放失败",

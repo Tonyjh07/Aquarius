@@ -775,6 +775,10 @@ type SessionSettingsView struct {
 	Effort     string
 	Permission string
 	Unattended string
+	// EffectivePermission / EffectiveUnattended 当前实际生效的档位与无人值守态
+	// （控制值可能为「跟随默认」，叠加防呆按生效值判断）。
+	EffectivePermission string
+	EffectiveUnattended bool
 	// MaxCtx / Threshold 同样是**文本**：直接回填编辑器。做成文本而不是数值，是因为
 	// 「跟随默认」必须能与「设成 0」分开表达，而这两个框本来就只收用户敲的字。
 	MaxCtx    string

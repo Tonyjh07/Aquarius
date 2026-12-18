@@ -92,6 +92,7 @@ var zhGuiChatTexts = map[string]string{
 	"ui.knob.note":              "模式随会话保存 · 强度与权限写全局",
 	"ui.knob.note_nomode":       "强度与权限写全局",
 	"ui.knob.title_perm":        "权限",
+	"ui.perm.short.always-ask":  "总是问",
 	"ui.perm.short.read-only":   "只读",
 	"ui.perm.short.strict":      "严格",
 	"ui.perm.short.permissive":  "宽松",
@@ -306,4 +307,16 @@ var zhGuiChatTexts = map[string]string{
 	"ui.risk.check":       "我已了解风险，并对自己的数据安全负责",
 	"ui.risk.scroll_hint": "滚到底部后才能勾选",
 	"ui.risk.confirm":     "切换到完全访问",
+
+	// ── 组合防呆确认卡（always-ask + 无人值守，D402）
+	"ui.risk.combo.title":       "同时启用总是询问与无人值守？",
+	"ui.risk.combo.lead":        "总是询问下每个工具调用都需逐次确认；无人值守时没有人能批准，它们会当场被拒：",
+	"ui.risk.combo.tools":       "工具调用",
+	"ui.risk.combo.tools_desc":  "除 think、sleep、ask_user 外一律需要批准，在这里全部当场拒绝（读写文件也算）",
+	"ui.risk.combo.exempt":      "仍可执行",
+	"ui.risk.combo.exempt_desc": "think、sleep 照常执行；ask_user 返回「用户不在」",
+	"ui.risk.combo.scope":       "只要两者同时生效就一直是这个状态；关掉任意一项即恢复。",
+	"ui.risk.combo.hint":        "确定要让所有工具调用都被拒绝吗？",
+	"ui.risk.combo.confirm":     "仍然同时启用",
+	"ui.risk.combo.canceled":    "已取消：权限等级不变",
 }

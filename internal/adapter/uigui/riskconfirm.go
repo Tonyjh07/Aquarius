@@ -58,6 +58,42 @@ var riskCaps = [][2]string{
 	{"ui.risk.conn", "ui.risk.conn_desc"},
 }
 
+// riskCap 一条已译好的分项（标签列 + 说明）。
+type riskCap struct{ label, desc string }
+
+// riskContent 一张确认卡的正文（全部已译成当前界面语言）。零值不可用；
+// 默认由 fullAccessRisk 构造，组合防呆卡由 comboRisk 构造。
+type riskContent struct {
+	title, lead, scope, hint, check, confirm string
+	caps                                     []riskCap
+}
+
+// fullAccessRisk 全放行确认卡（MODE-3）：切到 full-access 前把会直接跑的事摆清楚。
+func fullAccessRisk() *riskContent {
+	caps := make([]riskCap, 0, len(riskCaps))
+	for _, p := range riskCaps {
+		caps = append(caps, riskCap{label: i18n.T(p[0]), desc: i18n.T(p[1])})
+	}
+	return &riskContent{
+		title: i18n.T("ui.risk.title"), lead: i18n.T("ui.risk.lead"),
+		caps: caps, scope: i18n.T("ui.risk.scope"), hint: i18n.T("ui.risk.hint"),
+		check: i18n.T("ui.risk.check"), confirm: i18n.T("ui.risk.confirm"),
+	}
+}
+
+// comboRisk 组合防呆卡（D402）：always-ask 叠加无人值守会让所有需批准的调用当场被拒。
+func comboRisk() *riskContent {
+	return &riskContent{
+		title: i18n.T("ui.risk.combo.title"), lead: i18n.T("ui.risk.combo.lead"),
+		caps: []riskCap{
+			{label: i18n.T("ui.risk.combo.tools"), desc: i18n.T("ui.risk.combo.tools_desc")},
+			{label: i18n.T("ui.risk.combo.exempt"), desc: i18n.T("ui.risk.combo.exempt_desc")},
+		},
+		scope: i18n.T("ui.risk.combo.scope"), hint: i18n.T("ui.risk.combo.hint"),
+		check: i18n.T("ui.risk.check"), confirm: i18n.T("ui.risk.combo.confirm"),
+	}
+}
+
 // riskDialog 一枚确认卡的状态。主窗与设置窗各持一个实例（同一套外观与规则，各自
 // 归自己那棵窗的事件循环所有）——跨窗共享状态反而会让「哪个窗的取消生效」说不清。
 type riskDialog struct {
@@ -76,13 +112,22 @@ type riskDialog struct {
 	// 每帧由正文那次 layout 按 list.Position 重算。
 	reachEnd bool
 
-	done  func(bool) // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
-	after func()     // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
+	content *riskContent // 本张卡的正文（nil = 全放行卡，兜底）
+	done    func(bool)   // 确认回调（true = 已勾选并点了确认）；在事件循环内执行
+	after   func()       // 收卡后（确认/取消都算）执行一次：宿主用来把键盘焦点还回去
 }
 
-// ask 打开确认卡。每次打开都**从未勾选、也没读到底开始**：取消、Esc、点遮罩关掉之后
-// 再来一次，必须重新确认——上一次的勾选不能顺延成这一次的同意。
-func (d *riskDialog) ask(done func(bool)) {
+// ask 打开全放行确认卡。
+func (d *riskDialog) ask(done func(bool)) { d.askWith(fullAccessRisk(), done) }
+
+// askWith 打开一张确认卡（正文由 content 给，nil 回落全放行卡）。每次打开都**从未勾选、
+// 也没读到底开始**：取消、Esc、点遮罩关掉之后再来一次，必须重新确认——上一次的勾选
+// 不能顺延成这一次的同意。
+func (d *riskDialog) askWith(content *riskContent, done func(bool)) {
+	if content == nil {
+		content = fullAccessRisk()
+	}
+	d.content = content
 	d.open = true
 	d.focus = true
 	d.list.Axis = layout.Vertical // 零值 List 的轴向是横向：不设会让正文排成一行
@@ -249,6 +294,10 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 		// 这一帧的准入：正文读到底之后才允许勾（D377）。Rigid 兄弟在 Flexed 正文之
 		// 前排，所以这里读到的是上一帧算出的 reachEnd——差一帧，肉眼不可见。
 		allowCheck := d.consentReady()
+		content := d.content
+		if content == nil {
+			content = fullAccessRisk()
+		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -258,7 +307,7 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min.X = 0
-						l := material.Label(th, paperSectionSp(th), i18n.T("ui.risk.title"))
+						l := material.Label(th, paperSectionSp(th), content.title)
 						l.Font.Weight = font.Bold
 						l.Color = paperOf().text
 						return l.Layout(gtx)
@@ -267,21 +316,21 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				n := len(riskCaps) + 3
+				n := len(content.caps) + 3
 				dims := d.list.Layout(gtx, n, func(gtx layout.Context, i int) layout.Dimensions {
 					switch {
 					case i == 0:
-						return riskNote(gtx, th, i18n.T("ui.risk.lead"), pp.text2, paperNoteSp(th), 3)
-					case i <= len(riskCaps):
-						lbl, desc := riskCaps[i-1][0], riskCaps[i-1][1]
-						return riskCapRow(gtx, th, lbl, desc)
-					case i == len(riskCaps)+1:
+						return riskNote(gtx, th, content.lead, pp.text2, paperNoteSp(th), 3)
+					case i <= len(content.caps):
+						cap := content.caps[i-1]
+						return riskCapRow(gtx, th, cap.label, cap.desc)
+					case i == len(content.caps)+1:
 						return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return riskNote(gtx, th, i18n.T("ui.risk.scope"), pp.text, paperNoteSp(th), 3)
+							return riskNote(gtx, th, content.scope, pp.text, paperNoteSp(th), 3)
 						})
 					default:
 						return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return riskNote(gtx, th, i18n.T("ui.risk.hint"), pp.text3, paperNoteSp(th), 2)
+							return riskNote(gtx, th, content.hint, pp.text3, paperNoteSp(th), 2)
 						})
 					}
 				})
@@ -298,7 +347,7 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 						return paperCheckBox(th, &d.check, "")(gtx)
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(th, paperNoteSp(th), i18n.T("ui.risk.check"))
+						l := material.Label(th, paperNoteSp(th), content.check)
 						l.Color = pp.text
 						if !allowCheck {
 							l.Color = pp.text3 // 与禁用态的勾选框同档，别再读成「可以点」
@@ -330,7 +379,7 @@ func riskCard(gtx layout.Context, th *material.Theme, d *riskDialog) layout.Dime
 						if !d.check.Value {
 							bg, fg = mixColor(pp.danger, pp.card, 0.86), pp.danger
 						}
-						return paperButtonTint(th, &d.allow, i18n.T("ui.risk.confirm"), bg, fg, true)(gtx)
+						return paperButtonTint(th, &d.allow, content.confirm, bg, fg, true)(gtx)
 					}),
 				)
 			}),
@@ -364,21 +413,21 @@ func riskNote(gtx layout.Context, th *material.Theme, text string, col color.NRG
 }
 
 // riskCapRow 一行分项：标签列定宽加粗，说明折行。
-func riskCapRow(gtx layout.Context, th *material.Theme, labelKey, descKey string) layout.Dimensions {
+func riskCapRow(gtx layout.Context, th *material.Theme, label, desc string) layout.Dimensions {
 	pp := paperOf()
 	return layout.Inset{Top: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				w := gtx.Dp(riskCapWdp)
 				gtx.Constraints = layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, gtx.Constraints.Max.Y)}
-				l := material.Label(th, paperNoteSp(th), i18n.T(labelKey))
+				l := material.Label(th, paperNoteSp(th), label)
 				l.Font.Weight = font.Bold
 				l.Color = pp.text
 				return l.Layout(gtx)
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = 0
-				l := material.Label(th, paperNoteSp(th), i18n.T(descKey))
+				l := material.Label(th, paperNoteSp(th), desc)
 				l.MaxLines = 2
 				l.Color = pp.text2
 				return l.Layout(gtx)

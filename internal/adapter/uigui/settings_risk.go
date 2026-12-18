@@ -28,3 +28,23 @@ func (f *settingsForm) askPermRisk(c *selectField, level string) {
 		f.closePicker()
 	})
 }
+
+// comboPermNeeded：正在把权限档选成 always-ask，且表单里无人值守已勾上——叠加会让除
+// think/sleep/ask_user 外的调用全部被拒，先过组合确认卡（D402）。
+func (f *settingsForm) comboPermNeeded(c *selectField, i int) bool {
+	if c != &f.perm || i < 0 || i >= len(c.values) {
+		return false
+	}
+	return c.values[i] == "always-ask" && c.value() != "always-ask" && f.unattend.Value
+}
+
+// askComboPerm 组合确认：确认后写进表单并收起选择器，取消保持原档。
+func (f *settingsForm) askComboPerm(c *selectField, level string) {
+	f.risk.askWith(comboRisk(), func(ok bool) {
+		if !ok {
+			return
+		}
+		c.setValue(level)
+		f.closePicker()
+	})
+}

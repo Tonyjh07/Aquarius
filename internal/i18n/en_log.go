@@ -156,6 +156,8 @@ var enLogTexts = map[string]string{
 	"log.perm.decide_unconfigured":   "the decision model is off: decide.mode={mode}, but the endpoint or model name is missing",
 	"log.perm.decide_unusable":       "the decision model is off: decide.mode={mode}, and the client could not be built: {err}",
 	"log.perm.decide_ready":          "the decision model is ready: {model} ({mode})",
+	"log.perm.always_ask_unattended": "always-ask and unattended are both on at startup",
+	"log.act.all_but_inert_refused":  "every call except think, sleep and ask_user will be refused",
 
 	// 会话、转交与前端
 	"log.session.replay_failed":             "history replay failed",

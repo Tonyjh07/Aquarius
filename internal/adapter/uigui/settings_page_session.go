@@ -140,10 +140,30 @@ func (sessionPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 		f.submitSession(SessionSettingsPatch{Effort: strPtr(sessValue(sessEffortValues, i))})
 	}
 	if i := s.perm.clicked(gtx); i >= 0 {
-		f.submitSession(SessionSettingsPatch{Permission: strPtr(sessValue(sessPermValues, i))})
+		lv := sessValue(sessPermValues, i)
+		apply := func() { f.submitSession(SessionSettingsPatch{Permission: strPtr(lv)}) }
+		if lv == "always-ask" && s.view.EffectiveUnattended {
+			f.risk.askWith(comboRisk(), func(ok bool) {
+				if ok {
+					apply()
+				}
+			})
+		} else {
+			apply()
+		}
 	}
 	if i := s.unatt.clicked(gtx); i >= 0 {
-		f.submitSession(SessionSettingsPatch{Unattended: strPtr(sessValue(sessUnattValues, i))})
+		v := sessValue(sessUnattValues, i)
+		apply := func() { f.submitSession(SessionSettingsPatch{Unattended: strPtr(v)}) }
+		if v == "on" && s.view.EffectivePermission == "always-ask" {
+			f.risk.askWith(comboRisk(), func(ok bool) {
+				if ok {
+					apply()
+				}
+			})
+		} else {
+			apply()
+		}
 	}
 }
 

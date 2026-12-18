@@ -25,9 +25,9 @@ var (
 	sessThinkValues  = []string{"", "on", "off"}
 	sessEffortValues = []string{"", "minimal", "low", "medium", "high"}
 	sessUnattValues  = []string{"", "on", "off"}
-	// sessPermValues 权限四档之前留一格「跟随默认」：sessPermLevels 的展示名与
-	// permLevels 共用后四项的写法（规范值本身就是展示名）。
-	sessPermValues = []string{"", "read-only", "strict", "permissive", "full-access"}
+	// sessPermValues 权限档之前留一格「跟随默认」：展示名与 permLevels 共用同一套
+	// 规范值（规范值本身就是展示名）。
+	sessPermValues = []string{"", "always-ask", "read-only", "strict", "permissive", "full-access"}
 )
 
 // sessPick 键值表里某个值的位置（不在表内 = 首项，即「跟随默认」）。

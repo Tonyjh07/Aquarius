@@ -104,7 +104,7 @@ func TestMenuItemsViaHost(t *testing.T) {
 func TestMenuDispatchPerm(t *testing.T) {
 	t.Parallel()
 	u := newHeadless(t, Options{})
-	menuDispatch(u, cmdPermBase+2) // permLevels[2] = permissive
+	menuDispatch(u, cmdPermBase+3) // permLevels[3] = permissive
 	drainSync(t, u)
 	select {
 	case in := <-u.inCh:

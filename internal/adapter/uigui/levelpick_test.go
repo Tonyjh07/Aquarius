@@ -14,7 +14,7 @@ import (
 // 列表就会少一行或多出几个空控件。序列本身是契约（logo 菜单下标按序列算，D73）。
 func TestPermLevelCount(t *testing.T) {
 	t.Parallel()
-	want := []string{"read-only", "strict", "permissive", "full-access"}
+	want := []string{"always-ask", "read-only", "strict", "permissive", "full-access"}
 	if len(permLevels) != permLevelCount || len(permLevels) != len(want) {
 		t.Fatalf("档数 = %d/%d, want %d", len(permLevels), permLevelCount, len(want))
 	}

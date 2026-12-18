@@ -200,7 +200,7 @@ var zhCmdTexts = map[string]string{
 	"cmd.mic.p1.desc": "录音时长；缺省 60，上限由厂商音频体积决定",
 
 	// /permission
-	"cmd.permission.desc":  "查看/切换权限等级（read-only/strict/permissive/full-access）",
+	"cmd.permission.desc":  "查看/切换权限等级（always-ask/read-only/strict/permissive/full-access）",
 	"cmd.permission.usage": "[等级]",
 
 	// /unattended

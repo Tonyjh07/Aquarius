@@ -174,7 +174,24 @@ func (u *UI) pickLevel(lv string) {
 
 // setLevelHot 走热路径改档（GUI 入口共用）：接了就现切并回执，没接就退回命令通道。
 // 确认态里不回显命令——那里由 replyConfirm 把选中的档写进 chip 的应答。
+//
+// 防呆（D402）：切到 always-ask 且当前会话无人值守开着时先弹组合确认卡（不同写法
+// 叠加会让除 think/sleep/ask_user 外的调用全部当场被拒）；确认后才真正改档。
 func (u *UI) setLevelHot(lv string) {
+	if lv == "always-ask" && u.opts.Status != nil && u.opts.Status().Unattended {
+		u.risk.after = func() { u.focusPending = true }
+		u.risk.askWith(comboRisk(), func(ok bool) {
+			if ok {
+				u.applyLevelHot(lv)
+			}
+		})
+		return
+	}
+	u.applyLevelHot(lv)
+}
+
+// applyLevelHot setLevelHot 的实际改档（弹窗确认之后走这里）。
+func (u *UI) applyLevelHot(lv string) {
 	if u.opts.Perms == nil {
 		u.m.submitCommand(commandLine(uiCmdPermission, lv)) // 未接热路径：照旧走命令通道
 		return

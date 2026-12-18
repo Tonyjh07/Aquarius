@@ -130,8 +130,8 @@ func TestSessionPageSegmentsSubmit(t *testing.T) {
 	f, u := newSessionForm(t, admin)
 	gtx := renderSessionPage(t, f)
 
-	// 权限选到 full-access（下标 4 = 表尾）。
-	f.sess.perm.btns[4].Click()
+	// 权限选到 full-access（下标 5 = 表尾）。
+	f.sess.perm.btns[5].Click()
 	sessionPage{}.Events(gtx, u, f)
 	if n := len(admin.patches); n != 1 {
 		t.Fatalf("提交次数 = %d, want 1", n)
@@ -162,6 +162,67 @@ func TestSessionPageSegmentsSubmit(t *testing.T) {
 	sessionPage{}.Events(gtx, u, f)
 	if p := admin.patches[3]; p.Effort == nil || *p.Effort != "high" {
 		t.Fatalf("档位提交 = %v, want high", p.Effort)
+	}
+}
+
+// TestSessionPagePermUnattendedComboGuard 本会话页同样做组合防呆：生效态无人值守时选
+// always-ask（以及生效档位是 always-ask 时选无人值守开）先弹组合确认卡，确认才提交。
+func TestSessionPagePermUnattendedComboGuard(t *testing.T) {
+	t.Parallel()
+	view := wiredSessionView()
+	view.EffectivePermission = "strict"
+	view.EffectiveUnattended = true
+	admin := &fakeSessionAdmin{view: view}
+	f, u := newSessionForm(t, admin)
+	gtx := renderSessionPage(t, f)
+
+	// always-ask 下标 1：先弹卡，不直接提交。
+	f.sess.perm.btns[1].Click()
+	sessionPage{}.Events(gtx, u, f)
+	if len(admin.patches) != 0 {
+		t.Fatalf("弹卡前不应提交，got %d", len(admin.patches))
+	}
+	if !f.risk.open || f.risk.done == nil {
+		t.Fatal("组合防呆未弹确认卡")
+	}
+	// 取消：保持原状。
+	f.risk.close()
+	if len(admin.patches) != 0 {
+		t.Fatalf("取消后不应提交，got %d", len(admin.patches))
+	}
+	// 再来一次并确认：提交 always-ask。
+	f.sess.perm.btns[1].Click()
+	sessionPage{}.Events(gtx, u, f)
+	done := f.risk.done
+	f.risk.close()
+	done(true)
+	if len(admin.patches) != 1 {
+		t.Fatalf("确认后提交次数 = %d, want 1", len(admin.patches))
+	}
+	if p := admin.patches[0]; p.Permission == nil || *p.Permission != "always-ask" {
+		t.Fatalf("权限提交 = %v, want always-ask", p.Permission)
+	}
+
+	// 反向：生效档位 always-ask 时把无人值守选成开，同样先弹卡。
+	view = wiredSessionView()
+	view.EffectivePermission = "always-ask"
+	view.EffectiveUnattended = false
+	admin = &fakeSessionAdmin{view: view}
+	f, u = newSessionForm(t, admin)
+	gtx = renderSessionPage(t, f)
+	f.sess.unatt.btns[1].Click() // 下标 1 = on
+	sessionPage{}.Events(gtx, u, f)
+	if len(admin.patches) != 0 || !f.risk.open {
+		t.Fatalf("反向组合未弹卡：patches=%d open=%v", len(admin.patches), f.risk.open)
+	}
+	done = f.risk.done
+	f.risk.close()
+	done(true)
+	if len(admin.patches) != 1 {
+		t.Fatalf("反向确认后提交次数 = %d, want 1", len(admin.patches))
+	}
+	if p := admin.patches[0]; p.Unattended == nil || *p.Unattended != "on" {
+		t.Fatalf("无人值守提交 = %v, want on", p.Unattended)
 	}
 }
 
