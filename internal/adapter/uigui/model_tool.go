@@ -241,20 +241,12 @@ func (m *model) presentConfirm(pc *pendingConfirm) {
 	}
 }
 
-// confirmLine 转写行的单行问句：只取首行，空白压平，超过 80 rune 截断。
-// 上限按「一行放得下」定：问句里塞着整段参数，一次并行发几条就能把转写区顶满。
-// 被截掉的参数在对应工具 chip 里仍看得见（脚本内调用看 run_code 的参数），
-// 这一行只要能认出是哪一次调用。
+// confirmLine 转写行的问句文本：空白压平，**保留全文**（展开的确认条按宽度折行）。
+// 问句是这一条要批准的究竟是什么，截掉后半句会让「总是询问 + 无人值守」这类长句只剩
+// 前半截（用户截图实测）。收起态不铺问句，故全文不会把转写区顶满；用户点开或正在等
+// 答复（自动展开）时读到的必须是完整一句。
 func confirmLine(prompt string) string {
-	s := prompt
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > 80 {
-		s = string(r[:80]) + "…"
-	}
-	return s
+	return strings.Join(strings.Fields(prompt), " ")
 }
 
 // reopenChipFor 刚答过又立刻回来的同一次确认（D282 直选档位 → 判 Ask → 回到确认态）：

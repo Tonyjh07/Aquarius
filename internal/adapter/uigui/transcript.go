@@ -590,7 +590,7 @@ func (u *UI) commandRowStyle(gtx layout.Context, it blockView, rs *rowSel, cardR
 }
 
 // confirmRowStyle 权限确认折叠条的形状：与命令条同款（收起贴合文案、展开铺满），
-// 只是条内的每一项是「问句 → 应答」。问句已在入条时限长，这里不再截断。
+// 只是条内的每一项是「问句 → 应答」。问句在入条时压平空白、保留全文，这里按宽度折行。
 func (u *UI) confirmRowStyle(it blockView, rs *rowSel, cardR int) (layout.Widget, color.NRGBA, int, bool, bool) {
 	open := u.confirmIsOpen(it.bi)
 	cl := u.confirmClick(it.bi)

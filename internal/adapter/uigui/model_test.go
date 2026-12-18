@@ -288,12 +288,12 @@ func TestSubmitCommandDuringConfirmIsNotAnswer(t *testing.T) {
 	}
 }
 
-// TestConfirmQueueLineIsOneLine 无 chip 承载的问句（脚本内并行调用）只留一行：
-// 整段参数铺进转写会把正文顶出去。完整问句仍在 pendingConfirm.prompt。
-func TestConfirmQueueLineIsOneLine(t *testing.T) {
+// TestConfirmQueueLineKeepsFullText 无 chip 承载的问句（脚本内并行调用 / 命令确认）在
+// 转写里压平空白、保留全文：展开的确认条按宽度折行，截掉后半句等于没让人看完要批准什么。
+func TestConfirmQueueLineKeepsFullText(t *testing.T) {
 	t.Parallel()
 	m, _ := newTestModel(t)
-	long := "run term_exec? args: {\"command\":\"wmic cpu get Name\\n" + strings.Repeat("x", 400) + "\"}"
+	long := "run term_exec? args:\n{\"command\":\"wmic cpu get Name\n" + strings.Repeat("x", 400) + "\"} tail-marker"
 	m.startConfirm(port.ConfirmRequest{Tool: "term_exec", Prompt: long}, make(chan port.ConfirmAnswer, 1))
 
 	if m.confirmChip != -1 {
@@ -306,12 +306,15 @@ func TestConfirmQueueLineIsOneLine(t *testing.T) {
 		}
 	}
 	if strings.Contains(line, "\n") {
-		t.Fatalf("转写行不该带换行: %q", line)
+		t.Fatalf("转写行应压平换行: %q", line)
 	}
-	if n := len([]rune(line)); n > 90 {
-		t.Fatalf("转写行 %d rune，未截断", n)
+	if !strings.Contains(line, "tail-marker") || len([]rune(line)) < 420 {
+		t.Fatalf("转写行被截断：%d rune，tail=%v", len([]rune(line)), strings.Contains(line, "tail-marker"))
 	}
-	if !strings.HasPrefix(m.confirm.prompt, "run term_exec? args:") || len(m.confirm.prompt) <= len(line) {
+	if want := strings.Join(strings.Fields(long), " "); line != want {
+		t.Fatalf("转写行 = %q, want 全文压平 %q", line, want)
+	}
+	if m.confirm.prompt != long {
 		t.Fatal("完整问句应原样留在确认态里（跨窗弹窗要用）")
 	}
 	// 应答写回同一项：问句一项 + 应答另起一行，等于同一次确认在转写里出现两遍。
