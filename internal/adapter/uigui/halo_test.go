@@ -187,7 +187,7 @@ func TestHaloVisibleOnlyWhenActive(t *testing.T) {
 		if len(u.shapes) != 1 || u.shapes[0].outline != haloOuterRect(r, dpId, tc.st) {
 			t.Fatalf("state %v 记号形状 = %+v, want 外接矩形 %v", tc.st, u.shapes, haloOuterRect(r, dpId, tc.st))
 		}
-		px := haloAnnulusPixels(c, cx, cy, ballR+2, ballR+8)
+		px := haloAnnulusPixels(c, cx, cy, ballR+0.5, ballR+4)
 		if len(px) == 0 {
 			t.Fatalf("state %v 球外光环区域在合成后全透明", tc.st)
 		}
@@ -217,7 +217,7 @@ func TestHaloVisibleOnlyWhenActive(t *testing.T) {
 	if len(u.shapes) != 1 || u.shapes[0].outline != r {
 		t.Fatalf("空闲态形状 = %+v, want 球矩形 %v", u.shapes, r)
 	}
-	if px := haloAnnulusPixels(c, cx, cy, ballR+2, ballR+8); len(px) != 0 {
+	if px := haloAnnulusPixels(c, cx, cy, ballR+0.5, ballR+4); len(px) != 0 {
 		t.Fatalf("空闲态球外出现 %d 个像素", len(px))
 	}
 }
