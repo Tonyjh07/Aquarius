@@ -72,6 +72,10 @@ type Options struct {
 	Efforts EffortSwitcher
 	// Status 状态栏数据源；nil = 底栏只显示"思考中/生成中"。
 	Status func() Status
+	// Activity 会话活动投影数据源（MA3c）：返回焦点会话、各槽运行中、单调完成计数与
+	// 每会话挂起确认数。实现方须线程安全；界面按固定间隔轮询，值变化才进事件循环。
+	// nil = 不启动三态状态机（无窗口测试与旧路径）。
+	Activity func() ActivitySnapshot
 	// Log 运行日志出口（D288）：托盘、快捷键、图标、首帧上屏这些界面外的诊断走这里，
 	// 不再直写 stdout。nil = 不记（headless 测试与未注入的旧路径）。
 	Log port.Log
@@ -653,6 +657,11 @@ type UI struct {
 	// 快照 + Invalidate（§15.7），两窗显示的是**同一次**确认（内核侧只有一条应答通道）。
 	confirmShare atomic.Pointer[confirmShare]
 
+	// activity 三态状态机的可变状态（仅事件循环 goroutine 读写）；activityStatus 是它
+	// 发布给历史窗/悬浮球/测试的不可变快照（原子指针整体换存）。
+	activity       activityTracker
+	activityStatus atomic.Pointer[statusSnapshot]
+
 	// jpanel 后台任务面板（JOBUI）：帧态只在事件循环 goroutine 读写。jobsDirty 由订阅
 	// goroutine 置位（任务启动/收尾），jobBtn 是状态行入口 chip 的点击件。
 	jpanel      jobPanelState
@@ -744,7 +753,34 @@ func newUI(opts Options, window bool) *UI {
 	} else {
 		go u.runHeadless()
 	}
+	if opts.Activity != nil {
+		go u.watchActivity()
+	}
 	return u
+}
+
+// watchActivity 轮询装配根的活动投影，只在投影变化时投进事件循环。
+// 退出跟随事件循环（u.done 关闭）；不持有界面状态。
+func (u *UI) watchActivity() {
+	ticker := time.NewTicker(activityPollInterval)
+	defer ticker.Stop()
+	var last ActivitySnapshot
+	haveLast := false
+	for {
+		snap := u.opts.Activity()
+		if !haveLast || !sameActivity(last, snap) {
+			last = snap
+			haveLast = true
+			if !u.post(activityMsg{snap: snap}) {
+				return
+			}
+		}
+		select {
+		case <-u.done:
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // zoomLoad 当前旋钮（原子读；未预存 = 缺省 1.0/15——零值 UI 直接可用，headless 测试规则）。

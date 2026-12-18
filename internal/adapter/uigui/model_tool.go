@@ -103,19 +103,40 @@ func (m *model) closeOpenChips() {
 	}
 }
 
-// startConfirm 打开确认态（Confirm 投递；输入栏切按钮组，§15.2）。
+// startConfirm 打开确认态（无会话上下文的老入口，归属当前前台；测试与旧路径使用）。
+func (m *model) startConfirm(req port.ConfirmRequest, reply chan port.ConfirmAnswer) {
+	m.startConfirmFor("", req, reply)
+}
+
+// startConfirmFor 打开确认态（Confirm 投递；输入栏切按钮组，§15.2）。
+// session 为请求归属会话：只有当前焦点会话（或焦点未知/会话为空）的确认才进前台
+// 输入栏与转写；非焦点会话的确认停放在 parkedConfirms，等切到该会话再恢复。
 // 工具权限确认（问句含工具名且最新 chip 未完成）并入该 chip（D67）；
 // 其余（/rm 二次确认等）保持独立文本行。
 // 已有确认在等应答时，新来的排进队列（并行调用会同时举手），不顶掉当前这条。
-func (m *model) startConfirm(req port.ConfirmRequest, reply chan port.ConfirmAnswer) {
+func (m *model) startConfirmFor(session conversation.ID, req port.ConfirmRequest, reply chan port.ConfirmAnswer) {
+	m.startConfirmWithCall(session, req, reply, nil)
+}
+
+// startConfirmWithCall 同 startConfirmFor，另带 UI.Confirm 的前台门控（call 可为 nil）。
+func (m *model) startConfirmWithCall(session conversation.ID, req port.ConfirmRequest, reply chan port.ConfirmAnswer, call *confirmCall) {
 	pc := &pendingConfirm{
-		prompt: sanitizeControl(req.Prompt),
-		reply:  reply,
-		req:    req,
-		chip:   -1,
-		bi:     -1,
+		prompt:  sanitizeControl(req.Prompt),
+		reply:   reply,
+		req:     req,
+		session: session,
+		call:    call,
+		chip:    -1,
+		bi:      -1,
 	}
 	pc.line = confirmLine(pc.prompt)
+	if !m.confirmInFocus(session) {
+		if m.parkedConfirms == nil {
+			m.parkedConfirms = map[conversation.ID][]*pendingConfirm{}
+		}
+		m.parkedConfirms[session] = append(m.parkedConfirms[session], pc)
+		return
+	}
 	// 归属先认下来：排队期间块序不变，轮到它时按这个序回填问答。
 	if i := m.reopenChipFor(req.Tool); i >= 0 {
 		// D282：同一件请求又回来了（选档位后被判 Ask）——沿用那块 chip，只换问句。
@@ -133,19 +154,90 @@ func (m *model) startConfirm(req port.ConfirmRequest, reply chan port.ConfirmAns
 	m.activateConfirm(pc)
 }
 
+// confirmInFocus 该会话的确认是否应进前台；焦点未知或请求无会话上下文按前台处理。
+func (m *model) confirmInFocus(session conversation.ID) bool {
+	return session == "" || m.focusSession == "" || session == m.focusSession
+}
+
+// setFocusSession 活动投影的焦点会话变化：旧焦点会话的前台确认停放到后台，
+// 新焦点会话停放的确认恢复进前台队列。仅事件循环 goroutine 调用。
+func (m *model) setFocusSession(id conversation.ID) {
+	if m.focusSession == id {
+		return
+	}
+	m.focusSession = id
+	all := make([]*pendingConfirm, 0, 1+len(m.confirmQueue))
+	if m.confirm != nil {
+		all = append(all, m.confirm)
+	}
+	for _, pc := range m.confirmQueue {
+		if pc != nil {
+			all = append(all, pc)
+		}
+	}
+	hadActive := m.confirm != nil
+	m.confirm = nil
+	m.confirmChip = -1
+	m.confirmQueue = nil
+	m.u.levelPickOpen = false
+	if hadActive {
+		m.u.publishConfirm(nil)
+	}
+	var kept []*pendingConfirm
+	for _, pc := range all {
+		pc.call.setActive(false)
+		pc.chip = -1
+		pc.bi, pc.ci = -1, -1
+		if pc.session == "" || pc.session == id {
+			kept = append(kept, pc)
+			continue
+		}
+		if m.parkedConfirms == nil {
+			m.parkedConfirms = map[conversation.ID][]*pendingConfirm{}
+		}
+		m.parkedConfirms[pc.session] = append(m.parkedConfirms[pc.session], pc)
+	}
+	if id != "" && m.parkedConfirms != nil {
+		if parked := m.parkedConfirms[id]; len(parked) > 0 {
+			delete(m.parkedConfirms, id)
+			for _, pc := range parked {
+				pc.chip = -1
+				pc.bi, pc.ci = -1, -1
+				kept = append(kept, pc)
+			}
+		}
+	}
+	if len(kept) > 0 {
+		m.confirmQueue = append(m.confirmQueue, kept[1:]...)
+		m.activateConfirm(kept[0])
+	}
+}
+
 // activateConfirm 把一条确认推到前台（输入栏按钮组、原因框、跨窗投影、转写行）。
+// 每次重新上台都换一份新的跨窗投影响应身份，避免旧的迟到应答误落到这次确认上。
 func (m *model) activateConfirm(pc *pendingConfirm) {
+	pc.share = &confirmShare{prompt: pc.prompt}
+	m.presentConfirm(pc)
+}
+
+// presentConfirm 把已选定的确认画到当前前台（activate 与清屏重登记共用）。
+func (m *model) presentConfirm(pc *pendingConfirm) {
 	m.confirm = pc
 	m.confirmChip = pc.chip
+	pc.call.setActive(true)
+	if pc.share == nil {
+		pc.share = &confirmShare{prompt: pc.prompt}
+	}
 	// D157：发布跨窗投影（历史窗据此画同步确认弹窗；窗口未开则只存快照）。
-	pc.share = &confirmShare{prompt: pc.prompt}
 	m.u.publishConfirm(pc.share)
 	m.u.reasonEd.SetText("")  // D86：原因框清空待填
 	m.u.reasonFocus = true    // 焦点让入原因框（主编辑器确认态隐藏，D63 一次性规则）
 	m.u.levelPickOpen = false // D282：换一次确认 = 档位列表收起（旧列表不该跟到新问句上）
 	if pc.chip < 0 {
 		// 没有 chip 承载（脚本内并行调用、命令确认）：并进确认折叠条，收起只报数与成败。
-		pc.bi, pc.ci = m.addConfirmEntry(pc.line)
+		if pc.bi < 0 || pc.bi >= len(m.blocks) {
+			pc.bi, pc.ci = m.addConfirmEntry(pc.line)
+		}
 	}
 }
 
@@ -208,6 +300,7 @@ func (m *model) replyConfirm(ans port.ConfirmAnswer) {
 		return
 	}
 	pc := m.confirm
+	pc.call.setActive(false)
 	if pc.chip >= 0 && pc.chip < len(m.blocks) {
 		if c := m.blocks[pc.chip].chip; c != nil && c.confirmQ != "" {
 			c.confirmA = confirmEcho(ans) // D86：允许 / 拒绝 / 拒绝：<原因>
@@ -243,24 +336,93 @@ func (m *model) takeConfirm() *pendingConfirm {
 	return nil
 }
 
-// dropConfirms 丢掉进行中与排队的确认（轮次收尾：没有工具在等答复了）。
-// 只清界面状态，不回射应答——这些 Confirm 的 ctx 已随本轮结束，给谁答都晚了。
-// 前台上那条已在确认条里落过项：改写成「未作答」，否则那一行会永远挂在「待答 1」上。
+// dropConfirms 丢掉前台进行中与排队的确认（不含后台停放的；老入口/无会话过滤）。
 func (m *model) dropConfirms() {
+	m.dropConfirmsMatching(func(*pendingConfirm) bool { return true })
+}
+
+// dropConfirmsFor 只丢属于 session 的前台确认（本轮收尾：该会话没有工具在等答复了）。
+// 其他会话停放或排队的确认保留。
+func (m *model) dropConfirmsFor(session conversation.ID) {
+	if m.focusSession == "" || session == "" {
+		m.dropConfirms()
+		return
+	}
+	m.dropConfirmsMatching(func(pc *pendingConfirm) bool {
+		return pc.session == "" || pc.session == session
+	})
+}
+
+// dropConfirmsMatching 丢掉满足 match 的前台确认；前台上那条已在确认条里落过项：
+// 改写成「未作答」，否则那一行会永远挂在「待答 1」上。只清界面状态，不回射应答。
+func (m *model) dropConfirmsMatching(match func(*pendingConfirm) bool) {
 	if m.confirm == nil && len(m.confirmQueue) == 0 {
 		return
 	}
-	if pc := m.confirm; pc != nil && pc.chip < 0 && pc.bi >= 0 && pc.bi < len(m.blocks) {
-		if es := m.blocks[pc.bi].confirms; pc.ci >= 0 && pc.ci < len(es) && es[pc.ci].a == "" {
-			es[pc.ci].a = i18n.T("ui.confirm.strip_unanswered")
-			es[pc.ci].silent = true
+	activeDropped := false
+	if pc := m.confirm; pc != nil && match(pc) {
+		pc.call.setActive(false)
+		m.markConfirmUnanswered(pc)
+		m.confirm = nil
+		m.confirmChip = -1
+		m.u.levelPickOpen = false
+		activeDropped = true
+	}
+	if len(m.confirmQueue) > 0 {
+		kept := m.confirmQueue[:0]
+		for _, pc := range m.confirmQueue {
+			if pc == nil || match(pc) {
+				continue
+			}
+			kept = append(kept, pc)
+		}
+		if len(kept) == 0 {
+			m.confirmQueue = nil
+		} else {
+			m.confirmQueue = kept
 		}
 	}
-	m.confirm = nil
-	m.confirmChip = -1
-	m.confirmQueue = nil
-	m.u.levelPickOpen = false
-	m.u.publishConfirm(nil)
+	if activeDropped {
+		if next := m.takeConfirm(); next != nil {
+			m.activateConfirm(next)
+		} else {
+			m.u.publishConfirm(nil)
+		}
+	} else if m.confirm == nil && len(m.confirmQueue) == 0 {
+		m.u.publishConfirm(nil)
+	}
+}
+
+// markConfirmUnanswered 把前台确认条里那条未答项改写成「未作答」。
+func (m *model) markConfirmUnanswered(pc *pendingConfirm) {
+	if pc == nil || pc.chip >= 0 || pc.bi < 0 || pc.bi >= len(m.blocks) {
+		return
+	}
+	if es := m.blocks[pc.bi].confirms; pc.ci >= 0 && pc.ci < len(es) && es[pc.ci].a == "" {
+		es[pc.ci].a = i18n.T("ui.confirm.strip_unanswered")
+		es[pc.ci].silent = true
+	}
+}
+
+// resetConfirmsForClear 清屏后重绑前台确认（块序已重排）：不丢确认，只清掉它们
+// 与旧转写块的绑定并把前台那条重新登记到新转写区；后台停放确认原样保留。
+func (m *model) resetConfirmsForClear() {
+	if m.confirm == nil && len(m.confirmQueue) == 0 {
+		return
+	}
+	if pc := m.confirm; pc != nil {
+		pc.chip = -1
+		pc.bi, pc.ci = -1, -1
+	}
+	for _, pc := range m.confirmQueue {
+		if pc != nil {
+			pc.chip = -1
+			pc.bi, pc.ci = -1, -1
+		}
+	}
+	if pc := m.confirm; pc != nil {
+		m.presentConfirm(pc)
+	}
 }
 
 // abortConfirm 撤下被外部取消的那条确认（按 reply 通道认人，不动队列里其他确认）。
@@ -284,6 +446,7 @@ func (m *model) abortConfirm(reply chan port.ConfirmAnswer) {
 		}
 	}
 	if m.confirm != nil && m.confirm.reply == reply {
+		m.confirm.call.setActive(false)
 		dropEntry(m.confirm)
 		m.confirm = nil
 		m.confirmChip = -1
@@ -299,6 +462,21 @@ func (m *model) abortConfirm(reply chan port.ConfirmAnswer) {
 		if pc != nil && pc.reply == reply {
 			dropEntry(pc)
 			m.confirmQueue = append(m.confirmQueue[:i], m.confirmQueue[i+1:]...)
+			return
+		}
+	}
+	for id, list := range m.parkedConfirms {
+		for i, pc := range list {
+			if pc == nil || pc.reply != reply {
+				continue
+			}
+			dropEntry(pc)
+			list = append(list[:i], list[i+1:]...)
+			if len(list) == 0 {
+				delete(m.parkedConfirms, id)
+			} else {
+				m.parkedConfirms[id] = list
+			}
 			return
 		}
 	}

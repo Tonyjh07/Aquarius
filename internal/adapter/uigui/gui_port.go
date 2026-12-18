@@ -215,7 +215,12 @@ func (u *UI) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Confirm
 		return port.ConfirmAnswer{}, err
 	}
 	reply := make(chan port.ConfirmAnswer, 1) // 缓冲 1：取消后无人接收，事件循环侧非阻塞投递
-	u.post(confirmMsg{req: req, reply: reply})
+	session, _ := port.SessionIDFrom(ctx)
+	call := newConfirmCall(reply)
+	u.post(confirmMsg{session: session, req: req, reply: reply, call: call})
+	if session != "" {
+		return u.confirmOwned(ctx, call)
+	}
 	for {
 		select { // 模型侧应答优先（避免多取一行）
 		case ans := <-reply:
@@ -249,6 +254,75 @@ func (u *UI) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Confirm
 			ans := port.ConfirmAnswer{}
 			u.post(confirmResultMsg{ans: ans})
 			return ans, nil
+		case <-ctx.Done():
+			u.post(confirmCancelMsg{reply: reply})
+			return port.ConfirmAnswer{}, ctx.Err()
+		}
+	}
+}
+
+// confirmOwned 带会话归属的确认等待路径：
+//   - 只有该确认处于前台（call.active，由模型在 activate/park 时切换）才读取共享输入
+//     通道 u.inCh；后台停放的确认绝不抢走当前会话的键入；
+//   - 读到文本应答后经模型按 reply 身份核对，失配则退回 deferred，避免换台瞬间误答；
+//   - 其余只等模型侧 reply（按钮/回填）或取消；EOF/事件循环退出按拒绝收尾。
+func (u *UI) confirmOwned(ctx context.Context, call *confirmCall) (port.ConfirmAnswer, error) {
+	reply := call.reply
+	for {
+		select {
+		case ans := <-reply:
+			return ans, nil
+		default:
+		}
+		if !call.active.Load() {
+			select {
+			case ans := <-reply:
+				return ans, nil
+			case <-call.wake:
+				continue
+			case <-u.eofCh:
+				return port.ConfirmAnswer{}, nil
+			case <-u.done:
+				return port.ConfirmAnswer{}, nil
+			case <-ctx.Done():
+				u.post(confirmCancelMsg{reply: reply})
+				return port.ConfirmAnswer{}, ctx.Err()
+			}
+		}
+		select {
+		case ans := <-reply:
+			return ans, nil
+		case <-call.wake:
+			continue
+		case in := <-u.inCh:
+			if !call.active.Load() {
+				u.deferInput(in)
+				continue
+			}
+			if !u.isAnswerInput(in) {
+				u.deferInput(in)
+				continue
+			}
+			ans := port.ConfirmAnswer{Allow: isYes(in.Text)}
+			ack := make(chan bool, 1)
+			u.post(confirmResultMsg{ans: ans, reply: reply, input: &in, ack: ack})
+			select {
+			case ok := <-ack:
+				if ok {
+					return ans, nil
+				}
+			case <-u.eofCh:
+				return port.ConfirmAnswer{}, nil
+			case <-u.done:
+				return port.ConfirmAnswer{}, nil
+			case <-ctx.Done():
+				u.post(confirmCancelMsg{reply: reply})
+				return port.ConfirmAnswer{}, ctx.Err()
+			}
+		case <-u.eofCh:
+			return port.ConfirmAnswer{}, nil
+		case <-u.done:
+			return port.ConfirmAnswer{}, nil
 		case <-ctx.Done():
 			u.post(confirmCancelMsg{reply: reply})
 			return port.ConfirmAnswer{}, ctx.Err()

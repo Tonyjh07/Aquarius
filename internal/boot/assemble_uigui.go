@@ -8,6 +8,7 @@ package boot
 import (
 	"io"
 	"path/filepath"
+	"sort"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
@@ -29,6 +30,7 @@ func (w *wiring) newGUIUI(stdin io.Reader, stdout io.Writer) uiFrontend {
 		PluginAdmin:         tierOneAdmin{w: w},
 		Memory:              memoryAdmin{w: w}, // D372：设置窗「记忆」页的来源选择器
 		Status:              w.uiStatus,
+		Activity:            w.guiActivity,
 		Settings:            w.settingsSnapshot,
 		Session:             sessionSettingsAdmin{w: w}, // CFGSC：设置窗「本会话」页（读活会话、写立即生效）
 		Presets:             presetsAdmin{w: w},         // PRESET：设置窗「预设」页（预设表 / 删除回落 / 存为预设）
@@ -93,4 +95,42 @@ func (w *wiring) setPlaceholder(text string) {
 	if gui, ok := w.ui.(*uigui.UI); ok {
 		gui.SetPlaceholder(text)
 	}
+}
+
+// guiActivity 向 Gio 提供全实例活动投影（MA3c）：执行槽表（焦点/运行中/完成计数）
+// 加上确认中转的每会话挂起确认数。可跨 goroutine 调用；sessHostPtr 原子取，
+// ctlConfirms 在 UI 启动前由 ensureCtlRuntime 建好且此后不再改动。
+func (w *wiring) guiActivity() uigui.ActivitySnapshot {
+	var snap uigui.ActivitySnapshot
+	if h := w.sessHostPtr.Load(); h != nil {
+		focus, acts := h.activities()
+		snap.Focus = focus
+		for _, a := range acts {
+			snap.Sessions = append(snap.Sessions, uigui.SessionActivity{
+				ID: a.ID, Busy: a.Busy, Done: a.Done,
+			})
+		}
+	}
+	if b := w.ctlConfirms; b != nil {
+		for id, n := range b.PendingBySession() {
+			if n <= 0 {
+				continue
+			}
+			found := false
+			for i := range snap.Sessions {
+				if snap.Sessions[i].ID == id {
+					snap.Sessions[i].Pending = n
+					found = true
+					break
+				}
+			}
+			if !found {
+				snap.Sessions = append(snap.Sessions, uigui.SessionActivity{ID: id, Pending: n})
+			}
+		}
+	}
+	sort.Slice(snap.Sessions, func(i, j int) bool {
+		return snap.Sessions[i].ID < snap.Sessions[j].ID
+	})
+	return snap
 }

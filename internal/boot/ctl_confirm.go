@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -119,6 +120,20 @@ func (b *confirmBroker) Count() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return len(b.pending)
+}
+
+// PendingBySession 每个会话当前挂起的确认数（只计有会话归属的条目）。
+func (b *confirmBroker) PendingBySession() map[conversation.ID]int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := map[conversation.ID]int{}
+	for _, p := range b.pending {
+		if p.info.Session == "" {
+			continue
+		}
+		out[conversation.ID(p.info.Session)]++
+	}
+	return out
 }
 
 // Resolve 从控制台回答一条挂起确认。

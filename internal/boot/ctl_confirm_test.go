@@ -99,3 +99,38 @@ func TestConfirmBrokerUIWinsAndPersistGuard(t *testing.T) {
 func newTestLog() *ctl.EventLog {
 	return ctl.NewEventLog(0)
 }
+
+// TestConfirmBrokerPendingBySession 按会话归属统计挂起确认数（无会话条目不计数）。
+func TestConfirmBrokerPendingBySession(t *testing.T) {
+	b := newConfirmBroker(newTestLog())
+	showBlock := func(c context.Context, _ port.ConfirmRequest) (port.ConfirmAnswer, error) {
+		<-c.Done()
+		return port.ConfirmAnswer{}, c.Err()
+	}
+	baseA, cancelA := context.WithCancel(context.Background())
+	baseB, cancelB := context.WithCancel(context.Background())
+	baseC, cancelC := context.WithCancel(context.Background())
+	defer cancelA()
+	defer cancelB()
+	defer cancelC()
+	ctxA := port.WithSessionID(baseA, "A")
+	ctxB := port.WithSessionID(baseB, "B")
+	ctxC := baseC
+	for _, c := range []context.Context{ctxA, ctxA, ctxB, ctxC} {
+		c := c
+		go func() {
+			_, _ = b.Confirm(c, port.ConfirmRequest{Tool: "shell", Prompt: "run?"}, showBlock)
+		}()
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for b.Count() < 4 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	got := b.PendingBySession()
+	if len(got) != 2 || got["A"] != 2 || got["B"] != 1 {
+		t.Fatalf("PendingBySession = %v, want A=2 B=1", got)
+	}
+	for _, p := range b.Pending() {
+		_ = b.Resolve(p.ID, false, false, "cleanup")
+	}
+}

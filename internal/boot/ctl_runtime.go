@@ -42,11 +42,17 @@ func (c ctlSayUI) Say(text string) {
 	c.uiFrontend.Say(text)
 }
 
-func (w *wiring) wrapCtlUI() {
+func (w *wiring) ensureCtlRuntime() {
 	if w.ctlEvents == nil {
 		w.ctlEvents = ctl.NewEventLog(0)
+	}
+	if w.ctlConfirms == nil {
 		w.ctlConfirms = newConfirmBroker(w.ctlEvents)
 	}
+}
+
+func (w *wiring) wrapCtlUI() {
+	w.ensureCtlRuntime()
 	if w.ui == nil {
 		return
 	}

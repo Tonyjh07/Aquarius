@@ -66,16 +66,23 @@ type (
 	}
 	// askDoneMsg 提问面板收尾（Ask 侧因取消/关窗自行收场时投递，撤下没人等的面板）。
 	askDoneMsg struct{}
-	// confirmMsg 确认请求（Confirm 投递）。
+	// confirmMsg 确认请求（Confirm 投递；session = 请求归属会话，空 = 无会话上下文的老路径）。
 	confirmMsg struct {
-		req   port.ConfirmRequest
-		reply chan port.ConfirmAnswer
+		session conversation.ID
+		req     port.ConfirmRequest
+		reply   chan port.ConfirmAnswer
+		call    *confirmCall
 	}
 	// confirmResultMsg Confirm 侧自行得出应答后的确认态收尾（关态 + 记转写）。
 	// share 非空 = 次窗（历史窗确认弹窗）的应答，其指针身份须与当前确认一致才生效（D157）。
+	// reply 非空 = UI.Confirm 从前台输入通道读到的文本应答：模型核对当前确认身份，
+	// 失配时把 input 退回 deferred 并通过 ack 告知未受理。
 	confirmResultMsg struct {
 		ans   port.ConfirmAnswer
 		share *confirmShare
+		reply chan port.ConfirmAnswer
+		input *port.UserInput
+		ack   chan bool
 	}
 	// confirmCancelMsg 确认被外部取消（如控制台先答）：撤下没人等的确认态，不记拒绝。
 	confirmCancelMsg struct {
@@ -109,6 +116,10 @@ type (
 		text string
 		err  error
 	}
+	// activityMsg 活动投影更新（watchActivity 投递；变化才投）。
+	activityMsg struct{ snap ActivitySnapshot }
+	// viewedMsg 打开/操作会话清待查看（历史窗/主窗投递）。
+	viewedMsg struct{ id conversation.ID }
 )
 
 // routeEvent 先拦下「不进转写」的那几类事件：上下文全文（§7.1）与插件面板（D346）。
@@ -133,6 +144,33 @@ func (u *UI) routeEvent(ev port.Event) bool {
 		return true
 	}
 	return false
+}
+
+// applyConfirmResult 处理 Confirm 侧得出的确认应答。
+// 带 reply 身份的是前台文本应答：核对当前确认身份，失配则把输入退回 deferred；
+// 带 share 身份的是历史窗弹窗应答：只对同一次确认生效；两者皆无按全局前台应答。
+func (u *UI) applyConfirmResult(m confirmResultMsg) {
+	if m.reply != nil {
+		if u.m.confirm == nil || u.m.confirm.reply != m.reply {
+			if m.input != nil {
+				u.deferInput(*m.input)
+			}
+			if m.ack != nil {
+				m.ack <- false
+			}
+			return
+		}
+		u.m.replyConfirm(m.ans)
+		if m.ack != nil {
+			m.ack <- true
+		}
+		return
+	}
+	// D157：历史窗弹窗的迟到应答不误答刚好新起的下一条确认。
+	if m.share != nil && (u.m.confirm == nil || u.m.confirm.share != m.share) {
+		return
+	}
+	u.m.replyConfirm(m.ans)
 }
 
 // apply 把桥接消息应用到状态机（仅事件循环 goroutine 调用）；false = 循环应退出。
@@ -185,14 +223,9 @@ func (u *UI) apply(msg uiMsg) bool {
 			u.setExpanded(false)
 		}
 	case confirmMsg:
-		u.m.startConfirm(m.req, m.reply)
+		u.m.startConfirmWithCall(m.session, m.req, m.reply, m.call)
 	case confirmResultMsg:
-		// D157：带快照身份的应答（历史窗弹窗）只对**同一次**确认生效——迟到应答丢弃，
-		// 不得误答刚好新起的下一条确认。无身份（Confirm 侧自行收尾）照旧直接应答。
-		if m.share != nil && (u.m.confirm == nil || u.m.confirm.share != m.share) {
-			break
-		}
-		u.m.replyConfirm(m.ans)
+		u.applyConfirmResult(m)
 	case confirmCancelMsg:
 		u.m.abortConfirm(m.reply)
 	case eofMsg:
@@ -213,6 +246,10 @@ func (u *UI) apply(msg uiMsg) bool {
 		}
 	case voiceMsg:
 		u.finishVoice(m.text, m.err)
+	case activityMsg:
+		u.applyActivity(m.snap)
+	case viewedMsg:
+		u.viewSession(m.id)
 	case quitMsg:
 		return false
 	}

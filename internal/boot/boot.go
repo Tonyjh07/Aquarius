@@ -622,6 +622,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return w.abort("%v", err)
 	}
 	w.stage("llm")
+	// 确认中转要赶在前端启动前就绪：Gio 的活动投影回调在 UI goroutine 里每 200ms
+	// 读挂起确认数，不能等前端启动后才第一次赋值（数据竞争）。
+	w.ensureCtlRuntime()
 	if err := w.newUI(w.stdin, w.stdout); err != nil { // D114：bootstrap 恢复控制台后可能已重绑（脱离→AllocConsole）
 		return w.abort("%v", err)
 	}

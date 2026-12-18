@@ -93,6 +93,12 @@ type toolChip struct {
 type pendingConfirm struct {
 	prompt string
 	reply  chan port.ConfirmAnswer
+	// session 这次确认归属的会话（空 = 无会话上下文的老路径，按当前前台处理）；
+	// 非焦点会话的确认只停放在 parkedConfirms 里，不进当前转写与输入栏。
+	session conversation.ID
+	// call UI.Confirm 侧的前台门控（直接调用模型的老测试/旧路径为 nil）：只有被
+	// activateConfirm/presentConfirm 推到前台时才允许读取共享输入通道。
+	call *confirmCall
 	// req 这次确认的完整请求（D280）：界面读来源决定给不给「直选档位」（D282 只对
 	// 工具确认成立），后续「以后都允许」也要用工具与目标算范围。
 	req port.ConfirmRequest
@@ -133,6 +139,11 @@ type model struct {
 	// 答完自动接上下一条。没有这个队列，后来的问句会直接顶掉前一条——前一条的
 	// Confirm 永远等不到应答，那一轮就卡在那里（界面显示待确认却没有可点的钮）。
 	confirmQueue []*pendingConfirm
+	// parkedConfirms 非焦点会话的挂起确认（按会话保序）：切到该会话时恢复；
+	// 不占当前转写与输入栏，也不随别的会话清屏/收轮被丢弃。
+	parkedConfirms map[conversation.ID][]*pendingConfirm
+	// focusSession 当前焦点会话（活动投影下发；空 = 尚未知，按全前台处理）。
+	focusSession conversation.ID
 	// ask 进行中的提问面板（D184）：非空时输入栏画面板、按键走面板语义。
 	ask         *pendingAsk
 	confirmChip int // 确认归属的 chip 块序（D67；-1 = 非 chip 确认，如 /rm）
@@ -347,8 +358,10 @@ func (m *model) clear() {
 	if m.ask != nil {
 		m.askDismiss() // D184：清屏（/switch、/new）时提问面板一并收场（放弃全部）
 	}
-	m.dropConfirms() // 块序随清屏重排，进行中的确认已经指不准 chip，一律收掉
+	// 清屏会重排块序：前台确认仍可能被后台会话等着，不能随清屏丢掉——清掉它与旧
+	// 转写块的绑定并重新登记一行；后台停放的确认原样保留。
 	m.blocks = nil
+	m.resetConfirmsForClear()
 	m.jobIDs = nil
 	m.u.chipJobCtls = nil
 	m.thinkAt = time.Time{}

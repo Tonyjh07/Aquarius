@@ -98,6 +98,9 @@ type sessionRunner struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc // 当前轮的中断句柄；没在跑时为 nil
 	running bool
+	// doneCount 单调递增的本轮完成计数：界面轮询靠它判断「非焦点会话刚跑完」，
+	// 不依赖是否恰好看到了 running 状态，快轮次也不会漏。
+	doneCount uint64
 }
 
 // newSessionHost 建外壳。调用方随后必须 open 至少一个会话，否则焦点为空。
@@ -204,6 +207,43 @@ func (h *sessionHost) snapshot() []*sessionRunner {
 	return out
 }
 
+// runnerActivity 单个执行槽的活动投影（给界面三态状态机用；不含挂起确认数，
+// 确认数由装配根从确认中转补上）。
+type runnerActivity struct {
+	ID   conversation.ID
+	Busy bool
+	Done uint64
+}
+
+// activities 取焦点会话 ID 与全部执行槽的活动投影。
+// 先持 host.mu 拷下 (槽, ID) 再释放，随后逐槽取 runner.mu——与 end() 的
+// runner.mu → host.mu 顺序不交叉，避免锁序反转。
+func (h *sessionHost) activities() (conversation.ID, []runnerActivity) {
+	type pair struct {
+		r  *sessionRunner
+		id conversation.ID
+	}
+	h.mu.Lock()
+	pairs := make([]pair, 0, len(h.runners))
+	for id, r := range h.runners {
+		pairs = append(pairs, pair{r: r, id: id})
+	}
+	var focus conversation.ID
+	if h.focus != nil {
+		focus = h.focus.id
+	}
+	h.mu.Unlock()
+
+	out := make([]runnerActivity, 0, len(pairs))
+	for _, p := range pairs {
+		p.r.mu.Lock()
+		busy, done := p.r.running, p.r.doneCount
+		p.r.mu.Unlock()
+		out = append(out, runnerActivity{ID: p.id, Busy: busy, Done: done})
+	}
+	return focus, out
+}
+
 // isFocus r 是不是当前焦点。
 func (h *sessionHost) isFocus(r *sessionRunner) bool {
 	return h.focusRunner() == r
@@ -282,6 +322,7 @@ func (r *sessionRunner) begin(cancel context.CancelFunc) {
 func (r *sessionRunner) end() {
 	r.mu.Lock()
 	r.cancel, r.running = nil, false
+	r.doneCount++
 	r.mu.Unlock()
 	r.host.refreshInterrupt()
 }
