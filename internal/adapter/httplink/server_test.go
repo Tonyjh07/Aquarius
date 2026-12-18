@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -475,6 +476,182 @@ func TestTreeSessionsAndNodeEndpoints(t *testing.T) {
 		t.Fatalf("snapshot status = %+v", snap.Status)
 	}
 }
+
+// TestWorkbenchProjectionsAndLog 工作台数据面：会话投影的可用性/忙碌/待确认计数、
+// 快照设置、/log 降级、确认请求携带会话，以及会话投影变化时的推送。
+func TestWorkbenchProjectionsAndLog(t *testing.T) {
+	var busy atomic.Bool
+	sessions := stubSessions{
+		{ID: "s1", Title: "会话一", Messages: 2},
+		{ID: "s2", Title: "会话二", Messages: 1, Current: true},
+	}
+	logLines := "第一行\n第二行"
+	s := newTestServer(t, Options{
+		Session:  func() conversation.ID { return "s2" },
+		Sessions: sessions,
+		Busy: func() map[conversation.ID]bool {
+			return map[conversation.ID]bool{"s1": busy.Load()}
+		},
+		Settings: func() *SessionSettings {
+			return &SessionSettings{
+				Model: "p/m", ModelFrom: "session", Think: boolPtr(true), ThinkFrom: "default",
+				Permission: "strict", PermFrom: "default", PermCeiling: "permissive",
+				Unattended: true, UnattFrom: "session", MaxCtxTokens: 1024, MaxCtxFrom: "session",
+				Threshold: 0.8, ThresholdFrom: "default", Preset: "work", PresetFrom: "session",
+			}
+		},
+		LogTail: func(lines int) (string, error) {
+			if lines != 20 {
+				t.Errorf("日志行数 = %d，期望 20", lines)
+			}
+			return logLines, nil
+		},
+	})
+
+	// 会话投影：可用、当前会话、忙碌与待确认计数。
+	decodeSessions := func() sessionsView {
+		t.Helper()
+		res := httpGet(s, "/sessions")
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("/sessions = %d", res.StatusCode)
+		}
+		var sv sessionsView
+		if err := json.NewDecoder(res.Body).Decode(&sv); err != nil {
+			t.Fatal(err)
+		}
+		return sv
+	}
+	sv := decodeSessions()
+	if !sv.Available || sv.Current != "s2" || len(sv.Sessions) != 2 || sv.Sessions[0].Busy || sv.Sessions[1].Current != true {
+		t.Fatalf("sessions = %+v", sv)
+	}
+	busy.Store(true)
+	if sv := decodeSessions(); !sv.Sessions[0].Busy {
+		t.Fatalf("busy 未投影: %+v", sv.Sessions[0])
+	}
+
+	// 快照里的会话级设置与来源。
+	res := httpGet(s, "/snapshot")
+	var snap snapshot
+	if err := json.NewDecoder(res.Body).Decode(&snap); err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if snap.Settings == nil || snap.Settings.Model != "p/m" || snap.Settings.ModelFrom != "session" ||
+		snap.Settings.Think == nil || !*snap.Settings.Think || snap.Settings.Permission != "strict" ||
+		snap.Settings.PermCeiling != "permissive" || !snap.Settings.Unattended || snap.Settings.Preset != "work" {
+		t.Fatalf("snapshot settings = %+v", snap.Settings)
+	}
+
+	// /log 成功与降级。
+	lres := httpGet(s, "/log")
+	var lv struct{ Lines string }
+	if err := json.NewDecoder(lres.Body).Decode(&lv); err != nil {
+		t.Fatal(err)
+	}
+	_ = lres.Body.Close()
+	if lres.StatusCode != http.StatusOK || lv.Lines != logLines {
+		t.Fatalf("/log = %d %+v", lres.StatusCode, lv)
+	}
+	sNone := newTestServer(t, Options{})
+	nres := httpGet(sNone, "/log")
+	_ = nres.Body.Close()
+	if nres.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("未接日志时 /log = %d，期望 503", nres.StatusCode)
+	}
+	sNoList := newTestServer(t, Options{})
+	nlist := httpGet(sNoList, "/sessions")
+	var nsv sessionsView
+	if err := json.NewDecoder(nlist.Body).Decode(&nsv); err != nil {
+		t.Fatal(err)
+	}
+	_ = nlist.Body.Close()
+	if nsv.Available {
+		t.Fatalf("未接列表时 available 应为 false: %+v", nsv)
+	}
+
+	// 确认请求带会话：SSE 信封、载荷、会话投影的待确认计数。
+	sc := sse(t, s)
+	if ev, _ := nextEvent(t, sc); ev != "hello" {
+		t.Fatalf("首个事件 = %q，期望 hello", ev)
+	}
+	done := make(chan port.ConfirmAnswer, 1)
+	go func() {
+		ctx := port.WithSessionID(context.Background(), "s1")
+		ans, err := s.Confirm(ctx, port.ConfirmRequest{Tool: "rmconv", Target: "s1", Prompt: "删除会话", Origin: port.OriginCommand})
+		if err != nil {
+			t.Errorf("Confirm: %v", err)
+			return
+		}
+		done <- ans
+	}()
+	ev, data := nextEvent(t, sc)
+	if ev != "ev" {
+		t.Fatalf("确认事件名 = %q", ev)
+	}
+	var env struct {
+		Type    string          `json:"type"`
+		Session string          `json:"session"`
+		Payload json.RawMessage `json:"payload"`
+	}
+	if err := json.Unmarshal([]byte(data), &env); err != nil {
+		t.Fatal(err)
+	}
+	if env.Type != wire.TypeConfirmAsk || env.Session != "s1" {
+		t.Fatalf("确认信封 = %+v", env)
+	}
+	var creq wire.ConfirmRequest
+	if err := json.Unmarshal(env.Payload, &creq); err != nil {
+		t.Fatal(err)
+	}
+	if creq.Session != "s1" || creq.RequestID == "" {
+		t.Fatalf("确认载荷 = %+v", creq)
+	}
+	if sv := decodeSessions(); sv.Sessions[0].Pending != 1 || sv.Sessions[1].Pending != 0 {
+		t.Fatalf("待确认计数 = %+v", sv.Sessions)
+	}
+	if res := post(t, s, "/confirm", `{"request_id":"`+creq.RequestID+`","allow":true,"by":"web"}`); res.StatusCode != http.StatusOK {
+		t.Fatalf("/confirm = %d", res.StatusCode)
+	}
+	select {
+	case ans := <-done:
+		if !ans.Allow {
+			t.Fatal("确认答案应为允许")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("等待确认答案超时")
+	}
+	if sv := decodeSessions(); sv.Sessions[0].Pending != 0 {
+		t.Fatalf("确认后待确认计数 = %+v", sv.Sessions[0])
+	}
+
+	// 会话投影变化后主动推 sessions 事件。
+	_, lastData := nextEvent(t, sc)
+	for i := 0; i < 6; i++ {
+		var e struct{ Type string }
+		if err := json.Unmarshal([]byte(lastData), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Type == wire.TypeSessions {
+			break
+		}
+		_, lastData = nextEvent(t, sc)
+	}
+	var senv struct {
+		Type    string          `json:"type"`
+		Payload json.RawMessage `json:"payload"`
+	}
+	if err := json.Unmarshal([]byte(lastData), &senv); err != nil || senv.Type != wire.TypeSessions {
+		t.Fatalf("期望 sessions 推送，得到 %s", lastData)
+	}
+	var pushed sessionsView
+	if err := json.Unmarshal(senv.Payload, &pushed); err != nil || len(pushed.Sessions) != 2 || !pushed.Sessions[0].Busy {
+		t.Fatalf("sessions 推送载荷 = %s", string(senv.Payload))
+	}
+}
+
+func boolPtr(v bool) *bool { return &v }
 
 // httpGet 用默认客户端发 GET（测试辅助）。
 func httpGet(s *Server, path string) *http.Response {

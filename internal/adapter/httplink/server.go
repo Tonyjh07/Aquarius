@@ -48,6 +48,34 @@ type Options struct {
 	Sessions port.SessionLister
 	// Status 当前界面状态（模型、权限档、上下文用量等；可为 nil）。
 	Status func() uiapi.Status
+	// Busy 各会话是否正在跑一轮（左栏「运行中」态；可为 nil）。
+	Busy func() map[conversation.ID]bool
+	// Settings 当前会话的生效设置与来源（右栏设置面板；可为 nil）。
+	Settings func() *SessionSettings
+	// LogTail 运行日志尾部若干行（右栏日志面板；可为 nil）。
+	LogTail func(lines int) (string, error)
+}
+
+// SessionSettings 当前会话的会话级设置投影（值与来源）。字段与 app.EffectiveSettings
+// 对齐，但保持中性 JSON 形状，客户端不需要知道内核类型。
+type SessionSettings struct {
+	Model         string  `json:"model,omitempty"`
+	ModelFrom     string  `json:"model_from,omitempty"`
+	Think         *bool   `json:"think,omitempty"`
+	ThinkFrom     string  `json:"think_from,omitempty"`
+	Effort        string  `json:"effort,omitempty"`
+	EffortFrom    string  `json:"effort_from,omitempty"`
+	Permission    string  `json:"permission,omitempty"`
+	PermFrom      string  `json:"perm_from,omitempty"`
+	PermCeiling   string  `json:"perm_ceiling,omitempty"`
+	Unattended    bool    `json:"unattended"`
+	UnattFrom     string  `json:"unatt_from,omitempty"`
+	MaxCtxTokens  int     `json:"max_ctx_tokens,omitempty"`
+	MaxCtxFrom    string  `json:"max_ctx_from,omitempty"`
+	Threshold     float64 `json:"threshold,omitempty"`
+	ThresholdFrom string  `json:"threshold_from,omitempty"`
+	Preset        string  `json:"preset,omitempty"`
+	PresetFrom    string  `json:"preset_from,omitempty"`
 }
 
 // Server 一个服务器前端实例。零值不可用，用 New 建。
@@ -147,6 +175,7 @@ func New(opts Options) (*Server, error) {
 	}
 	s.srv = &http.Server{Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go s.flushLoop()
+	s.watchSessions()
 	go func() {
 		if err := s.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.logf("httplink: serve: %v", err)
@@ -327,6 +356,10 @@ func (s *Server) Next(ctx context.Context) (port.UserInput, error) {
 // 没有超时：等到有人答、这一轮被停止（ctx 取消）、或服务器关闭。挂起期间占用一轮——
 // 这是「挂着」的真实代价。
 func (s *Server) Confirm(ctx context.Context, req port.ConfirmRequest) (port.ConfirmAnswer, error) {
+	session := s.sessionID()
+	if id, ok := port.SessionIDFrom(ctx); ok && id != "" {
+		session = string(id)
+	}
 	p := &pending{
 		req: wire.ConfirmRequest{
 			Tool:       req.Tool,
@@ -334,6 +367,7 @@ func (s *Server) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Con
 			Prompt:     req.Prompt,
 			CanPersist: req.CanPersist,
 			Origin:     string(req.Origin),
+			Session:    session,
 		},
 		done: make(chan wire.ConfirmResolved, 1),
 	}
@@ -343,7 +377,7 @@ func (s *Server) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Con
 	s.pending[p.req.RequestID] = p
 	s.mu.Unlock()
 
-	s.push(p.req.RequestID, wire.TypeConfirmAsk, p.req)
+	s.pushSession(session, p.req.RequestID, wire.TypeConfirmAsk, p.req)
 
 	select {
 	case res := <-p.done:
@@ -436,14 +470,19 @@ func (s *Server) broadcast(event string, body []byte) {
 	}
 }
 
-// push 发一条带 JSON 负载的事件（内部用：确认请求）。
+// push 发一条不带会话归属的内部事件（内部用：确认请求）。
 func (s *Server) push(id, typ string, payload any) {
+	s.pushSession("", id, typ, payload)
+}
+
+// pushSession 发一条带 JSON 负载与会话归属的内部事件（确认请求与裁决）。
+func (s *Server) pushSession(session, id, typ string, payload any) {
 	s.flushDelta() // 确认要排在这一段词后面：先发词，再发问题
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return
 	}
-	env, err := json.Marshal(wire.Envelope{Seq: s.seq.Add(1), Type: typ, Payload: raw})
+	env, err := json.Marshal(wire.Envelope{Seq: s.seq.Add(1), Session: session, Type: typ, Payload: raw})
 	if err != nil {
 		return
 	}
@@ -478,9 +517,21 @@ func (s *Server) resolve(id string, res wire.ConfirmResolved) (bool, string) {
 
 // dropPending 让一条挂起的确认以「未答」收场（本轮被停止、服务器关闭）。
 func (s *Server) dropPending(id string, res wire.ConfirmResolved) {
+	session := s.pendingSession(id)
+	res.Session = session
 	if ok, _ := s.resolve(id, res); ok {
-		s.push(id, wire.TypeConfirmDone, res)
+		s.pushSession(session, id, wire.TypeConfirmDone, res)
 	}
+}
+
+// pendingSession 取某条挂起确认所属的会话（不存在时返回空）。
+func (s *Server) pendingSession(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.pending[id]; p != nil {
+		return p.req.Session
+	}
+	return ""
 }
 
 // remember 记下最近提交的节点，供快照使用。
@@ -517,12 +568,13 @@ func (s *Server) remember(ev port.Event) {
 
 // snapshot 当前视图：会话、待答确认、最近节点、界面状态。
 type snapshot struct {
-	Version int                   `json:"version"`
-	Session string                `json:"session,omitempty"`
-	Pending []wire.ConfirmRequest `json:"pending,omitempty"`
-	Recent  []wire.Message        `json:"recent,omitempty"`
-	Clients int                   `json:"clients"`
-	Status  *statusView           `json:"status,omitempty"`
+	Version  int                   `json:"version"`
+	Session  string                `json:"session,omitempty"`
+	Pending  []wire.ConfirmRequest `json:"pending,omitempty"`
+	Recent   []wire.Message        `json:"recent,omitempty"`
+	Clients  int                   `json:"clients"`
+	Status   *statusView           `json:"status,omitempty"`
+	Settings *SessionSettings      `json:"settings,omitempty"`
 }
 
 // statusView 状态行与概览面板的只读投影。字段缺省都用 omitempty，让空状态保持轻量。
@@ -570,6 +622,9 @@ func (s *Server) snap() snapshot {
 		out.Session = string(s.opts.Session())
 	}
 	out.Status = s.status()
+	if s.opts.Settings != nil {
+		out.Settings = s.opts.Settings()
+	}
 	return out
 }
 
@@ -580,12 +635,15 @@ type sessionItem struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	Messages  int       `json:"messages"`
 	Current   bool      `json:"current"`
+	Busy      bool      `json:"busy,omitempty"`
+	Pending   int       `json:"pending,omitempty"`
 }
 
 type sessionsView struct {
-	Version  int           `json:"version"`
-	Current  string        `json:"current,omitempty"`
-	Sessions []sessionItem `json:"sessions"`
+	Version   int           `json:"version"`
+	Available bool          `json:"available"`
+	Current   string        `json:"current,omitempty"`
+	Sessions  []sessionItem `json:"sessions"`
 }
 
 func (s *Server) sessions() sessionsView {
@@ -596,13 +654,56 @@ func (s *Server) sessions() sessionsView {
 	if s.opts.Sessions == nil {
 		return out
 	}
+	out.Available = true
+	var busy map[conversation.ID]bool
+	if s.opts.Busy != nil {
+		busy = s.opts.Busy()
+	}
+	pending := map[string]int{}
+	s.mu.Lock()
+	for _, p := range s.pending {
+		if p.req.Session != "" {
+			pending[p.req.Session]++
+		}
+	}
+	s.mu.Unlock()
 	for _, v := range s.opts.Sessions.List() {
+		id := string(v.ID)
 		out.Sessions = append(out.Sessions, sessionItem{
-			ID: string(v.ID), Title: v.Title, UpdatedAt: v.UpdatedAt,
-			Messages: v.Messages, Current: v.Current,
+			ID: id, Title: v.Title, UpdatedAt: v.UpdatedAt,
+			Messages: v.Messages, Current: v.Current || id == out.Current,
+			Busy: busy[v.ID], Pending: pending[id],
 		})
 	}
 	return out
+}
+
+// watchSessions 持续比较会话列表投影，变化时推一条 sessions 事件（左栏的分组、三态、
+// 双端增删改都由此同步；客户端不需要轮询）。
+func (s *Server) watchSessions() {
+	baseline, _ := json.Marshal(s.sessions())
+	last := string(baseline)
+	go func() {
+		t := time.NewTicker(250 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-s.stop:
+				return
+			case <-t.C:
+				v := s.sessions()
+				raw, err := json.Marshal(v)
+				if err != nil || string(raw) == last {
+					continue
+				}
+				last = string(raw)
+				env, err := json.Marshal(wire.Envelope{Seq: s.seq.Add(1), Type: wire.TypeSessions, Payload: raw})
+				if err == nil {
+					s.broadcast("ev", env)
+				}
+			}
+		}
+	}()
 }
 
 // treeNode 树面板的单节点投影。
@@ -671,6 +772,7 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("GET /sessions", s.handleSessions)
 	api.HandleFunc("GET /tree", s.handleTree)
 	api.HandleFunc("GET /node", s.handleNode)
+	api.HandleFunc("GET /log", s.handleLog)
 	api.HandleFunc("POST /input", s.handleInput)
 	api.HandleFunc("POST /command", s.handleCommand)
 	api.HandleFunc("POST /confirm", s.handleConfirm)
@@ -751,6 +853,20 @@ func (s *Server) handleECharts(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(ECharts())
 }
 
+// handleLog 日志尾，最近 20 行（日志面板只读）。
+func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
+	if s.opts.LogTail == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "log unavailable"})
+		return
+	}
+	lines, err := s.opts.LogTail(20)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "log unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"lines": lines})
+}
+
 type inputBody struct {
 	Text string `json:"text"`
 	// Name 设备名快照（写进运行日志的 client 维度；第一版只回显，不入库）。
@@ -823,12 +939,14 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
 		return
 	}
-	ok, note := s.resolve(body.RequestID, wire.ConfirmResolved{Allow: body.Allow, Persist: body.Persist, Level: body.Level, By: body.By, Note: noteBy(body.By)})
+	session := s.pendingSession(body.RequestID)
+	res := wire.ConfirmResolved{RequestID: body.RequestID, Allow: body.Allow, Persist: body.Persist, Level: body.Level, By: body.By, Note: noteBy(body.By), Session: session}
+	ok, note := s.resolve(body.RequestID, res)
 	if !ok {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": note})
 		return
 	}
-	s.push(body.RequestID, wire.TypeConfirmDone, wire.ConfirmResolved{RequestID: body.RequestID, Allow: body.Allow, Persist: body.Persist, Level: body.Level, By: body.By, Note: noteBy(body.By)})
+	s.pushSession(session, body.RequestID, wire.TypeConfirmDone, res)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -923,7 +1041,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	// 挂起中的确认随握手补发：不补，新连上的设备就永远看不见、人也答不了。
 	for _, p := range pending {
-		if frame := sseFrame("ev", envelopeJSON(wire.TypeConfirmAsk, p)); frame != nil {
+		if frame := sseFrame("ev", envelopeJSONFor(p.Session, wire.TypeConfirmAsk, p)); frame != nil {
 			if _, err := w.Write(frame); err != nil {
 				return
 			}
@@ -955,11 +1073,15 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // envelopeJSON 内部事件（不带 seq：确认补发不属于事件流）。Session 留空 = 全局。
 func envelopeJSON(typ string, payload any) []byte {
+	return envelopeJSONFor("", typ, payload)
+}
+
+func envelopeJSONFor(session, typ string, payload any) []byte {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil
 	}
-	env, err := json.Marshal(wire.Envelope{Type: typ, Payload: raw})
+	env, err := json.Marshal(wire.Envelope{Session: session, Type: typ, Payload: raw})
 	if err != nil {
 		return nil
 	}

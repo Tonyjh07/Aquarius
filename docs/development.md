@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-18 @ 159c4e8 -->
+<!-- docs-sync: 2026-12-18 @ 55381ea -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -145,7 +145,12 @@ go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含
   `page.html`（`go:embed`）。确认广播给所有在线客户端，先答者生效，后到者收 409；
   挂起中的确认随 `/events` 握手补发。
 - 监听参数走命令行（`-listen` / `-token`），不进配置：非回环缺令牌在 `New` 就拒绝启动。
-- 下行断了不补播：客户端重连后拉 `/snapshot`（最近 40 条节点 + 待答确认 + 会话 ID）。
+- 下行断了不补播：客户端重连后拉 `/snapshot`（最近 40 条节点 + 待答确认 + 会话 ID + 会话级设置投影 `settings`）。
+- 多会话工作台：`GET /sessions` 返回 `{version, available, current, sessions:[{id, title, updated_at, messages, current, busy, pending}]}`；
+  未接会话列表时 `available=false`。`watchSessions` 每 250ms 比较一次投影，变化时推
+  `type:"sessions"` 事件，客户端据此同步列表、忙碌与待确认计数；确认请求、裁决与握手补发都带
+  `session`。`GET /log` 返回最近 20 行 `{"lines": ...}`，未接日志时返回 503。
+  页面在多会话列表或布局初始化失败时退回单会话视图，并可用 `?layout=single` 手动进入。
 
 两处与流量有关的约定，改之前先看这行的理由：
 

@@ -235,6 +235,51 @@ func (w *wiring) newServerUI() error {
 		Tree:     sessionTree{p: &w.sessPtr},
 		Sessions: sessionList{p: &w.sessPtr},
 		Status:   w.uiStatus,
+		Busy: func() map[conversation.ID]bool {
+			out := map[conversation.ID]bool{}
+			if h := w.sessHostPtr.Load(); h != nil {
+				for _, r := range h.snapshot() {
+					if id := r.sess.LiveID(); id != "" {
+						out[id] = r.busy()
+					}
+				}
+			}
+			return out
+		},
+		Settings: func() *httplink.SessionSettings {
+			s := w.sessPtr.Load()
+			if s == nil {
+				return nil
+			}
+			e := s.EffectiveSettings()
+			var think *bool
+			if e.Think != nil {
+				v := *e.Think
+				think = &v
+			}
+			return &httplink.SessionSettings{
+				Model: e.Model, ModelFrom: string(e.ModelFrom),
+				Think: think, ThinkFrom: string(e.ThinkFrom),
+				Effort: e.Effort, EffortFrom: string(e.EffortFrom),
+				Permission: e.Permission.String(), PermFrom: string(e.PermFrom),
+				PermCeiling: e.PermCeiling.String(),
+				Unattended:  e.Unattended, UnattFrom: string(e.UnattFrom),
+				MaxCtxTokens: e.MaxCtxTokens, MaxCtxFrom: string(e.MaxCtxFrom),
+				Threshold: e.Threshold, ThresholdFrom: string(e.ThresholdFrom),
+				Preset: e.Preset, PresetFrom: string(e.PresetFrom),
+			}
+		},
+		LogTail: func(lines int) (string, error) {
+			dir := logging.Dir(w.profileDir)
+			files, err := logging.List(dir)
+			if err != nil {
+				return "", err
+			}
+			if len(files) == 0 {
+				return "", nil
+			}
+			return logging.Tail(filepath.Join(dir, files[0].Name), lines)
+		},
 	})
 	if err != nil {
 		return err

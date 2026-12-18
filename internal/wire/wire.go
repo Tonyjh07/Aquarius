@@ -43,6 +43,7 @@ const (
 	TypeHandshake   = "hello"
 	TypeConfirmAsk  = "confirm.request"
 	TypeConfirmDone = "confirm.resolved"
+	TypeSessions    = "sessions"
 	TypeBye         = "bye"
 )
 
@@ -149,6 +150,8 @@ type ConfirmRequest struct {
 	CanPersist bool   `json:"can_persist,omitempty"`
 	// Origin 来源：tool / command / acpgate（客户端只用来分组，不参与判定）。
 	Origin string `json:"origin,omitempty"`
+	// Session 这条确认属于哪个会话（多会话工作台据此把确认归到对应行，不抢焦点）。
+	Session string `json:"session,omitempty"`
 }
 
 // ConfirmResolved 确认裁决（confirm.resolved）：先答者生效，其余端据此关窗。
@@ -161,6 +164,8 @@ type ConfirmResolved struct {
 	By string `json:"by,omitempty"`
 	// Note 人读的一句话（例如「已在某设备上批准」的补充说明）。
 	Note string `json:"note,omitempty"`
+	// Session 裁决所属会话（与请求上的 Session 对应）。
+	Session string `json:"session,omitempty"`
 }
 
 // Hello 握手：连上 /events 后第一帧，带客户端 ID 与协议版本。
