@@ -241,6 +241,8 @@ func (u *UI) apply(msg uiMsg) bool {
 	case themeMsg:
 		u.applyTheme(m.mode) // 热生效（下一帧重绘，§15.4；事件循环 goroutine 独占）
 	case sysThemeMsg:
+		u.refreshHaloMotion() // 系统动效偏好可能同时变了（WM_SETTINGCHANGE）
+		u.invalidate()
 		if u.themeMode == "system" {
 			u.applyTheme("system") // 仅 system 档跟随；固定档忽略广播
 		}

@@ -187,6 +187,12 @@ var enGuiChatTexts = map[string]string{
 	"ui.history.new_session": "New session",
 	"ui.history.row_meta":    "{time} · {n} messages",
 
+	// Session activity states (history_left.go / halo.go)
+	"ui.activity.pending":      "Pending",
+	"ui.activity.running":      "Running",
+	"ui.activity.unread":       "New",
+	"ui.history.pending_badge": "Pending {n}",
+
 	// Trash view (TRASHUI)
 	"ui.history.trash":           "Trash",
 	"ui.history.trash_back":      "Back",

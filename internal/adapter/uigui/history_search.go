@@ -359,7 +359,7 @@ func histSearchColumn(gtx layout.Context, th *material.Theme, u *UI, st *history
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return histLeftHeader(gtx, th, st)
+				return histLeftHeader(gtx, th, st, 0) // 搜索视图不显示待确认计数与三态点
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return histFilterBox(gtx, th, &st.filt, i18n.T("ui.history.search_hint"))

@@ -430,6 +430,9 @@ type UI struct {
 	dragging      bool
 	dragWin0      point // 按下时窗口左上角（屏幕坐标，绝对跟踪修回弹，§15.6 铁律 2）
 	dragCur0      point // 按下时光标位置（屏幕坐标）
+	// dragBall 收起态按下点是否落在球矩形内：光环像素不吃「单击球展开」手势，
+	// 命中区仍以 ballRect 为准（MA3c）。
+	dragBall bool
 
 	// D55 帧内屏幕态记账：帧中一律只置 pending，由 commitWinGeom 一拍 flush（移窗经
 	// Window.Run）。D62：形裁/alpha 通道退役（随 ULW 位图同拍提交），仅剩移窗。
@@ -661,6 +664,8 @@ type UI struct {
 	// 发布给历史窗/悬浮球/测试的不可变快照（原子指针整体换存）。
 	activity       activityTracker
 	activityStatus atomic.Pointer[statusSnapshot]
+	// halo 悬浮球外沿光环的呼吸帧态与光晕贴图缓存（仅事件循环 goroutine 读写）。
+	halo haloAnim
 
 	// jpanel 后台任务面板（JOBUI）：帧态只在事件循环 goroutine 读写。jobsDirty 由订阅
 	// goroutine 置位（任务启动/收尾），jobBtn 是状态行入口 chip 的点击件。

@@ -18,6 +18,11 @@ import (
 // 本函数也被 fadeCompose 以零值 Source 二次调用（纯渲染，无事件消费）；移窗不在这里
 // 下发——帧内只记账，由 commitWinGeom 统一 flush（D55）。
 func (u *UI) layout(gtx layout.Context) layout.Dimensions {
+	// 三态光环：推进呼吸相位的起点；活跃态每 33ms 继续唤帧，空闲态自然停下。
+	haloOn := u.stepHalo(gtx.Now, u.sessionActivity().ball)
+	if haloOn && !u.inFadePass {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(haloFrameInterval)})
+	}
 	if u.focusPending && !u.collapsed && u.m.ask == nil {
 		u.focusPending = false
 		gtx.Execute(key.FocusCmd{Tag: &u.editor}) // 唤出（托盘/快捷键）后焦点进输入栏
@@ -188,8 +193,9 @@ func (u *UI) layoutCollapsed(gtx layout.Context, size image.Point) {
 	// 球 = 展开态 logo 圆钮本身（D49 三段式：⌀ = 行高、x = 侧边距、y = 行内 logo 位）
 	// → 换形不跳动；窗口尺寸不变，球外区域位图 alpha=0 透明。D50：ballRect 与停靠锚点同源。
 	r := ballRect(size, gtx.Dp)
-	drawLogo(gtx, r) // §15.2 logo 实装（品牌色圆钮 + 内嵌图标）
-	u.record(r, r.Dx()/2, tok().brandColor, image.Rectangle{Max: u.frameSize})
+	shape := u.drawBallHalo(gtx, r) // 三态光环画在球外沿，始终位于现有透明边距内
+	drawLogo(gtx, r)                // §15.2 logo 实装（品牌色圆钮 + 内嵌图标）
+	u.record(shape, shape.Dx()/2, tok().brandColor, image.Rectangle{Max: u.frameSize})
 }
 
 // updateScroll 滚动手势 + 当帧边界钳制 + 尾随（§15.3 流式内容贴底）。

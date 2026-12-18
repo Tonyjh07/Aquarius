@@ -409,6 +409,15 @@ func (u *UI) updateDrag(gtx layout.Context) {
 		}
 		switch ev.Kind {
 		case pointer.Press:
+			// 收起态只有球矩形是有效命中区（MA3c 光环像素在球外，不参与展开/拖动）。
+			if u.collapsed && !u.expandAn.active {
+				ball := ballRect(gtx.Constraints.Max, gtx.Dp)
+				if !ev.Position.Round().In(ball) {
+					u.dragBall = false
+					continue
+				}
+			}
+			u.dragBall = u.collapsed
 			u.undockInstant() // D50：按下即脱离停靠（拖动/点击都从贴齐亮态起）
 			u.beginDrag()
 		case pointer.Drag:
@@ -418,10 +427,11 @@ func (u *UI) updateDrag(gtx layout.Context) {
 			u.endDrag()
 			// 收起态：单击球 = 再展开；移动 = 拖窗（§15.1）。
 			// D54：动画中本把手与 logo 钮重叠，展开语义归 logo 的互切（防背景误触发反向）。
-			if ev.Kind == pointer.Release && was && u.collapsed &&
+			if ev.Kind == pointer.Release && was && u.collapsed && u.dragBall &&
 				!u.expandAn.active && u.clickHeld() {
 				u.beginExpand() // 展开即入焦点（含）
 			}
+			u.dragBall = false
 		}
 	}
 }

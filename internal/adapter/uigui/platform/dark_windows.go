@@ -10,9 +10,10 @@ import (
 var advapi32 = syscall.NewLazyDLL("advapi32.dll")
 
 var (
-	procRegOpenKeyExW    = advapi32.NewProc("RegOpenKeyExW")
-	procRegQueryValueExW = advapi32.NewProc("RegQueryValueExW")
-	procRegCloseKey      = advapi32.NewProc("RegCloseKey")
+	procRegOpenKeyExW         = advapi32.NewProc("RegOpenKeyExW")
+	procRegQueryValueExW      = advapi32.NewProc("RegQueryValueExW")
+	procRegCloseKey           = advapi32.NewProc("RegCloseKey")
+	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
 )
 
 // 系统深浅检测相关常量（Win32 头文件取值）。
@@ -22,7 +23,21 @@ const (
 	regDWORD        = 4          // REG_DWORD
 	personalizePath = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
 	appsUseLight    = "AppsUseLightTheme" // 0 = 深色应用主题，1 = 浅色
+
+	spiGetClientAreaAnimation = 0x1042 // SystemParametersInfoW：客户端区域动画开关（0 = 减少动效）
 )
+
+// ReduceMotion 系统是否要求减少动效（Windows「设置 → 辅助功能 → 视觉效果 → 动画效果」关）。
+// 查询失败按 false 回落，不误停呼吸动画；变动随 WM_SETTINGCHANGE 广播触发重查。
+func (p *Plat) ReduceMotion() bool {
+	var on uint32
+	r, _, _ := procSystemParametersInfoW.Call(spiGetClientAreaAnimation, 0,
+		uintptr(unsafe.Pointer(&on)), 0)
+	if r == 0 {
+		return false
+	}
+	return on == 0
+}
 
 // DarkMode 系统深浅检测（§15.4/D61：Win32 注册表 `AppsUseLightTheme`，键缺失/读取失败
 // = 浅色保守回落）。查询类调用可跨线程直调（§15.6 铁律 1 不限）；运行中变化经主窗

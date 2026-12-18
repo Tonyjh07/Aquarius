@@ -4,6 +4,7 @@ package uigui
 
 import (
 	"image"
+	"image/color"
 
 	"gioui.org/f32"
 	"gioui.org/font"
@@ -55,13 +56,25 @@ const histLeftRailDp unit.Dp = 30
 // D160：标题行右端两颗钮——「＋」新建对话（左） + 「◀」收起左栏（右）。新建排在收起
 // **左侧**：收起钮语义是「把这条栏收掉」，贴边最右更顺；两颗钮留 8dp 间隔，加号是细笔画、
 // 三角是实心块，贴在一起会读成一个「＋▶」连字（2026-10-19 取像 4x 复看确认需要分开）。
-func histLeftHeader(gtx layout.Context, th *material.Theme, st *historyState) layout.Dimensions {
+func histLeftHeader(gtx layout.Context, th *material.Theme, st *historyState, pending int) layout.Dimensions {
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			l := material.Label(th, paperMicroSp(th), i18n.T("ui.history.sessions"))
 			l.Font.Weight = font.Bold
 			l.Color = paperOf().text3
 			return l.Layout(gtx)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if pending <= 0 {
+				return layout.Dimensions{}
+			}
+			return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				l := material.Label(th, paperMicroSp(th), i18n.Tf("ui.history.pending_badge", "n", pending))
+				l.Font.Weight = font.Bold
+				l.Color = paperOf().warn
+				l.MaxLines = 1
+				return l.Layout(gtx)
+			})
 		}),
 		layout.Flexed(1, layout.Spacer{}.Layout),
 		layout.Rigid(histTextBtn(th, &st.btnImport, i18n.T("ui.history.import"))),
@@ -82,6 +95,7 @@ func histLeftHeader(gtx layout.Context, th *material.Theme, st *historyState) la
 // P4-4：查询非空且接了搜索端口时，同一列换成搜索结果（history_search.go）——标题行与
 // 搜索框是两态共用件，故单独拆出 histLeftHeader。
 func histLeftColumn(gtx layout.Context, th *material.Theme, u *UI, st *historyState) layout.Dimensions {
+	st.status = u.sessionActivity()
 	st.applyFilter() // 过滤框每帧生效（sync 也算一次，编辑内容变化只经这里）
 	if st.searchOn(u) {
 		return histSearchColumn(gtx, th, u, st)
@@ -93,7 +107,7 @@ func histLeftColumn(gtx layout.Context, th *material.Theme, u *UI, st *historySt
 	return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return histLeftHeader(gtx, th, st)
+				return histLeftHeader(gtx, th, st, st.pendingCount())
 			}),
 			// 过滤框（D322）：单行输入，对快照做客户端过滤——空 = 全量。放在标题行
 			// 之下、列表之上：它筛的是下面这一列，不是列表里某一行。P4-4 起它同时是
@@ -136,7 +150,7 @@ func histLeftColumn(gtx layout.Context, th *material.Theme, u *UI, st *historySt
 									if st.selMode {
 										return selRowByIndex(gtx, th, st, i)
 									}
-									return histSessionRow(gtx, th, st.view[i])
+									return histSessionRow(gtx, th, st.view[i], st.activityState(st.view[i].ID))
 								})
 								return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, rowH)}
 							})
@@ -275,8 +289,9 @@ func histPlusGlyph(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: image.Pt(d, d)}
 }
 
-// histSessionRow 单行内容：标题 + （时间 · N 条）；当前会话带「●」。
-func histSessionRow(gtx layout.Context, th *material.Theme, s port.SessionSummary) layout.Dimensions {
+// histSessionRow 单行内容：标题 +（状态点）时间 · N 条 · 短标签；当前会话带「●」。
+// 三态只附加在第二行元信息上，不改行高、不压标题；空闲态不画状态点与标签。
+func histSessionRow(gtx layout.Context, th *material.Theme, s port.SessionSummary, state activityState) layout.Dimensions {
 	title := s.Title
 	if title == "" {
 		title = i18n.T("ui.history.new_session")
@@ -299,12 +314,82 @@ func histSessionRow(gtx layout.Context, th *material.Theme, s port.SessionSummar
 			return l.Layout(gtx)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			l := material.Label(th, paperMicroSp(th), meta)
-			l.Color = paperOf().text3
-			l.MaxLines = 1
-			return l.Layout(gtx)
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return histStatusDot(gtx, state)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if state == activityIdle {
+						return layout.Dimensions{}
+					}
+					return layout.Spacer{Width: unit.Dp(4)}.Layout(gtx)
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					l := material.Label(th, paperMicroSp(th), meta)
+					l.Color = paperOf().text3
+					l.MaxLines = 1
+					return l.Layout(gtx)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if state == activityIdle {
+						return layout.Dimensions{}
+					}
+					l := material.Label(th, paperMicroSp(th), "· "+histActivityLabel(state))
+					l.Color = histActivityColor(state)
+					l.MaxLines = 1
+					return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, l.Layout)
+				}),
+			)
 		}),
 	)
+}
+
+// histActivityLabel 行内短标签（待查看按设计用「新」，完整语义见三态枚举注释）。
+func histActivityLabel(state activityState) string {
+	switch state {
+	case activityPending:
+		return i18n.T("ui.activity.pending")
+	case activityRunning:
+		return i18n.T("ui.activity.running")
+	case activityUnread:
+		return i18n.T("ui.activity.unread")
+	default:
+		return ""
+	}
+}
+
+// histActivityColor 行内状态点与短标签的语义色：待确认用警示色，运行中/待查看用品牌色。
+func histActivityColor(state activityState) color.NRGBA {
+	pp := paperOf()
+	if state == activityPending {
+		return pp.warn
+	}
+	return pp.brand
+}
+
+// histStatusDot 第二行元信息前的状态点：待确认为警示色实心点，运行中为品牌色实心点，
+// 待查看为品牌色虚线空心环；空闲态不占位。
+func histStatusDot(gtx layout.Context, state activityState) layout.Dimensions {
+	if state == activityIdle {
+		return layout.Dimensions{}
+	}
+	d := gtx.Dp(unit.Dp(7))
+	if d < 2 {
+		d = 2
+	}
+	col := histActivityColor(state)
+	box := image.Rect(0, 0, d, d)
+	if state == activityUnread {
+		w := float32(gtx.Dp(unit.Dp(1.25)))
+		if w < 1 {
+			w = 1
+		}
+		c := float32(d) / 2
+		drawDashedRing(gtx, c, c, c-w/2, w, col, 6)
+		return layout.Dimensions{Size: image.Pt(d, d)}
+	}
+	paint.FillShape(gtx.Ops, col, clip.UniformRRect(box, d/2).Op(gtx.Ops))
+	return layout.Dimensions{Size: image.Pt(d, d)}
 }
 
 // truncRunes 截断到最多 n 个 rune（超长标题防溢出）。

@@ -26,6 +26,9 @@ func (p *Plat) DarkMode() bool {
 	}
 }
 
+// ReduceMotion 非 Windows 降级：不查询桌面动效偏好，恒 false（呼吸动画照常播放）。
+func (p *Plat) ReduceMotion() bool { return false }
+
 // SystemFontCandidates 系统中文字体候选路径（非 Windows 降级）：优先常见 CJK 字体包
 // （Noto CJK / 文泉驿 / Droid Fallback），macOS 取苹方；全部缺失时 uigui 回落 gofont
 // （无 CJK 字面，属已知降级）。

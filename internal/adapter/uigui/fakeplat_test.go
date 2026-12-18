@@ -29,14 +29,15 @@ type fakePlat struct {
 	Work      platform.Rect
 	WorkOK    bool
 	// Works 多显示器工作区（非空 = 覆盖 Work，WorkArea 按点取所在屏）。
-	Works      []platform.Rect
-	Monitor    bool
-	VisibleNow bool // Visible
-	TopNow     bool // TopMost
-	PresentOK  bool // Present 返回值
-	Dark       bool
-	Fonts      []string
-	Symbols    []string // SymbolFontCandidates（符号回退面）
+	Works           []platform.Rect
+	Monitor         bool
+	VisibleNow      bool // Visible
+	TopNow          bool // TopMost
+	PresentOK       bool // Present 返回值
+	Dark            bool
+	ReduceMotionNow bool // ReduceMotion
+	Fonts           []string
+	Symbols         []string // SymbolFontCandidates（符号回退面）
 	// ClipImage 剪贴板位图（D187：nil = 剪贴板里没有图；入口据此决定是否消费 Ctrl+V）。
 	ClipImage []byte
 	// ClipErr ClipboardImage 的读取错误（模拟剪贴板被别的程序占用）。
@@ -180,6 +181,7 @@ func (f *fakePlat) EnsureLayered(platform.Handle)         { f.Layered++ }
 func (f *fakePlat) HideWindow(platform.Handle)            { f.Hides++ }
 func (f *fakePlat) HideMain(platform.Handle)              { f.Hides++ }
 func (f *fakePlat) DarkMode() bool                        { return f.Dark }
+func (f *fakePlat) ReduceMotion() bool                    { return f.ReduceMotionNow }
 func (f *fakePlat) SystemFontCandidates() []string        { return f.Fonts }
 func (f *fakePlat) SymbolFontCandidates() []string        { return f.Symbols }
 func (f *fakePlat) SetHost(h platform.Host) {

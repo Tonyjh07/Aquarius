@@ -36,6 +36,9 @@ type historyState struct {
 	dels     []*widget.Clickable   // 行尾「✕」删除钮（D157；同上按行序缓存）
 	delShown []bool                // 上帧「✕」显隐（悬浮态翻转时补一帧，见 rowDelSlot）
 	sessions []port.SessionSummary // 上帧读到的左栏快照（行数对齐）
+	// status 上帧读到的三态快照（主窗原子发布的不可变投影）：左栏行状态点、待确认
+	// 计数与待确认置顶都从这里读，本窗不另存状态机。
+	status *statusSnapshot
 	// filt/view 左栏过滤框（D322）：对已发布的快照做客户端过滤（标题或 ID 命中，不分大小写），
 	// view = 本帧显示的行——左栏是「在手头这列里挑」，不走内核（D322 呈现决策）。
 	filt widget.Editor
@@ -211,6 +214,7 @@ func (st *historyState) collapseInjectGroups() {
 // 没有发布号可用——一帧的延迟就会让开关与内核不一致）。
 func (st *historyState) sync(u *UI) {
 	st.syncTreeEdit(u)
+	st.status = u.sessionActivity()
 	if u.opts.Tree != nil {
 		if g, ok := u.opts.Tree.Graph(); ok {
 			if !st.have || g.Revision != st.rev {
@@ -243,7 +247,7 @@ func (st *historyState) sync(u *UI) {
 func (st *historyState) applyFilter() {
 	q := strings.ToLower(strings.TrimSpace(st.filt.Text()))
 	if q == "" {
-		st.view = st.sessions
+		st.view = st.orderPending(st.sessions)
 		return
 	}
 	view := make([]port.SessionSummary, 0, len(st.sessions))
@@ -253,7 +257,41 @@ func (st *historyState) applyFilter() {
 			view = append(view, s)
 		}
 	}
-	st.view = view
+	st.view = st.orderPending(view)
+}
+
+// activityState 某会话当前三态（无投影时按空闲）。
+func (st *historyState) activityState(id conversation.ID) activityState {
+	return st.status.stateOf(id)
+}
+
+// pendingCount 待确认会话数（标题行计数标签用）。
+func (st *historyState) pendingCount() int {
+	if st.status == nil {
+		return 0
+	}
+	return st.status.pending
+}
+
+// orderPending 待确认会话稳定置顶，其余保持原顺序（筛选后的相对顺序不变）。
+// 只重排返回的新切片，不改写 st.sessions 快照本身。
+func (st *historyState) orderPending(view []port.SessionSummary) []port.SessionSummary {
+	if st.status == nil || st.status.pending == 0 || len(view) < 2 {
+		return view
+	}
+	pending := make([]port.SessionSummary, 0, len(view))
+	rest := make([]port.SessionSummary, 0, len(view))
+	for _, s := range view {
+		if st.status.stateOf(s.ID) == activityPending {
+			pending = append(pending, s)
+		} else {
+			rest = append(rest, s)
+		}
+	}
+	if len(pending) == 0 {
+		return view
+	}
+	return append(pending, rest...)
 }
 
 // rowClick 左栏会话行点击件 get-or-create（按行序缓存，同 branchClick 规则）。
@@ -363,7 +401,11 @@ func (st *historyState) dispatch(u *UI, gtx layout.Context) {
 	}
 	for i := 0; i < len(st.view) && i < len(st.rows); i++ {
 		if st.rows[i].Clicked(gtx) {
-			postCommand(u, uiCmdSwitch, string(st.view[i].ID))
+			id := st.view[i].ID
+			if st.activityState(id) == activityUnread {
+				u.markViewed(id) // 点中待查看会话：立即清本地待查看标记
+			}
+			postCommand(u, uiCmdSwitch, string(id))
 			return
 		}
 	}

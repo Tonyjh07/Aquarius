@@ -112,12 +112,13 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 
 	// logo 圆钮（**最后画**，D54）：p=0 时盖住胶囊/右钮 → 像素与 layoutCollapsed 的球
 	// 一致（收尾切收起态无缝）；p=1 三段不重叠、顺序无副作用。悬停 tips、拖动移窗、单击互切。
+	shape := u.drawBallHalo(gtx, logo) // 三态光环围绕 logo 球，展开态照常显示
 	drawLogo(gtx, logo)
 	gst := clip.Rect(logo).Push(gtx.Ops)
 	u.logoDrag.Add(gtx.Ops)
 	u.logoRight.add(gtx.Ops, logo) // D72：右键热区 = logo 钮矩形
 	gst.Pop()
-	u.record(logo.Add(image.Pt(0, absY)), rowH/2, tok().brandColor, clipRect)
+	u.record(shape.Add(image.Pt(0, absY)), shape.Dx()/2, tok().brandColor, clipRect)
 
 	// 悬浮 tips（§15.1 启动提示 / §15.2 发送·停止键）：独立底板元素随位图。
 	// 显隐 = 事件态 × 光标直采（D53）：分层窗按像素 alpha 命中，光标移到透明像素/

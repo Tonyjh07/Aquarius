@@ -51,6 +51,11 @@ var expectEqualFns = map[string]bool{"Equal": true}
 // 只许三类理由（plan I6 第 2 类）：用户数据、模型输出、写入磁盘的内容。匹配规则同 cjkAllowed：
 // 整串相等或以片段为前缀——写短片段要小心，一条 "会话" 会放过 "会话树"。
 var testDataLiterals = map[string][]string{
+	// 确认归属测试：prompt 是调用方/模型传入的确认文本（被测对象本身），「普通输入」是用户输入；
+	// 断言这些串原样回显、不被当前会话抢走，与界面文案表无关（换界面语言也不变）。
+	"internal/adapter/uigui/confirm_owner_test.go": {
+		"确认 A？", "确认 B？", "清屏前 A？", "后台 B？", "收轮 A？", "会话内确认？", "普通输入",
+	},
 	// D346 面板：这些中文都是**被测对象**——插件声明的视图标题、记忆点标题、用户输入
 	// 与面板正文。内核文案走 i18n 表，这一批不随界面语言变（换语言也还是这几串）。
 	"internal/boot/pluginview_test.go":          {"帧内容", "记忆树"},

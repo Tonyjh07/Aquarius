@@ -189,6 +189,12 @@ var zhGuiChatTexts = map[string]string{
 	"ui.history.new_session": "新会话",
 	"ui.history.row_meta":    "{time} · {n} 条",
 
+	// 会话三态（history_left.go / halo.go）
+	"ui.activity.pending":      "待确认",
+	"ui.activity.running":      "运行中",
+	"ui.activity.unread":       "新",
+	"ui.history.pending_badge": "待确认 {n}",
+
 	// 回收站视图（TRASHUI）
 	"ui.history.trash":           "回收站",
 	"ui.history.trash_back":      "返回",

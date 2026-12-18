@@ -58,6 +58,8 @@ type platformAPI interface {
 
 	// —— 系统外观 ——
 	DarkMode() bool
+	// ReduceMotion 系统是否要求减少动效（Windows = 客户端区域动画关闭；其余平台保守 false）。
+	ReduceMotion() bool
 	SystemFontCandidates() []string
 	// SymbolFontCandidates 符号回退面（可空）：正文 CJK 字体普遍不含折叠三角
 	// （U+25B8 / U+25BE）这类几何符号，缺字会渲染成方框。给定路径按序追加到字体
