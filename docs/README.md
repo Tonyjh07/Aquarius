@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-18 @ 159c4e8 -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -53,6 +53,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | [roadmap.md](roadmap.md) | 已经完成了什么、对应哪条决策 | 进度档案，只记过去；计划不在本文 |
 | [plan.md](plan.md) | 还没做的事、顺序与节奏 | 未来工作的唯一处；**工作稿，随时重排，别的文档不按节号引用 plan.md**。阶段完成即从本文删除（[roadmap.md](roadmap.md) 留一行结论），本文只留没做的事。2.0 的批次、逐批验收与冻结范围在本文，2.0 的设计在 [aquarius-next-stage.md](aquarius-next-stage.md)。**批次与验收冲突时以本文为准** |
 | [overview.md](overview.md) | 定位、统一语言、限界上下文、依赖方向、目录与端口矩阵 | **定位与术语的唯一处**；一页速览 |
+| [model-surface.md](model-surface.md) | 进入模型上下文的内置英文文案：范围、旁表约定、生成与防漂移门禁 | 披露规则与维护流程的唯一处；逐条清单见 [model-surface/texts.md](model-surface/texts.md)（生成），译文与说明见 [model-surface/annotations.zh.yaml](model-surface/annotations.zh.yaml) |
 | [development.md](development.md) | 门禁、测试手段、工程准则与边界、How-to | 开发流程的唯一处 |
 | [design/relation-map-design.md](design/relation-map-design.md) | 会话树关系图的形态规格（通道分配、行为契约） | uigui 实现规格；可被测试断言的部分以本文为准 |
 | [design/gui-design.md](design/gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
