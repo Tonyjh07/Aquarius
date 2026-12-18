@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -182,7 +182,7 @@ Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源�
 
 - **`internal/port`**：内核内部的缝，可随内核自由重构；
 - **`pluginapi/v1`**（D29 后移出 M4，见 [plan.md](plan.md) 的 Tier-1 条目）：对外严格 semver，只增不改，breaking 走 v2；
-- **Tier-3 无独立 ABI**（D357，规格见 [dynamic-plugin-design.md](dynamic-plugin-design.md)）：
+- **Tier-3 无独立 ABI**（D357，规格见 [dynamic-plugin-design.md](design/dynamic-plugin-design.md)）：
   Tier-1 编译期插件与 Tier-3 动态插件共用同一份 `pluginapi/v1`，只增不改。
 
 两者互不引用类型，由 `adapter/plugingo`、`adapter/mcpgate` 与 `adapter/yaeplug` 做防腐转换——

@@ -1,4 +1,4 @@
-// Package uigui Gio 悬浮球 GUI 前端（D43，壳内规格见 docs/gui-design.md §15，M5）：与 repl/tui 同权实现
+// Package uigui Gio 悬浮球 GUI 前端（D43，壳内规格见 docs/design/gui-design.md §15，M5）：与 repl/tui 同权实现
 // uiFrontend 六面（port.Presenter + Prompter + Confirmer + Say/Prompt/SetInterrupt/
 // Close），装配根按 ui.kind=gui 换壳——薄壳零业务逻辑，D28 输出器装饰器自动继承。
 //
@@ -626,7 +626,7 @@ type UI struct {
 	pillAlpha float64
 
 	// 形状与全帧合成：本帧可见元素的矩形清单，连同当帧 Metric 与窗口尺寸一起供离屏渲染
-	// 与命中测试复用（D44/D62，坐标规则见 docs/gui-design.md §15.1、§15.3）。
+	// 与命中测试复用（D44/D62，坐标规则见 docs/design/gui-design.md §15.1、§15.3）。
 	shapes      []drawShape // 本帧可见元素矩形（窗口系、物理 px；layout 坐标即物理）
 	frameMetric unit.Metric // 当前帧 Metric（headless 同源渲染用）
 	frameSize   image.Point // 当前帧窗口尺寸（物理 px）

@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-17 @ 1068a8c -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -8,14 +8,14 @@
 >
 > **只收代码里读不出来的那部分**：不变量、跨层规则、为什么这样定（与被否决的理由）、能据以行动的
 > 数字。不进本文的四类——签名与字段（`go doc` 与包注释同源）、参数边界（`Spec()` 与 schema）、
-> 配置项（[configuration.md](configuration.md)）、界面与命令的用法（[gui-design.md](gui-design.md)、
+> 配置项（[configuration.md](configuration.md)）、界面与命令的用法（[gui-design.md](design/gui-design.md)、
 > [usage.md](usage.md)）。各写一遍的两份事实只会漂移，而漂移的表现是「文档说能、代码说不能」。
 >
 > **节号沿用拆分前的总设计文档**（2026-10-29 拆篇，正文未改）：全仓注释里的 `§4`–`§7`、`§9`、
 > `§10` 都指本文同名小节。其余节号各有归属：`§1`–`§3` 见 [overview.md](overview.md)，
 > `§8` 见 [storage.md](storage.md) 与 [configuration.md](configuration.md)，`§11` 见
 > [development.md](development.md)，`§12` 见 [roadmap.md](roadmap.md)，`§14` 见 [plan.md](plan.md)，
-> `§15` 见 [gui-design.md](gui-design.md)。
+> `§15` 见 [gui-design.md](design/gui-design.md)。
 
 ---
 
@@ -164,7 +164,7 @@
   会话内的其他变更（新消息、压缩）照常即时写入磁盘，那一刻会把已改的一并写入；放弃时若发生过
   这种写盘，回滚结果要再写一次（否则盘上留着、下次打开复活）。`/reparent --undo` 在会话内同样只改内存。装配条数在**退出时**统一比对一次
   （变少确认、变多只提示），拖动过程不弹窗。会话开关、光晕与拖动中的虚线只属于 UI 呈现
-  （[relation-map-design.md](relation-map-design.md) §5.6），内核只认「会话中 / 不在会话中」。
+  （[relation-map-design.md](design/relation-map-design.md) §5.6），内核只认「会话中 / 不在会话中」。
 - **思考过程入树 + 回传开关**（D42）：assistant 节点的思维链以 `PartThinking` 分片承载（每轮
   生成的流内分片合并为至多一段、置于该段正文之前；D95 Turn 粒度下一节点可含多段——每段
   属于其生成轮；取消/出错终态的已生成思考随节点一同入树）；节点形态校验限定
@@ -234,7 +234,7 @@
   单附件简写；摄取逐个完成，**允许部分成功**（失败项进 `Note`，全失败才报错）。
   单条消息 ≤ 8 个附件；图片单文件 ≤ 20MB（与 `file_read` 同一套规则）。
 - **图片入口**（D187）：GUI 的三种进法（`Ctrl+V` 收剪贴板位图、拖拽、文件框多选）都归
-  [gui-design.md](gui-design.md)；内核这一侧的契约只有一条——已入库的字节以 `Attachment{Blob}` 暂存，
+  [gui-design.md](design/gui-design.md)；内核这一侧的契约只有一条——已入库的字节以 `Attachment{Blob}` 暂存，
   **不再从文件系统读第二遍**。
 - **编辑消息可增删附件**（D188）：`/edit` 的 `--attach` / `--drop` / `--drop-all` 走同一条
   摄取管线；删掉的附件只从新节点移除，附件库字节按引用集合 GC。
@@ -984,7 +984,7 @@ Open WebUI 与 ChatGPT 同为树形，共用一套节点/边读取和同一份�
 `/import [--all | --pick <序号>]… [--filter <正则>] [--no-files] <文件>`（容器格式不带
 `--all`/`--pick` 只列清单；`--filter` 按标题/源 ID 正则过滤清单，**保留原清单序号**；
 `--no-files` 跳过附件入库）。**界面出口、保存框的档位选择与批量勾选见**
-[gui-design.md](gui-design.md)（左栏两颗钮、`nFilterIndex` 取档、勾选面板）——那一面只拿路径与序号，
+[gui-design.md](design/gui-design.md)（左栏两颗钮、`nFilterIndex` 取档、勾选面板）——那一面只拿路径与序号，
 壳内不解析容器（铁律 5），投的是同一条命令。
 
 几处按代码写死的规则：
@@ -1049,7 +1049,7 @@ Open WebUI 与 ChatGPT 同为树形，共用一套节点/边读取和同一份�
   会话，与 `/list --tag` 同一交集口径。命中行 = 会话 ID · 标题 · 节点 ID · 角色预览（复用
   分支列表的节点预览），跳转走 `/switch <会话ID>`；命中上限 100 行，超出截断并记数；单个
   会话载入失败只计数继续，不中断。GUI 侧配套左栏与导入勾选面板的客户端过滤框与
-  `/import --filter`（见 [gui-design.md](gui-design.md)）。
+  `/import --filter`（见 [gui-design.md](design/gui-design.md)）。
 
 ### 5.17 `character.go` —— 角色卡目录端口（只读导入，D243/D247）
 
@@ -1188,7 +1188,7 @@ source.charx   仅 .charx 来源：原压缩包整份留档
 **命令面**：五个子命令（`list` / `show` / `import` / `start` / `remove`），语法与用户面用法见
 [usage.md](usage.md)。导入与删除是**用户面动作**：`port.CharacterCatalog` 保持只读两方法，
 `app.CharacterAdmin` 由消费方定义、装配根实现到 `characterfs`（范式同 `app.SkillAdmin`）；
-**不提供模型可调用的角色卡工具**。设置窗「角色」页见 [gui-design.md](gui-design.md)；
+**不提供模型可调用的角色卡工具**。设置窗「角色」页见 [gui-design.md](design/gui-design.md)；
 本版不做卡编辑器、不做头像裁剪、不做主题包。
 
 **上限与安全**（外部文件一律不可信）：
@@ -1503,11 +1503,11 @@ this build`），后者照实回传。将来加一条 `session/resume` 与句柄
 收尾路径上调时不该被一个已取消的 ctx 拦住。
 
 三个位置（输入框 / 待发送 / 引导）可互相转换，靠的就是 `SetDelivery` 与 `Take` 这两个方法；
-键位与待发条的形态见 [gui-design.md](gui-design.md)。
+键位与待发条的形态见 [gui-design.md](design/gui-design.md)。
 
 **边界**：清单只收**纯文本**——带附件、语音、命令一律不进清单（照旧走输入通道，在本轮之后执行）；
 确认态、提问态下打字仍只是应答（§15.2）；`repl` 是阻塞式读输入，没有这个位置，不入伙。键位与
-待发条的形态不在本文：字段见 [configuration.md](configuration.md)，形态见 [gui-design.md](gui-design.md)。
+待发条的形态不在本文：字段见 [configuration.md](configuration.md)，形态见 [gui-design.md](design/gui-design.md)。
 
 **上限**：单条 8000 字符、清单 8 条。满了 `Add` 报错，前端提示「待发已满 8 条，先撤销一条」——
 不静默丢弃。
@@ -1635,7 +1635,7 @@ type DraftStore interface {
 - **实现方须线程安全**：界面在自己的事件循环里调，退出路径上也在同一处调。
 
 落盘时机与目录形态不在本文：时机（停手一版、发送即清、编辑态不算草稿）见
-[gui-design.md](gui-design.md)，目录与清理见 [storage.md](storage.md)。
+[gui-design.md](design/gui-design.md)，目录与清理见 [storage.md](storage.md)。
 
 ### 5.23 `release.go` —— 版本清单端口（UPDATE）
 
@@ -1731,8 +1731,8 @@ type Computer interface {
 
 Tier-1 的作者面（接口语义、Host 能力、界面词汇、生命周期义务、打包分发）见
 [plugin-guide.md](plugin-guide.md)（D327）；内核侧接入（防腐转换、装配与接管、构建期注入）
-见 [plugin-design.md](plugin-design.md)。Tier-3 的装载、信任边界与启停规格见
-[dynamic-plugin-design.md](dynamic-plugin-design.md)（D357，取代 D344 的 wasm 路线）。
+见 [plugin-design.md](design/plugin-design.md)。Tier-3 的装载、信任边界与启停规格见
+[dynamic-plugin-design.md](design/dynamic-plugin-design.md)（D357，取代 D344 的 wasm 路线）。
 本节保留三级模型的形状结论，规格细节不在别处重复。
 
 ### 6.3 MCP ⇄ Aquarius 映射（mcpgate 职责）
@@ -2236,7 +2236,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
   声音」（与 D179 的既有报因同一个 key）。这是 VAD 最实在的收益——开着麦半小时也不会白烧转写费。
 - **关掉分段就退回整段**：`audio.vad.enabled=false` 时一次录音只有一个分片，行为与 D179 一致。
 - **转写结果不直接发送**：GUI 回填输入框（点发送才算数——识别有误差，直接发送等于替用户按回车），
-  见 [gui-design.md](gui-design.md)；`/mic`（repl/tui）无输入框可回填，走「录 → 转写 → 作为一条
+  见 [gui-design.md](design/gui-design.md)；`/mic`（repl/tui）无输入框可回填，走「录 → 转写 → 作为一条
   用户输入提交」，并在转写区标注来源。多段时回填的文本按段序用换行拼接，用户改完再发。
 - **采集串行**：同一时刻只允许一个录音，重复触发提示「正在录音」而不是开第二路。
 - **非 Windows**：采集器报不支持（`ErrCaptureUnsupported` 同族），命令与按钮照常存在但明确告知。
@@ -2293,7 +2293,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 字母序会打乱这个顺序。候选多于一屏（8 行）时**窗口跟着高亮走**：Tab 轮换到第 9 项就翻下一页，
 滚轮可以临时拨开窗口看别处（此时不追高亮，改选或改字即恢复跟随）；底部的提示行报「当前第几
 条 / 共几条」而不报剩余条数——窗口会翻页，只说剩余会自相矛盾。键位、候选行的形态与点击行为
-见 [gui-design.md](gui-design.md)。
+见 [gui-design.md](design/gui-design.md)。
 
 **模型名参数**（D383）：`Kind = model` 的位置从 `port.ModelCandidateSource` 取候选——一份按
 provider 分组的只读清单，`Local` 给配置里已启用的声明模型与降级链上的名字（离线即有），
@@ -2344,7 +2344,7 @@ provider 分组的只读清单，`Local` 给配置里已启用的声明模型与
   e2e/管道输出与 TUI 信息一致。
 
 ### 7.5 会话树只读视图（D80，前置 A；**D112 扩展整树快照**）
-UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界面（S3 relation-map）就得知道**树事实**（某节点的同级集合与
+UI 要画分叉按钮（[gui-design.md](design/gui-design.md) §15.3）与会话树界面（S3 relation-map）就得知道**树事实**（某节点的同级集合与
 自身下标），但 Presenter 只发渲染事件、不给树；UI 又跑在独立 goroutine，直读
 `Session.Current()` 会与装配根的树变更并发（`-race` 必红），铁律 5 亦不许 UI 直连 store。
 - **端口**：`port.TreeView` —— `Branches(id) (BranchInfo, bool)` 与 `Tail(id)
@@ -2365,7 +2365,7 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
   不是发布次数**：内容没变就沿用旧号（发布 ≠ 变更），消费方据此判断「要不要重排」——任何
   「挑几个便宜字段当签名」的做法都会漏（改父不动数量、不动 Head、不动末节点）。`Level`/
   `Depth`/`InPath`/扇区/坐标/配色**不入端口**，由 UI 侧派生。**状态规格见
-  [docs/relation-map-design.md](relation-map-design.md)**（D112 的方向级描述由 D120 细化：
+  [docs/design/relation-map-design.md](design/relation-map-design.md)**（D112 的方向级描述由 D120 细化：
   结构根/锚点拆分、类别=形状、层号=深度色带、版本链走线型）。
 - **会话列表（D120⑥，S3 左栏数据面）**：另立只读端口 `port.SessionLister{List() []SessionSummary}`
   （`ID/Title/UpdatedAt/Messages/Current`；数据源 = 已有 `ConversationStore.List`；D80/D103 同款
@@ -2439,7 +2439,7 @@ UI 要画分叉按钮（[gui-design.md](gui-design.md) §15.3）与会话树界�
 
 ### 7.6 会话展示事实快照（D82，前置 B）
 
-GUI 的 logo tooltip（[gui-design.md](gui-design.md) §15.1）要读**会话事实**（标题、上下文占用、用量），与树事实
+GUI 的 logo tooltip（[gui-design.md](design/gui-design.md) §15.1）要读**会话事实**（标题、上下文占用、用量），与树事实
 同病：Presenter 只发渲染事件、`Agent.UsageReport` 又需全量装配后计数（只能在会话
 goroutine 跑），UI 事件循环直取既竞态又拖帧。
 
@@ -2448,12 +2448,12 @@ goroutine 跑），UI 事件循环直取既竞态又拖帧。
   命令回传，故不引入具名 ID 类型耦合）。
 - **实现**：`*app.Session` 在与树快照**同一组发布点**（构造完成 + 每次 `Handle` 返回前）
   重建并经 `atomic.Pointer` 发布不可变快照，新增 `Facts()` 无锁读口（UI 事件循环
-  goroutine 直调，[gui-design.md](gui-design.md) §15.5 同一套规则）。
+  goroutine 直调，[gui-design.md](design/gui-design.md) §15.5 同一套规则）。
 - **重算与门控**：重算复用 `Agent.UsageReport`（一次装配 + 三级计数链 D26，与 `/usage`
   同源同值）；经**签名门控**（标题/会话 ID/Head/路径长/Path 实测用量和，任一变更才重算）
   ——命令类输入（`/help` 等）零装配零计数空转。计数失败保留旧快照、下次 `Handle` 自愈
   重试（est ③「计数失败不阻断对话」同款规则）。
-- **消费面**：只经 GUI 的 `Options.Status` 回调组合取用（[gui-design.md](gui-design.md) §15.1），不给变更入口；值是
+- **消费面**：只经 GUI 的 `Options.Status` 回调组合取用（[gui-design.md](design/gui-design.md) §15.1），不给变更入口；值是
   发布点时点值——Turn 进行中读到的是上一轮结束值（生成中的实时占用本就未定）。
 
 ### 7.7 宏替换（D247/D252）

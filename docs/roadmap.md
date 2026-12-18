@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-18 @ a11069e -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -25,7 +25,7 @@
 | M3 任务与多模态 | JobManager + job_* + term_exec、blobfs、Ingestor（文本/文件/剪贴板，程序化入口）、输出器 notify | `term_exec`/`job_start` 经 ToolRunner 确认流程跑通；job 后台跑 + `/jobs` 日志可查；文件/剪贴板输入 → 附件入库 → 装配内联字节端到端；notify 在提交时触发 | 已完成 |
 | M4 MCP 与 TUI | mcpgate（stdio + streamable HTTP 双传输）+ grant + `/plugin`、`/model`、TUI MVP（bubbletea + glamour 轻 markdown；repl 保留为测试/e2e 后端）、装饰器链（重试/硬保底截断/审计） | stdio 与 streamable HTTP **各接一个现成 MCP server** 完整流程可用（发现 → 授权 → 调用 → 结果回填）；崩溃重启与授权拒绝行为符合契约；TUI 完成一轮对话 + 工具 Confirm；重试/截断/审计在装配根生效 | 已完成 |
 | M5 GUI 前端 | Gio 悬浮球 GUI：单组件悬浮球（logo 即球）→ 展开输入栏 → 转写浮层；流式 + 思考暗块定稿折叠 + 工具折叠 chip + 完整 markdown；Confirm 确认态、命令补全、附件选择框、停止键 / 排队输入；托盘常驻 + 右键/托盘菜单 + 全局快捷键（默认 Alt+A）+ 拖拽位置记忆；主题 = 品牌色 `#00AEEF` + 深/浅两版跟随系统；窗口管理：设置/会话历史/欢迎三窗 = 独立常规 OS 窗口 | 悬浮球展开输入栏完成一轮对话（流式 + 思考折叠 + markdown + 工具 chip + 状态行）；停止键取消本轮、排队输入、Confirm 拦截工具、命令补全含 `/mcp:*`；附件按钮 → 文件选择 → 入树内联展示；菜单切会话/主题/退出；托盘/右键可开三窗；设置窗改核心档写回 config 并热生效，密钥只写不回显；`go build ./cmd/aquarius` 仍单二进制（无 cgo）、全门禁通过、repl/tui 回归不受影响 | 已完成（S1–S2b、S4–S5、S4a–S4d、S6、S7、S7c 均在其后陆续完成） |
-| M6 底座与跨平台 | **执行序**：① 配置底座破坏性改造（profile 目录化 + provider 列表化 + fallback）→ ② GUI 跨平台抽象层（平台接口 + `uigui` 去平台化 + 非 Windows 降级实现）→ ③ 对话树 UI（relation-map，形态规格见 [relation-map-design.md](relation-map-design.md)：整树快照 + 左栏会话 + 关系图自绘 + 内核删除任意会话/改名补洞） | 三门禁全绿；① 旧 config 报清晰提示、profile 切换重启生效且数据隔离；② `GOOS=linux go build ./...` 通过、非 Windows Gio 常规窗可交互（降级非桩）、Windows 行为零回归；③ relation-map 正确呈现树/版本链（层号色带、形状=Role、主干可辨，公理集自检清单逐条过）、左栏切会话、点节点 `/goto`、任意会话删除与改名可用 | 已完成 |
+| M6 底座与跨平台 | **执行序**：① 配置底座破坏性改造（profile 目录化 + provider 列表化 + fallback）→ ② GUI 跨平台抽象层（平台接口 + `uigui` 去平台化 + 非 Windows 降级实现）→ ③ 对话树 UI（relation-map，形态规格见 [relation-map-design.md](design/relation-map-design.md)：整树快照 + 左栏会话 + 关系图自绘 + 内核删除任意会话/改名补洞） | 三门禁全绿；① 旧 config 报清晰提示、profile 切换重启生效且数据隔离；② `GOOS=linux go build ./...` 通过、非 Windows Gio 常规窗可交互（降级非桩）、Windows 行为零回归；③ relation-map 正确呈现树/版本链（层号色带、形状=Role、主干可辨，公理集自检清单逐条过）、左栏切会话、点节点 `/goto`、任意会话删除与改名可用 | 已完成 |
 | M11 屏幕捕获与语音 | `port.Capture` + `screencap`（`PrintWindow`/`BitBlt`）；`window_list` / `screen_capture` 内置工具；`port.Transcriber`/`Synthesizer` 实现 + `micwin` 采集 + `audioplay` 播放；`/mic` 命令与 GUI 语音槽；设置窗「语音」页（含风格控制与试听） | 模型能列窗口、抓全屏、抓**被遮挡窗口**并正确描述画面；语音键说话 → 转写回填输入框 → 发送；`output.tts` 开启后回答自动播报，风格指令与标签实际改变音色表现；非 Windows 明示不支持；全门禁通过 | 已完成（S12/S8/S8b） |
 
 **版本基线**：`v1.6.0` 已于 2026-12-15 发版（tag `v1.6.0`，子模块 tag `pluginapi/v1.6.0`
@@ -202,7 +202,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
   presenter 事件、`Say` 通知和挂起确认接入控制台，`send` / `goal` / `agent` 复用会话命令解析，
   `stop` 走优雅退出。Windows 控制台按输出代码页转码（GBK / Windows1252 等），非控制台保持
   UTF-8。实测覆盖状态、会话、事件、投递、`watch`、无实例报因与 `stop` 清理 socket。
-- **v1.7（进行中）· MA3a**：工作台设计稿。定稿 Web 全量（桌面三栏、移动单栏、右栏六面板、会话级设置、单会话退回）与 Gio 最小（会话历史窗三态、悬浮球光环），三态只作视图态；规格见 [workbench-design.md](workbench-design.md)。
+- **v1.7（进行中）· MA3a**：工作台设计稿。定稿 Web 全量（桌面三栏、移动单栏、右栏六面板、会话级设置、单会话退回）与 Gio 最小（会话历史窗三态、悬浮球光环），三态只作视图态；规格见 [workbench-design.md](design/workbench-design.md)。
 
 ---
 
@@ -241,7 +241,7 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
 | S1c | 消息内容跨行（跨块）选择 | 已完成（D91；后续增量 D101 Shift 扩选 / D102 贴边滚动） |
 | S2 | 消息气泡右键（编辑/重生成/复制/引用/查看原文） | 已完成（D92–D100） |
 | S2b | 输入行体验：命令补全 + 附件按钮 + 文档转文本 + 展开 | 已完成（S2b-1 D103 / S2b-2 D104 / S2b-3 D105·Q17 / S2b-4 D106） |
-| S3 | 会话管理界面：relation-map | 已完成（D112 数据面 + D120 形态规格 + D121/D122/D124/D128 物理与交互；规格见 [relation-map-design.md](relation-map-design.md)） |
+| S3 | 会话管理界面：relation-map | 已完成（D112 数据面 + D120 形态规格 + D121/D122/D124/D128 物理与交互；规格见 [relation-map-design.md](design/relation-map-design.md)） |
 | S4 | 配置底座：全量设置窗 + 配置文件化 | 已完成（D110①② + D141③ 欢迎窗 + D210/D263 修订） |
 | S4a | 大文件拆分重构 | 已完成（8 个 refactor commit；2026-10-22 按需补齐测试文件拆分） |
 | S4b | GUI 跨平台抽象层 | 已完成（D111 + D119 非 Windows 门禁规则） |

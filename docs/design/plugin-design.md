@@ -1,15 +1,15 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-11-30 @ 96fd626 -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
-> 步骤在 [plugin-guide.md](plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
+> 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
 >
 > 本文管插件在内核侧的实现：类型边界与防腐、装配与接管、界面事件在宿主侧的落地、
 > 构建器里插件怎么被链进来。末尾是验收与决策索引。
 >
-> 三级模型的总形状在 [contracts.md](contracts.md) §6.2；Tier-3 的规格见
+> 三级模型的总形状在 [contracts.md](../contracts.md) §6.2；Tier-3 的规格见
 > [dynamic-plugin-design.md](dynamic-plugin-design.md)。决策动机与否决见
-> [decisions.md](decisions.md) 的 D327。
+> [decisions.md](../decisions.md) 的 D327。
 
 ## 1. v1 与内核类型的边界
 
@@ -84,7 +84,7 @@ v1 最重要的资产是一层语义等价、字段冻结的稳定词汇。`inte
 | 宿主通知 | `v1.NoticePoster`（Host 可选扩展） | 通知是「贴给宿主发」，插件不自开通知通道 |
 
 新增 v1 类型时先在表里补一行再写代码；port 类型新增字段时按本表逐点过（核对清单在
-[development.md](development.md)）。
+[development.md](../development.md)）。
 
 ## 2. 内核侧接入：记忆接管
 
@@ -121,7 +121,7 @@ Agent 只认一个入口 `port.MemorySource`（`Recall(ctx, 会话 ID, 预算)`�
 
 ## 3. 界面事件在宿主侧的落地
 
-作者面的词汇与行为在 [plugin-guide.md](plugin-guide.md) §6。宿主侧定下来的几条：
+作者面的词汇与行为在 [plugin-guide.md](../plugin-guide.md) §6。宿主侧定下来的几条：
 
 1. **入口只有一条命令**：`/plugin view <插件> [<面板ID>]`。省略 ID 而插件只有一个面板就
    直接打开，多个则列出来让人挑——猜一个打开，用户看到的是自己没要的那块。事件
@@ -207,7 +207,7 @@ needed」）；副本、go.sum、overlay.json 与可执行文件全部落在插�
    logger、secretbin、blobfs 包成 v1 Host）。
 2. 转换器逐字段手写；不反射、不 JSON round-trip（前者隐性耦合字段名，后者丢类型与
    性能）。每个转换函数配一个黄金往返测试。
-3. port 侧重构时的核对清单（进 [development.md](development.md)）：改了某个 port 类型字段
+3. port 侧重构时的核对清单（进 [development.md](../development.md)）：改了某个 port 类型字段
    → 按 §1.2 的映射点列表逐点过 → 有语义变化就补决策记录。
 
 落盘形状：
@@ -241,7 +241,7 @@ needed」）；副本、go.sum、overlay.json 与可执行文件全部落在插�
 
 ## 7. 决策索引
 
-本文规格的动机与否决立为 [decisions.md](decisions.md) 的 D327，要点：
+本文规格的动机与否决立为 [decisions.md](../decisions.md) 的 D327，要点：
 
 1. v1 类型独立重述，不暴露 `internal/port` 类型。
 2. Host 首发八项（Logger / Secrets / Blobs / DataDir / WorkDir / Locale / Confirm / Notify，

@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-17 @ 26cb5e7 -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -107,7 +107,7 @@ sudo apt-get install -y golang-go xorg-dev libx11-xcb-dev libxkbcommon-dev \
 - 工具缺省**共享 Windows 侧的 `GOMODCACHE`**（`-modcache` 可覆盖），避免在 WSL 内重下
   2GB 级依赖；`GOCACHE` 用 WSL 原生目录（构建缓存不跨系统复用）。
 - 门禁只覆盖编译 + vet，**不跑 Linux 下的 GUI/交互**（WSL 无 X 显示）；非 Windows 的功能
-  对等分级见 [gui-design.md](gui-design.md) §15.6 与 D111，平台层完成后按降级清单走查。
+  对等分级见 [gui-design.md](design/gui-design.md) §15.6 与 D111，平台层完成后按降级清单走查。
 - Windows 行为回归仍以本地门禁 + `AQUARIUS_GUI_SMOKE=1` 冒烟为准，不要用 Linux 门禁替代。
 
 ### 不带界面的构建（`nogui`）
@@ -182,7 +182,7 @@ pluginapi         对外稳定契约（独立 go.mod、只增不改；作者面 
 导出符号写注释；命名与 [overview.md](overview.md) 的统一语言一致（Revise/Carry/Fresh/Head/Part/Job）。
 
 **port 侧重构核对清单**（pluginapi 防腐，plugin-design.md §5）：改了某个 port 类型的
-字段 → 先开 [plugin-design.md](plugin-design.md) §1.2 的防腐映射点列表找到对位的 v1 类型 →
+字段 → 先开 [plugin-design.md](design/plugin-design.md) §1.2 的防腐映射点列表找到对位的 v1 类型 →
 逐点核对语义有没有变 → 有语义变化（不只是搬运）就补决策记录；新增 v1 类型先在映射点
 列表补行再写代码。
 

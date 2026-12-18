@@ -13,7 +13,7 @@
 // 本目录下的 go1_22_*.go 是 traefik/yaegi v0.16.3 的 stdlib 包文件（Apache-2.0），
 // 只改了 package 行，其余原样保留——它们由 yaegi extract 生成，手改会在下次同步时丢。
 // 加一个包：从 yaegi 同版本 stdlib 目录拷对应的 go1_22_<名字>.go，把 package 行改成
-// stdlibsub，然后同步 docs/dynamic-plugin-design.md 的清单（两边一起改，否则插件作者
+// stdlibsub，然后同步 docs/design/dynamic-plugin-design.md 的清单（两边一起改，否则插件作者
 // 看到的可用范围与实际装载能力对不上）。
 package stdlibsub
 

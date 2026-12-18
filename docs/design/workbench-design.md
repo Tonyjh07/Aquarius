@@ -1,14 +1,14 @@
 # 工作台设计规格（Web 全量 · Gio 最小）
-<!-- docs-sync: 2026-12-18 @ a11069e -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > MA3a 设计定稿：**Web 端做成完整工作台，Gio 端只补最小状态提示**。
 > 本文是 MA3b（Web 多会话工作台）与 MA3c（Gio 三态标示）的直接输入，
 > 界面形状按本文执行，不再另改布局方向。
 >
-> 边界依据：[aquarius-next-stage.md](aquarius-next-stage.md) §9.12「Web 只做用与看，不做管」与
+> 边界依据：[aquarius-next-stage.md](../aquarius-next-stage.md) §9.12「Web 只做用与看，不做管」与
 > 平台矩阵；当前代码基线：`internal/adapter/httplink/page.html`（内嵌单页 Web）与
 > `internal/adapter/uigui/history*.go`（Gio 会话历史次窗）。本文只定界面形态、状态语义与交互规则，
-> 传输协议与内核字段以 [contracts.md](contracts.md) 为准。
+> 传输协议与内核字段以 [contracts.md](../contracts.md) 为准。
 
 ---
 

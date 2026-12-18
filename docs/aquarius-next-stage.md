@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-18 @ a11069e -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -1447,7 +1447,7 @@ agent 知道」。
 
 `GET /` 返回随二进制分发的页面，消费同一套端点。**只有一份前端代码**，服务三个宿主：
 桌面浏览器、手机浏览器、Android 壳里的 WebView。已交付的界面形状与实现约束见
-[workbench-design.md](workbench-design.md)：当前继续使用内嵌单页，不引入 Node 构建链。
+[workbench-design.md](design/workbench-design.md)：当前继续使用内嵌单页，不引入 Node 构建链。
 
 技术栈：Vite 加 TypeScript 加 Lit，自建 token 层，标准件按需借 `@material/web`。三层各管一件事：
 

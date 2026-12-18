@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-18 @ a11069e -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -34,7 +34,7 @@
 | [plugin-guide.md](plugin-guide.md) | 写一个进程内 Go 插件：形态选型、最小骨架、清单、九个供给面、Host、界面贡献、生命周期、版本纪律、打包与分发、转成动态形态（`aqmigrate`）、能力边界 | **插件作者面的事实唯一处**（接口语义、能依赖什么、要守什么约定）；内核怎么接、类型怎么转换不在这里 |
 
 Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，换成动态形态」一节；装载、信任
-边界与扫描规则这些实现细节在 [dynamic-plugin-design.md](dynamic-plugin-design.md)，那是给改代码
+边界与扫描规则这些实现细节在 [dynamic-plugin-design.md](design/dynamic-plugin-design.md)，那是给改代码
 的人看的规格。
 
 ## 贡献者面
@@ -44,6 +44,8 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 `// 权限判定：风险档与路径档各管一列（D22）` 都可以；`// D22 两列分工` 不行）。这条由
 `internal/boot/comments_test.go` 守着：一段连续注释去掉编号后不足 12 个可见字符即判失败。
 
+各类实现规格放进 `design/` 子目录，文件名保持原样。
+
 | 文档 | 管什么 | 权威性 |
 |---|---|---|
 | [contracts.md](contracts.md) | **内核当前为真**的规格：领域模型、端口、插件宿主、应用层、权限与安全、取消与并发 | **内核事实的最终裁定**；与 decisions 同级 |
@@ -52,11 +54,11 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | [plan.md](plan.md) | 还没做的事、顺序与节奏 | 未来工作的唯一处；**工作稿，随时重排，别的文档不按节号引用 plan.md**。阶段完成即从本文删除（[roadmap.md](roadmap.md) 留一行结论），本文只留没做的事。2.0 的批次、逐批验收与冻结范围在本文，2.0 的设计在 [aquarius-next-stage.md](aquarius-next-stage.md)。**批次与验收冲突时以本文为准** |
 | [overview.md](overview.md) | 定位、统一语言、限界上下文、依赖方向、目录与端口矩阵 | **定位与术语的唯一处**；一页速览 |
 | [development.md](development.md) | 门禁、测试手段、工程准则与边界、How-to | 开发流程的唯一处 |
-| [relation-map-design.md](relation-map-design.md) | 会话树关系图的形态规格（通道分配、行为契约） | uigui 实现规格；可被测试断言的部分以本文为准 |
-| [gui-design.md](gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
-| [workbench-design.md](workbench-design.md) | 工作台形态规格：Web 全量（桌面三栏、移动单栏、右栏面板、会话级设置、单会话退回）与 Gio 最小（会话历史窗三态、悬浮球光环） | Web 与 Gio 工作台形态的唯一规格；MA3b / MA3c 的直接输入 |
-| [plugin-design.md](plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
-| [dynamic-plugin-design.md](dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
+| [design/relation-map-design.md](design/relation-map-design.md) | 会话树关系图的形态规格（通道分配、行为契约） | uigui 实现规格；可被测试断言的部分以本文为准 |
+| [design/gui-design.md](design/gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
+| [design/workbench-design.md](design/workbench-design.md) | 工作台形态规格：Web 全量（桌面三栏、移动单栏、右栏面板、会话级设置、单会话退回）与 Gio 最小（会话历史窗三态、悬浮球光环） | Web 与 Gio 工作台形态的唯一规格；MA3b / MA3c 的直接输入 |
+| [design/plugin-design.md](design/plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
+| [design/dynamic-plugin-design.md](design/dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
 | [aquarius-next-stage.md](aquarius-next-stage.md) | 2.0 的整体设计：信号总线、主动性、常驻目标、插件面、多 agent、预算感知、权限与安全、服务器/客户端拆分、运行环境与沙盒、连接器、控制台 | **规划与实现参考，不是权威**；2.0 完成后删除，结论沉进 contracts 与 decisions。排期不在本文，见 [plan.md](plan.md) |
 | [AGENTS.md](../AGENTS.md) | 硬性规则、文档纪律、常用命令、提交要求、本机环境该记什么 | **规则的唯一处**（development.md 是汇编，冲突以本文为准） |
 | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方组件的版本与许可证 | 再分发合规依据 |
@@ -73,7 +75,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
   与 contracts 同级但只管那一个适配器。
 - **插件作者面 vs 插件内核侧**：插件怎么写、接口是什么语义、能依赖什么，在
   [plugin-guide.md](plugin-guide.md)；宿主怎么把插件接进来（防腐映射、装配顺序、构建期注入、
-  验收）在 [plugin-design.md](plugin-design.md)。作者面不复述内核做法，内核侧不复述接口语义。
+  验收）在 [plugin-design.md](design/plugin-design.md)。作者面不复述内核做法，内核侧不复述接口语义。
 - **契约 vs 决策**：contracts 回答「现在什么是真的」，decisions 回答「为什么这么定、否决了什么」。
   contracts 不写演化史；decisions 不重复规格结论。
 - **档案 vs 规划**：做过的进 roadmap，没做的进 plan，两者不混写。
@@ -95,7 +97,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | `§11` | [development.md](development.md)（测试策略与门禁） |
 | `§12` | [roadmap.md](roadmap.md)（里程碑与验收标准） |
 | `§14` | [plan.md](plan.md)（等触发的 backlog，其中「暂缓清单」一节） |
-| `§15` | [gui-design.md](gui-design.md)（GUI 形态规格） |
+| `§15` | [gui-design.md](design/gui-design.md)（GUI 形态规格） |
 
 `D<n>` 编号不在此表内，唯一索引见 [decisions.md](decisions.md)。
 
@@ -120,11 +122,11 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 
 | 存档 | 原用途 | 被谁取代 |
 |---|---|---|
-| [archive/relation-map-physics-design.md](archive/relation-map-physics-design.md) | 关系图「全程物理动画」的力积分设计稿（边弹簧 + 阻尼 + 树锚的推导与实测） | 生产物理改采源算法（D128）；形态与现状见 [relation-map-design.md](relation-map-design.md) §5.4 |
+| [archive/relation-map-physics-design.md](archive/relation-map-physics-design.md) | 关系图「全程物理动画」的力积分设计稿（边弹簧 + 阻尼 + 树锚的推导与实测） | 生产物理改采源算法（D128）；形态与现状见 [relation-map-design.md](design/relation-map-design.md) §5.4 |
 | [archive/decisions-full.md](archive/decisions-full.md) | 压缩前的决策记录全文：实现细节、当时的推演与自问自答式的否决项 | 正文压缩后 [decisions.md](decisions.md) 只留一行结论与够格展开的决策；编号与结论仍以 decisions.md 为准 |
 | [archive/plan-v0.5.0.md](archive/plan-v0.5.0.md) | v0.5.0 三条主线、STC 审阅、发版排期与测试并行的工作稿全文（含验收与风险） | 完成记录见 [roadmap.md](roadmap.md) 的 v0.5.0 行；[plan.md](plan.md) 清理后只留还没做的事 |
 | [archive/review.md](archive/review.md) | v0.5.0 收尾批的文档 STC 逐篇审阅报告（改法、逐篇计数与保留清单） | 审阅已完成；当下的例外与术语以 [stc/terms.aquarius.yaml](stc/terms.aquarius.yaml) 为准 |
-| [archive/relation-map-d127-record.md](archive/relation-map-d127-record.md) | 关系图 D127 横树改造的完成记录（改动面与推进序） | 改造已完成；形态与现状见 [relation-map-design.md](relation-map-design.md)，演进见 §5.4 与 decisions |
+| [archive/relation-map-d127-record.md](archive/relation-map-d127-record.md) | 关系图 D127 横树改造的完成记录（改动面与推进序） | 改造已完成；形态与现状见 [relation-map-design.md](design/relation-map-design.md)，演进见 §5.4 与 decisions |
 
 ## 维护
 

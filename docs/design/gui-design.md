@@ -1,9 +1,9 @@
 # GUI 设计规格（`internal/adapter/uigui`）
-<!-- docs-sync: 2026-12-16 @ cf965bb -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > `ui.kind=gui` 那一层壳的实现规格：悬浮球形态、输入栏与转写浮层、主题令牌、多窗宿主、
 > 响应式缩放、气泡菜单。**内核设计不在这里**——领域、端口、应用层与存储见
-> [contracts.md](contracts.md)，关系图那一窗的形态另见 [relation-map-design.md](relation-map-design.md)。
+> [contracts.md](../contracts.md)，关系图那一窗的形态另见 [relation-map-design.md](relation-map-design.md)。
 >
 > GUI = **换壳不换核**：Gio 实现同一套 `uiFrontend`（`port.Presenter + Prompter + Confirmer` +
 > Say/Prompt/SetInterrupt/Close，装配面见 `internal/boot`），`ui.kind=gui` 接入装配 switch；
@@ -117,7 +117,7 @@
   【D114】原 `SW_HIDE` 机制作废：WT 作默认终端时 `GetConsoleWindow` 返回的是 conhost
   **不可见伪窗**（实测 visible=false），对其隐藏视觉上是 no-op——可见终端是 WT 窗口，
   句柄不可达。挂载 ≥2（shell 同挂载 = 终端启动）不动，**日志照常**（D288 起按文件门槛
-  整份回显到这块终端，见 [contracts.md](contracts.md) §7.9）——编译期
+  整份回显到这块终端，见 [contracts.md](../contracts.md) §7.9）——编译期
   `-H=windowsgui` 会连终端启动的日志载体一并取消，被否决。`repl`/`tui` 前端在 kind 判定后
   **恢复控制台**（`AttachConsole(parent)` → 失败 `AllocConsole` 兜底，重挂标准流——双击启动
   已脱离、父进程无控制台可挂回，实测恒败）；GUI 进入事件循环后保持脱离至退出。双击启动的

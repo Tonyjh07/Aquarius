@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-12-12 @ 1561832 -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -23,7 +23,7 @@
 | **动态插件（Tier-3）** | 放进插件目录的 Go 源码，运行期解释装载 | 与本文同权（同一份 pluginapi/v1） | 要全量供给面、又不愿意让用户换二进制；形态实验性，见 §10.4 |
 
 判断顺序建议：能用 MCP 就用 MCP（生态成熟、不用碰 Go、装完即用）；要全量供给面又要
-免安装，看动态插件（Tier-3，[dynamic-plugin-design.md](dynamic-plugin-design.md)）；要随版本分发
+免安装，看动态插件（Tier-3，[dynamic-plugin-design.md](design/dynamic-plugin-design.md)）；要随版本分发
 或性能敏感，才写本文这种编译期插件。已经写了编译期插件、想换成免安装的形态，看
 「同一个插件，换成动态形态」。
 
@@ -797,7 +797,7 @@ i := inst.(*plugin) // 同一个包里的具体类型，解释器内断言成立
 - 插件之间直接调用：没有寻址，只能经内核的工具注册表绕行。
 
 **v1 先不做**：面板词汇表扩展（每加一种要两个渲染器跟上）；状态栏挂件位；消息流装饰
-接口；进程内插件的运行期装载（已单独立为动态插件 Tier-3，见 [dynamic-plugin-design.md](dynamic-plugin-design.md)）。
+接口；进程内插件的运行期装载（已单独立为动态插件 Tier-3，见 [dynamic-plugin-design.md](design/dynamic-plugin-design.md)）。
 
 ## 12. 发布前自查
 

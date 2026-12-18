@@ -1,10 +1,10 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-11-30 @ 3e3c397 -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
-> 三级模型的总形状见 [contracts.md](contracts.md) §6.2；Tier-1 的完整契约见
-> [plugin-guide.md](plugin-guide.md)（作者面）与 [plugin-design.md](plugin-design.md)（内核侧）；
-> 本文不重复也不改动上述两篇的结论。路线变更的动机与否决见 [decisions.md](decisions.md) 的
+> 三级模型的总形状见 [contracts.md](../contracts.md) §6.2；Tier-1 的完整契约见
+> [plugin-guide.md](../plugin-guide.md)（作者面）与 [plugin-design.md](plugin-design.md)（内核侧）；
+> 本文不重复也不改动上述两篇的结论。路线变更的动机与否决见 [decisions.md](../decisions.md) 的
 > D357（取代 D344 的 wasm 路线）。
 
 ## 1. 定位与范围
@@ -141,7 +141,7 @@ func New(cfg *v1.Host) (v1.FaceSet, error) {
 ```
 
 作者侧把已有插件改造成这个入口（检查、摊平目录、生成骨架）见
-[plugin-guide.md](plugin-guide.md)「同一个插件，换成动态形态」，工具是 `cmd/aqmigrate`。
+[plugin-guide.md](../plugin-guide.md)「同一个插件，换成动态形态」，工具是 `cmd/aqmigrate`。
 
 装载器对 FaceSet 与清单 `provides` 做一致性校验（声明了面但字段为 nil、或赋了未声明的
 面，都拒载并报因），然后把 FaceSet 装进一个固定转发适配器交给 tierone——tierone 的

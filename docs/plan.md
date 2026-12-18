@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-18 @ a11069e -->
+<!-- docs-sync: 2026-12-18 @ f3b5621 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -556,7 +556,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - **插件仓库安装入口**：宿主内置「输入仓库链接安装插件」（动态插件的获取方式从手动放
   目录升级为内置安装面；连带版本与更新检查）。启用插件即信任的口径不变（D357）。
 - **yaegi v2 迁移评估**（等上游撤掉 experimental 标注，非「发版」）：Tier-3 的入口形态至今没有对外承诺——
-  `pluginapi/v1.0.0` 只冻结 Tier-1 契约，`FaceSet` 在其后新增（[plugin-design.md](plugin-design.md)
+  `pluginapi/v1.0.0` 只冻结 Tier-1 契约，`FaceSet` 在其后新增（[plugin-design.md](design/plugin-design.md)
   §1）。因此可以整条线换掉，不必维护 v0/v2 双轨或写兼容层；省的是兼容与用户迁移成本，
   改造的工作量不变。
   **判据已变（2026-12-01 复核）**：v2.0.0 与 v2.0.1 已于 11-27 发版，但 README 仍写着
@@ -620,7 +620,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   再谈主动检查
 - **备份的定时化**：增量与归档加密已排 1.8（BACKUP）；定时要等 SCHED 的语义拍板（「到点发
   提醒」还是「自动跑一轮」），密钥库那条仍是另一件事
-- **GUI 后续（M5/D43 之外，[gui-design.md](gui-design.md) 预留）**：悬浮球本体转常规窗口形态（D43 只预留设计
+- **GUI 后续（M5/D43 之外，[gui-design.md](design/gui-design.md) 预留）**：悬浮球本体转常规窗口形态（D43 只预留设计
   不实现；功能窗用独立常规窗已入正册 D60）、多颜色主题预设（M5 只做品牌色
   `#00AEEF` + 深/浅两版）；转写气泡内嵌图片缩略图仍留在此处
 - **语音输入与播报（D27 移入）**：TUI 侧拖拽/粘贴/语音按钮（M4 TUI 为 MVP 不含，D33）、
@@ -635,7 +635,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - 跨分支"摘抄"共享子树（DAG 化）
 - 图片 OCR/描述自动降级、音频直输模型（等模型能力普及）
 - 长期记忆巩固（记忆 = 文档，无独立记忆系统；**上下文压缩摘要已入正册** [contracts.md](contracts.md) §4.1/§7.1，与记忆无关）
-- Web UI、移动端输入方式（GUI 桌面前端已入正册 [gui-design.md](gui-design.md) / D43/M5）：
+- Web UI、移动端输入方式（GUI 桌面前端已入正册 [gui-design.md](design/gui-design.md) / D43/M5）：
   这两项已归入 [aquarius-next-stage.md](aquarius-next-stage.md) 的服务器/客户端拆分一节——
   界面与内核拆进程是先决条件。
 - 向量检索记忆后端（作为 MemoryStore 插件）
