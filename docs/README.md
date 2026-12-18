@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-13 @ 2004e2b -->
+<!-- docs-sync: 2026-12-18 @ a11069e -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -54,6 +54,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | [development.md](development.md) | 门禁、测试手段、工程准则与边界、How-to | 开发流程的唯一处 |
 | [relation-map-design.md](relation-map-design.md) | 会话树关系图的形态规格（通道分配、行为契约） | uigui 实现规格；可被测试断言的部分以本文为准 |
 | [gui-design.md](gui-design.md) | GUI 壳内实现规格：悬浮球形态、输入栏与转写、主题令牌、多窗、缩放、气泡菜单 | uigui 实现规格；`§15.x` 引用指本文 |
+| [workbench-design.md](workbench-design.md) | 工作台形态规格：Web 全量（桌面三栏、移动单栏、右栏面板、会话级设置、单会话退回）与 Gio 最小（会话历史窗三态、悬浮球光环） | Web 与 Gio 工作台形态的唯一规格；MA3b / MA3c 的直接输入 |
 | [plugin-design.md](plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
 | [dynamic-plugin-design.md](dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
 | [aquarius-next-stage.md](aquarius-next-stage.md) | 2.0 的整体设计：信号总线、主动性、常驻目标、插件面、多 agent、预算感知、权限与安全、服务器/客户端拆分、运行环境与沙盒、连接器、控制台 | **规划与实现参考，不是权威**；2.0 完成后删除，结论沉进 contracts 与 decisions。排期不在本文，见 [plan.md](plan.md) |
