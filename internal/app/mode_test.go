@@ -109,15 +109,11 @@ func TestModeStampShapes(t *testing.T) {
 	if got, want := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{}).modeStamp(), "Work mode = B (intent)."; got != want {
 		t.Fatalf("resident = %q, want %q", got, want)
 	}
-	// inline：整段正文来自 modeltext.ModeTierText，不另写一份措辞。
+	// inline：尾部就是「一行指针 + 判据正文」——不再追加权限澄清句（档位不向模型披露）。
 	inline := NewPersonaComposer(PromptSpec{ModeForm: modeFormInline}, RuntimeEnv{}, fixedNow)
 	b := newAgent(t, &scriptLLM{t: t}, &recorder{}, Deps{}, Config{Persona: inline, ModeForm: modeFormInline})
-	if got := b.modeStamp(); !strings.HasPrefix(got, "Work mode = B (intent).") || !strings.Contains(got, modeltext.ModeTierText(modeStandard)) {
-		t.Fatalf("inline stamp = %q", got)
-	}
-	// inline 的判据在尾部：这句是唯一的「档位不改权限」。
-	if got := b.modeStamp(); !strings.Contains(got, "never changes permissions") {
-		t.Fatalf("inline stamp 缺权限澄清 = %q", got)
+	if got, want := b.modeStamp(), "Work mode = B (intent).\n\n"+modeltext.ModeTierText(modeStandard); got != want {
+		t.Fatalf("inline stamp = %q, want %q", got, want)
 	}
 }
 

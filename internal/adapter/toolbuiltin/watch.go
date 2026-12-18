@@ -35,8 +35,7 @@ func (t *watchStart) Spec() tool.Spec {
 			"matches. The host probes on a fixed interval (no backoff) and injects one notice when the criterion matches; " +
 			"nothing is injected while it does not. For tasks that finish on their own (builds, test runs) use job_run/job_wait instead. " +
 			"With kind=command the command line may contain @@secret:NAME@@ where a stored secret should go; the placeholder stays in " +
-			"the observation and is expanded again on every probe, so a rotated secret takes effect at the next one. " +
-			"Requires user confirmation, so it is refused in unattended mode.",
+			"the observation and is expanded again on every probe, so a rotated secret takes effect at the next one.",
 		Schema: jsonSchema(fmt.Sprintf(`{
 			"type": "object",
 			"properties": {

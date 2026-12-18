@@ -59,7 +59,7 @@ func requireAbs(sandbox, path string) (string, error) {
 		// 只在沙盒本身是绝对路径时提示——不能建议一个会被同一条规则再次
 		// 拒绝的相对路径（嵌入方可能没走装配根的路径锚定）。
 		if filepath.IsAbs(sandbox) {
-			msg += fmt.Sprintf("; hint: use the privileged sandbox directory %q instead (writes there skip confirmation from strict upward)", sandbox)
+			msg += fmt.Sprintf("; hint: use the privileged sandbox directory %q instead (writes there need no approval unless the session is read-only)", sandbox)
 		}
 		return "", errors.New(msg)
 	}
@@ -81,8 +81,7 @@ func (t *fileRead) Spec() tool.Spec {
 			"Text files are read in pages: offset is the 1-based first line, limit is how many lines to return "+
 			"(default and maximum %d, one page is also capped at %d characters). Every returned line is prefixed with "+
 			"its line number; the prefix is for orientation only and is not part of the file content. "+
-			"When a page ends before the file does, the last line says which offset to continue from. "+
-			"Reading never needs confirmation.", humanBytes(maxImageBytes), maxReadLines, maxReadPageChars),
+			"When a page ends before the file does, the last line says which offset to continue from.", humanBytes(maxImageBytes), maxReadLines, maxReadPageChars),
 		Schema: jsonSchema(fmt.Sprintf(`{
 			"type": "object",
 			"properties": {
@@ -509,7 +508,7 @@ type fileWrite struct{ sandbox string }
 func (t *fileWrite) Spec() tool.Spec {
 	return tool.Spec{
 		Name:        "file_write",
-		Description: "Overwrite a text file (absolute path; missing parent directories are created automatically). May require user confirmation depending on the permission level and the target path.",
+		Description: "Overwrite a text file (absolute path; missing parent directories are created automatically).",
 		Schema: jsonSchema(`{
 			"type": "object",
 			"properties": {
@@ -563,8 +562,7 @@ func (t *fileEdit) Spec() tool.Spec {
 		Name: "file_edit",
 		Description: "Replace an exact substring in an existing text file (absolute path). " +
 			"old_string must appear exactly once unless replace_all is true; when it appears more than once this fails " +
-			"instead of guessing which occurrence you meant. The file's line endings and byte order mark are preserved. " +
-			"May require user confirmation depending on the permission level and the target path.",
+			"instead of guessing which occurrence you meant. The file's line endings and byte order mark are preserved.",
 		Schema: jsonSchema(`{
 			"type": "object",
 			"properties": {
@@ -829,7 +827,7 @@ type fileDelete struct{ sandbox string }
 func (t *fileDelete) Spec() tool.Spec {
 	return tool.Spec{
 		Name:        "file_delete",
-		Description: "Delete a file or empty directory (absolute path). Non-empty directories are rejected. May require user confirmation depending on the permission level and the target path.",
+		Description: "Delete a file or empty directory (absolute path). Non-empty directories are rejected.",
 		Schema: jsonSchema(`{
 			"type": "object",
 			"properties": {

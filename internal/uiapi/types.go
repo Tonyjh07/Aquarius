@@ -228,6 +228,9 @@ type SettingsSnapshot struct {
 	// ContextOffBranch 回退提示是否被关掉（context.disabled 的 branch_note）：事件型，
 	// 不进「常驻说明」那个总开关。
 	ContextOffBranch bool
+	// ContextOffUnattended 无人值守尾部说明是否被关掉（context.disabled 的 unattended）：
+	// 只在无人值守会话里出现，与上面两项不同组。
+	ContextOffUnattended bool
 	// WarnAt / TargetRatio 两个比例（context.manage.warn_at 与 truncate.target_ratio），
 	// 读侧给生效值（0.85 / 0.6）——页面按档位解释它们，不能另算一个数。
 	WarnAt      float64

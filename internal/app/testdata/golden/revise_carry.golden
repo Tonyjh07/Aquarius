@@ -1,13 +1,13 @@
 == 回放 revise_carry ==
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal … ← Head
+  n2 [system] You are Aquarius, a personal AI assistan… ← Head
 > 问题一
 [stream] 答一
 [committed] assistant done
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一
       n4 [assistant] 答一 ← Head
 > 追问
@@ -15,7 +15,7 @@ n1 [root]
 [committed] assistant done
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一
       n4 [assistant] 答一
         n5 [user] 追问
@@ -25,7 +25,7 @@ n1 [root]
 已修订 n3 → n7（carry，后续历史已转移；Head → n6）
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一
     n7 [user] 问题一（改）（修订自 n3）
       n4 [assistant] 答一
@@ -38,7 +38,7 @@ n1 [root]
 下级: 无
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一
     n7 [user] 问题一（改）（修订自 n3）
       n4 [assistant] 答一
@@ -49,7 +49,7 @@ n1 [root]
 [committed] assistant done
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一
     n7 [user] 问题一（改）（修订自 n3）
       n4 [assistant] 答一
@@ -61,7 +61,7 @@ n1 [root]
 Head → n3
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一 ← Head
     n7 [user] 问题一（改）（修订自 n3）
       n4 [assistant] 答一
@@ -76,7 +76,7 @@ n1 [root]
 下级: 无
 会话树:
 n1 [root]
-  n2 [system] You are Aquarius, a minimalist personal …
+  n2 [system] You are Aquarius, a personal AI assistan…
     n3 [user] 问题一 ← Head
     n7 [user] 问题一（改）（修订自 n3）
       n4 [assistant] 答一

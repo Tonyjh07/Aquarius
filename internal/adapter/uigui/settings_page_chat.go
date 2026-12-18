@@ -24,7 +24,7 @@ func (chatPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowCtxMode}, {kind: rowCtxStrategy}, {kind: rowCtxTurns},
 		{kind: rowCtxWarn}, {kind: rowCtxTarget}, {kind: rowCompact}, {kind: rowCompactPr},
 		sec(i18n.T("ui.page.chat.section_inject")),
-		{kind: rowCtxAll}, {kind: rowCtxNote}, {kind: rowCtxDate}, {kind: rowCtxBranch},
+		{kind: rowCtxAll}, {kind: rowCtxNote}, {kind: rowCtxDate}, {kind: rowCtxBranch}, {kind: rowCtxUnattended},
 		sec(i18n.T("ui.page.chat.section_session")),
 		{kind: rowTitleOn}, {kind: rowClockMode},
 		sec(i18n.T("ui.page.chat.section_docs")),
@@ -33,6 +33,16 @@ func (chatPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowMaxTurns}, {kind: rowMaxCtx},
 		{kind: rowToolChars}, {kind: rowToolTo},
 	}
+}
+
+// injectCheckRow 注入开关的单行控件：标签 + 复选框 + 右侧说明（回退提示与无人值守说明共用）。
+func (f *settingsForm) injectCheckRow(gtx layout.Context, th *material.Theme, label string, on *widget.Bool, check, hint string) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T(label), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(capCheck(th, on, i18n.T(check))),
+			layout.Flexed(1, hintBeside(th, i18n.T(hint))),
+		)
+	})
 }
 
 func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
@@ -110,12 +120,11 @@ func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 			)
 		}), true
 	case rowCtxBranch:
-		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.inject_branch_label"), func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(capCheck(th, &f.ctxBranchOn, i18n.T("ui.page.chat.inject_branch"))),
-				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.chat.inject_branch_hint"))),
-			)
-		}), true
+		return f.injectCheckRow(gtx, th, "ui.page.chat.inject_branch_label", &f.ctxBranchOn,
+			"ui.page.chat.inject_branch", "ui.page.chat.inject_branch_hint"), true
+	case rowCtxUnattended:
+		return f.injectCheckRow(gtx, th, "ui.page.chat.inject_unattended_label", &f.ctxUnattendedOn,
+			"ui.page.chat.inject_unattended", "ui.page.chat.inject_unattended_hint"), true
 	case rowMaxTurns:
 		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.max_turns"),
 			editorBox(th, &f.maxTurns, i18n.T("ui.page.chat.max_turns_hint"))), true

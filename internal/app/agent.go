@@ -152,6 +152,9 @@ type ContextOff struct {
 	// BranchNote 回退提示（REWIND）：关掉后 landRewindNote 不落节点、不发事件。
 	// 它修的是事实而不是偏好，故不给会话级临时开关。
 	BranchNote bool
+	// Unattended 无人值守尾部说明（modeltext.UnattendedSessionNote）：关掉后即使
+	// 会话处于无人值守，请求末尾也不追加这一段，`/context` 不留段。
+	Unattended bool
 }
 
 // Agent Turn 循环：一次"模型生成 + 0..n 次工具执行"（§7.1，内核唯一的编排）。
@@ -168,10 +171,13 @@ type Agent struct {
 	think     atomic.Pointer[bool]
 	clockMode atomic.Value // string：时间感知档位（clock.mode，D317；/clock 会话内切换）
 	modeTier  atomic.Value // string：工作档位（prompts.mode，MODE-1；/mode 会话内切换）
-	effort    atomic.Value // string：推理档位（/effort 热切换，D34）
-	persona   *PersonaComposer
-	maxTurns  int
-	est       *estimator // 三级 token 计数链②③（D26）
+	// unattended 当前会话是否无人值守（由 Session.applyResolved 写入；下一轮装配据此
+	// 在尾部追加无人值守说明）。只影响这一段尾部说明，不改变任何权限判定。
+	unattended atomic.Bool
+	effort     atomic.Value // string：推理档位（/effort 热切换，D34）
+	persona    *PersonaComposer
+	maxTurns   int
+	est        *estimator // 三级 token 计数链②③（D26）
 	// budget 当前生效的上下文预算与压缩阈值（CFGSC：会话级可改）。两个数一起换——
 	// 分开存会让读的人看到「上限已经变了、阈值还是旧的」这种半新半旧。
 	budget atomic.Pointer[budgetNow]
@@ -726,6 +732,8 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 	msgs, marks = a.appendPersonaTail(c, msgs, marks)
 	// 工作档位（MODE-1）：尾部 system，位置在所有缓存前缀之后；人格不带 `@mode` 时不发。
 	msgs, marks = a.appendModeTail(personaText, msgs, marks)
+	// 无人值守说明：同样是尾部 system（所有缓存前缀之后），仅无人值守且未被配置关掉时发。
+	msgs, marks = a.appendUnattendedTail(msgs, marks)
 
 	req := port.GenerateRequest{
 		Model:    a.modelName(),

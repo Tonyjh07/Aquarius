@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -96,15 +97,18 @@ func TestDecideDenyWhenEnabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Confirm: %v", err)
 	}
-	if ans.Allow || ans.Reason != DecideDenyReason {
+	if ans.Allow || ans.Reason != modeltext.RiskCheckRefusalReason {
 		t.Fatalf("应拒绝并给出稳定原因: %+v", ans)
 	}
 	if inner.calls != 0 {
 		t.Fatalf("拒绝时不该再问用户, calls=%d", inner.calls)
 	}
-	for _, want := range []string{"Do not retry", "permission level allows", "needs approval"} {
-		if !strings.Contains(DecideDenyReason, want) {
-			t.Fatalf("原因缺 %q: %q", want, DecideDenyReason)
+	if !ans.AutoDeny {
+		t.Fatal("风险检查拒绝必须标记为自动拒绝（toolrun 据此用 refused 前缀）")
+	}
+	for _, want := range []string{"Do not retry", "what is allowed", "needs approval"} {
+		if !strings.Contains(modeltext.RiskCheckRefusalReason, want) {
+			t.Fatalf("原因缺 %q: %q", want, modeltext.RiskCheckRefusalReason)
 		}
 	}
 }

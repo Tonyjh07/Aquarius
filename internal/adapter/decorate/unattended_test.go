@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -47,16 +48,19 @@ func TestUnattendedDeniesWithoutInner(t *testing.T) {
 	if ans.Allow {
 		t.Fatal("无人值守必须拒绝（规则一：拒绝而非放行）")
 	}
-	if ans.Reason != UnattendedReason {
-		t.Fatalf("Reason = %q, want %q", ans.Reason, UnattendedReason)
+	if ans.Reason != modeltext.UnattendedRefusalReason {
+		t.Fatalf("Reason = %q, want %q", ans.Reason, modeltext.UnattendedRefusalReason)
+	}
+	if !ans.AutoDeny {
+		t.Fatal("无人值守拒绝必须标记为自动拒绝（toolrun 据此用 refused 前缀）")
 	}
 	if inner.calls != 0 {
 		t.Fatalf("内层被调用 %d 次，应为 0", inner.calls)
 	}
 	// 原因要覆盖三件事，否则模型会反复撞同一面墙（规则一）。
-	for _, want := range []string{"unattended mode", "Do not retry", "permission level allows", "needs approval"} {
-		if !strings.Contains(UnattendedReason, want) {
-			t.Fatalf("原因缺 %q: %q", want, UnattendedReason)
+	for _, want := range []string{"unattended session", "Do not retry", "calls that do not need approval", "needs approval"} {
+		if !strings.Contains(modeltext.UnattendedRefusalReason, want) {
+			t.Fatalf("原因缺 %q: %q", want, modeltext.UnattendedRefusalReason)
 		}
 	}
 }

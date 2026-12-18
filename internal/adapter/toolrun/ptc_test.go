@@ -120,20 +120,21 @@ type mapScope struct {
 }
 
 type scopeRec struct {
-	allow  bool
-	reason string
+	allow    bool
+	reason   string
+	autoDeny bool
 }
 
-func (s *mapScope) Recall(fp string) (bool, bool, string) {
+func (s *mapScope) Recall(fp string) (bool, bool, string, bool) {
 	r, seen := s.mem[fp]
 	if !seen {
 		s.asked++
 	}
-	return seen, r.allow, r.reason
+	return seen, r.allow, r.reason, r.autoDeny
 }
 
-func (s *mapScope) Remember(fp string, allow bool, reason string) {
-	s.mem[fp] = scopeRec{allow, reason}
+func (s *mapScope) Remember(fp string, allow bool, reason string, autoDeny bool) {
+	s.mem[fp] = scopeRec{allow, reason, autoDeny}
 }
 
 func (s *mapScope) AskAllowed() (bool, int) { return s.asked <= s.limit, s.limit }

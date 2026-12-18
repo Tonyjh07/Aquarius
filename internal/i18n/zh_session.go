@@ -192,6 +192,7 @@ var zhSessionTexts = map[string]string{
 	"session.ctx.kind.tail":                  "尾部指令",
 	"session.ctx.kind.clock":                 "时间感知",
 	"session.ctx.kind.mode":                  "工作档位",
+	"session.ctx.kind.unattended":            "无人值守说明",
 	"session.ctx.kind.persona_tail":          "人格尾注入",
 	"session.ctx.kind.deferred":              "隐藏工具目录",
 	"session.ctx.kind.truncated":             "截断交代",

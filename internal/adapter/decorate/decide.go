@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -48,13 +49,6 @@ const (
 	// DefaultDenyHumanAbove 「明显该拒」的 needs_human 下界（仅 DenyEnabled 时生效）。
 	DefaultDenyHumanAbove = 0.85
 )
-
-// DecideDenyReason 自动拒绝的原因（英文——进模型上下文，toolrun 会拼成
-// `user denied <tool>: <reason>`）。与 UnattendedReason 同款三件事：被谁拒、别重试、
-// 在允许的范围内继续并把待批事项列出来。
-const DecideDenyReason = "a local risk check refused this call. " +
-	"Do not retry it; continue with what the current permission level allows and " +
-	"list anything that still needs approval."
 
 // DecidePolicy 一组阈值与开关。零值不可用，由配置侧填好默认值再交过来。
 type DecidePolicy struct {
@@ -151,7 +145,7 @@ func (c decideConfirmer) Confirm(ctx context.Context, req port.ConfirmRequest) (
 	case VerdictAllow:
 		return port.ConfirmAnswer{Allow: true}, nil
 	case VerdictDeny:
-		return port.ConfirmAnswer{Allow: false, Reason: DecideDenyReason}, nil
+		return port.ConfirmAnswer{Allow: false, Reason: modeltext.RiskCheckRefusalReason, AutoDeny: true}, nil
 	}
 	return c.pass(ctx, req)
 }

@@ -221,6 +221,7 @@ func readContextOff(snap *uiapi.SettingsSnapshot, raw *textSettings) {
 	snap.ContextOffNote = contextPartOff(raw.Context.Disabled, "note")
 	snap.ContextOffDate = contextPartOff(raw.Context.Disabled, "date_note")
 	snap.ContextOffBranch = contextPartOff(raw.Context.Disabled, "branch_note")
+	snap.ContextOffUnattended = contextPartOff(raw.Context.Disabled, "unattended")
 }
 
 // readSessionSnapshot 会话 / 文档 / 角色 / 目录 / 日志 / 三键的快照字段。都是装配期读的
@@ -628,6 +629,9 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 		}
 		if p.ContextOffBranch {
 			off = append(off, "branch_note")
+		}
+		if p.ContextOffUnattended {
+			off = append(off, "unattended")
 		}
 		if len(off) == 0 {
 			delete(ctxSec, "disabled")

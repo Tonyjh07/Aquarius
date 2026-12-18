@@ -618,6 +618,9 @@ const (
 	labelTail   = "tail"
 	labelClock  = "clock" // D317：时间感知戳（尾部 system）
 	labelMode   = "mode"  // MODE-1：工作档位行（尾部 system）
+	// labelUnattended 无人值守说明（尾部 system）：会话态事实，不是权限档；同 mode
+	// 一样只追加在所有缓存前缀之后，不进前缀稳定性口径。
+	labelUnattended = "unattended"
 	// labelPersonaTail 人格尾注入段（PRESET）：[[tail]] 展开稿（尾部 system）。
 	labelPersonaTail = "persona_tail"
 	// labelDeferred 折叠工具的隐藏目录（TSC-4，尾部 system）：它随激活集合变化，与

@@ -65,7 +65,7 @@ func (t *jobRun) Spec() tool.Spec {
 			"env is the preferred form because it also stays out of the command line and the process list. " +
 			"A reference in double quotes works on both platforms; on POSIX a reference inside single quotes is refused, " +
 			"and on Windows a reference outside double quotes is refused. " +
-			"job_wait, job_list, job_logs and job_kill manage the task after it starts. May require user confirmation depending on the permission level.",
+			"job_wait, job_list, job_logs and job_kill manage the task after it starts.",
 		Schema: jsonSchema(fmt.Sprintf(`{
 			"type": "object",
 			"properties": {

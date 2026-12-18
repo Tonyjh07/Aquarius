@@ -14,7 +14,7 @@ const (
 const (
 	envPlatformFmt = "- Platform: %s"
 	envTerminalFmt = "- Terminal: TERM=%s"
-	envSandboxFmt  = "- Privileged sandbox directory: %q (writes there skip confirmation from the strict permission level upward)."
+	envSandboxFmt  = "- Privileged sandbox directory: %q (prefer it for scratch files; writes there need no approval unless the session is read-only)."
 	envTimeoutFmt  = "- Tool timeout: default %ds per call; pass the optional \"timeout_sec\" argument (1-%d) on any tool call to override it for that call (tools whose schema declares their own \"timeout_sec\" keep their own meaning)."
 	envDateFmt     = "- Current date: %s"
 )
@@ -74,8 +74,8 @@ func HostHelpTail(helpTool, builtinSkills bool) string {
 
 // ModePreamble @mode 组的组头：三档各管什么范围，以及三档共有的义务与不变量。
 const ModePreamble = "Work mode tiers set how much room you have beyond the literal request: A literal, " +
-	"B intent, C extra. The tier never changes permissions — tool confirmation, destructive actions and " +
-	"injection trust are identical in all three. In every tier, check that the change works before you " +
+	"B intent, C extra. The tier only changes how far you go, never what you may do — destructive actions " +
+	"and injection trust are identical in all three. In every tier, check that the change works before you " +
 	"report it, and say what you did and what you left undone. The active tier is the last `Work mode` " +
 	"line in this request; if there is none, use B."
 
@@ -153,7 +153,7 @@ func ModeTierName(tier string) string {
 
 const (
 	modeStampResidentFmt = "Work mode = %s (%s)."
-	modeStampInlineFmt   = "Work mode = %s (%s). The tier never changes permissions.\n\n%s"
+	modeStampInlineFmt   = "Work mode = %s (%s).\n\n%s"
 )
 
 // ModeStamp 尾部档位行；inline 形态附带当前档判据正文。

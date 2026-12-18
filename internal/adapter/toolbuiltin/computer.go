@@ -27,7 +27,7 @@ Views:
 - "tree": the element tree of one window as indented text lines. Each line is "- [id] role "name" value=… actions=…". Use the ids only with the snapshot id printed on the first line, and only until you read the tree again.
 - "screenshot": capture the window and attach the image for you to look at.
 
-Reading never changes anything and never needs confirmation. Element ids are opaque and expire: after any action that changes the window, read the tree again instead of reusing an id. Prefer the least disruptive action: invoke an element directly instead of clicking coordinates, and keep the window where it is.`
+Reading never changes anything. Element ids are opaque and expire: after any action that changes the window, read the tree again instead of reusing an id. Prefer the least disruptive action: invoke an element directly instead of clicking coordinates, and keep the window where it is.`
 
 // computerActDescription 写工具的描述文本。
 const computerActDescription = `Act on an element of a snapshot taken by computer_read.
@@ -36,7 +36,7 @@ Pass the snapshot id and element id exactly as printed by computer_read. Support
 - "invoke": press a button, menu item or link.
 - "setValue": replace the text of an input field (pass "value").
 
-An id is only valid for the snapshot that printed it. If the window changed, the call fails with a stale-snapshot error — read the tree again rather than guessing coordinates. Every call needs confirmation.`
+An id is only valid for the snapshot that printed it. If the window changed, the call fails with a stale-snapshot error — read the tree again rather than guessing coordinates.`
 
 // computerRead 读桌面（Safe）：列应用、列窗口、读树、截图。
 type computerRead struct {

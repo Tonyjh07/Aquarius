@@ -118,7 +118,7 @@ func restartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
 		contextStrategyNorm(p.ContextStrategy) != contextStrategyNorm(snap.ContextStrategy) ||
 		(p.ContextKeepTurns != nil && *p.ContextKeepTurns != snap.ContextKeepTurns) ||
 		p.ContextOffNote != snap.ContextOffNote || p.ContextOffDate != snap.ContextOffDate ||
-		p.ContextOffBranch != snap.ContextOffBranch) {
+		p.ContextOffBranch != snap.ContextOffBranch || p.ContextOffUnattended != snap.ContextOffUnattended) {
 		return true
 	}
 	if p.DiagramSet && p.DiagramRepairOff != snap.DiagramRepairOff {
@@ -223,6 +223,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 	ctxMode, ctxStrategy, ctxTurns := snap.ContextMode, snap.ContextStrategy, snap.ContextKeepTurns
 	ctxOffNote, ctxOffDate := snap.ContextOffNote, snap.ContextOffDate
 	ctxOffBranch := snap.ContextOffBranch
+	ctxOffUnattended := snap.ContextOffUnattended
 	repairAuto := snap.DiagramRepairOff
 	deferFold, deferUnfold := snap.DeferFold, snap.DeferUnfold
 	if p.ContextSet {
@@ -233,6 +234,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		}
 		ctxOffNote, ctxOffDate = p.ContextOffNote, p.ContextOffDate
 		ctxOffBranch = p.ContextOffBranch
+		ctxOffUnattended = p.ContextOffUnattended
 	}
 	if p.DiagramSet {
 		repairAuto = p.DiagramRepairOff
@@ -305,7 +307,8 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		ToolTimeoutSec: p.ToolTimeoutSec, SystemPrompt: p.SystemPrompt,
 		ContextMode: ctxMode, ContextStrategy: ctxStrategy, ContextKeepTurns: ctxTurns,
 		ContextOffNote: ctxOffNote, ContextOffDate: ctxOffDate, ContextOffBranch: ctxOffBranch,
-		WarnAt: warnAt, TargetRatio: targetRatio, CompactPromptFile: promptFile,
+		ContextOffUnattended: ctxOffUnattended,
+		WarnAt:               warnAt, TargetRatio: targetRatio, CompactPromptFile: promptFile,
 		TitleEnabled: title, ClockMode: clock,
 		FilesPurpose: filesPurpose, FilesTTLHours: filesTTL,
 		CharPreferSystemPrompt: charPrefer, CharApplyPostHistory: charPost,
@@ -562,6 +565,7 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	p.ContextOffNote = !f.ctxNoteOn.Value
 	p.ContextOffDate = !f.ctxDateOn.Value
 	p.ContextOffBranch = !f.ctxBranchOn.Value
+	p.ContextOffUnattended = !f.ctxUnattendedOn.Value
 	// 图错回写（「常规」页）：布尔恒写，零值不得把用户关掉的自动回写悄悄打开。
 	p.DiagramSet = true
 	p.DiagramRepairOff = !f.diagramRepair.Value

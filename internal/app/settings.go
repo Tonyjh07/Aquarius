@@ -200,6 +200,7 @@ func (s *Session) applyResolved(r EffectiveSettings) {
 	s.applyModel(r.Model)
 	s.agent.setThink(r.Think)
 	s.agent.setEffort(r.Effort)
+	s.agent.setUnattended(r.Unattended)
 }
 
 // applyModel 决定请求发往哪一家（模型名只是名字，路由在装配根按链头选家）。

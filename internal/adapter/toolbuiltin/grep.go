@@ -51,7 +51,7 @@ func (t *fileGrep) Spec() tool.Spec {
 			"query is a literal substring by default, or a regular expression with regex=true; ignore_case folds case. "+
 			"Skips .git/.hg/.svn/node_modules, binary files and files larger than %s. "+
 			"Stops at %d matches or %d files scanned and says which limit was hit. "+
-			"Start from a narrow directory: a huge tree still costs time even with the caps. Never needs confirmation.",
+			"Start from a narrow directory: a huge tree still costs time even with the caps.",
 			humanBytes(maxGrepFileBytes), maxGrepHits, maxGrepFiles),
 		Schema: jsonSchema(`{
 			"type": "object",

@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-18 @ 2a64414 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -200,7 +200,7 @@
 | D165 | 关系图节点右键加「生成响应」（任意非根节点，从该节点续写一轮）+ 会话根菜单整份删掉、左键改复制会话 ID；轻提示抽为可复用组件（§7.3/§15.7/§15.9） | 生效 |
 | D166 | 注入节点实现时的取舍：`Injection.Trigger` 改 `*bool`（nil = 按来源取默认）、`Message.Trigger` 记「实际发生」、排空点①②只写入、投影四路与来源友好化（§4.1/§7.1.1/§15.7） | 生效 |
 | D167 | 轮询器实现时的取舍：`JobManager` 装饰器、不设 watcher 超时、会话归属校验与空闲唤醒（§4.1/§7.1.1）；退避轮询部分已被 D189 取代 | 部分取代 |
-| D168 | 模型面文案集中到 `app/model_text.go` + ASCII 门禁（§7.1） | 生效 |
+| D168 | 模型面文案集中到 `app/model_text.go` + ASCII 门禁（§7.1；实现已迁至 `internal/modeltext` 并接入 `cmd/modelsurface`，D401 扩展） | 生效 |
 | D169 | `file_read` 分页与图片内联；视觉能力位 `model.providers[].vision`，不支持时明确报因（§4.2/§4.3/§9） | 生效 |
 | [D170](#d170) | 信任级显式化：`Injection.Trust` 三态、信任位随节点写入会话树、围栏正文中和闭合标签、常驻声明、摘要不洗指令（§4.1/§7.1/§9） | 生效 |
 | D171 | 描述即真相：确认措辞条件化、上限由常量生成、空态收敛到三种、结果文本进门禁（§4.3） | 生效 |
@@ -421,6 +421,7 @@
 | [D398](#d398) | 配置三层与会话级设置（CFGSC）：会话 JSON 顶层加 `settings` 块装七项（模型 / 思考 / 推理档位 / 权限档 / 无人值守 / 上下文上限 / 压缩阈值），**建会话时物化**拷贝部署那一份（稀疏覆盖会静默改动所有在跑的会话），**零值即跟随**、整块 `omitzero`（老会话零迁移、wire 版本不升）。改会话设置只改自己、立即生效、不重启、不写 config；`permissions.max` 是硬天花板，预算与阈值只能收紧不能放宽。热路径走 atomic 快照 + 待写指针（与 MODE-4 同规则），`adopt()` 是切会话的唯一挂点；每次改动按字段各记一条 `kind=session` 审计。命令面新增 `/settings`，`/model` `/think` `/effort` `/permission` `/unattended` 改成本会话优先；设置窗加「本会话」页 | 生效（1.5 开发中） |
 | [D400](#d400) | 多实例宿主与并发：每会话一个执行槽（一条队列 + 一个 goroutine + 一轮一把），焦点只决定「输入投给谁、增量进不进转写区、停止键取消谁」——不决定谁能跑；换会话由槽自己 `adopt` 后重新登记（`/switch` `/fork` `/load` 十几处调用点一处不改）；`/switch` 与 `/new` 在焦点槽忙时走控制通道绕开队列（树编辑未退出时不绕）；每会话一份 Agent 与 `Scoped` presenter，`context_compact` 只注册一份、执行时按 `ctx` 里的会话派发；权限档与无人值守下沉到会话（工具判定、确认链、插件授权按 `ctx` 取，界面按焦点取，`w.lvl` / `w.unattended` 退为兜底）；`active` 计账 + 退出前 `waitIdle`，行式前端轮末才取输入。界面仍只有一份转写区、实例懒建不退 | 生效（1.5 开发中） |
 | [D397](#d397) | 输入草稿（DRAFT）：输入框里还没发出去的那半句话按会话落一份小文件（`<profile>/drafts/<会话 id>.txt`），**不进会话树**（草稿没有角色与父节点，进树等于让「半条消息」成为合法状态）。打字不写盘、停手 600ms 才落一版（原子替换）、退出前强制一次；发送成功即删，删光也删；切会话时框里的字跟着旧会话走（先落旧盘再取新盘），不两边各留；编辑/确认/提问态里的文字不算草稿，进这些态之前先把那半句落盘。归属取自 `Facts().ConvID` 的已发布快照，界面不另记「当前是谁」；启动清掉 30 天没写过与超过 200 份之外最旧的 | 生效（1.5 开发中） |
+| [D401](#d401) | 模型面不披露权限档（MODSURF）：档位只决定要不要弹确认，不是能力边界；工具声明、环境/宿主行与工作档位说明不写档位名和确认策略，只披露「无人值守」这一会话态事实（尾部 system 排在所有缓存前缀之后，`context.disabled` 加 `unattended` 可关，设置窗「对话」页同开关，`/context` 记 `unattended` 段、关掉只进已关闭列表）。人工拒绝与自动拒绝分开（`ConfirmAnswer.AutoDeny`，策略拒回 `refused <tool>`，人工点拒仍 `user denied <tool>`）；相关运行时文案迁入 `internal/modeltext` 并纳入 `modelsurface` 门禁。默认人格改两段式：身份/语言/简洁 + 用户设定角色就照办，第二段以「当用户给出任务时」限域工具、推进到底、先诊断再试替代、区分已核实与未核实；不新增 `@agent` 模块 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6020,3 +6021,58 @@
   （装配与主循环）、`internal/app/tools.go`（`CompactTool`）、`internal/app/settings.go`（生效值
   快照）、`internal/adapter/toolrun` 与 `internal/adapter/decorate`（按 `ctx` 取活值）。规格见
   [contracts.md](contracts.md) §7.17。
+
+<a id="d401"></a>
+
+### D401 · 模型面不披露权限档：只披露「无人值守」，拒绝分人工与自动
+
+- **背景**：权限档（`read-only` / `strict` / `permissive` / `full-access`）只决定哪些操作要不要
+  弹确认，不是能力边界；工具能不能用、注入信任如何，各档一致。此前工具描述、`@env` 沙箱行、
+  `@host` 帮助行与工作档位说明都把档位名与「要不要确认」写进了模型面，让模型以为同一件事会随
+  档位改变能力，还把与当前任务无关的档位名放进前缀。另一方面，无人值守下需要确认的调用被立即
+  拒绝，模型若不知道「这轮没人能批准」只会反复撞同一面墙；拒绝回填又统一写成 `user denied <tool>`，
+  把自动拒绝说成了用户的意思。默认人格也只按 Agent 式任务写成单段工单，日常对话与直接发设定的
+  角色扮演容易被工具约定带偏。
+
+- **决策**：
+  1. **权限档不进模型面**：工具声明只写工具固有行为（只读、改动什么、副作用），不写「需按权限档
+     确认 / 永远无需确认 / 无人值守会被拒」；`@env` 沙箱行只留目录事实与「除非会话只读，写入
+     无需批准」；`@host` 帮助行同口径；工作档位组头与尾部档位行只保留三档共同义务，删掉「档位
+     不改变权限」这类澄清。权限档仍在用户面（状态行、`/permission`、设置页）可见，模型不靠它行动。
+  2. **只披露无人值守这一会话态事实**：会话处于无人值守时，在所有缓存前缀之后追加一条尾部
+     system（`modeltext.UnattendedSessionNote`）：本轮没人能批准、需要批准的调用会被立即拒绝而
+     不是等待、`ask_user` 会返回用户不在、不要重试被拒调用、收尾时列出仍需用户批准的事项。它记
+     `labelUnattended` 段、`/context` 类型显示「无人值守说明」、不参与前缀稳定性口径（同
+     `labelMode`）。必须可关（硬规则 12）：`context.disabled` 词表加 `unattended`，关掉后既不
+     注入也不在 `/context` 留段，只进已关闭列表；设置窗「对话」页配同款开关（不在「常驻说明」
+     总开关内，因为只在无人值守时出现）。运行时相关文案（无人值守拒绝原因、风险检查拒绝原因、
+     `ask_user` 关闭/不在/未答/答案回填、拒绝前缀）一并迁入 `internal/modeltext`，登记进
+     `Catalog()` 并纳入 `modelsurface` 门禁与旁表。
+  3. **人工拒绝与自动拒绝分开**：`port.ConfirmAnswer` 加 `AutoDeny`（自动拒绝 = 非用户点击）；
+     人工点拒仍回填 `user denied <tool>: <reason>`，无人值守 / 本机风险检查等策略拒绝回填
+     `refused <tool>: <reason>`，不冒充用户的意思。`port.ConfirmScope` 的 `Recall` / `Remember`
+     同步带 `autoDeny`，脚本去重账本命中时保持同一前缀。
+  4. **默认人格两段式**：第一段给身份、语言、简洁，并写明「用户在对话里设定角色、人格或场景就
+     照办」；第二段以「当用户给出任务时」限域：用工具让回答或动作比猜测更可靠、把任务推进到底、
+     工具失败先诊断再试允许范围内的替代、先给结果并区分已核实与未核实、决定属于用户或请求确实
+     有歧义时才问。日常对话与直接发设定的角色扮演不触发第二段的工单约定；不新增独立 `@agent`
+     模块（直接发设定的角色扮演一样会拿到，等于没拆）。
+
+- **否决**：
+  1. **按档位向模型解释「你这一档能做什么」**：档位不是能力，写进模型面等于把用户面概念硬塞给
+     模型，而且同一轮里档位可切、前缀缓存会跟着失效。
+  2. **把无人值守也隐去**：模型不知道没人能批准，会把 `refused` 当成临时故障反复重试，或把自动
+     拒绝理解成用户不同意。
+  3. **无人值守说明并入常驻声明或人格**：它在所有缓存前缀之后、只在无人值守时出现；进常驻声明
+     或人格会让切开关就改前缀，也让普通会话白付 token。
+  4. **拆一个 `@agent` 人格模块给任务场景**：直接发设定的角色扮演同样会展开到它，届时的工单
+     约定还是混进角色扮演；条件限域的第二段才真的只在有任务时生效。
+
+- **落点**：`internal/modeltext`（`prompt.go`、`modules.go`、`unattended.go`、`ask.go`、
+  `catalog.go`）、`internal/adapter/toolbuiltin`（工具声明与 `askuser.go`）、
+  `internal/adapter/toolrun/runner.go`、`internal/adapter/decorate/{unattended,decide}.go`、
+  `internal/port/{tool,settings}.go`、`internal/app/{unattended_note,prompt,agent,contextrender,
+  contextview,settings}.go`、`internal/boot/{config,settings}.go`、
+  `internal/adapter/uigui/settings_*`、`internal/i18n/{zh,en}_{cmd_config,gui_page_admin,session}.go`。
+  规格见 [contracts.md](contracts.md) §5.2、§5.13、§7.1、§9；配置见
+  [configuration.md](configuration.md) 的 `context.disabled`。

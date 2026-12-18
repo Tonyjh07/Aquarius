@@ -28,6 +28,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -504,11 +505,11 @@ func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 		scope := port.ConfirmScopeFrom(ctx)
 		if scope != nil {
 			fp := confirmFingerprint(call.Name, op, target, call.Args)
-			if seen, allow, reason := scope.Recall(fp); seen {
+			if seen, allow, reason, autoDeny := scope.Recall(fp); seen {
 				if allow {
 					return r.executeAllowed(ctx, t, call, callTimeout)
 				}
-				return deniedResult(call, reason), nil
+				return deniedResult(call, reason, autoDeny), nil
 			}
 			if ok, limit := scope.AskAllowed(); !ok {
 				return tool.Result{CallID: call.ID, OK: false,
@@ -518,9 +519,9 @@ func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 			if err != nil {
 				return tool.Result{}, err
 			}
-			scope.Remember(fp, ans.Allow, strings.TrimSpace(ans.Reason))
+			scope.Remember(fp, ans.Allow, strings.TrimSpace(ans.Reason), ans.AutoDeny)
 			if !ans.Allow {
-				return deniedResult(call, ans.Reason), nil
+				return deniedResult(call, ans.Reason, ans.AutoDeny), nil
 			}
 			return r.executeAllowed(ctx, t, call, callTimeout)
 		}
@@ -532,7 +533,7 @@ func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 			return tool.Result{}, err
 		}
 		if !ans.Allow {
-			return deniedResult(call, ans.Reason), nil
+			return deniedResult(call, ans.Reason, ans.AutoDeny), nil
 		}
 	}
 	return r.executeAllowed(ctx, t, call, callTimeout)
@@ -551,8 +552,12 @@ func confirmFingerprint(name string, op perm.Op, target string, args json.RawMes
 
 // deniedResult 确认拒绝的结果回填：拒绝原因原样回传（用户自填文本，同用户消息规则
 // 不翻译）；200 rune 截断防失控粘贴——与 confirmPrompt 的参数预览同量级（D86）。
-func deniedResult(call tool.Call, reason string) tool.Result {
-	denied := "user denied " + call.Name
+// 前缀区分人工拒绝（user denied）与自动拒绝（refused：无人值守或本机风险检查）。
+func deniedResult(call tool.Call, reason string, autoDeny bool) tool.Result {
+	denied := modeltext.UserDenied(call.Name)
+	if autoDeny {
+		denied = modeltext.Refused(call.Name)
+	}
 	if reason = strings.TrimSpace(reason); reason != "" {
 		if r := []rune(reason); len(r) > 200 {
 			reason = string(r[:200]) + "..."

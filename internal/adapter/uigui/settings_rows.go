@@ -78,16 +78,17 @@ const (
 	rowToolChars
 	rowToolTo
 	// 上下文管理（context.manage）与常驻注入（context.disabled）：「对话」页。
-	rowCtxMode     // 上下文管理档（选择器：none / truncate / compact）
-	rowCtxStrategy // 截断策略（选择器：oldest / tool_first）
-	rowCtxTurns    // 截断时至少保留最近几轮（单行档）
-	rowCtxWarn     // 预警比例（context.manage.warn_at；不处理档才生效）
-	rowCtxTarget   // 截断目标比例（truncate.target_ratio）
-	rowCompactPr   // 自定义压缩提示词文件（compact.prompt_file；空 = 内置）
-	rowCtxAll      // 常驻说明总开关（两项的子项全开 / 全关）
-	rowCtxNote     // 常驻说明子项
-	rowCtxDate     // 日期说明子项
-	rowCtxBranch   // 回退提示子项（事件型：只在树回退/分叉后出现，不参与总开关）
+	rowCtxMode       // 上下文管理档（选择器：none / truncate / compact）
+	rowCtxStrategy   // 截断策略（选择器：oldest / tool_first）
+	rowCtxTurns      // 截断时至少保留最近几轮（单行档）
+	rowCtxWarn       // 预警比例（context.manage.warn_at；不处理档才生效）
+	rowCtxTarget     // 截断目标比例（truncate.target_ratio）
+	rowCompactPr     // 自定义压缩提示词文件（compact.prompt_file；空 = 内置）
+	rowCtxAll        // 常驻说明总开关（两项的子项全开 / 全关）
+	rowCtxNote       // 常驻说明子项
+	rowCtxDate       // 日期说明子项
+	rowCtxBranch     // 回退提示子项（事件型：只在树回退/分叉后出现，不参与总开关）
+	rowCtxUnattended // 无人值守说明子项（只在无人值守会话里出现，不参与总开关）
 	// 会话与文档（「对话」页）：标题生成 / 时间感知 / 文档上传的用途档与保留时长。
 	rowTitleOn      // 首轮请求让模型顺带生成会话标题（title.enabled）
 	rowClockMode    // 时间感知档（clock.mode：off / live / tree）

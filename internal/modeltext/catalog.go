@@ -81,6 +81,7 @@ var catalog = []Entry{
 	{Key: "note.branch", Category: CategoryNote, Text: BranchNote},
 	{Key: "note.summary_prefix", Category: CategoryNote, Text: SummaryPrefix},
 	{Key: "note.untrusted_data", Category: CategoryNote, Text: UntrustedDataNote},
+	{Key: "note.unattended_session", Category: CategoryNote, Text: UnattendedSessionNote},
 	{Key: "fence.open", Category: CategoryFence, Text: injectFenceOpenFmt, Format: true},
 	{Key: "fence.close", Category: CategoryFence, Text: InjectFenceClose},
 	{Key: "fence.note", Category: CategoryFence, Text: InjectFenceNote},
@@ -118,6 +119,14 @@ var catalog = []Entry{
 	{Key: "tool.image.unsupported", Category: CategoryTool, Text: imageUnsupportedFmt, Format: true},
 	{Key: "tool.image.note", Category: CategoryTool, Text: toolImageNoteFmt, Format: true},
 	{Key: "tool.job.output_trimmed", Category: CategoryTool, Text: trimHeadTailNoteFmt, Format: true},
+	{Key: "tool.refusal.unattended", Category: CategoryTool, Text: UnattendedRefusalReason},
+	{Key: "tool.refusal.risk_check", Category: CategoryTool, Text: RiskCheckRefusalReason},
+	{Key: "tool.refusal.user_denied", Category: CategoryTool, Text: userDeniedFmt, Format: true},
+	{Key: "tool.refusal.auto", Category: CategoryTool, Text: refusedFmt, Format: true},
+	{Key: "tool.ask.dismissed", Category: CategoryTool, Text: AskDismissed},
+	{Key: "tool.ask.away", Category: CategoryTool, Text: AskAway},
+	{Key: "tool.ask.unanswered", Category: CategoryTool, Text: AskUnanswered},
+	{Key: "tool.ask.answer", Category: CategoryTool, Text: askAnswerFmt, Format: true},
 
 	// memory and skills
 	{Key: "memory.heading", Category: CategoryMemory, Text: MemoryHeading},

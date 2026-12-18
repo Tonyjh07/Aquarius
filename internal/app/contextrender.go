@@ -31,6 +31,9 @@ func (a *Agent) contextOffNames() []string {
 	if a.cfg.ContextOff.BranchNote {
 		out = append(out, "branch_note")
 	}
+	if a.cfg.ContextOff.Unattended {
+		out = append(out, "unattended")
+	}
 	return out
 }
 
@@ -312,6 +315,8 @@ func contextKindKey(kind string) string {
 		return "session.ctx.kind.clock"
 	case labelMode:
 		return "session.ctx.kind.mode"
+	case labelUnattended:
+		return "session.ctx.kind.unattended"
 	case labelPersonaTail:
 		return "session.ctx.kind.persona_tail"
 	case labelDeferred:

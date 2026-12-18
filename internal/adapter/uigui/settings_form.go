@@ -211,7 +211,9 @@ type settingsForm struct {
 	ctxDateOn   widget.Bool
 	// ctxBranchOn 回退提示（REWIND）：事件型开关，与上面两项不同组（不进 ctxAllOn）。
 	ctxBranchOn widget.Bool
-	ctxAllPrev  bool // 上一帧的总开关状态（区分「刚打开」与「子项刚全关」）
+	// ctxUnattendedOn 无人值守说明：只在无人值守会话里出现，同样不进 ctxAllOn。
+	ctxUnattendedOn widget.Bool
+	ctxAllPrev      bool // 上一帧的总开关状态（区分「刚打开」与「子项刚全关」）
 
 	// 图错回写（ui.diagram.repair，「常规」页外观区）：解析失败时是否让模型重画。
 	diagramRepair widget.Bool
@@ -655,6 +657,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.ctxNoteOn.Value = !s.ContextOffNote
 	f.ctxDateOn.Value = !s.ContextOffDate
 	f.ctxBranchOn.Value = !s.ContextOffBranch
+	f.ctxUnattendedOn.Value = !s.ContextOffUnattended
 	f.ctxAllOn.Value = f.ctxNoteOn.Value || f.ctxDateOn.Value
 	f.ctxAllPrev = f.ctxAllOn.Value
 	// 图错回写（「常规」页）：默认开。

@@ -42,11 +42,11 @@ const RunCodeTool = "run_code"
 // 一遍，distinct 确认数超过上限后需要确认的调用按超限回值。native 路径不携带 scope，
 // 行为不变。实现方在 starlarkrun，toolrun 只读接口。
 type ConfirmScope interface {
-	// Recall 查重：命中返回上次结论（allow 与拒绝原因），未命中同时计入 distinct
-	// 询问数（一个指纹只计一次，无论后续是否超限）。
-	Recall(fingerprint string) (seen bool, allow bool, reason string)
-	// Remember 记录一次确认的结论（放行或拒绝及其原因）。
-	Remember(fingerprint string, allow bool, reason string)
+	// Recall 查重：命中返回上次结论（allow、拒绝原因与是否自动拒绝），未命中同时计入
+	// distinct 询问数（一个指纹只计一次，无论后续是否超限）。
+	Recall(fingerprint string) (seen bool, allow bool, reason string, autoDeny bool)
+	// Remember 记录一次确认的结论（放行或拒绝及其原因，拒绝时区分人工与自动）。
+	Remember(fingerprint string, allow bool, reason string, autoDeny bool)
 	// AskAllowed 上限判定：已计数的 distinct 询问是否还在允许范围内（第 N 次询问
 	// 放行、之后的 distinct 请求被上限拦下——上限语义在 scope，执行面只问这一句）。
 	// 返回当前上限值供报因带数字。
@@ -108,6 +108,9 @@ type ToolCatalogReporter interface {
 type ConfirmAnswer struct {
 	Allow  bool
 	Reason string
+	// AutoDeny 自动拒绝（非用户点击）：无人值守或本机风险检查等策略直接回绝。
+	// toolrun 据此用 `refused <tool>` 前缀，人工拒绝才用 `user denied <tool>`。
+	AutoDeny bool
 	// Level 用户在确认框里直选的权限档（D282）：非空 = 按这一档重判本次，此时
 	// Allow 不参与判定。界面只上报「选了哪档」，结论由 perm 算（改档位 = 永久改全局，
 	// 与 /permission 同一次授权）。只有工具确认会带回权限档——外部代理与命令行确认

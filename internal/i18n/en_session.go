@@ -188,6 +188,7 @@ var enSessionTexts = map[string]string{
 	"session.ctx.kind.tail":                  "trailing instruction",
 	"session.ctx.kind.clock":                 "time perception",
 	"session.ctx.kind.mode":                  "work mode",
+	"session.ctx.kind.unattended":            "unattended note",
 	"session.ctx.kind.persona_tail":          "persona tail",
 	"session.ctx.kind.deferred":              "hidden tool catalog",
 	"session.ctx.kind.truncated":             "truncation note",

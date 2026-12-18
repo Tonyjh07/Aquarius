@@ -100,14 +100,15 @@ func TestRunMemoryBudgetTruncates(t *testing.T) {
 
 	llm := &scriptLLM{t: t, streams: []*scriptStream{textStream("ok")}}
 	rec := &recorder{}
-	a := newAgent(t, llm, rec, Deps{Memory: src}, Config{MaxContextTokens: 2000})
+	// 默认人格与尾部注入已占去约千 token，预算留出余量，避免测试撞到自动压缩阈值。
+	a := newAgent(t, llm, rec, Deps{Memory: src}, Config{MaxContextTokens: 2400})
 	c := newConv(t)
 
 	if err := a.Run(context.Background(), c); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if src.gotQuery.BudgetTokens <= 0 || src.gotQuery.BudgetTokens > 2000/4 {
-		t.Fatalf("预算 = %d，应在 (0, 500]", src.gotQuery.BudgetTokens)
+	if src.gotQuery.BudgetTokens <= 0 || src.gotQuery.BudgetTokens > 2400/4 {
+		t.Fatalf("预算 = %d，应在 (0, 600]", src.gotQuery.BudgetTokens)
 	}
 	rep, ok := a.LastContextReport(context.Background())
 	if !ok {

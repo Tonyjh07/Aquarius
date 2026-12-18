@@ -129,8 +129,8 @@ func (a *Agent) saveLast(at time.Time, conv conversation.ID, req port.GenerateRe
 	a.lastSnap.Store(&contextSnapshot{at: at, conv: conv, req: req, marks: marks})
 }
 
-// prefixStability 与上一份快照比前缀稳定性（D318）：两份都按 sectionMark 摊平、跳过 clock
-// 与 mode 段（前者的时间戳每轮必变，后者切档就变），取段序拼接文本的最长公共前缀。
+// prefixStability 与上一份快照比前缀稳定性（D318）：两份都按 sectionMark 摊平、跳过 clock、
+// mode 与 unattended 段（前者时间戳每轮必变，后两者随切档或开关变），取段序拼接文本的最长公共前缀。
 // prev 缺失或会话不同 → ok=false（缺数据与数据差是两回事）。
 func (a *Agent) prefixStability(cur, prev *contextSnapshot) (chars, total int, ok bool) {
 	if prev == nil || cur == nil || prev.conv != cur.conv {
@@ -162,8 +162,8 @@ func flattenSections(snap *contextSnapshot) (string, bool) {
 	}
 	var b strings.Builder
 	for _, mk := range snap.marks {
-		if mk.Kind == labelClock || mk.Kind == labelMode || mk.Kind == labelDeferred {
-			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1）、折叠目录随激活变化（TSC-4）
+		if mk.Kind == labelClock || mk.Kind == labelMode || mk.Kind == labelUnattended || mk.Kind == labelDeferred {
+			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1）、无人值守说明随开关变、折叠目录随激活变化（TSC-4）
 		}
 		if mk.Msg < 0 || mk.Msg >= len(snap.req.Messages) {
 			continue

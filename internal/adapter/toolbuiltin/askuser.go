@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -116,10 +117,10 @@ func (t *askUser) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 		return tool.Result{}, err
 	}
 	if ans.Dismissed {
-		return tool.Result{OK: false, Err: askDismissedText}, nil
+		return tool.Result{OK: false, Err: modeltext.AskDismissed}, nil
 	}
 	if ans.Away {
-		return tool.Result{OK: false, Err: askAwayText}, nil
+		return tool.Result{OK: false, Err: modeltext.AskAway}, nil
 	}
 	return okResult(askAnswerText(req.Questions, ans.Answers)), nil
 }
@@ -177,18 +178,6 @@ func clipRunes(s string, max int) string {
 	return string(r[:max])
 }
 
-// 模型面文案（D168：英文、集中可门禁）。
-const (
-	// askDismissedText 用户点了「忽略」= 放弃全部（D184 规则三）。
-	askDismissedText = "The user dismissed the questions without answering. " +
-		"Proceed with your best judgement and state your assumptions."
-	// askAwayText 无人值守：用户不在，没人能答（D184 规则九）。
-	askAwayText = "The user is not available to answer (unattended run). " +
-		"Proceed with your best judgement, state your assumptions, and do not ask again."
-	// askUnanswered 单题未答（多题时用户可能只答了一部分）。
-	askUnanswered = "Unanswered"
-)
-
 // askAnswerText 把答案拼成模型可读的一行（D184 规则二）：
 // `User has answered your questions: "Q1"="A1, A2"; "Q2"="Unanswered".`
 func askAnswerText(qs []port.AskQuestion, answers [][]string) string {
@@ -202,11 +191,11 @@ func askAnswerText(qs []port.AskQuestion, answers [][]string) string {
 				}
 			}
 		}
-		val := askUnanswered
+		val := modeltext.AskUnanswered
 		if len(picked) > 0 {
 			val = strings.Join(picked, ", ")
 		}
 		parts = append(parts, fmt.Sprintf("%q=%q", q.Question, val))
 	}
-	return "User has answered your questions: " + strings.Join(parts, "; ") + "."
+	return modeltext.AskAnswer(strings.Join(parts, "; "))
 }

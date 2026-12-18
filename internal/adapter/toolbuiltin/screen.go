@@ -32,7 +32,7 @@ func (t *windowList) Spec() tool.Spec {
 		Name: "window_list",
 		Description: "List the visible top-level windows on this computer, topmost first: handle, program, screen rectangle " +
 			"(physical pixels, left,top,right,bottom) and whether the window is in the foreground. " +
-			"Pass a handle to screen_capture to capture that window. Listing never needs confirmation.",
+			"Pass a handle to screen_capture to capture that window.",
 		Schema: tool.NoArgsSchema,
 		Risk:   tool.Safe,
 	}
@@ -87,7 +87,7 @@ func (t *screenCapture) Spec() tool.Spec {
 			"A minimized window is captured through the desktop compositor's own preview, so it comes back as the whole "+
 			"window including its title bar; the window is not restored and does not take focus. "+
 			"Some GPU-only windows cannot be rendered and report an error instead. "+
-			"Long edges are scaled down to %d pixels. Every capture needs confirmation.", maxCaptureEdge),
+			"Long edges are scaled down to %d pixels.", maxCaptureEdge),
 		Schema: jsonSchema(`{
 			"type": "object",
 			"properties": {

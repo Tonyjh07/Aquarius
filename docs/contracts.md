@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-18 @ 2a64414 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -303,9 +303,12 @@
   （`{"type":"object","properties":{}}`）**——工具自声明、适配器空兜底、能力探针三处同形。
   `tool.NoArgsSchema` **刻意不含 `additionalProperties:false`**：任何调用都可带保留参数 `timeout_sec`，
   封闭对象会把一条合法调用写成 off-schema。
-- **模型面文案集中 + 门禁**（D168）：内核自产的英文文案（默认人格、注入围栏说明、工具回填空/失败态、
-  后台任务报告、记忆块标题）集中在 `internal/app/model_text.go`、`toolbuiltin` 的 `Spec()` 就地声明，
-  两处各有 ASCII 断言测试；`go vet` 的 printf 检查要求**含占位符的格式串留在 Go 里**，不抽成资源文件。
+- **模型面文案集中 + 门禁**（D168，D401 扩展）：内核自产的固定英文文案（默认人格、注入围栏说明、
+  工具回填空/失败态、后台任务报告、记忆块标题、无人值守说明、拒绝前缀与 `ask_user` 结果）集中在
+  `internal/modeltext`（`Catalog()` 登记、调用方引常量或具名构造函数），工具声明留在 `toolbuiltin`
+  的 `Spec()` 就地声明；两侧都有 ASCII 断言测试，模型面清单与旁表由 `cmd/modelsurface` 生成与校验
+  （见 [model-surface.md](model-surface.md)）；`go vet` 的 printf 检查要求**含占位符的格式串留在 Go 里**，
+  不抽成资源文件。
 - `job_run` 与 `job_*` 的**终端输出在 jobproc 适配器内按行解码为 UTF-8**（D41）：UTF-8 合法则原样
   （含显式 `chcp 65001` 的输出），否则按 GBK/CP936 解码；模型无需再手工 `chcp` 切换代码页。
 - 三方工具经 MCP 网关加入，命名隔离：`mcp:<server>:<tool>`（内部形态；出站到模型时换算为
@@ -419,7 +422,10 @@ port 以接口与 DTO 为主，允许无状态纯函数助手（如 `ResolveJobI
 是 `{Allow, Reason, Level, Persist}`——`Allow` + `Reason` 是「准不准做、为什么不做」，
 `Level` 非空表示用户在确认框里**直选了权限档**，runner 据此按那一档重判本次；`Persist`
 表示用户点了「以后都允许」，放行本次之外还要把范围写进策略表（D282：范围由判定侧按工具
-性质算，界面不做安全判定，只上报「别再问这个」）。
+性质算，界面不做安全判定，只上报「别再问这个」）。`AutoDeny` 表示这次拒绝是策略自动给出的
+（无人值守、本机风险检查等），不是用户点的：runner 据它回填 `refused <tool>: <reason>`，
+人工拒绝仍是 `user denied <tool>: <reason>`（D401）；脚本去重账本（`ConfirmScope`）同样记下
+这一位，复用结论时前缀不变。
 
 `ConfirmRequest` 反向带两个开关给界面：`HasOp`/`Target`/`Risk` 是判定依据（结构体而不是
 从提示文本反解），`CanPersist` 是「这次可以给那个钮」——目标命中硬名单时判定侧置 false，
@@ -696,6 +702,9 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 - **「自己输入」项由 UI 追加**，不进 `AskQuestion.Options`——模型列的选项里不该再有一个自由项。
 - **无人值守**：`decorate.UnattendedAsker`（D185）在开关打开时立即返回
   `AskAnswer{Away:true}`（而不是 `Dismissed`），不调用内层。
+- **结果文案在 `internal/modeltext`**（D401）：用户忽略/不在场、单题未答与答案对回填由
+  `modeltext.AskDismissed` / `AskAway` / `AskUnanswered` / `AskAnswer` 给出，进模型面旁表与门禁
+  （§5.2「模型面文案集中」）。
 - **取消**：`ctx` 取消（Esc / 停止键 / Ctrl+C）= `Ask` 返回 `ctx.Err`，`ToolRunner` 按装配级
   故障中止本轮（§10），不是「放弃全部」。
 
@@ -1934,6 +1943,13 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
           映射为 `reasoning_content` 字段；关（显式 false）= 装配时丢弃不发。
 ```
 
+**无人值守说明**（D401）：会话处于无人值守（`/unattended` 或部署默认）且 `context.disabled`
+不含 `unattended` 时，每轮在请求末尾追加一条临时 system（`modeltext.UnattendedSessionNote`），
+位置排在人格尾注入与工作档位行之后——都在所有缓存前缀之外。它只陈述会话态事实（没人批准、
+需要批准的调用立即被拒、`ask_user` 返回用户不在、别重试并列出待批事项），不披露权限档位；
+关掉后既不追加也不在 `/context` 留段，只进已关闭列表。`/context` 将其记为 `unattended` 段，
+不计入前缀稳定性口径（同 `mode`）。
+
 **跨日期的日期说明**（D292）：persona 里的日期是会话创建当天，跨过午夜就成了过期事实。内核在
 **用户消息入树之前**比一次日历日（当前 Head 的日期 vs 今天）：不同就落一条 `Role=inject`、
 `Trust=host`、`Source=clock`、`Trigger=false` 的节点，正文给出今天并点明上一段对话是哪一天，
@@ -2815,7 +2831,8 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 确认点；其余会话设置不进上下文，不提示。
 
 **人格尾注入与空人格**：人格文本里单独一行 `[[tail]]` 之后为尾注入段，展开稿存会话元数据
-`PersonaTail`，每轮作为临时 system 排在时间注记之后、工作档位之前（不进树、不进水位数）。
+`PersonaTail`，每轮作为临时 system 排在时间注记之后、工作档位之前（不进树、不进水位数）；
+无人值守说明排在工作档位之后（只在无人值守且未关掉时追加，§7.1）。
 单独一行 `[[none]]` 表示显式空人格（首段为空且不回落默认人格）；首节点文本为空时装配跳过该
 system 消息，不发空壳。
 
@@ -2970,7 +2987,8 @@ repl 的输出状态自带互斥。
   `permissions.unattended` 只剩「新会话的初值」。开关按会话判：确认链、提问链、插件授权都按
   这一轮属于谁现取（§7.17）。开启时 `Confirmer` 被 `decorate.Unattended` 装饰：
   **矩阵外的确认不调内层、直接拒绝**并回传「没人能批准，别重试，在权限允许的范围内继续，
-  把需要批准的事列出来」（`decorate.UnattendedReason`）——**权限边界不变**，只是不再阻塞等人。
+  把需要批准的事列出来」（`modeltext.UnattendedRefusalReason`，`AutoDeny=true`，回填前缀
+  `refused <tool>` 而不是 `user denied`）——**权限边界不变**，只是不再阻塞等人。
   - 只包**模型发起**的那条链（`toolrun`）；`/rm`、`/rmconv` 等用户亲手输入的命令确认照常
     询问——人就在键盘前。
   - **插件授权同一套规则，但不在装饰器里**：宿主自己问 `Deps.Unattended`（同样按 `ctx` 里的
@@ -2978,6 +2996,13 @@ repl 的输出状态自带互斥。
     「不是用户拒的」——插件由程序在启动时替自己发起，不是用户键入的命令。
   - `Asker` 同款（`decorate.UnattendedAsker`）：立即回填「用户不在」（`AskAnswer.Away`），提问不阻塞轮次。
   - 开启期间状态行常驻「无人值守」标记，否则用户回来只看到一串「已拒绝」会当成 bug。
+  - **只向模型披露「无人值守」这一事实**（D401）：权限档只决定免不免确认、不改变能力边界，
+    工具声明、环境/宿主行与工作档位说明都不写档位名与确认策略；开启无人值守时另在所有缓存
+    前缀之后追加一条尾部 system（`modeltext.UnattendedSessionNote`，`/context` 记
+    `unattended` 段），可用 `context.disabled` 含 `unattended` 关掉（键缺失 = 开；关掉后
+    既不注入也不留段，只进已关闭列表）。
+  - **自动拒绝同款前缀**：本机风险检查（`decorate.Decide`）判 deny 时同样 `AutoDeny=true`，
+    回填 `refused <tool>: <reason>`；只有用户在确认框里点拒绝才用 `user denied <tool>: <reason>`。
 - **转交出去的边界**（D244，§5.18）：`delegate` 工具是 `Risk=Confirm`——批准一次转交 = 批准那个
   外部代理在**代理自己**的判断下动手。代理只经 `session/request_permission` 把**代理愿意问**的那部分
   反问回来（回落到 `Confirmer`），其余动作 Aquarius 的矩阵管不到：`workdir` 是子进程起点，不是围栏。

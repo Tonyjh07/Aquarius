@@ -255,17 +255,18 @@ type confirmScope struct {
 	limit  int
 }
 
-// scopeAnswer 上次确认的结论（指纹 → 放行/拒绝 + 拒绝原因）。
+// scopeAnswer 上次确认的结论（指纹 → 放行/拒绝 + 拒绝原因 + 是否自动拒绝）。
 type scopeAnswer struct {
-	allow  bool
-	reason string
+	allow    bool
+	reason   string
+	autoDeny bool
 }
 
 func newConfirmScope(limit int) *confirmScope {
 	return &confirmScope{mem: map[string]scopeAnswer{}, limit: limit}
 }
 
-func (s *confirmScope) Recall(fp string) (bool, bool, string) {
+func (s *confirmScope) Recall(fp string) (bool, bool, string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ans, seen := s.mem[fp]
@@ -274,13 +275,13 @@ func (s *confirmScope) Recall(fp string) (bool, bool, string) {
 	} else {
 		s.hits++
 	}
-	return seen, ans.allow, ans.reason
+	return seen, ans.allow, ans.reason, ans.autoDeny
 }
 
-func (s *confirmScope) Remember(fp string, allow bool, reason string) {
+func (s *confirmScope) Remember(fp string, allow bool, reason string, autoDeny bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.mem[fp] = scopeAnswer{allow: allow, reason: reason}
+	s.mem[fp] = scopeAnswer{allow: allow, reason: reason, autoDeny: autoDeny}
 }
 
 func (s *confirmScope) AskAllowed() (bool, int) {

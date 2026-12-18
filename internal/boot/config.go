@@ -220,6 +220,8 @@ func (c *fileConfig) contextOff() (app.ContextOff, error) {
 			off.DateNote = true
 		case "branch_note":
 			off.BranchNote = true
+		case "unattended":
+			off.Unattended = true
 		default:
 			return app.ContextOff{}, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_part", "value", raw))
 		}

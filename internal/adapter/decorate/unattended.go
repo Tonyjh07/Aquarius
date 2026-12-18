@@ -17,15 +17,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
-
-// UnattendedReason 无人值守下的拒绝原因（英文——进模型上下文；toolrun 会拼成
-// `user denied <tool>: <reason>`）。措辞覆盖三件事：没人能批准、别原地重试、
-// 在权限允许的范围内继续并把待批事项列出来——缺了任一条模型都会反复撞同一面墙。
-const UnattendedReason = "unattended mode: nobody is available to approve this call. " +
-	"Do not retry it; continue with what the current permission level allows and list " +
-	"anything that still needs approval."
 
 // errNoConfirmer 无人值守关闭且没有内层确认器时的兜底（fail-closed，不静默放行）。
 var errNoConfirmer = errors.New("decorate: no confirmer is configured")
@@ -48,7 +42,7 @@ func (u unattendedConfirmer) Confirm(ctx context.Context, req port.ConfirmReques
 		return port.ConfirmAnswer{}, err
 	}
 	if u.on != nil && u.on(ctx) {
-		return port.ConfirmAnswer{Allow: false, Reason: UnattendedReason}, nil
+		return port.ConfirmAnswer{Allow: false, Reason: modeltext.UnattendedRefusalReason, AutoDeny: true}, nil
 	}
 	if u.inner == nil {
 		return port.ConfirmAnswer{}, errNoConfirmer
