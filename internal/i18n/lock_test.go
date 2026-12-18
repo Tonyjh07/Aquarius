@@ -38,11 +38,13 @@ var i18nScannedTops = []string{"cmd", "internal", "pluginapi"}
 //   - `testdata` / `spike` / `temp`：测试数据与本地脚手架，不是产品代码；
 //   - `docsync` / `iconify` / `linuxgate` / `ci` / `aqbuild` / `aqmigrate`：仓库自用的开发者
 //     工具（刷文档标记、生成图标、交叉编译门禁、本机门禁编排、插件注入构建、插件形态迁移），
-//     读者是改代码的人，文案不跟界面语言走。
+//     读者是改代码的人，文案不跟界面语言走；
+//   - `modelsurface`：生成中文模型面文案披露文档与校验旁表的开发者工具，输出固定中文参考
+//     文档和开发者诊断，不进入用户界面或模型上下文。
 var i18nSkippedDirs = map[string]bool{
 	"testdata": true, "spike": true, "temp": true, ".git": true,
 	"docsync": true, "iconify": true, "linuxgate": true, "ci": true, "aqbuild": true,
-	"aqmigrate": true,
+	"aqmigrate": true, "modelsurface": true,
 }
 
 // cjkAllowed 允许留在代码里的中文字面量，每条都要写理由。
