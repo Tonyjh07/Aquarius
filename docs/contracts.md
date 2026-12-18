@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-18 @ 2a64414 -->
+<!-- docs-sync: 2026-12-18 @ 79058cd -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -245,8 +245,8 @@
 |---|---|---|
 | `memory_list` / `memory_read` / `memory_search` | 记忆读取与检索（只见全局 + 当前会话两份） | Safe |
 | `memory_write` | 写记忆文档（`name`=全局/当前会话；`mode`=append 缺省 / overwrite） | Confirm |
-| `think` | 显式整理思路（no-op）；**默认隐藏**（D143），要草稿工具时在设置窗「工具与 MCP」页启用 | Safe |
-| `sleep` | 等 N 秒（1–3600）；只在需要控节奏时用——等后台任务用 `job_wait`（D189） | Safe |
+| `think` | 显式整理思路（no-op）；**默认隐藏**（D143），要草稿工具时在设置窗「工具与 MCP」页启用 | Inert |
+| `sleep` | 等 N 秒（1–3600）；只在需要控节奏时用——等后台任务用 `job_wait`（D189） | Inert |
 | `file_read` / `file_list` / `file_search` | 通用文件读取（路径按 §9 矩阵，读全盘免确认）；分页与图片内联见 §4.2 | Safe |
 | `file_grep` | 按**内容**递归搜索（D301）：返回 `路径:行号:内容`；`query` 缺省为字面量，`regex=true` 走 RE2；`ignore_case` 折叠大小写；跳过 `.git`/`.hg`/`.svn`/`node_modules`、二进制与大文件；命中/文件数/单文件大小三道上限 | Safe |
 | `file_edit` | 按精确子串替换（`old_string` 须唯一）；保留原换行与 BOM | Confirm |
@@ -262,7 +262,7 @@
 | `context_compact` | 触发上下文压缩（等价 `/compact`，模型自我管理上下文） | Safe |
 | `window_list` | 列出可抓取的顶层窗口（标题、程序名、矩形、是否前台）；句柄作 `screen_capture` 入参 | Safe |
 | `screen_capture` | 截屏给模型看（D178）：整个虚拟桌面或 `window_list` 给的句柄（含被遮挡、最小化）。链上无 `vision` 时执行报因 | Confirm |
-| `ask_user` | 向用户提问（D184）：1–4 题、每题 0–9 选项；答案随工具结果回填。**不吃默认工具超时**；无人值守立即回填「用户不在」 | Safe |
+| `ask_user` | 向用户提问（D184）：1–4 题、每题 0–9 选项；答案随工具结果回填。**不吃默认工具超时**；无人值守立即回填「用户不在」 | Inert |
 | `web_search` | 联网搜索（D197）：按配置顺序换家，回填里注明实际应答者与降级痕迹 | Safe |
 | `web_fetch` | 抓取网页转 Markdown（D197）：本地实现遵守 `robots.txt` 并拒绝内网目标 | Safe |
 | `skill` | 载入已安装技能（D201）：回填 `SKILL.md` 正文 + 技能目录绝对路径；**零技能时也照常注册**，执行时报 `no skills are installed`。清单里内置技能排最前、标 `[built-in]`、不参与预算裁剪（HOST-3/D370），载入时不给目录（正文即全部） | Safe |
@@ -1569,8 +1569,8 @@ type Decision struct {
   `needs_human` 的 Pearson 系数为 −0.93，留这一题是为阴影期重标定。
 - **state 是固定六行**（`origin` / `tool` / `op` / `target` / `risk` / `task`），逐行解析，
   所以字段里的换行要压平（否则目标路径能伪造出一行 `risk: low`）。`risk` 一行给的是工具
-  规格的两档（`safe` → low、`confirm` → medium），不是严重度——严重度由 `risk` 那道 score
-  题自己判。三句题面与三档锚点写死在适配器里，不开放配置。
+  规格（`safe` / `inert` → low、`confirm` → medium），不是严重度——严重度由 `risk` 那道
+  score 题自己判。三句题面与三档锚点写死在适配器里，不开放配置。
 - **错误即「没判成」**：遇到超时、非 2xx、JSON 不合形状、题型不被认，适配器一律返回 error，
   装饰器据此交回 base 确认。**error 绝不等价于 Allow**（D281 第 5 条）。超时由装饰器按
   `decide.timeout_ms` 设在 ctx 上，适配器不自己设。
@@ -2947,25 +2947,32 @@ repl 的输出状态自带互斥。
 
 ## 9. 权限与安全模型
 
-**权限等级矩阵（D22，取代 D6）**：`config.permissions.level` 四档预设，默认 `strict`。
-矩阵格 = **免确认范围**；矩阵外的操作一律逐次确认（`Confirmer`）。`~/.aquarius/sandbox`
-（`<dataDir>/sandbox`，启动自动创建）是 Agent 特权目录。读操作全等级免确认（覆盖全盘），
-写与工具执行按等级区分。**四档各自的免确认格**（哪个目录可写、哪些工具免问）是面向用户的
-操作细节，详表只在 [configuration.md](configuration.md) 的 `permissions` 段——
-改矩阵时改那里，本节只定规则。
+**权限等级矩阵（D22，D402 扩到五档，取代 D6）**：`config.permissions.level` 五档预设，默认
+`strict`。矩阵格 = **免确认范围**；矩阵外的操作一律逐次确认（`Confirmer`）。`~/.aquarius/sandbox`
+（`<dataDir>/sandbox`，启动自动创建）是 Agent 特权目录。读操作除 `always-ask` 外全等级免确认
+（覆盖全盘），写与工具执行按等级区分。**五档各自的免确认格**（哪个目录可写、哪些工具免问）是
+面向用户的操作细节，详表只在 [configuration.md](configuration.md) 的 `permissions` 段——
+改矩阵时改那里，本节只定规则。`always-ask` 是最严档：读、写、工具逐次确认（读也不免），
+不参与例外表、确认框不提供「以后都允许」，唯 `Risk=Inert` 的会话内动作（`think`、`sleep`、
+`ask_user`）全档免确认。
 
 - **两列分工、互不叠加**（D22）：
   - **文件类**（`file_*`、`memory_write`…）只看**路径格**：`rw` 格内免确认；`r` 格写入
     = 矩阵外 → 逐次确认。`Risk=Confirm` 不再叠加抬高（否则 strict 的 sandbox rw 名存实亡）。
-  - **执行类**（`job_run`…）只看**工具列**：`Safe` 免确认（全等级）；
+    `always-ask` 下读格也判 ask（读也不免确认）。
+  - **执行类**（`job_run`…）只看**工具列**：`Risk=Safe` 免确认（`always-ask` 除外）；
     `Confirm` 仅 `full-access` 免、其余等级逐次确认。
+  - **会话内动作**（`Risk=Inert`：`think`、`sleep`、`ask_user`）任何档都免确认，不看路径格、
+    不看例外表、不受无人值守影响（无外部副作用，问也无可批准）。
   - **密钥引用**（SEC-6，只对带引用的调用）：工具经 `port.SecretRefs` 申报本次用到的名字，
     再加一位——`full-access` 免确认、其余逐次，策略表的虚拟键 `secret` 可覆盖。与上面那位
     **合取**：都 allow 才免确认，否则一次确认（一个请求，不拆成命令与密钥两次）。没有引用时
     不进这一位，行为与从前逐字节相同。**可用位是另一道闸**：它按名回答「能不能用」，由密钥
     读面在取值时报错，判定层不重复判。
 - 判定顺序：**等级矩阵（免确认）→ 矩阵外 ask（`Confirmer`）**；deny 面由"矩阵不覆盖的能力
-  不开放"体现（network/secret 见下表）。
+  不开放"体现（network/secret 见下表）。`always-ask` 下不应用策略表（allow/assist 均忽略），
+  确认框不提供「以后都允许」（`CanPersist=false`，`Persist` 不写表）；`decorate.Decide` 在
+  该档短路，跳过决策模型直接交人工确认。
 - 策略是纯函数（等级 × 路径格 × Risk → Allow/Ask），落 `domain/perm`；执行接入在
   `adapter/toolrun`（每次执行按 `ctx` 里的会话现读那一档，切换即时生效；档位是会话级设置的一项，见 §7.15）。
 - capability 表：`fs-*` 与 `exec` 由上述矩阵/工具列接管；`network`/`secret` 属插件与密钥授权流
@@ -2981,7 +2988,12 @@ repl 的输出状态自带互斥。
 
 - `/permission <level>` 改的是**本会话**的档位（落会话文件的 `settings.permission`），立即生效、
   切回该会话仍在；部署默认档（config `permissions.level`）只决定新会话的初值。无参则展示当前
-  等级 + 矩阵 + sandbox 路径。
+  等级 + 矩阵 + sandbox 路径（五档时含「读」列与 always-ask 工具文案）。
+- **always-ask 叠加无人值守的防呆**（D402）：两档同开意味着所有需要确认的调用都会被自动拒绝。
+  交互入口先弹二次确认、取消则保持原状：命令面 `/permission always-ask`（已开无人值守）与
+  `/unattended on`（当前 always-ask）走 `confirm`；GUI 权限档热键、`/permission always-ask`
+  热路径与设置窗选档/勾选无人值守走组合风险确认卡。启动配置层面（部署默认档压到 always-ask 且
+  `permissions.unattended`）非交互，只记启动告警 `log.perm.always_ask_unattended`。
 - **无人值守**（D185）：**会话级设置的一项**（`settings.unattended`）。`/unattended [on|off]`、
   球/托盘菜单勾选、设置窗「常规」→「权限」开关走的都是这条，落会话文件、热生效；config 的
   `permissions.unattended` 只剩「新会话的初值」。开关按会话判：确认链、提问链、插件授权都按
@@ -3043,6 +3055,7 @@ repl 的输出状态自带互斥。
 - **带密钥引用的调用**（SEC-6）：确认框里的「以后都允许」只写 `secret` 这一条，不放宽命令位——
   命令内容每次不同，放宽等于放行任意命令。判定时密钥位单独取这一条，再与执行位合取。
 - 设置窗只能**撤销**、不能新增：新增只发生在确认框那一刻，因为只有那时用户知道范围多大。
+- **`always-ask` 下不读本表**（D402）：allow/assist 均不作用，确认框不提供「以后都允许」。
 
 **优先级（从高到低）**：
 

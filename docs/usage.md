@@ -1,5 +1,5 @@
 # 参考手册
-<!-- docs-sync: 2026-12-17 @ 1068a8c -->
+<!-- docs-sync: 2026-12-18 @ 79058cd -->
 
 > **第一次使用请先看[用户手册](guide.md)**——那本按「怎么用起来」写，不要求懂编程；
 > 本文是逐条命令与参数的速查，写给要抠细节的人。
@@ -382,10 +382,12 @@ MCP 工具默认被折叠出工具声明（`tools.defer`，见 [configuration.md
 
 ## 权限等级
 
-四档：`read-only` / `strict`（默认）/ `permissive` / `full-access`。`profiles/<name>/sandbox`
-是 Agent 的特权目录；等级决定**哪些操作免确认**，矩阵外的操作一律逐次确认。
-逐格规则（哪个目录可写、哪些工具调用免确认、`network`/`secret` 怎么算）见
+五档：`always-ask`（最严）/ `read-only` / `strict`（默认）/ `permissive` / `full-access`。
+`profiles/<name>/sandbox` 是 Agent 的特权目录；等级决定**哪些操作免确认**，矩阵外的操作一律
+逐次确认。逐格规则（哪个目录可写、哪些工具调用免确认、`network`/`secret` 怎么算）见
 [配置参考的 permissions 段](configuration.md#permissions)——那里是唯一详表，本文不重复。
+`always-ask` 下读、写、工具调用逐次确认，忽略例外表、确认框不提供「以后都允许」；只有
+`think`、`sleep`、`ask_user` 这类无副作用的会话内动作不确认。
 
 - `/permission <等级>` 切换**本会话**的档位（不写 config），下一次工具调用即按新档判定（每次
   执行现读等级）。部署级 `permissions.max`（可选）是所有会话的硬上限：请求比它宽的档位会被
@@ -396,6 +398,9 @@ MCP 工具默认被折叠出工具声明（`tools.defer`，见 [configuration.md
   别重试 / 在允许范围内继续 / 把待批事项列出来），模型会改道，轮次不会被卡住。你自己键入的
   命令确认（`/rm`、删会话）照常询问；插件授权不启动（没人能批准，日志写明原因，下次启动再问）；
   `ask_user` 直接回「用户不在」。状态行会常驻「无人值守」标记。
+- **`always-ask` 与无人值守别同时开**：两个都开时所有需要确认的调用都会被自动拒绝，等于整轮
+  工具都做不了。交互入口（`/permission`、`/unattended`、设置窗、旋钮面板）会先弹二次确认，
+  取消就保持原状；启动配置里同时给出时只记一条警告，不拦启动。
 
 ## 常见问题
 
@@ -429,7 +434,7 @@ MCP 工具默认被折叠出工具声明（`tools.defer`，见 [configuration.md
   兼容端点带 `tools` 时强制，缺失会 400），设为 `false` 可关；回传走 assistant 消息的
   `reasoning_content` 字段，服务端不认时自动剥离并记入 `model.unsupported_params`。
 - **启动报未知权限等级**：`permissions.level` 只接受
-  `read-only|strict|permissive|full-access`。
+  `always-ask|read-only|strict|permissive|full-access`。
 - **`ui.kind` 报未支持**：只接受 `gui`（默认，悬浮球）、`tui` 与 `repl`（行式，测试/e2e 后端）。
 - **想换模型/端点**：模型名 `/model`（热切）或 config `model.name`；provider/端点改
   `model.providers`（设置窗「模型服务」页可全量编辑：协议 / 端点 / 密钥池 / 模型列表，含连通性

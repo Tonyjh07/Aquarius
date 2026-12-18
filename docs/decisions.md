@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-18 @ 2a64414 -->
+<!-- docs-sync: 2026-12-18 @ 79058cd -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -422,6 +422,7 @@
 | [D400](#d400) | 多实例宿主与并发：每会话一个执行槽（一条队列 + 一个 goroutine + 一轮一把），焦点只决定「输入投给谁、增量进不进转写区、停止键取消谁」——不决定谁能跑；换会话由槽自己 `adopt` 后重新登记（`/switch` `/fork` `/load` 十几处调用点一处不改）；`/switch` 与 `/new` 在焦点槽忙时走控制通道绕开队列（树编辑未退出时不绕）；每会话一份 Agent 与 `Scoped` presenter，`context_compact` 只注册一份、执行时按 `ctx` 里的会话派发；权限档与无人值守下沉到会话（工具判定、确认链、插件授权按 `ctx` 取，界面按焦点取，`w.lvl` / `w.unattended` 退为兜底）；`active` 计账 + 退出前 `waitIdle`，行式前端轮末才取输入。界面仍只有一份转写区、实例懒建不退 | 生效（1.5 开发中） |
 | [D397](#d397) | 输入草稿（DRAFT）：输入框里还没发出去的那半句话按会话落一份小文件（`<profile>/drafts/<会话 id>.txt`），**不进会话树**（草稿没有角色与父节点，进树等于让「半条消息」成为合法状态）。打字不写盘、停手 600ms 才落一版（原子替换）、退出前强制一次；发送成功即删，删光也删；切会话时框里的字跟着旧会话走（先落旧盘再取新盘），不两边各留；编辑/确认/提问态里的文字不算草稿，进这些态之前先把那半句落盘。归属取自 `Facts().ConvID` 的已发布快照，界面不另记「当前是谁」；启动清掉 30 天没写过与超过 200 份之外最旧的 | 生效（1.5 开发中） |
 | [D401](#d401) | 模型面不披露权限档（MODSURF）：档位只决定要不要弹确认，不是能力边界；工具声明、环境/宿主行与工作档位说明不写档位名和确认策略，只披露「无人值守」这一会话态事实（尾部 system 排在所有缓存前缀之后，`context.disabled` 加 `unattended` 可关，设置窗「对话」页同开关，`/context` 记 `unattended` 段、关掉只进已关闭列表）。人工拒绝与自动拒绝分开（`ConfirmAnswer.AutoDeny`，策略拒回 `refused <tool>`，人工点拒仍 `user denied <tool>`）；相关运行时文案迁入 `internal/modeltext` 并纳入 `modelsurface` 门禁。默认人格改两段式：身份/语言/简洁 + 用户设定角色就照办，第二段以「当用户给出任务时」限域工具、推进到底、先诊断再试替代、区分已核实与未核实；不新增 `@agent` 模块 | 生效（1.7 开发中） |
+| [D402](#d402) | 新增最严权限档 `always-ask`（READALL）：读、写、工具逐次确认，读也不免；忽略例外表、确认框不提供「以后都允许」；`Risk=Inert`（`think`/`sleep`/`ask_user`）全档免确认；决策模型在 always-ask 下短路直交人工；与无人值守叠加时弹窗二次确认（命令面 `confirm`、GUI 组合风险卡、启动配置记告警）；模型面沙箱句改为「用户没有指定目录时把产物放这里」，不披露批准与权限档 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6076,3 +6077,47 @@
   `internal/adapter/uigui/settings_*`、`internal/i18n/{zh,en}_{cmd_config,gui_page_admin,session}.go`。
   规格见 [contracts.md](contracts.md) §5.2、§5.13、§7.1、§9；配置见
   [configuration.md](configuration.md) 的 `context.disabled`。
+
+<a id="d402"></a>
+
+### D402 · 新增最严权限档 always-ask：逐次确认、Inert 免确认、叠加无人值守二次确认
+
+- **背景**：原有四档最严的是 `read-only`，但它读全盘免确认、写沙盒免确认，用户点过「以后都允许」
+  还会永久放行某条例外——做不到「每一步都先问我」。用户要一个新档：所有工具调用都触发询问。
+  但 `think`、`sleep`、`ask_user` 本身没有外部副作用，全问只会打断；而 always-ask 叠上无人值守
+  时所有确认都会被自动拒绝，等于整轮工具全废，误开需要当场拦住。
+
+- **决策**：
+  1. **新档 `always-ask` 放 `perm.Levels` 首位（最严）**：`permissions.level` 与
+     `permissions.max` 同一套词表（可作上限）。读、写、工具一律 `Ask`，读也不免；`Matrix()`
+     三格与 `read-only` 同形，`/permission` 报告另加「读」列与 always-ask 工具文案区分。
+  2. **新风险档 `tool.Risk = Inert`**：无外部副作用的会话内动作（`think`、`sleep`、`ask_user`）
+     全档 `Allow`，不看路径格、不看例外表、不看无人值守；插件协议映射不变。
+  3. **例外表与持久化失效**：always-ask 下不应用 `permissions.overrides`（allow/assist 都不起作用）；
+     确认框不提供「以后都允许」（`CanPersist=false`，`Persist` 不写策略表）。硬名单照常生效。
+  4. **决策模型短路**：`decorate.Decide` 在 always-ask 下跳过决策模型、直接交人工确认，
+     否则模型的 `VerdictAllow` 会绕过「总是问」。
+  5. **叠加无人值守防呆（弹窗二次确认）**：命令面 `/permission always-ask`（已开无人值守）与
+     `/unattended on`（当前 always-ask）先弹 `confirm`，取消保持原状；GUI 主窗权限档热键、
+     `/permission always-ask` 热路径、设置窗选档或勾无人值守时弹组合风险确认卡，取消不应用。
+     启动配置（部署默认档压到 always-ask 且 `permissions.unattended`）非交互，只记启动告警
+     `log.perm.always_ask_unattended`，不拦。
+  6. **模型面沙箱句改写**：`@env` 沙箱行与文件工具相对路径提示改为「用户没有指定目录时，把你创建
+     的文件放在这里」，不披露批准与权限档；`@host` 帮助存储页尾行同口径。旁表与 `texts.md` 同步。
+
+- **否决**：
+  1. **直接收紧 `read-only`**：会破坏既有档语义，依赖读全盘免确认的场景全部被打断。
+  2. **Inert 工具也确认**：`ask_user` 自己在等用户输入，再确认一次只会卡住；`think`/`sleep`
+     无副作用，弹窗没有可批准的内容。
+  3. **允许 always-ask 下点「以后都允许」**：与「总是问」自相矛盾，点完这一档就名存实亡。
+  4. **叠加无人值守只告警不拦**：用户看不到日志，一旦两个都开，整轮工具调用被自动拒绝却不知原因。
+
+- **落点**：`internal/domain/perm`、`internal/domain/tool`（`Risk.Inert`）、
+  `internal/adapter/toolbuiltin`（`think`/`sleep`/`askuser` 风险档与 `file.go` 提示）、
+  `internal/adapter/toolrun`、`internal/adapter/decorate/decide.go`、
+  `internal/boot/{assemble_decide,sessionsettings}.go`、
+  `internal/app/{session_cmd_misc,combo_test}.go`、
+  `internal/adapter/uigui/{riskconfirm,settings_risk,settings_select,settings_page_general,levelpick,model_submit,menu,settings,gui,modepick}.go`、
+  `internal/i18n/*`、`internal/modeltext/modules.go`、`docs/model-surface/annotations.zh.yaml`、
+  `docs/model-surface/texts.md`。规格见 [contracts.md](contracts.md) §9，
+  配置见 [configuration.md](configuration.md) 的 `permissions`。

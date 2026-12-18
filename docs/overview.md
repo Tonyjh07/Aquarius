@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-18 @ 79058cd -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -46,7 +46,7 @@ Go 单二进制交付，数据全在 `~/.aquarius/`。不是编码工作流产�
 | 头 | Head | 当前游标（初始=Root，无空串特例），决定发给模型的线性路径 |
 | 人格 | persona | 会话首节点（system 角色，config 快照），压缩水位之上也恒回传 |
 | 压缩摘要 | Compact Summary | system 角色水位节点：其上历史（persona 除外）不再回传模型 |
-| 权限等级 | Permission Level | read-only / strict / permissive / full-access 四档矩阵预设 |
+| 权限等级 | Permission Level | always-ask / read-only / strict / permissive / full-access 五档矩阵预设 |
 | 路径 | Path | Root → Head 的节点序列 = 本次推理的上下文 |
 | 轮次 | Turn | 一次「模型生成 + 0..n 次工具执行」的循环 |
 | 提交 | Commit | 流式结束后把本轮产出作为不可变节点一次性挂入树 |
