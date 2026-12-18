@@ -573,12 +573,14 @@ func (r *Runner) confirmCall(ctx context.Context, t port.Tool, call tool.Call,
 	spec tool.Spec, target string, op perm.Op, hasOp bool) (port.ConfirmAnswer, error) {
 	hasRefs := len(secretNames(ctx, t, call)) > 0
 	persistTool := ""
-	canPersist := !perm.HardTarget(target, r.sensitive)
+	// always-ask 下没有「以后都允许」：记不住例外也就没有可写的策略表（D282/D402）。
+	persistOK := r.level(ctx) != perm.AlwaysAsk
+	canPersist := persistOK && !perm.HardTarget(target, r.sensitive)
 	if hasRefs {
 		// 含引用时「以后都允许」只写 secret 这一条：命令内容每次不同，放宽工具位
 		// 等于放行任意命令。只写密钥位则不受硬名单影响，这个钮始终有意义。
 		persistTool = perm.SecretToolKey
-		canPersist = true
+		canPersist = persistOK
 	}
 	req := port.ConfirmRequest{
 		Origin:      port.OriginTool,
@@ -618,8 +620,9 @@ func (r *Runner) confirmCall(ctx context.Context, t port.Tool, call tool.Call,
 		}
 	}
 	// D282「以后都允许」：写策略表是**顺带**的，本次放行与写策略表无关——用户点的是允许，
-	// 写失败也不是拒绝的理由（装配根那边只记日志与审计）。
-	if ans.Persist {
+	// 写失败也不是拒绝的理由（装配根那边只记日志与审计）。always-ask 下跳过（窗口里
+	// 本来就没有这个钮，这里防的是其它前端或伪造应答）。
+	if ans.Persist && r.level(ctx) != perm.AlwaysAsk {
 		r.persistAllow(req)
 	}
 	return ans, nil
@@ -767,6 +770,11 @@ func (r *Runner) persistAllow(req port.ConfirmRequest) {
 // （D282），而 /permission 的那次写回是异步的（经输入通道投递），等不到写回实现。
 func (r *Runner) decideAt(ctx context.Context, t port.Tool, call tool.Call, level perm.Level) (perm.Decision, string, perm.Op, bool) {
 	spec := t.Spec()
+	// Inert（think/sleep/ask_user）：无外部副作用的会话内动作，不看路径格也不看例外表，
+	// 最严的 always-ask 档也免确认。
+	if spec.Risk == tool.Inert {
+		return perm.Allow, "", perm.OpRead, false
+	}
 	base := level.Tool(spec.Risk)
 	target := ""
 	var op perm.Op
@@ -778,7 +786,9 @@ func (r *Runner) decideAt(ctx context.Context, t port.Tool, call tool.Call, leve
 		// 申报失败（如参数非法）：退回执行类按 Risk 兜底，宁可多问。
 	}
 	decision := base
-	if r.overrides != nil {
+	// always-ask：例外表不参与——「总是问」不能被以前点过的「以后都允许」或 assist 例外
+	// 绕开；用户要放宽得先切到更宽的档位。
+	if level != perm.AlwaysAsk && r.overrides != nil {
 		decision = r.overrides().Apply(base, perm.OriginTool, spec.Name, target)
 	}
 	// 密钥引用位（SEC-6）：调用带引用时与执行位合取——都 allow 才免确认，否则一次。

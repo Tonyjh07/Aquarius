@@ -52,7 +52,7 @@ func TestPersonaComposerEnv(t *testing.T) {
 		"- Platform: windows/amd64",
 		"- Terminal: TERM=xterm-256color",
 		"- Privileged sandbox directory: " + strconv.Quote(sandbox),
-		"need no approval unless the session is read-only",
+		"when the user has not named a directory, put files you create here",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("env block missing %q:\n%s", want, got)

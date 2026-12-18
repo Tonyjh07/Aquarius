@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decide"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
+	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -91,7 +92,9 @@ func (w *wiring) wrapDecide(inner port.Confirmer) port.Confirmer {
 	if w.decider == nil {
 		return inner
 	}
-	return decorate.Decide(inner, w.decider, w.decide.Policy, auditSink{w: w})
+	return decorate.Decide(inner, w.decider, w.decide.Policy, auditSink{w: w}, func(ctx context.Context) bool {
+		return w.levelFor(ctx) == perm.AlwaysAsk
+	})
 }
 
 // auditSink 把判定写进审计。审计句柄在装配过程中才就位，所以每次现取而不是握着一个

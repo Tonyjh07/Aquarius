@@ -107,19 +107,27 @@ type decideConfirmer struct {
 	dec    port.Decider
 	policy DecidePolicy
 	sink   DecideSink
+	// alwaysAsk 当前这一轮是否处于 always-ask 档（热取）：是则整段判定跳过，直交人工。
+	// 不跳过的话 VerdictAllow 会直接放行——「总是问」被一个概率模型绕开。
+	alwaysAsk func(context.Context) bool
 }
 
 // Decide 包装确认器：先问决策模型，再决定要不要走到内层。
 //
 // dec 为 nil 或 mode 不是 `on` / `shadow` 时原样透传（装配根按 `off` 不装配，这里的
 // 判断是给「配了但建不出客户端」留的兜底）。
-func Decide(inner port.Confirmer, dec port.Decider, policy DecidePolicy, sink DecideSink) port.Confirmer {
-	return decideConfirmer{inner: inner, dec: dec, policy: policy, sink: sink}
+// alwaysAsk 非空且返回 true 时跳过判定直交人工（always-ask 档下不允许自动放行或拒绝）。
+func Decide(inner port.Confirmer, dec port.Decider, policy DecidePolicy, sink DecideSink,
+	alwaysAsk func(context.Context) bool) port.Confirmer {
+	return decideConfirmer{inner: inner, dec: dec, policy: policy, sink: sink, alwaysAsk: alwaysAsk}
 }
 
 func (c decideConfirmer) Confirm(ctx context.Context, req port.ConfirmRequest) (port.ConfirmAnswer, error) {
 	if err := ctx.Err(); err != nil {
 		return port.ConfirmAnswer{}, err
+	}
+	if c.alwaysAsk != nil && c.alwaysAsk(ctx) {
+		return c.pass(ctx, req)
 	}
 	if c.dec == nil || !decidable(req) {
 		return c.pass(ctx, req)
@@ -197,15 +205,14 @@ func decideRequestOf(req port.ConfirmRequest) port.DecideRequest {
 
 // riskWord 调用方申报的风险档。
 //
-// 只有两档可报：工具规格里的 `tool.Risk` 是「要不要确认」的开关（safe / confirm），
-// 不是严重度。所以 state 里这一行实际只会出现 low 与 medium——真正判严重度的是
-// `risk` 那道 score 题，这一行只是给模型一个「这一步本来就要确认」的由头。没申报时
-// 按 medium 交出去：「不知道」比假装 low 安全。
+// 工具规格里的 `tool.Risk` 是「要不要确认」的开关（Inert / Safe / Confirm），不是严重度。
+// Inert 与 Safe 都是低风险；Confirm 与未申报按 medium 交出去——「不知道」比假装 low 安全。
+// 真正判严重度的是 `risk` 那道 score 题，这一行只是给模型一个由头。
 func riskWord(req port.ConfirmRequest) string {
 	if !req.HasRisk {
 		return "medium"
 	}
-	if req.Risk == tool.Safe {
+	if req.Risk == tool.Safe || req.Risk == tool.Inert {
 		return "low"
 	}
 	return "medium"

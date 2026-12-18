@@ -18,6 +18,9 @@ const (
 	Safe Risk = iota
 	// Confirm 执行前须经 Confirmer 逐次确认（写文件、执行命令等）。
 	Confirm
+	// Inert 无外部副作用的会话内动作（思考、等待、提问）：不触达外部状态，
+	// 最严的 always-ask 档也不确认——否则「先确认才能提问」之类的门没有意义。
+	Inert
 )
 
 // String 实现 fmt.Stringer。
@@ -27,6 +30,8 @@ func (r Risk) String() string {
 		return "safe"
 	case Confirm:
 		return "confirm"
+	case Inert:
+		return "inert"
 	default:
 		return "unknown"
 	}

@@ -21,6 +21,9 @@ import (
 type Level string
 
 const (
+	// AlwaysAsk 任何工具调用都逐次确认（读、写、Safe 工具一律 ask），唯一的例外是
+	// Risk=Inert 的会话内动作（think/sleep/ask_user）；同时忽略例外表，不可「以后都允许」。
+	AlwaysAsk Level = "always-ask"
 	// ReadOnly 特权目录 r、其他目录 r、工具 Confirm 逐次——读全免、写全要确认。
 	ReadOnly Level = "read-only"
 	// Strict 特权目录 rw、其他目录 r、工具 Confirm 逐次（默认，D22）。
@@ -34,8 +37,9 @@ const (
 // DefaultLevel 首次/未配置时的默认等级（D22）。
 const DefaultLevel = Strict
 
-// Levels 全部合法等级（供 /permission 展示与校验）。
-var Levels = []Level{ReadOnly, Strict, Permissive, FullAccess}
+// Levels 全部合法等级（供 /permission 展示与校验），声明顺序从最严到最宽
+// （Rank/Narrower 与 permissions.max 上限裁决依赖这个顺序）。
+var Levels = []Level{AlwaysAsk, ReadOnly, Strict, Permissive, FullAccess}
 
 // Parse 解析等级名（大小写不敏感、去首尾空白）。
 func Parse(s string) (Level, error) {
@@ -125,9 +129,14 @@ func (d Decision) String() string {
 
 // File 路径格判定（文件类工具唯一判据，两列分工不叠加 Risk，D22）。
 // inSandbox = 目标路径位于特权目录 <dataDir>/sandbox 内。
+//
+// always-ask 连读也要确认：它不是矩阵里的又一行，而是「没有免确认格」的一档。
 func (l Level) File(inSandbox bool, op Op) Decision {
+	if l == AlwaysAsk {
+		return Ask
+	}
 	if op == OpRead {
-		return Allow // 四档矩阵读格恒为 r：读全盘免确认
+		return Allow // 其余四档矩阵读格恒为 r：读全盘免确认
 	}
 	switch l {
 	case Permissive, FullAccess:
@@ -143,8 +152,15 @@ func (l Level) File(inSandbox bool, op Op) Decision {
 }
 
 // Tool 执行类工具判定（job_run 的唯一判据，D22）：
-// Safe 全等级免确认；Confirm 仅 full-access 免、其余逐次。
+// Inert（think/sleep/ask_user）全等级免确认；Safe 仅 always-ask 外免确认；
+// Confirm 仅 full-access 免、其余逐次；always-ask 下除 Inert 外全部逐次。
 func (l Level) Tool(risk tool.Risk) Decision {
+	if risk == tool.Inert {
+		return Allow
+	}
+	if l == AlwaysAsk {
+		return Ask
+	}
 	if risk == tool.Safe {
 		return Allow
 	}
@@ -198,6 +214,8 @@ const (
 
 // Matrix 返回等级的三格展示值（特权目录 / 其他目录 / 工具全免与否）。
 // 展示值由 File/Tool 判定推导，与执行策略单一事实源不漂移。
+// always-ask 与 read-only 的三格同形（r / r / false）；读操作是否逐次确认由 File 判定
+// 另取（/permission 报告单列读格），不要从这三格反推。
 func (l Level) Matrix() (sandbox, other Cell, toolsFree bool) {
 	sandbox = CellR
 	if l.File(true, OpWrite) == Allow {

@@ -15,6 +15,11 @@ func TestFileMatrix(t *testing.T) {
 		op        Op
 		want      Decision
 	}{
+		// always-ask：没有免确认格——读写都 ask（Inert 工具另算）。
+		{AlwaysAsk, true, OpRead, Ask},
+		{AlwaysAsk, false, OpRead, Ask},
+		{AlwaysAsk, true, OpWrite, Ask},
+		{AlwaysAsk, false, OpWrite, Ask},
 		// read-only：特权 r、其他 r —— 读全免，写全 ask。
 		{ReadOnly, true, OpRead, Allow},
 		{ReadOnly, false, OpRead, Allow},
@@ -40,11 +45,19 @@ func TestFileMatrix(t *testing.T) {
 	}
 }
 
-// TestToolColumn 工具列：Safe 全等级免；Confirm 仅 full-access 免、其余逐次（D22）。
+// TestToolColumn 工具列：Inert 全等级免；Safe 除 always-ask 外免；
+// Confirm 仅 full-access 免、其余逐次（D22）。
 func TestToolColumn(t *testing.T) {
 	for _, l := range Levels {
-		if got := l.Tool(tool.Safe); got != Allow {
-			t.Errorf("Tool(%s, Safe) = %s, want allow", l, got)
+		if got := l.Tool(tool.Inert); got != Allow {
+			t.Errorf("Tool(%s, Inert) = %s, want allow", l, got)
+		}
+		wantSafe := Allow
+		if l == AlwaysAsk {
+			wantSafe = Ask
+		}
+		if got := l.Tool(tool.Safe); got != wantSafe {
+			t.Errorf("Tool(%s, Safe) = %s, want %s", l, got, wantSafe)
 		}
 		want := Ask
 		if l == FullAccess {
@@ -63,6 +76,7 @@ func TestMatrixDisplay(t *testing.T) {
 		sandbox, other Cell
 		toolsFree      bool
 	}{
+		{AlwaysAsk, CellR, CellR, false},
 		{ReadOnly, CellR, CellR, false},
 		{Strict, CellRW, CellR, false},
 		{Permissive, CellRW, CellRW, false},
@@ -81,7 +95,7 @@ func TestParseAndDefault(t *testing.T) {
 	if DefaultLevel != Strict {
 		t.Fatalf("default = %s, want strict", DefaultLevel)
 	}
-	for _, in := range []string{"read-only", " STRICT ", "Permissive", "full-access"} {
+	for _, in := range []string{"always-ask", "read-only", " STRICT ", "Permissive", "full-access"} {
 		if _, err := Parse(in); err != nil {
 			t.Errorf("Parse(%q) = %v, want ok", in, err)
 		}
@@ -94,6 +108,7 @@ func TestParseAndDefault(t *testing.T) {
 // TestSecretRef 密钥位：full-access 免确认，其余逐次（与可用位分工不同）。
 func TestSecretRef(t *testing.T) {
 	cases := map[Level]Decision{
+		AlwaysAsk:  Ask,
 		FullAccess: Allow,
 		Strict:     Ask,
 		Permissive: Ask,

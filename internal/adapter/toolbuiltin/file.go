@@ -59,7 +59,7 @@ func requireAbs(sandbox, path string) (string, error) {
 		// 只在沙盒本身是绝对路径时提示——不能建议一个会被同一条规则再次
 		// 拒绝的相对路径（嵌入方可能没走装配根的路径锚定）。
 		if filepath.IsAbs(sandbox) {
-			msg += fmt.Sprintf("; hint: use the privileged sandbox directory %q instead (writes there need no approval unless the session is read-only)", sandbox)
+			msg += fmt.Sprintf("; hint: use the privileged sandbox directory %q instead (when the user has not named a directory, put files you create there)", sandbox)
 		}
 		return "", errors.New(msg)
 	}

@@ -36,7 +36,7 @@ type askInput struct {
 	} `json:"questions"`
 }
 
-// askUser 向用户提问（D184）：Safe（提问没有副作用，不该被权限等级拦住）。
+// askUser 向用户提问（D184）：Inert（提问没有副作用，任何权限档都不该被拦住）。
 //
 // 与确认面（Confirmer）的区别：确认答「准不准做」，这里答「选哪个」——
 // 1–4 题、每题 0–9 个选项、可多选，UI 自动追加「自己输入」项。
@@ -88,7 +88,7 @@ func (t *askUser) Spec() tool.Spec {
 			"required": ["questions"]
 		}`, maxAskQuestions, maxAskQuestions, maxAskHeaderChars, maxAskQuestionChars,
 			maxAskOptions, maxAskOptions, maxAskLabelChars, maxAskDescriptionChars)),
-		Risk: tool.Safe,
+		Risk: tool.Inert,
 	}
 }
 

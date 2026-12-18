@@ -31,7 +31,7 @@ func (t *sleepTool) Spec() tool.Spec {
 			},
 			"required": ["seconds"]
 		}`, port.MaxCallTimeoutSec, port.MaxCallTimeoutSec)),
-		Risk: tool.Safe,
+		Risk: tool.Inert,
 	}
 }
 

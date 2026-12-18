@@ -1,5 +1,5 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-18 @ 2a64414 -->
+<!-- docs-sync: 2026-12-18 @ 85ddb7d -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
@@ -419,17 +419,17 @@ Work mode = %s (%s).
 - **原文**：
 
 ```text
-- Privileged sandbox directory: %q (prefer it for scratch files; writes there need no approval unless the session is read-only).
+- Privileged sandbox directory: %q (when the user has not named a directory, put files you create here).
 ```
 
 - **参考译文**：
 
 ```text
-- 特权沙盒目录：%q（临时文件优先放这里；除非会话只读，写入无需批准）。
+- 特权沙盒目录：%q（用户没有指定目录时，把你创建的文件放在这里）。
 ```
 
 - **何时写入**：`@env` 模块展开且配置了特权沙盒目录时。
-- **为何写入**：说明该目录的写法与用途，避免模型把临时文件写到不确定的位置；不披露权限档。
+- **为何写入**：说明该目录的写法与缺省落点，避免模型把文件写到不确定的位置；不提批准与权限档。
 
 #### `prompt.env.timeout`
 
@@ -3311,7 +3311,7 @@ Delete a file or empty directory (absolute path). Non-empty directories are reje
 
 ### `think`
 
-- **风险档（Risk）**：`safe`
+- **风险档（Risk）**：`inert`
 - **描述原文**：
 
 ```text
@@ -3341,7 +3341,7 @@ Explicitly structure your thoughts before the final answer (no side effects; the
 
 ### `sleep`
 
-- **风险档（Risk）**：`safe`
+- **风险档（Risk）**：`inert`
 - **描述原文**：
 
 ```text
@@ -3702,7 +3702,7 @@ Stop an observation by ID. Nothing is reported for a stopped observation.
 
 ### `ask_user`
 
-- **风险档（Risk）**：`safe`
+- **风险档（Risk）**：`inert`
 - **描述原文**：
 
 ```text

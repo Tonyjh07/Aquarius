@@ -196,6 +196,8 @@ func TestFileColumnMatrix(t *testing.T) {
 		{"read-only 任何写询问", perm.ReadOnly, inside, true},
 		{"permissive 任何写免", perm.Permissive, outside, false},
 		{"full-access 任何写免", perm.FullAccess, outside, false},
+		{"always-ask sandbox 内也问", perm.AlwaysAsk, inside, true},
+		{"always-ask 任何写都问", perm.AlwaysAsk, outside, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -217,17 +219,19 @@ func TestFileColumnMatrix(t *testing.T) {
 	}
 }
 
-// TestFileReadAlwaysAllowed 文件读全等级免确认（读格恒 r）。
-func TestFileReadAlwaysAllowed(t *testing.T) {
+// TestFileReadMatrix 文件读：除 always-ask 外全等级免确认（读格恒 r）；
+// always-ask 连读也要问（它没有免确认格）。
+func TestFileReadMatrix(t *testing.T) {
 	for _, l := range perm.Levels {
-		conf := &scriptConf{}
+		conf := &scriptConf{answers: []bool{true}}
 		r := New(Options{
 			Tools:     []port.Tool{fileTool("fr", mustAbs(t, "any.txt"), perm.OpRead, tool.Safe, "data")},
 			Confirmer: conf, Level: levelFn(l), SandboxPath: mustAbs(t, "sbx"),
 		})
 		res, err := r.Execute(context.Background(), c("fr", `{}`))
-		if err != nil || !res.OK || len(conf.asked) != 0 {
-			t.Fatalf("%s: res=%+v err=%v asked=%v", l, res, err, conf.asked)
+		wantAsk := l == perm.AlwaysAsk
+		if err != nil || !res.OK || (len(conf.asked) > 0) != wantAsk {
+			t.Fatalf("%s: res=%+v err=%v asked=%v wantAsk=%v", l, res, err, conf.asked, wantAsk)
 		}
 	}
 }
@@ -235,7 +239,7 @@ func TestFileReadAlwaysAllowed(t *testing.T) {
 // TestExecColumnMatrix 执行类只看工具列：Safe 全免；Confirm 仅 full-access 免。
 func TestExecColumnMatrix(t *testing.T) {
 	wantAsk := map[perm.Level]bool{
-		perm.ReadOnly: true, perm.Strict: true, perm.Permissive: true, perm.FullAccess: false,
+		perm.AlwaysAsk: true, perm.ReadOnly: true, perm.Strict: true, perm.Permissive: true, perm.FullAccess: false,
 	}
 	for _, l := range perm.Levels {
 		conf := &scriptConf{answers: []bool{true}}
@@ -249,17 +253,29 @@ func TestExecColumnMatrix(t *testing.T) {
 		if got := len(conf.asked) > 0; got != wantAsk[l] {
 			t.Fatalf("%s: ask = %v, want %v", l, got, wantAsk[l])
 		}
-		// Safe 全等级免确认。
-		conf2 := &scriptConf{}
+		// Safe：除 always-ask 外免确认。
+		conf2 := &scriptConf{answers: []bool{true}}
 		r2 := New(Options{
-			Tools:     []port.Tool{execTool("think", tool.Safe, "ok")},
+			Tools:     []port.Tool{execTool("read", tool.Safe, "ok")},
 			Confirmer: conf2, Level: levelFn(l),
 		})
-		if _, err := r2.Execute(context.Background(), c("think", `{}`)); err != nil {
+		if _, err := r2.Execute(context.Background(), c("read", `{}`)); err != nil {
 			t.Fatalf("%s safe: %v", l, err)
 		}
-		if len(conf2.asked) != 0 {
-			t.Fatalf("%s safe 不应确认", l)
+		if got := len(conf2.asked) > 0; got != (l == perm.AlwaysAsk) {
+			t.Fatalf("%s safe: ask = %v, want %v", l, got, l == perm.AlwaysAsk)
+		}
+		// Inert（think/sleep/ask_user）：全等级免确认，含 always-ask。
+		conf3 := &scriptConf{}
+		r3 := New(Options{
+			Tools:     []port.Tool{execTool("think", tool.Inert, "ok")},
+			Confirmer: conf3, Level: levelFn(l),
+		})
+		if _, err := r3.Execute(context.Background(), c("think", `{}`)); err != nil {
+			t.Fatalf("%s inert: %v", l, err)
+		}
+		if len(conf3.asked) != 0 {
+			t.Fatalf("%s inert 不应确认", l)
 		}
 	}
 }
@@ -1406,5 +1422,48 @@ func TestLevelFollowsSessionInCtx(t *testing.T) {
 	}
 	if len(conf.asked) != 1 {
 		t.Fatalf("strict 下应当问一次，问了 %d 次", len(conf.asked))
+	}
+}
+
+// TestAlwaysAskIgnoresOverrides always-ask 下例外表不参与：之前点过的「以后都允许」
+// 不能绕开这一档（要放宽先切档）。
+func TestAlwaysAskIgnoresOverrides(t *testing.T) {
+	conf := &scriptConf{answers: []bool{true}}
+	r := New(Options{
+		Tools:     []port.Tool{execTool("run", tool.Confirm, "ok")},
+		Confirmer: conf,
+		Level:     levelFn(perm.AlwaysAsk),
+		Overrides: func() perm.Overrides {
+			return perm.Overrides{{Origin: perm.OriginTool, Tool: "run", Mode: perm.ModeAllow}}
+		},
+	})
+	res, err := r.Execute(context.Background(), c("run", `{}`))
+	if err != nil || !res.OK {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if len(conf.asked) != 1 {
+		t.Fatalf("asked %d 次, want 1（例外表不应在 always-ask 生效）", len(conf.asked))
+	}
+}
+
+// TestAlwaysAskNoPersist always-ask 下不提供「以后都允许」：请求 CanPersist=false，
+// 即使应答伪称 Persist 也不写策略表。
+func TestAlwaysAskNoPersist(t *testing.T) {
+	conf := &scriptConf{answers: []bool{true}, persists: []bool{true}}
+	wrote := false
+	r := New(Options{
+		Tools:     []port.Tool{execTool("run", tool.Confirm, "ok")},
+		Confirmer: conf,
+		Level:     levelFn(perm.AlwaysAsk),
+		Permit:    func(perm.Override, port.ConfirmRequest) { wrote = true },
+	})
+	if res, err := r.Execute(context.Background(), c("run", `{}`)); err != nil || !res.OK {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if len(conf.reqs) != 1 || conf.reqs[0].CanPersist {
+		t.Fatalf("always-ask 不应提供「以后都允许」: %+v", conf.reqs)
+	}
+	if wrote {
+		t.Fatal("always-ask 下 Persist 应答不应写策略表")
 	}
 }

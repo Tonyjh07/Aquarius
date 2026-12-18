@@ -14,7 +14,7 @@ const (
 const (
 	envPlatformFmt = "- Platform: %s"
 	envTerminalFmt = "- Terminal: TERM=%s"
-	envSandboxFmt  = "- Privileged sandbox directory: %q (prefer it for scratch files; writes there need no approval unless the session is read-only)."
+	envSandboxFmt  = "- Privileged sandbox directory: %q (when the user has not named a directory, put files you create here)."
 	envTimeoutFmt  = "- Tool timeout: default %ds per call; pass the optional \"timeout_sec\" argument (1-%d) on any tool call to override it for that call (tools whose schema declares their own \"timeout_sec\" keep their own meaning)."
 	envDateFmt     = "- Current date: %s"
 )

@@ -98,14 +98,14 @@ func TestNewRegistersAllTools(t *testing.T) {
 		"file_grep":  tool.Safe,
 		"file_edit":  tool.Confirm,
 		"file_write": tool.Confirm, "file_delete": tool.Confirm,
-		"think":      tool.Safe,
-		"sleep":      tool.Safe,
+		"think":      tool.Inert,
+		"sleep":      tool.Inert,
 		"job_run":    tool.Confirm,
 		"secret_put": tool.Confirm, "secret_forget": tool.Confirm, "secret_list": tool.Safe,
 		"job_list": tool.Safe, "job_logs": tool.Safe, "job_kill": tool.Safe, "job_wait": tool.Safe,
 		"watch_start": tool.Confirm, "watch_list": tool.Safe, "watch_stop": tool.Safe,
 		"window_list": tool.Safe, "screen_capture": tool.Confirm,
-		"ask_user":   tool.Safe,
+		"ask_user":   tool.Inert,
 		"web_search": tool.Safe, "web_fetch": tool.Safe,
 		"skill": tool.Safe,
 	}
@@ -449,10 +449,10 @@ func TestReadMissingFile(t *testing.T) {
 	}
 }
 
-// TestThinkNoOp think 为 Safe no-op。
+// TestThinkNoOp think 为 Inert no-op（最严档也免确认）。
 func TestThinkNoOp(t *testing.T) {
 	th := pick(t, newAllTools(newFakeMem(), nil), "think")
-	if th.Spec().Risk != tool.Safe {
+	if th.Spec().Risk != tool.Inert {
 		t.Fatalf("risk = %v", th.Spec().Risk)
 	}
 	res, err := th.Execute(context.Background(), call(`{"thought":"先想清楚再答"}`))

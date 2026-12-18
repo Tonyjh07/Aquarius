@@ -11,11 +11,11 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 )
 
-// TestSleepSpec D39：sleep 是 Safe 工具，描述告知 timeout_sec 配套用法（发现性）。
+// TestSleepSpec D39：sleep 是 Inert 工具（最严档也不确认），描述告知 timeout_sec 配套用法（发现性）。
 func TestSleepSpec(t *testing.T) {
 	spec := (&sleepTool{}).Spec()
-	if spec.Name != "sleep" || spec.Risk != tool.Safe {
-		t.Fatalf("spec = %+v, want name=sleep risk=Safe", spec)
+	if spec.Name != "sleep" || spec.Risk != tool.Inert {
+		t.Fatalf("spec = %+v, want name=sleep risk=Inert", spec)
 	}
 	if !strings.Contains(spec.Description, "timeout_sec") {
 		t.Fatalf("description 应提示配套 timeout_sec: %q", spec.Description)

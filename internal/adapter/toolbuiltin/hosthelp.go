@@ -250,7 +250,7 @@ func (t *hostHelp) storagePage() string {
 		"File tools take absolute paths only: there is no working directory or workspace concept.",
 	}
 	if sb := strings.TrimSpace(t.d.Sandbox); sb != "" {
-		lines = append(lines, "Writes under "+sb+" need no approval unless the session is read-only; use it for scratch files.")
+		lines = append(lines, "When the user has not named a directory, put files you create under "+sb+".")
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

@@ -61,7 +61,7 @@ func TestDecideAllowSkipsInner(t *testing.T) {
 	inner := &countingConf{}
 	sink := &fakeSink{}
 	dec := &fakeDecider{dec: port.Decision{Risk: 0.1, NeedsHuman: 0.02}}
-	c := Decide(inner, dec, testPolicy(DecideOn), sink)
+	c := Decide(inner, dec, testPolicy(DecideOn), sink, nil)
 	ans, err := c.Confirm(context.Background(), toolReq())
 	if err != nil || !ans.Allow {
 		t.Fatalf("Confirm = %+v, %v", ans, err)
@@ -78,7 +78,7 @@ func TestDecideAllowSkipsInner(t *testing.T) {
 func TestDecideAskGoesToUser(t *testing.T) {
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: false, Reason: "nope"}}
 	dec := &fakeDecider{dec: port.Decision{Risk: 0.9, NeedsHuman: 0.4}}
-	ans, err := Decide(inner, dec, testPolicy(DecideOn), nil).
+	ans, err := Decide(inner, dec, testPolicy(DecideOn), nil, nil).
 		Confirm(context.Background(), toolReq())
 	if err != nil || ans.Allow || ans.Reason != "nope" {
 		t.Fatalf("Confirm = %+v, %v", ans, err)
@@ -92,7 +92,7 @@ func TestDecideAskGoesToUser(t *testing.T) {
 func TestDecideDenyWhenEnabled(t *testing.T) {
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: true}}
 	dec := &fakeDecider{dec: port.Decision{Risk: 1.8, NeedsHuman: 0.95}}
-	ans, err := Decide(inner, dec, testPolicy(DecideOn), nil).
+	ans, err := Decide(inner, dec, testPolicy(DecideOn), nil, nil).
 		Confirm(context.Background(), toolReq())
 	if err != nil {
 		t.Fatalf("Confirm: %v", err)
@@ -119,7 +119,7 @@ func TestDecideDenyDisabledByDefault(t *testing.T) {
 	p.DenyEnabled = false
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: true}}
 	dec := &fakeDecider{dec: port.Decision{Risk: 1.8, NeedsHuman: 0.95}}
-	ans, err := Decide(inner, dec, p, nil).Confirm(context.Background(), toolReq())
+	ans, err := Decide(inner, dec, p, nil, nil).Confirm(context.Background(), toolReq())
 	if err != nil || !ans.Allow || inner.calls != 1 {
 		t.Fatalf("应照旧问人: %+v, %v, calls=%d", ans, err, inner.calls)
 	}
@@ -130,7 +130,7 @@ func TestDecideFailsToHuman(t *testing.T) {
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: false}}
 	sink := &fakeSink{}
 	dec := &fakeDecider{err: errors.New("endpoint down")}
-	if _, err := Decide(inner, dec, testPolicy(DecideOn), sink).
+	if _, err := Decide(inner, dec, testPolicy(DecideOn), sink, nil).
 		Confirm(context.Background(), toolReq()); err != nil {
 		t.Fatalf("判定失败不该上抛: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestDecideFailsToHuman(t *testing.T) {
 	p.Timeout = 20 * time.Millisecond
 	slow := &fakeDecider{dec: port.Decision{Risk: 0.1}, delay: time.Second}
 	inner2 := &countingConf{answer: port.ConfirmAnswer{Allow: true}}
-	if _, err := Decide(inner2, slow, p, nil).Confirm(context.Background(), toolReq()); err != nil {
+	if _, err := Decide(inner2, slow, p, nil, nil).Confirm(context.Background(), toolReq()); err != nil {
 		t.Fatalf("超时不该上抛: %v", err)
 	}
 	if inner2.calls != 1 {
@@ -156,7 +156,7 @@ func TestDecideFailsToHuman(t *testing.T) {
 	// 父 ctx 取消：不记「没判成」，直接按取消返回，也不去问用户。
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Decide(inner, dec, testPolicy(DecideOn), nil).Confirm(ctx, toolReq()); !errors.Is(err, context.Canceled) {
+	if _, err := Decide(inner, dec, testPolicy(DecideOn), nil, nil).Confirm(ctx, toolReq()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
@@ -172,7 +172,7 @@ func TestDecideShadowIsOffWithAudit(t *testing.T) {
 	want := []Verdict{VerdictAllow, VerdictDeny, VerdictAsk}
 	for i, d := range cases {
 		inner := &countingConf{answer: port.ConfirmAnswer{Allow: false, Reason: "asked"}}
-		ans, err := Decide(inner, &fakeDecider{dec: d}, testPolicy(DecideShadow), sink).
+		ans, err := Decide(inner, &fakeDecider{dec: d}, testPolicy(DecideShadow), sink, nil).
 			Confirm(context.Background(), toolReq())
 		if err != nil || ans.Allow || ans.Reason != "asked" || inner.calls != 1 {
 			t.Fatalf("case %d: shadow 必须照旧问人: %+v, %v, calls=%d", i, ans, err, inner.calls)
@@ -197,7 +197,7 @@ func TestDecideSkipsCommandOrigin(t *testing.T) {
 	dec := &fakeDecider{dec: port.Decision{Risk: 0.1, NeedsHuman: 0.01}}
 	req := toolReq()
 	req.Origin = port.OriginCommand
-	if _, err := Decide(inner, dec, testPolicy(DecideOn), nil).Confirm(context.Background(), req); err != nil {
+	if _, err := Decide(inner, dec, testPolicy(DecideOn), nil, nil).Confirm(context.Background(), req); err != nil {
 		t.Fatalf("Confirm: %v", err)
 	}
 	if dec.calls != 0 {
@@ -216,7 +216,7 @@ func TestDecideRequestShape(t *testing.T) {
 		Target: "go build ./...", HasRisk: false, Task: "verify the refactor",
 	}
 	if _, err := Decide(&countingConf{answer: port.ConfirmAnswer{Allow: true}}, dec,
-		testPolicy(DecideOn), nil).Confirm(context.Background(), req); err != nil {
+		testPolicy(DecideOn), nil, nil).Confirm(context.Background(), req); err != nil {
 		t.Fatalf("Confirm: %v", err)
 	}
 	got := dec.gotReq
@@ -233,7 +233,7 @@ func TestDecideRequestShape(t *testing.T) {
 	dec2 := &fakeDecider{dec: port.Decision{Risk: 0.1}}
 	req2 := port.ConfirmRequest{Origin: port.OriginTool, Tool: "job_wait"}
 	if _, err := Decide(&countingConf{answer: port.ConfirmAnswer{Allow: true}}, dec2,
-		testPolicy(DecideOn), nil).Confirm(context.Background(), req2); err != nil {
+		testPolicy(DecideOn), nil, nil).Confirm(context.Background(), req2); err != nil {
 		t.Fatalf("Confirm: %v", err)
 	}
 	if dec2.gotReq.Op != "" {
@@ -265,11 +265,28 @@ func TestDecideJudgement(t *testing.T) {
 // TestDecideNoDeciderPassThrough 没建出客户端时原样透传（装配根的兜底）。
 func TestDecideNoDeciderPassThrough(t *testing.T) {
 	inner := &countingConf{answer: port.ConfirmAnswer{Allow: true}}
-	if _, err := Decide(inner, nil, testPolicy(DecideOn), nil).
+	if _, err := Decide(inner, nil, testPolicy(DecideOn), nil, nil).
 		Confirm(context.Background(), toolReq()); err != nil {
 		t.Fatalf("Confirm: %v", err)
 	}
 	if inner.calls != 1 {
 		t.Fatalf("calls = %d, want 1", inner.calls)
+	}
+}
+
+// TestDecideAlwaysAskBypassesModel always-ask 档：跳过判定直交人工——决策模型既不能
+// 自动放行，也不会被调用（连 shadow 的审计行都不产生）。
+func TestDecideAlwaysAskBypassesModel(t *testing.T) {
+	inner := &countingConf{answer: port.ConfirmAnswer{Allow: false, Reason: "no"}}
+	dec := &fakeDecider{dec: port.Decision{Risk: 0, NeedsHuman: 0}}
+	sink := &fakeSink{}
+	alwaysAsk := func(context.Context) bool { return true }
+	ans, err := Decide(inner, dec, testPolicy(DecideOn), sink, alwaysAsk).
+		Confirm(context.Background(), toolReq())
+	if err != nil || ans.Allow {
+		t.Fatalf("Confirm = %+v, %v; want inner denial", ans, err)
+	}
+	if dec.calls != 0 || inner.calls != 1 || len(sink.recs) != 0 {
+		t.Fatalf("calls: dec=%d inner=%d recs=%d, want 0/1/0", dec.calls, inner.calls, len(sink.recs))
 	}
 }
