@@ -5,7 +5,14 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"testing"
+
+	"gioui.org/gpu/headless"
+	"gioui.org/io/input"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/Tonyjh07/Aquarius/assets"
 )
@@ -83,5 +90,99 @@ func TestScaleBox(t *testing.T) {
 	got := scaleBox(half, image.Pt(4, 4))
 	if c := got.RGBAAt(2, 2); c.A == 0 {
 		t.Fatalf("半透明缩放后 alpha 丢失: %+v", c)
+	}
+}
+
+// TestLogoTrimSource 源图 128 框里圆只占 118（四周各 5px 透明留白）：裁框应贴到圆外沿，
+// 否则图标缩到球径后圆比球小一圈、露出底色差，边缘抗锯齿也落在球内。
+func TestLogoTrimSource(t *testing.T) {
+	t.Parallel()
+	img, err := png.Decode(bytes.NewReader(assets.LogoPNG))
+	if err != nil {
+		t.Fatalf("解码: %v", err)
+	}
+	trim := logoTrimSource(img)
+	if trim.Dx() != 118 || trim.Dy() != 118 {
+		t.Fatalf("裁框 = %v（%dx%d），want 118x118 圆本体", trim, trim.Dx(), trim.Dy())
+	}
+}
+
+// TestLogoBleedCoversAntiAlias 出血带必须把缩放后的 1px 抗锯齿带完整推出球缘
+// （进到球圆角外被裁掉）：留白裁掉后圆的抗锯齿带占源图 1/118，缩放后为 full/118。
+func TestLogoBleedCoversAntiAlias(t *testing.T) {
+	t.Parallel()
+	for _, ball := range []int{32, 48, 60, 96, 192, 384} {
+		b := logoBleedPx(ball)
+		full := ball + 2*b
+		if b < 1 || float64(b) < float64(full)/118 {
+			t.Fatalf("球径 %d：出血 %d 不足以推出抗锯齿带（缩放图 %d，源圆 118）", ball, b, full)
+		}
+	}
+	if logoBleedPx(0) != 0 {
+		t.Fatalf("非正球径出血应为 0")
+	}
+}
+
+// TestLogoEdgeNoDarkRing 回归（用户报障：logo 与球不贴合、边缘一圈更深）：
+// 直接铺 128 整图时圆比球小一圈；缩小时半透明的圆边像素又在 Gio 的线性光混合里按
+// sRGB 预乘值参与叠加，叠加后偏暗成深色描边。现在裁掉留白、缩到「球径 + 出血」由球
+// 圆角裁边：球内到球缘（球缘 1.5px 的抗锯齿除外）只能有品牌蓝或白色图案，不出现
+// 半透明像素，也没有比品牌蓝更暗的蓝系像素。
+func TestLogoEdgeNoDarkRing(t *testing.T) {
+	storeTokens(lightPalette())
+	const scale, ballDp, padDp = 2, 48, 4
+	ballPx := ballDp * scale
+	winPx := (ballDp + 2*padDp) * scale
+	var q input.Router
+	var ops op.Ops
+	gtx := layout.Context{
+		Ops:         &ops,
+		Metric:      unit.Metric{PxPerDp: scale, PxPerSp: scale},
+		Constraints: layout.Exact(image.Pt(winPx, winPx)),
+		Source:      q.Source(),
+	}
+	off := padDp * scale
+	box := image.Rect(off, off, off+ballPx, off+ballPx)
+	drawLogo(gtx, box)
+	w, err := headless.NewWindow(winPx, winPx)
+	if err != nil {
+		t.Skipf("离屏渲染不可用: %v", err)
+	}
+	defer w.Release()
+	if err := w.Frame(&ops); err != nil {
+		skipNoGL(t, err)
+		t.Fatalf("渲染: %v", err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, winPx, winPx))
+	if err := w.Screenshot(img); err != nil {
+		skipNoGL(t, err)
+		t.Fatalf("截图: %v", err)
+	}
+	cx := float64(box.Min.X) + float64(ballPx)/2
+	cy := float64(box.Min.Y) + float64(ballPx)/2
+	r := float64(ballPx) / 2
+	brand := tok().brandColor
+	checked := 0
+	for y := box.Min.Y; y < box.Max.Y; y++ {
+		for x := box.Min.X; x < box.Max.X; x++ {
+			d := math.Hypot(float64(x)+0.5-cx, float64(y)+0.5-cy)
+			if d > r-1.5 {
+				continue // 球缘 1.5px 由圆角抗锯齿与球外背景混合
+			}
+			c := img.RGBAAt(x, y)
+			checked++
+			if c.A != 255 {
+				t.Fatalf("球内 (%d,%d) 半透明: %v（图标边缘抗锯齿未被圆角裁掉）", x, y, c)
+			}
+			if c.R == brand.R && c.G == brand.G && c.B == brand.B {
+				continue
+			}
+			if c.R <= brand.R || c.G < brand.G || c.B < brand.B {
+				t.Fatalf("球内 (%d,%d) 出现比品牌蓝更暗的像素: %v（深色圈）", x, y, c)
+			}
+		}
+	}
+	if checked < 100 {
+		t.Fatalf("球内采样太少: %d", checked)
 	}
 }

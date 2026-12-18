@@ -1,11 +1,13 @@
 package uigui
 
-// halo.go 悬浮球外沿的三态光环（MA3c）：待确认 = 警示色实环 + 静止琥珀光晕，运行中 =
-// 品牌色实环 + 1.8s 呼吸光晕，待查看 = 品牌色虚线环（静止），空闲 = 不画。
+// halo.go 悬浮球外沿的三态光环（MA3c，几何收紧到贴球）：待确认 = 警示色实环 + 静止
+// 琥珀光晕，运行中 = 品牌色实环 + 1.8s 呼吸光晕，待查看 = 品牌色虚线环（静止），空闲 = 不画。
 //
-// 光环只在现有透明窗口边距内绘制（球外 8dp，不改变球径、停靠锚点与几何），并与
-// 输入栏展开态共存：它围绕的始终是同一颗 logo 球。运行中动画由主窗 layout 里的定时唤帧
-// 推进；静止态与空闲态不排下一帧。系统 reduced-motion 下呼吸也停止。
+// 环与光晕都贴紧 logo 球：2dp 实环内沿直接落在球缘（不留空隙，略压球缘由 logo 盖住），
+// 外侧再 2dp 径向淡出（球外最多 4dp）；光晕只在这圈淡出带里，不再向外铺开。不改变球径、
+// 停靠锚点与几何，并只在现有透明边距内绘制。与输入栏展开态共存：它围绕的始终是同一颗
+// logo 球。运行中动画由主窗 layout 里的定时唤帧推进；静止态与空闲态不排下一帧。
+// 系统 reduced-motion 下呼吸也停止。
 
 import (
 	"image"
@@ -25,11 +27,14 @@ const (
 	haloFrameInterval = 33 * time.Millisecond
 	haloRunningPeriod = 1800 * time.Millisecond
 
-	haloOuterPadDp    unit.Dp = 8   // 球外沿之外的透明边距（全部光环落在这 8dp 内）
-	haloRingCenterDp  unit.Dp = 3   // 环心离球外沿 3dp：留 2dp 空隙，再落 2dp 描边
+	haloOuterPadDp    unit.Dp = 4   // 球外沿之外的透明边距（全部光环落在这 4dp 内）
+	haloRingCenterDp  unit.Dp = 1   // 环心离球外沿 1dp：2dp 描边内沿贴球缘（无空隙）
 	haloRingWidthDp   unit.Dp = 2   // 实环描边
 	haloUnreadWidthDp unit.Dp = 1.5 // 待查看虚线/空心环描边略细
-	haloGlowMaxAlpha          = 0.62
+	haloGlowMaxAlpha          = 0.45
+	// haloGlowRatio 光晕起点在球缘到外沿之间的比例：外沿 4dp 的 37.5% = 球缘外 1.5dp，
+	// 即从环描边下起、在环外沿（2dp）到 4dp 之间淡到 0（2dp 淡出带）。
+	haloGlowRatio = 0.375
 )
 
 // haloKey 光晕贴图缓存键：状态、颜色、纹理直径与球径任一变化都要重建。
@@ -92,9 +97,9 @@ func haloAlphas(state activityState, pulse float64) (ring, glow float64) {
 	}
 	switch state {
 	case activityPending:
-		return 0.92, 0.55
+		return 0.88, 0.72
 	case activityRunning:
-		return 0.60 + 0.40*pulse, 0.32 + 0.48*pulse
+		return 0.55 + 0.35*pulse, 0.35 + 0.45*pulse
 	case activityUnread:
 		return 0.62, 0
 	default:
@@ -186,7 +191,8 @@ func (u *UI) drawBallHalo(gtx layout.Context, logo image.Rectangle) image.Rectan
 }
 
 // haloGlowTexture 生成并缓存当前状态/主题/像素尺寸下的径向光晕贴图（预乘 RGBA）。
-// 光晕从环外沿向外衰减到透明，落在 haloOuterPadDp 内，不覆盖球体。
+// 光晕从球缘外 1.5dp 起向外二次衰减到透明（环外沿到 4dp 之间是 2dp 淡出带），
+// 落在 haloOuterPadDp 内，不覆盖球体。
 func (u *UI) haloGlowTexture(state activityState, col color.NRGBA, outerD, ballD int) *image.RGBA {
 	if outerD <= 0 || ballD <= 0 || outerD <= ballD {
 		return nil
@@ -198,8 +204,8 @@ func (u *UI) haloGlowTexture(state activityState, col color.NRGBA, outerD, ballD
 	img := image.NewRGBA(image.Rect(0, 0, outerD, outerD))
 	ballR := float64(ballD) / 2
 	outerR := float64(outerD) / 2
-	// 光晕从环外沿稍内侧起算（环描边盖住起点），向外平滑衰减到 0。
-	start := ballR + (outerR-ballR)*0.35
+	// 光晕从环描边下起算（环描边盖住起点），向外平滑衰减到 0；环外只剩 2dp 淡出带。
+	start := ballR + (outerR-ballR)*haloGlowRatio
 	maxA := haloGlowMaxAlpha
 	for y := 0; y < outerD; y++ {
 		dy := float64(y) + 0.5 - float64(outerD)/2

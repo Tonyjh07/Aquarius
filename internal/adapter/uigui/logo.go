@@ -3,6 +3,7 @@ package uigui
 import (
 	"bytes"
 	"image"
+	"image/draw"
 	"image/png"
 	"math"
 	"sync"
@@ -38,7 +39,56 @@ var (
 	logoOK   bool
 )
 
-// logoImageOp 取目标球径 pxPx 的预缩放图标（缺失/失败 → ok=false）。绘制只做纯平移——
+// logoBleedPx 图标相对球径四周多放的出血像素：图标自身的圆边（含 1px 抗锯齿半透明带）
+// 必须完整落到球缘外、被 drawLogo 的圆角裁掉，球内到球缘才是全不透明纯色——否则半透明
+// 边缘像素在 Gio 的线性光混合里按 sRGB 预乘值参与叠加，会偏暗成一圈深色描边；把圆撑满
+// 球径也让图标与球完全贴合（源图 128 框里圆只占 118，留白一圈会露出球底色差）。
+func logoBleedPx(ballPx int) int {
+	if ballPx <= 0 {
+		return 0
+	}
+	b := 1 + ballPx/110
+	if b < 1 {
+		b = 1
+	}
+	return b
+}
+
+// logoTrimSource 裁掉源图四周的透明留白，只留图标本体（alpha>0 的像素外接框，
+// 即圆的完整外沿）。空图或全透明时退回原图。
+func logoTrimSource(src image.Image) image.Rectangle {
+	b := src.Bounds()
+	minX, minY, maxX, maxY := b.Max.X, b.Max.Y, b.Min.X, b.Min.Y
+	found := false
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			_, _, _, a := src.At(x, y).RGBA()
+			if a == 0 {
+				continue
+			}
+			found = true
+			if x < minX {
+				minX = x
+			}
+			if x > maxX {
+				maxX = x
+			}
+			if y < minY {
+				minY = y
+			}
+			if y > maxY {
+				maxY = y
+			}
+		}
+	}
+	if !found || maxX <= minX || maxY <= minY {
+		return b
+	}
+	return image.Rect(minX, minY, maxX+1, maxY+1)
+}
+
+// logoImageOp 取目标球径 pxPx 的预缩放图标（缺失/失败 → ok=false）。图标裁掉透明留白、
+// 缩放到「球径 + 两侧出血」并居中铺在球上（出血部分由球圆角裁掉）。绘制只做纯平移——
 // 不用每帧仿射缩放（实证渲染不稳），ImageOp 单实例缓存纹理键稳定。
 func logoImageOp(pxPx int) (paint.ImageOp, bool) {
 	if pxPx <= 0 {
@@ -68,7 +118,11 @@ func logoImageOp(pxPx int) (paint.ImageOp, bool) {
 	if logoOK && logoPx == pxPx {
 		return logoOp, true
 	}
-	op := paint.NewImageOp(scaleBox(logoSrc, image.Pt(pxPx, pxPx)))
+	trim := logoTrimSource(logoSrc)
+	body := image.NewRGBA(image.Rectangle{Max: trim.Size()})
+	draw.Draw(body, body.Bounds(), logoSrc, trim.Min, draw.Src)
+	full := pxPx + 2*logoBleedPx(pxPx)
+	op := paint.NewImageOp(scaleBox(body, image.Pt(full, full)))
 	logoOp, logoPx, logoOK = op, pxPx, true
 	return op, true
 }
@@ -113,6 +167,8 @@ func scaleBox(src image.Image, dstSz image.Point) *image.RGBA {
 // drawLogo 品牌色圆钮 + 内嵌品牌图标（§15.1 单组件悬浮球、§15.2 logo 实装）。
 // 图标先裁进圆（带不透明角也保圆轮廓），按**球的实际像素边长**预缩放后平移居中
 // （D83：固定 60px 只在 125% 缩放恰好合球，100% 下会被 48px 的圆裁掉外圈）。
+// 预缩放图比球四周多一圈出血（logoBleedPx），图标的圆边与抗锯齿带被圆角裁掉，
+// 球内不留半透明过渡像素、圆与球缘重合。
 func drawLogo(gtx layout.Context, box image.Rectangle) {
 	if box.Dx() <= 0 || box.Dy() <= 0 {
 		return
@@ -125,8 +181,9 @@ func drawLogo(gtx layout.Context, box image.Rectangle) {
 		side = box.Dy()
 	}
 	if im, ok := logoImageOp(side); ok {
-		x := box.Min.X + (box.Dx()-side)/2
-		y := box.Min.Y + (box.Dy()-side)/2
+		sz := im.Size()
+		x := box.Min.X + (box.Dx()-sz.X)/2
+		y := box.Min.Y + (box.Dy()-sz.Y)/2
 		ts := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 		// ImageOp.Add 只设材质不落绘制——须紧跟 PaintOp（paint.Fill = ColorOp +
 		// PaintOp 的实证规则）：缺则图标永不显形，只剩品牌蓝底。
