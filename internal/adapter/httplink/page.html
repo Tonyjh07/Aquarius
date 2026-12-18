@@ -333,11 +333,14 @@ try {
   .rs-add-menu { position:absolute; right:8px; top:44px; z-index:40; min-width:140px; }
   .single-view .sidebar, .single-view #leftResizer, .single-view .right-panel, .single-view #rightResizer,
   .single-view #sidebarBtn, .single-view #rightToggleBtn, .single-view #mobileTreeBtn,
-  .single-view .more-wrap, .single-view #headStatus { display:none !important; }
+  .single-view .more-wrap, .single-view #headStatus, .single-view #headOtherPending { display:none !important; }
   .single-view .main { width:100%; }
 
   /* ===== 移动端 ===== */
   .scrim { display:none; position:fixed; inset:0; background:var(--scrim); z-index:35; }
+  @media (max-width: 1180px) and (min-width: 961px) {
+    .head-chip { display:none !important; }
+  }
   @media (max-width: 960px) {
     .main { min-width:0; }
     .mobile-only { display:grid !important; }
@@ -375,14 +378,14 @@ try {
     .menu .menu-item, .row-menu .menu-item { min-height:44px; padding:10px 12px; }
     .confirm-bar { flex-wrap:wrap; padding:8px 10px; }
     .confirm-bar .confirm-bar-text { flex-basis:100%; white-space:normal; }
-    .confirm-bar .btn { min-height:40px; padding:0 12px; flex:1; }
+    .confirm-bar .btn { min-height:44px; padding:0 12px; flex:1; }
     .tree-toolbar .tiny-btn, .tree-vbar .tiny-btn { min-height:34px; padding:5px 8px; }
     .rs-panel[data-panel="tree"] .tree-stage { margin:8px 8px 0; min-height:0; flex:1; }
     .modal { align-items:flex-end; padding:0; }
     .modal .box { width:100%; max-width:none; border-radius:14px 14px 0 0; padding:16px 16px 20px; }
     .modal .row .btn { min-height:44px; flex:1; }
     .set-ctl input, .set-ctl select { min-height:40px; font-size:13px; }
-    .set-btn { min-height:40px; padding:6px 12px; font-size:12px; }
+    .set-btn { min-height:44px; padding:6px 12px; font-size:12px; }
     .rs-add-menu { top:46px; right:8px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -433,9 +436,10 @@ try {
         <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <div class="head-title" id="sessionTitle">Aquarius</div>
-      <span class="conn" id="connState"><span class="dot" id="connDot"></span><span id="connText">连接中…</span></span>
+      <span class="conn" id="connState" aria-live="polite"><span class="dot" id="connDot"></span><span id="connText">连接中…</span></span>
       <span class="head-spacer"></span>
-      <span class="pill pill-idle" id="headStatus"><span class="dot dot-idle" id="headStatusDot"></span><span id="headStatusText">空闲</span></span>
+      <span class="pill pill-idle" id="headStatus" role="status" aria-live="polite" aria-atomic="true"><span class="dot dot-idle" id="headStatusDot"></span><span id="headStatusText">空闲</span></span>
+      <span class="pill pill-warn hidden" id="headOtherPending" role="status" aria-live="polite"></span>
       <span class="head-chip hidden" id="headModel"></span>
       <span class="head-chip hidden" id="headMode"></span>
       <button class="head-btn mobile-only" id="mobileTreeBtn" title="消息树" aria-label="消息树">
@@ -465,12 +469,12 @@ try {
     </header>
     <div class="fallback-banner hidden" id="fallbackBanner" role="status">
       <span class="grow" id="fallbackText">已退回单会话视图</span>
-      <button class="btn" id="fallbackRetry">重试工作台</button>
+      <button class="btn" id="fallbackRetry">重新尝试工作台</button>
       <button class="head-btn" id="fallbackClose" title="关闭提示" aria-label="关闭提示" style="width:26px;height:26px">×</button>
     </div>
     <div class="transcript" id="transcript">
       <div class="tinner" id="tinner"></div>
-      <button class="scroll-pill hidden" id="scrollPill">↓ 回到最新</button>
+      <button class="scroll-pill hidden" id="scrollPill">↓ 回到底部</button>
     </div>
     <div class="composer-wrap">
       <div class="confirm-bar hidden" id="confirmBar">
@@ -659,7 +663,7 @@ try {
 </div>
 <div class="menu row-menu hidden" id="rowMenu" role="menu"></div>
 
-<div class="modal" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+<div class="modal" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmPrompt">
   <div class="box">
     <div class="meta" id="confirmTitle">需要确认</div>
     <div class="prompt" id="confirmPrompt"></div>
@@ -669,7 +673,7 @@ try {
     </div>
   </div>
 </div>
-<div class="modal" id="riskModal" role="dialog" aria-modal="true" aria-labelledby="riskTitle">
+<div class="modal" id="riskModal" role="dialog" aria-modal="true" aria-labelledby="riskTitle" aria-describedby="riskPrompt">
   <div class="box">
     <div class="meta" id="riskTitle">风险确认</div>
     <div class="prompt" id="riskPrompt"></div>
@@ -831,6 +835,12 @@ try {
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
   }
+  function focusSoon(id) {
+    setTimeout(() => {
+      const n = $(id);
+      if (n && !n.disabled) { try { n.focus(); } catch (e) {} }
+    }, 30);
+  }
   function fmtTime(v) {
     const d = new Date(v);
     if (isNaN(d.getTime())) return '';
@@ -898,6 +908,8 @@ try {
   function applySessionsData(sess) {
     const oldIds = new Set(state.sessions.map(s => s.id));
     const oldBusy = new Map(state.sessions.map(s => [s.id, !!s.busy]));
+    const oldMsgs = new Map(state.sessions.map(s => [s.id, s.messages]));
+    const oldPending = new Map(state.sessions.map(s => [s.id, s.pending || 0]));
     const list = Array.isArray(sess && sess.sessions) ? sess.sessions : [];
     state.sessions = list;
     const prevCurrent = state.current;
@@ -906,14 +918,19 @@ try {
     }
     if (state.current) { state.unread.delete(state.current); state.unreadAfterConfirm.delete(state.current); }
     for (const s of list) {
-      const was = oldBusy.has(s.id) ? oldBusy.get(s.id) : false;
+      const had = oldBusy.has(s.id);
+      const was = had ? oldBusy.get(s.id) : false;
       const now = !!s.busy;
-      if (oldBusy.has(s.id) && was && !now && s.id !== state.current) {
-        if (s.pending > 0) state.unreadAfterConfirm.add(s.id);
+      const oldMsg = oldMsgs.get(s.id);
+      const grew = oldMsg !== undefined && typeof s.messages === 'number' && s.messages > oldMsg;
+      const oldPend = had ? (oldPending.get(s.id) || 0) : 0;
+      const newPend = s.pending || 0;
+      if (had && s.id !== state.current && !now && (was || grew || (oldPend > 0 && newPend === 0))) {
+        if (newPend > 0) state.unreadAfterConfirm.add(s.id);
         else state.unread.add(s.id);
       }
       if (now) state.unreadAfterConfirm.delete(s.id);
-      if (s.id !== state.current && !now && !(s.pending > 0) && state.unreadAfterConfirm.has(s.id)) {
+      if (s.id !== state.current && !now && newPend === 0 && state.unreadAfterConfirm.has(s.id)) {
         state.unread.add(s.id);
         state.unreadAfterConfirm.delete(s.id);
       }
@@ -950,6 +967,7 @@ try {
     const mw = 140;
     menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw)) + 'px';
     menu.style.top = Math.min(window.innerHeight - 96, r.bottom + 4) + 'px';
+    setTimeout(() => { try { rename.focus(); } catch (e) {} }, 0);
   }
   function renderSessions() {
     const box = $('sessionList');
@@ -998,7 +1016,8 @@ try {
         const main = el('button', 'srow-main');
         main.type = 'button';
         const title = s.title || '新会话';
-        main.setAttribute('aria-label', title + (s.id === state.current ? '，当前会话' : ''));
+        const stateWords = { pending: '待确认', running: '运行中', unread: '待查看', idle: '空闲' };
+        main.setAttribute('aria-label', title + (s.id === state.current ? '，当前会话' : '') + '，' + (stateWords[st] || '空闲'));
         const titleEl = el('span', 'srow-title', title);
         titleEl.title = title;
         const meta = el('span', 'srow-meta');
@@ -1054,6 +1073,7 @@ try {
   async function newSession() {
     try {
       await post('/command', { text: '/new', name: client.name });
+      if (isMobile()) closeMobileDrawers();
       scheduleRefresh();
     } catch (e) {
       toast('新建失败：' + e.message);
@@ -1137,6 +1157,22 @@ try {
     pill.className = 'pill ' + ui[0];
     dot.className = 'dot ' + ui[1];
     text.textContent = ui[2];
+    let otherPending = 0;
+    if (state.multi) {
+      for (const s of state.sessions) {
+        if (s.id !== state.current && sessionState(s.id) === 'pending') otherPending++;
+      }
+    }
+    const otherPill = $('headOtherPending');
+    if (otherPill) {
+      if (otherPending > 0) {
+        otherPill.textContent = '其他待确认 ' + otherPending;
+        otherPill.title = '其他会话有待确认请求';
+        otherPill.classList.remove('hidden');
+      } else {
+        otherPill.classList.add('hidden');
+      }
+    }
     const model = $('headModel'), mode = $('headMode');
     if (state.status && state.status.model) {
       model.textContent = state.status.model;
@@ -1148,6 +1184,7 @@ try {
     } else mode.classList.add('hidden');
     const busyNow = sessionRunning(state.current);
     $('stopBtn').classList.toggle('hidden', !busyNow);
+    $('sendBtn').classList.toggle('hidden', busyNow);
     $('sendBtn').disabled = !state.connected;
     renderConfirmBar();
     if (state.multi) {
@@ -1348,6 +1385,7 @@ try {
     $('confirmTitle').textContent = '需要确认：' + (p.tool || '操作');
     $('confirmPrompt').textContent = p.prompt || '';
     $('confirm').classList.add('open');
+    focusSoon('confirmDeny');
   }
   function hideConfirm() {
     state.confirmId = null;
@@ -3036,6 +3074,7 @@ try {
       }
     }
     menu.classList.remove('hidden');
+    setTimeout(() => { const first = menu.querySelector('.menu-item'); if (first) try { first.focus(); } catch (e) {} }, 0);
   }
   async function loadLog() {
     const pre = $('logLines');
@@ -3115,6 +3154,7 @@ try {
     $('riskTitle').textContent = title;
     $('riskPrompt').textContent = prompt;
     $('riskModal').classList.add('open');
+    focusSoon('riskCancel');
   }
   function closeRisk(ok) {
     const cb = state.riskCb;
@@ -3181,6 +3221,7 @@ try {
       document.body.classList.toggle('rs-open', open);
       document.body.classList.remove('sb-open');
       if (open) {
+        focusSoon('closeRightBtn');
         requestAnimationFrame(() => {
           if (state.chart) { state.chart.resize(); syncChartView(); }
           if (state.rightTab === 'tree') renderTree({ preserveView: true });
@@ -3201,8 +3242,10 @@ try {
   function toggleSidebar() {
     if (!state.multi) return;
     if (isMobile()) {
-      document.body.classList.toggle('sb-open');
+      const open = !document.body.classList.contains('sb-open');
+      document.body.classList.toggle('sb-open', open);
       document.body.classList.remove('rs-open');
+      if (open) focusSoon('newSessionBtn');
       return;
     }
     state.sidebarCollapsed = !state.sidebarCollapsed;
@@ -3242,7 +3285,10 @@ try {
     const menu = $('headMenu');
     const show = menu.classList.contains('hidden');
     closeAllMenus();
-    if (show) menu.classList.remove('hidden');
+    if (show) {
+      menu.classList.remove('hidden');
+      setTimeout(() => { const first = menu.querySelector('.menu-item'); if (first) try { first.focus(); } catch (e) {} }, 0);
+    }
   });
   $('headMenu').addEventListener('click', (e) => {
     const item = e.target.closest('.menu-item');
