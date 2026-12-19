@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 186061a -->
+<!-- docs-sync: 2026-12-19 @ 3bed7e6 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -298,7 +298,7 @@
 | [D275](#d275) | 界面文案收进 `internal/common/i18n` 一个取词口，`zh` / `en` 两张 **Go 表**、`{name}` 具名占位符、缺键回落 `zh`；`ui.lang` 三态、**启动定一次**（不做热切）；用户内容、文档正文、模型上下文串、开发者诊断不进表（§7.8） | 生效 |
 | [D276](#d276) | 运行日志五段式：**时间 / 级别 / 上下文 / 事件 / 行动（已做的处置）**；文本默认、`--log-format json` 换形态（JSON 给 key）；全量落 `logs/` 按天切并轮转、stderr 只出 `warn` 以上；级别 `--log-level` > `AQUARIUS_LOG_LEVEL` > `ui.log_level`；`internal/boot/logging` 叶子层，注入出口是结构化回调 `port.Log`；日志文案进文案表（§7.9） | 生效（L2–L4 已完成；stderr 出口与条目形状见 contracts §7.9 的「锁」） |
 | [D277](#d277) | 首跑模板 provider 换成 **`deepseek`**（`kind` 仍 `openai-chat`、`base_url` 写 `https://api.deepseek.com/v1`），两个模型条目覆盖两条能力解析路径（`deepseek-flash` 显式三条含图像，`deepseek-v4-pro` 省略按协议缺省），默认密钥引用 = 官方的 `secret:DEEPSEEK_API_KEY` 且 `apiKeyGap` 改引用常量；隐私政策按「实际只有一家」改写 | 生效 |
-| [D278](#d278) | 首次运行改为**五页向导**（语言 / 协议 / 模型 / 指引 / 完成）：每帧取词、切语言当场重绘；第 3 页可跳过，`model.providers` 为空从「配置错误」降为**可启动空态**（改判 D141） | **O1–O5 全部完成**（2026-11-04），本节见下 |
+| [D278](#d278) | 首次运行改为**五页向导**（语言 / 协议 / 模型 / 指引 / 完成）：每帧取词、切语言当场重绘；第 3 页可跳过，`model.providers` 为空从「配置错误」降为**可启动空态**（改判 D141） | **O1–O5 全部完成**（2026-11-04），本节见下；单一版本常量的做法由 D410 改为两份各自记版本 |
 | [D279](#d279) | 输入框占位文字可自定义（`ui.input_placeholder`）：**一条共用**主输入框与确认原因框、**不翻译**（用户内容不进表）、空 = 回落内置、恒写、折单行 + 120 字符上限（保存超限拒写 / 启动截断）、**热生效**（§7.8） | 生效 |
 | [D280](#d280) | 放行策略按工具**四态**（禁用 / 询问 / 模型辅助 / 自动放行）：禁用留在**装配层**（不传工具定义，`perm` 不加 `Deny` 出口）、其余三态在判定层；**只存例外**、作用域 = 来源 × 工具 × 目录、硬名单不可覆盖（§9.1–9.3/D22） | 已完成（v0.7.0） |
 | [D281](#d281) | 模型辅助决策 = `port.Confirmer` 的**装饰器**（System One 三题一次问完、顺序与题面都是契约、阈值由工程定、**失败即上交**、先影子模式后放量、审计与用户批准分开记）；外部代理越界**读**不做门禁（§9.3） | 已完成（v0.7.0） |
@@ -430,6 +430,7 @@
 | [D407](#d407) | pluginapi 契约版本独立于宿主：契约 tag 只按契约自身变化打（只增 → minor、仅实现变更 → patch、无变化不打），宿主版本与契约大版本互不触发；`cmd/release` 发版前对比最新 `pluginapi/v1.x.y` tag 与工作区导出面，删改已有导出面拒发版并要求开 `pluginapi/v2/` 独立目录模块（tag 前缀 `pluginapi/v2/v2.x.y`）；清理随宿主同号打出的空 tag（保留 v1.0.0、v1.1.0） | 生效（1.7 开发中） |
 | [D408](#d408) | CU 的 Windows COM 绑定：`go-ole v1.3.0` 只做 COM 底层原语（初始化、对象创建、GUID/BSTR/VARIANT/SAFEARRAY），UIA 接口在 `computerwin` 内自写 vtable 薄封装，不直接依赖第三方 Go UIA 库；`go-ole` 不越出 `computerwin` 的 COM 文件；超时走 `IUIAutomation2`（`CUIAutomation8` 或 QueryInterface），外层保留看门狗 | 生效（1.7 开发中） |
 | [D409](#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认抓前台窗口 + 整桌面须显式 `window="screen"`；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
+| [D410](#d410) | 用户协议与隐私政策各自记版本：正文落 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，只改一份不牵动另一份；隐私政策 v2（2026-12-19 生效）写入版本检查默认开启与一键更新默认关闭、`update.json` 与更新暂存文件、版本查询/下载两行接收方与境外说明；同意记录拆为 `ui.consent_terms` / `ui.consent_privacy`，旧 `ui.consent_version` 兼容读取并在写回时删除 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6378,3 +6379,38 @@
   `internal/port/computer.go`、`internal/adapter/computerwin`、`computerqueue`、`computerstub`、
   `internal/adapter/screencap`；`docs/contracts.md` §4.3、§5.12、§5.24；`docs/usage.md`；
   `docs/configuration.md`；`docs/model-surface` 与 `cmd/modelsurface`。
+
+<a id="d410"></a>
+
+### D410 · 用户协议与隐私政策各自记版本；隐私政策升 v2 记入更新检查与一键更新
+
+- **背景**：隐私政策 v1 写于 v0.5.0（2026-11-06），当时明确写「本程序没有使用统计、崩溃上报、
+  更新检查与广告组件」，并称离开本机的内容「只有五类、且都由你的动作触发」，本机文件表里也没有
+  更新相关文件。v1.6.0 已上线版本检查（`update.enabled` 默认开启，启动后与「关于」页向发布源
+  查询，24 小时缓存）与一键更新（`update.auto` 默认关闭，开启后点击「下载并安装」下载并校验）。
+  旧正文继续挂着就是错误陈述。另外单一 `legal.Version` 把两份文档绑在同一个版本号上：本次只改
+  隐私政策，却要把未改的用户协议一起复制成 v2 并改生效日期，版本号与日期都会失真。
+- **决策**：
+  1. **两份文档各自记版本**：正文改放 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，
+     `Doc.Version()` 与 `Load` / `LoadAt` 按文档取版本；只改一份只升该份，旧版本目录继续可读。
+     用户协议 v1 内容与 2026-11-06 生效日期原样不动。
+  2. **隐私政策 v2（2026-12-19 生效）**：§2.2 改写为版本检查默认开启、一键更新默认关闭（开启并
+     点击才下载）；§3.1 增加 `profiles/<档名>/update.json`（检查缓存）与 `profiles/<档名>/update/`、
+     程序文件旁 `<程序名>.new` / `.new.json`（更新暂存）；§4.1 与表格补「版本查询请求」「更新包下载
+     请求」两行，并明确这两类请求不携带会话、附件、密钥或使用记录；§4.5 说明默认发往 GitHub
+     （境外）、接收方可见 IP 地址/请求时间/程序标识，发布源可改 `update.repo` 或关 `update.enabled`；
+     §5.5 说明更新检查不收集个人信息。
+  3. **同意记录拆成两份**：`ui.consent_terms` / `ui.consent_privacy` 分别与当前版本比较，任一份落后
+     即只重过向导第 2 页（`consentOnly` 不变）；`WelcomePatch` / `SetConsent` 同时携带两份版本，
+     写回时删除旧键。旧 `ui.consent_version` 只在两份新键都缺时按两份同版读取，保证从旧配置升级
+     不被当成「从未同意」；续期提示文案同时标明两份当前版本。
+- **否决**：
+  1. **继续单一 `legal.Version`**：只改一份也要复制另一份、改它的生效日期；每次联网相关改动都产生
+     空副本，版本史里一半是没有内容的换版。
+  2. **不升版，把 v2 改动当 v1 勘误**：v1 已随 v0.5.0 生效并被用户同意；改已有版本破坏「回看当初
+     同意版本」，且新增自动联网与下载属于处理方式的实质变化，不能悄悄改。
+  3. **同意记录仍用一个整数**：`terms=1, privacy=2` 无法表示，未来每次独立修订都要再迁移一次。
+- **落点**：`internal/common/legal`（`legal.go`、`legal_test.go`、`texts/`）；`internal/boot`（`config.go`、
+  `welcome.go`、`welcome_setup.go` 与测试）；`internal/port/uiapi/types.go`；`internal/adapter/uigui`
+  （`welcome.go`、`welcome_pages.go` 与测试）；`internal/common/i18n/{zh,en}_gui_welcome.go`；
+  `docs/contracts.md` §7.8、`docs/configuration.md`、`docs/design/gui-design.md`、`docs/roadmap.md`。
