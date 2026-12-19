@@ -30,8 +30,8 @@ import (
 type fileConfig struct {
 	Model        modelConfig       `json:"model"`
 	UI           uiConfig          `json:"ui"`
-	SystemPrompt string            `json:"system_prompt"` // 人格兜底单串：空 = 内置默认（D20；S7/D144 起由 prompts 段优先组合）
-	Prompts      promptsConfig     `json:"prompts"`       // 人格模块化（S7/D144）：模块库 + 有序组合 + 兜底模块
+	SystemPrompt string            `json:"system_prompt"` // 人格兜底单串：空 = 内置默认（D20；D144 起由 prompts 段优先组合）
+	Prompts      promptsConfig     `json:"prompts"`       // 人格模块化（D144）：模块库 + 有序组合 + 兜底模块
 	Permissions  permissionsConfig `json:"permissions"`
 	Output       outputConfig      `json:"output"`
 	Input        inputConfig       `json:"input"` // 录音语种提示（D179）
@@ -41,7 +41,7 @@ type fileConfig struct {
 	// Tasks 任务行为开关（TASK）：notify 控制后台完成注入，auto_background 控制等待到点是否
 	// 自动转后台；键缺失都按开处理（与既有行为一致）。
 	Tasks tasksConfig `json:"tasks"`
-	// Tools 工具面（S6/D143）：内置工具禁用清单（热生效）。
+	// Tools 工具面（D143）：内置工具禁用清单（热生效）。
 	Tools toolsConfig `json:"tools"`
 	// Skills 技能目录（D201）：额外技能根（绝对路径、按声明序，先命中者胜）。
 	Skills skillsConfig `json:"skills"`
@@ -312,7 +312,7 @@ func (c *fileConfig) backupKeep() int {
 	return c.Backup.Keep
 }
 
-// promptsConfig 人格模块树（S7/D144）：模块树 + 有序顶层引用。
+// promptsConfig 人格模块树（D144）：模块树 + 有序顶层引用。
 // 组合经 app.PersonaComposer（模块树递归展开，见 D144）；`system_prompt` 退居内置 @default 正文来源。
 type promptsConfig struct {
 	// Modules 模块树：name → 节点（叶 = text；组 = children，亦可带 text 作组头）。
@@ -440,7 +440,7 @@ type promptModule struct {
 	Children []string `json:"children,omitempty"`
 }
 
-// promptSpec 构造人格装配规格（D144/S7）：模块树 + 有序顶层引用 + 兼容单串（system_prompt → @default 正文）。
+// promptSpec 构造人格装配规格（D144）：模块树 + 有序顶层引用 + 兼容单串（system_prompt → @default 正文）。
 func (c *fileConfig) promptSpec() app.PromptSpec {
 	spec := app.PromptSpec{Persona: c.Prompts.Persona, Legacy: c.SystemPrompt, UserName: c.Prompts.UserName}
 	if len(c.Prompts.Modules) > 0 {
@@ -480,7 +480,7 @@ func (c *fileConfig) promptModeForm() (string, error) {
 	}
 }
 
-// toolsConfig 工具面配置（S6/D143）。
+// toolsConfig 工具面配置（D143）。
 type toolsConfig struct {
 	// Disabled 内置工具禁用清单（含 think 草稿工具与 context_compact）；nil = 键缺失
 	// → 默认推导（兼容 model.think_tool=true 则空集，否则 ["think"]——D34 现行为）。

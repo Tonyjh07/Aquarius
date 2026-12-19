@@ -172,7 +172,7 @@ func TestCalibrate(t *testing.T) {
 	}
 }
 
-// TestTrimOldestOrphanTools P0-2 回归：任何形态下都不得留下"声明 assistant 已被裁掉"
+// TestTrimOldestOrphanTools 回归：任何形态下都不得留下"声明 assistant 已被裁掉"
 // 的前导孤儿 tool——否则压缩失败兜底会把 Turn 打成服务端 400。
 func TestTrimOldestOrphanTools(t *testing.T) {
 	sys := port.PromptMessage{Role: port.PromptSystem, Content: []port.PromptPart{{Kind: port.PromptText, Text: "人格"}}}

@@ -255,7 +255,7 @@ func kindHint(kind string) string {
 	}
 }
 
-// providerSummaryRow 折叠卡片收起态（S11-7②/D176 规则二）：整行可点（点击展开/收起），
+// providerSummaryRow 折叠卡片收起态（D176 规则二）：整行可点（点击展开/收起），
 // 左侧一个 caret（▸ 收起 / ▾ 展开），右侧一行摘要（名字 · 协议 · N 个模型 · M 把钥匙 · 是否主）。
 func (f *settingsForm) providerSummaryRow(gtx layout.Context, th *material.Theme, i int) layout.Dimensions {
 	pf := f.provs[i]
@@ -290,7 +290,7 @@ func provHeadRow(gtx layout.Context, th *material.Theme, text string) layout.Dim
 	return l.Layout(gtx)
 }
 
-// providerKeyRow 密钥池单行（S11-7③/D173）：展示名 + 值（只写不回显，掩码）+ 删除。
+// providerKeyRow 密钥池单行（D173）：展示名 + 值（只写不回显，掩码）+ 删除。
 // 值档恒空（D35）——占位提示说明语义：留空 = 保持、secret: 前缀 = 照写引用、否则明文入库。
 func (f *settingsForm) providerKeyRow(gtx layout.Context, th *material.Theme, prov, idx int) layout.Dimensions {
 	kf := f.provs[prov].keyForms[idx]
@@ -426,7 +426,7 @@ func (pf *providerForm) modelPageBounds() (start, end int) {
 	return start, end
 }
 
-// providerModelRow 模型列表单行（S11-7③/D173；D181 改版）：启用勾选 + 名字 + 上下文窗口 +
+// providerModelRow 模型列表单行（D173；D181 改版）：启用勾选 + 名字 + 上下文窗口 +
 // 删除；下一行三个能力勾选 + 「探测能力」；再一行探测反馈（有才显示）。能力位的声明形态
 // 不写注脚——勾选本身就是声明，解释留在文档里（用户不读那行小字，却要为小字让出按钮宽度）。
 func (f *settingsForm) providerModelRow(gtx layout.Context, th *material.Theme, prov, idx int) layout.Dimensions {

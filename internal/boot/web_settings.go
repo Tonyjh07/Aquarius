@@ -336,7 +336,7 @@ func webProviderEntries(oldVal any, ps []uiapi.WebProviderPatch) []any {
 			}
 			used[i] = true
 			for k, v := range prev {
-				entry[k] = v // 未知键保留（Q10 规则：用户手写的字段不丢）
+				entry[k] = v // 未知键保留（用户手写的字段不丢）
 			}
 			break
 		}

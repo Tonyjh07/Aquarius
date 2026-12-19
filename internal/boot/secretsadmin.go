@@ -1,6 +1,6 @@
 package boot
 
-// 密钥库管理面装配根侧（S9-6b/D161）：实现 uiapi.SecretsAdmin（消费方定义接口）——
+// 密钥库管理面装配根侧（D161）：实现 uiapi.SecretsAdmin（消费方定义接口）——
 // 设置窗「密钥库」页的列出 / 新增覆盖 / 删除。动作由设置窗**同步**调用（本地小文件
 // IO，微秒级；工具页那套旁路 goroutine + 结果通道是给 15s 拨号准备的可不必套用），
 // 本文件方法只做「改库文件 → 递增 Revision」。库本体 secretsBin 由 bootstrap 填
@@ -114,7 +114,7 @@ func (a *secretsAdmin) Delete(name string) error {
 	return nil
 }
 
-// Import 一键导入（S9-6b 追加；D304 扩到全部会报明文警告的地方）：把 config 里仍是
+// Import 一键导入（追加；D304 扩到全部会报明文警告的地方）：把 config 里仍是
 // 明文的密钥收进本机密钥库、config 改写成 `secret:<名>` 引用；对**已经写成引用**的槽位，
 // 再把「库里没有、只存在于同名环境变量里」的值也收进来。
 //

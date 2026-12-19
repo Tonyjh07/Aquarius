@@ -19,7 +19,7 @@ import (
 
 // TestRunRecordsUnsupportedParams D34 全路径：服务端 400 点名不认 reasoning_effort
 // → 同请求剥离重试成功 → 自动写回 config model.unsupported_params（重启后不再发送）。
-// TestRunKeyPoolRotatesOn429 密钥池端到端（D173/S11-4）：第一把钥匙 429（带 Retry-After）
+// TestRunKeyPoolRotatesOn429 密钥池端到端（D173）：第一把钥匙 429（带 Retry-After）
 // 时立刻换第二把钥匙重试（不退避），并把被拒的那把拉进冷却。
 func TestRunKeyPoolRotatesOn429(t *testing.T) {
 	var mu sync.Mutex

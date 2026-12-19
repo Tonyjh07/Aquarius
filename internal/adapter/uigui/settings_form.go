@@ -16,12 +16,12 @@ import (
 )
 
 // settingsForm 设置窗表单状态（次窗事件循环 goroutine 独占；控件即状态，不跨窗
-// 共享）。S4d/D142 起内容分页：page = 当前页、pages = 每页各自的 material.List
+// 共享）。D142 起内容分页：page = 当前页、pages = 每页各自的 material.List
 // （滚动位置按页保留）、navBtns = 导航栏点击件；控件事先常驻表单对象，**切页只是换
 // 渲染**——跨页编辑天然保留。行模型为动态行计划（pageRows）：行数随 provider 数量
 // 变化（D110② 编辑区）。
 type settingsForm struct {
-	// 分页（S4d/D142；D162 起按注册表长度构造——页数不再是编译期常量）。
+	// 分页（D142；D162 起按注册表长度构造——页数不再是编译期常量）。
 	page    int                // 当前页（pageGeneral..pageAbout）
 	pages   []widget.List      // 每页一个滚动列表（构造处定轴向）
 	navBtns []widget.Clickable // 左侧导航栏项（按页缓存）
@@ -131,7 +131,7 @@ type settingsForm struct {
 	presetStatus   string                       // 反馈文案（状态行）
 	presetErr      bool                         // 反馈为错误态
 
-	// 密钥库页（S9-6b/D161）：数据面见 settings_secrets.go。动作**同步**（本地小文件 IO），
+	// 密钥库页（D161）：数据面见 settings_secrets.go。动作**同步**（本地小文件 IO），
 	// 故没有工具页那套结果通道；`secretBtns` 按键名分派（动作按钮 + 行内二次确认）。
 	secrets       SecretsAdmin                 // nil = 只读占位（未接线）
 	secretsSnap   SecretsSnapshot              // 每帧原子快照（Revision 变了才重建）
@@ -189,7 +189,7 @@ type settingsForm struct {
 	// D141：欢迎 / 首次运行引导入口（设置窗是唯一入口——托盘与球右键菜单都不带此项）。
 	welcomeOpen widget.Clickable
 
-	// 全量分组页控件（S4/D110③）：输出 / 限制 / 提示词 / 高级 raw JSON。
+	// 全量分组页控件（D110③）：输出 / 限制 / 提示词 / 高级 raw JSON。
 	notify     widget.Bool
 	tts        widget.Bool
 	maxTurns   widget.Editor
@@ -198,7 +198,7 @@ type settingsForm struct {
 	toolChars  widget.Editor
 	toolTo     widget.Editor
 	backupKeep widget.Editor // D254：会话树保留的备份代数（「常规」页存储区）
-	rawCfg     widget.Editor // 多行：config.json 原文（Q10）
+	rawCfg     widget.Editor // 多行：config.json 原文
 
 	// 上下文管理（context.manage）与常驻注入开关（context.disabled）：「对话」页。
 	// ctxAllOn 是「常驻说明」的总开关，语义 = 至少一项开；它与两个子项的不变量每帧在
@@ -252,13 +252,13 @@ type settingsForm struct {
 	// 工具折叠例外名单（tools.defer，「工具与 MCP」页）：多行，一行一个工具名。
 	deferUnfold widget.Editor
 
-	// 人格模块树（S7/D144，S7b/D145 独立成页）：编辑区实现收在 promptEditor 里，
+	// 人格模块树（D144，D145 独立成页）：编辑区实现收在 promptEditor 里，
 	// 与历史窗遮罩的「默认模板」页签共用（D154）——字段仍按原名提升，设置页侧
 	// 代码不必改称。
 	promptEditor
 
 	// provider 编辑区（D110②）：每条一组控件 + 测试/设主/删除；provApply 全量应用。
-	// S11-7② 起按卡片折叠（D176 规则二）：每张卡片一行摘要，同一时刻只展开一张
+	// 按卡片折叠（D176 规则二）：每张卡片一行摘要，同一时刻只展开一张
 	// （provOpen = 展开的下标；-1 = 全收起）。
 	provs       []*providerForm
 	primaryIdx  int // 当前 primary（provs 下标；应用时取该条名字）
@@ -281,7 +281,7 @@ type settingsForm struct {
 	// 但那一改要重启才生效，故以开窗快照为准，不每帧重取）。
 	chainChoices []ProviderChoice
 
-	// 枚举选择器弹层（S4e）：全窗唯一的模态，画在 settingsFrame 最后一层。
+	// 枚举选择器弹层：全窗唯一的模态，画在 settingsFrame 最后一层。
 	pick pickerState
 
 	// 搜索具体设置项（D384）：左栏顶部一个过滤框，结果按「页 · 设置项」列出。
@@ -420,11 +420,11 @@ type settingsForm struct {
 }
 
 // newSettingsFormState 表单控件与固定档的构造骨架（快照无关：列表轴向 / 枚举档 /
-// 单行档 / 结果通道）。与快照填表分开 = 开窗路径与测试共用同一构造规则（S4c：
+// 单行档 / 结果通道）。与快照填表分开 = 开窗路径与测试共用同一构造规则
 // 列表轴向属构造不变量——轴向错配会让 material.List 按视口**宽**迭代，只画首行）。
 func newSettingsFormState() *settingsForm {
 	f := &settingsForm{
-		provOpen:     -1, // S11-7②：开窗全收起（第一张也不自动展开——展开是用户的动作）
+		provOpen:     -1, // 开窗全收起（第一张也不自动展开——展开是用户的动作）
 		navPage:      -1, // 左栏首帧把选中页对齐进来（等价于滚到顶）
 		perm:         selectField{displays: permLevels, values: permLevels},
 		effort:       selectField{displays: effortLevels(), values: effortValues},
@@ -472,7 +472,7 @@ func newSettingsFormState() *settingsForm {
 		}
 	})
 	f.promptEditor.init()
-	// S4c 防线按页复制：行列表轴向恒纵向（material.List 未设轴向 = Horizontal，
+	// 防线按页复制：行列表轴向恒纵向（material.List 未设轴向 = Horizontal，
 	// 按视口**宽**迭代 → 只画首行、其余空白窗底）。页数按注册表长度给（D162）。
 	f.pages = make([]widget.List, settingsPageCount)
 	f.navBtns = make([]widget.Clickable, settingsPageCount)
@@ -484,7 +484,7 @@ func newSettingsFormState() *settingsForm {
 	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder} {
 		ed.SingleLine = true // 表单单行档（Enter 无提交语义，保存走按钮）
 	}
-	// 密钥库页（S9-6b）：键名与值都是单行档；值档掩码显示（肩上可视读，写入磁盘/日志仍不回显）。
+	// 密钥库页：键名与值都是单行档；值档掩码显示（肩上可视读，写入磁盘/日志仍不回显）。
 	f.secretName.SingleLine = true
 	f.secretValue.SingleLine = true
 	f.secretValue.Mask = '•'
@@ -520,7 +520,7 @@ func newSettingsForm(u *UI) *settingsForm {
 		f.loadProviders(snap)    // D110②：provider 编辑区
 		f.loadChainChoices(snap) // D176 规则三：降级链的 provider 选项
 	}
-	f.tools = u.opts.Tools          // S6/D143：工具与 MCP 管理面（nil = 只读占位）
+	f.tools = u.opts.Tools          // D143：工具与 MCP 管理面（nil = 只读占位）
 	f.mem = u.opts.Memory           // D372：记忆来源选择面（nil = 只读说明）
 	f.mcp = u.opts.MCP              // v1.2.0：MCP 声明管理面（nil = 只读清单）
 	f.mcpAddT = mcpTransportField() // 新增区的传输方式选择器（选项随语言走，构造时才定）
@@ -531,7 +531,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.delegateAddN.SingleLine = true
 	f.delegateAddC.SingleLine = true
 	// 字段档不在这里预填：展开是用户的动作，展开那一刻才把草稿对齐回快照。
-	f.secrets = u.opts.Secrets // S9-6b：密钥库管理面（nil = 只读占位）
+	f.secrets = u.opts.Secrets // 密钥库管理面（nil = 只读占位）
 	f.syncSecretsSnapshot()    // 开窗即取一次（帧首同款；动作后再取）
 	f.dataDir = u.opts.DataDir // 数据目录删除入口（nil = 按钮禁用；动作面见 settings_datadir.go）
 	f.skills = u.opts.Skills   // D202/D203：技能管理面（nil = 只读占位）

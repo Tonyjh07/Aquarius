@@ -218,7 +218,7 @@ func TestSessionRawKeepsDefaultTitle(t *testing.T) {
 	}
 }
 
-// TestSessionRawClipboardPipeline 剪贴板路径（§12 M3 验收并列项）：已入库 Blob →
+// TestSessionRawClipboardPipeline 剪贴板路径（M3 验收并列项）：已入库 Blob →
 // ingestclip 校验 → PartImage 入树 → 装配把附件字节内联进请求。
 func TestSessionRawClipboardPipeline(t *testing.T) {
 	s, llm, _, blobs := newRawSession(t, textStream("看到图片"))

@@ -46,7 +46,7 @@ func (modelPage) Rows(f *settingsForm) []rowDesc {
 func (modelPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	r := rows[i]
 	switch r.kind {
-	case rowModelName: // S4d：当前模型名（D110② 起在 UI 上失位，本次补回）
+	case rowModelName: // 当前模型名（D110② 起在 UI 上失位，本次补回）
 		return f.fieldRow(gtx, th, i18n.T("ui.page.model.model_name_label"),
 			f.editorPick(th, &f.model, i18n.T("ui.page.model.model_name_hint"), "model")), true
 	case rowThink:

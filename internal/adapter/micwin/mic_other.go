@@ -26,7 +26,7 @@ type Options struct {
 // New 创建录音器（不打开设备；Record 时才检查有没有设备）。
 func New(opts Options) *Recorder { return &Recorder{max: maxDurationFor(opts.MaxDuration)} }
 
-// Record 非 Windows 一律报因（§12：采集仅 Windows）。
+// Record 非 Windows 一律报因（采集仅 Windows）。
 func (r *Recorder) Record(context.Context, time.Duration, port.FrameSink) error {
 	return errors.New(i18n.T("audio.rec.err_unsupported_platform"))
 }

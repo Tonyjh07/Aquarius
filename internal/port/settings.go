@@ -50,7 +50,7 @@ type SettingsPatch struct {
 	// BackupKeep 会话树保留的备份代数（D254）：0 = 不改（表单留空 = 保持现值）。
 	BackupKeep   int
 	SystemPrompt string
-	// PromptModules/PromptPersona 人格模块树与有序引用（S7/D144，恒全量写：空 = 清空）。
+	// PromptModules/PromptPersona 人格模块树与有序引用（D144，恒全量写：空 = 清空）。
 	// 空名模块行被跳过；模块名校验（非空/不以 @ 开头/不重复）在写回侧拦截。
 	PromptModules []PromptModuleView
 	PromptPersona []string
@@ -241,7 +241,7 @@ type WebProviderPatch struct {
 	Count   int
 }
 
-// PromptModuleView 人格模块树单个节点的编辑视图（S7/D144）：Name 唯一（用户模块名不以
+// PromptModuleView 人格模块树单个节点的编辑视图（D144）：Name 唯一（用户模块名不以
 // `@` 开头，该前缀保留给内置模块）；Text = 叶正文（组亦可带，作组头）；Children = 子模块
 // 引用名（有序，可再嵌套 → 多级细分）。数据面真源 = config `prompts.modules`。
 type PromptModuleView struct {

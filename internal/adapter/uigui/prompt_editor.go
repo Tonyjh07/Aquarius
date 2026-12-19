@@ -24,7 +24,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// promptModuleForm 单个模块节点的编辑控件（S7/D144；本窗 goroutine 独占）。orig = 快照
+// promptModuleForm 单个模块节点的编辑控件（D144；本窗 goroutine 独占）。orig = 快照
 // 原名（保存提示与「改名同步引用」的规则）。
 type promptModuleForm struct {
 	orig     string
@@ -33,7 +33,7 @@ type promptModuleForm struct {
 	children widget.Editor
 }
 
-// promptRefForm 单个人格引用的编辑控件（S7/D144；有序：上移/下移/删除）。
+// promptRefForm 单个人格引用的编辑控件（D144；有序：上移/下移/删除）。
 type promptRefForm struct {
 	name widget.Editor
 	up   widget.Clickable
@@ -190,7 +190,7 @@ func (f *promptEditor) preview(u *UI) {
 	f.promptPrev = u.opts.PreviewPrompts(f.promptViews(), f.promptRefList(), f.sysPrompt.Text())
 }
 
-// loadPrompts 以快照重建人格模块树与引用编辑区（开窗填表；S7/D144）。
+// loadPrompts 以快照重建人格模块树与引用编辑区（开窗填表；D144）。
 func (f *promptEditor) loadPrompts(mods []PromptModuleView, persona []string) {
 	f.promptMods = make([]*promptModuleForm, 0, len(mods))
 	for _, m := range mods {

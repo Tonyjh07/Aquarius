@@ -43,12 +43,12 @@ var (
 	// toolsModeValues / decideModeValues 工具页两台选择器的键值（config 原文；词表冻结）。
 	toolsModeValues  = []string{"native", "ptc"}
 	decideModeValues = []string{"off", "shadow", "on"}
-	// kindLevels 协议档（S11-7③/D173）：展示名短（chat/responses/anthropic），键值为
+	// kindLevels 协议档（D173）：展示名短（chat/responses/anthropic），键值为
 	// config 里的 kind 原文；空 = openai-chat（读侧归一）。展示名是协议短名，两种语言
 	// 下同形，故与键值同为包级档位。
 	kindLevels = []string{"chat", "responses", "anthropic"}
 	kindValues = []string{"openai-chat", "openai-responses", "anthropic"}
-	// capNames 模型能力位三勾选的键名（S11-7③）：顺序与 port.CapNames 一致。
+	// capNames 模型能力位三勾选的键名：顺序与 port.CapNames 一致。
 	capNames = []string{port.CapTools, port.CapReasoning, port.CapVision}
 )
 
@@ -249,7 +249,7 @@ func ttsKindLevels() []string {
 	return []string{i18n.T("ui.settings.level.chat_audio"), "VITS", "GPT-SoVITS"}
 }
 
-// capLabels 模型能力位三勾选的展示名（S11-7③）：顺序与 capNames 一致。
+// capLabels 模型能力位三勾选的展示名：顺序与 capNames 一致。
 func capLabels() []string {
 	return []string{
 		i18n.T("ui.settings.level.cap.tools"),
@@ -258,7 +258,7 @@ func capLabels() []string {
 	}
 }
 
-// 设置窗页（S4d/D142）：内容分页呈现（左侧 140dp 导航栏 + 右页内容 + 全局底栏）。
+// 设置窗页（D142）：内容分页呈现（左侧 140dp 导航栏 + 右页内容 + 全局底栏）。
 // 页序即导航序 = settingsPages 注册序（D162）；页名集与页序为契约（测试锁定）。
 // 这里的常量只是**可读的页索引**——加页时必须在 settingsPages 追加一页，并在此加对应常量；
 // pageConstCount 与注册表长度的等式由测试锁住，两处漏一处就响亮失败。
@@ -267,12 +267,12 @@ const (
 	pageSession           // 本会话：七项会话级设置（CFGSC）——立即生效、只影响本会话
 	pageModel             // 模型：当前模型名 / 原生思考与推理档位 / 降级链（D176 规则一）
 	pageProviders         // 模型服务：provider 编辑区（协议 / 端点 / 密钥池 / 模型能力表；D176）
-	pageSecrets           // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（S9-6b/D161）
+	pageSecrets           // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（D161）
 	pageChat              // 对话：限额
 	pageMemory            // 记忆：注入来源选择器（D372）
-	pagePrompt            // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览（S7b/D145 独立成页）
+	pagePrompt            // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览（D145 独立成页）
 	pagePresets           // 提示词预设：预设表 / 新建编辑 / 删除回落 / 从当前会话存为预设（PRESET）
-	pageTools             // 工具与 MCP：内置工具启停 + MCP 与插件管理（S6/D143 起升级为可交互管理面）
+	pageTools             // 工具与 MCP：内置工具启停 + MCP 与插件管理（D143 起升级为可交互管理面）
 	pagePlugins           // 插件：插件自己声明的参数（D347；字段不由内核定义）
 	pageDelegates         // 外部代理：清单 / 可用性 / 缺省 / 命令行编辑（D270）
 	pageSkills            // 技能：已装清单 + 四种导入入口 + 更新/卸载 + 额外目录（D202/D203）

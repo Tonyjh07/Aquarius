@@ -1,6 +1,6 @@
 package boot
 
-// 工具与 MCP 管理面装配根侧（S6/D143）：实现 uiapi.ToolsAdmin（消费方定义接口）——
+// 工具与 MCP 管理面装配根侧（D143）：实现 uiapi.ToolsAdmin（消费方定义接口）——
 // 内置工具启停（热生效，config tools.disabled）+ 插件启停/授权/信任/日志。动作由
 // 设置窗**异步**调用（Host.Enable 拨号上限 15s、信任/能力确认弹窗在主窗——次窗同步
 // 调必冻窗），本文件方法只做「改内存 → 写入磁盘 → 递增 Revision」。host/runner 由
@@ -33,7 +33,7 @@ const pluginLogLines = 200
 // 工具页清单与禁用集在此补上）。
 const contextCompactName = "context_compact"
 
-// disabledHolder 内置工具禁用集的运行态持有（S6/D143）：启动时从 config 推导，
+// disabledHolder 内置工具禁用集的运行态持有（D143）：启动时从 config 推导，
 // 设置窗开关热更新（runner.SetDisabled 即时生效）；config 只在动开关时写键
 // （推导态不写盘——「首次动开关才落键」）。
 type disabledHolder struct {
@@ -77,7 +77,7 @@ func sortedDisabled(m map[string]bool) []string {
 	return out
 }
 
-// builtinDisabled 启动期内置工具禁用集推导（S6/D143）：config tools.disabled 键缺失
+// builtinDisabled 启动期内置工具禁用集推导（D143）：config tools.disabled 键缺失
 // → 默认推导（兼容 model.think_tool=true 则空集，否则 ["think"]——D34 现行为）；
 // 键存在 = 显式清单。仅内存推导，首次动开关才落键。
 func (w *wiring) builtinDisabled() map[string]bool {
@@ -299,7 +299,7 @@ func containsStr(list []string, s string) bool {
 	return false
 }
 
-// tailPluginLogs 审计日志尾部插件调用行（S6/D143）：name 空 = 各插件最近调用摘要；
+// tailPluginLogs 审计日志尾部插件调用行（D143）：name 空 = 各插件最近调用摘要；
 // 带名 = 该插件最近调用行（行数上限 last）。
 func tailPluginLogs(profileDir, name string, last int) (string, error) {
 	rows, err := decorate.TailToolCalls(filepath.Join(profileDir, "audit.log"), name, last)

@@ -328,7 +328,7 @@ func TestProbeProtocolDispatch(t *testing.T) {
 	}
 }
 
-// TestProbeForSettings 设置窗「探测能力」数据面（S11-7③/D181）：以编辑区 patch 造瞬时
+// TestProbeForSettings 设置窗「探测能力」数据面（D181）：以编辑区 patch 造瞬时
 // 客户端——改了端点还没应用时，测的是「将要应用的那份」；模型**还没写入磁盘**也照常探，结论
 // 只带回界面（Pending），声明过的才写回（Written）。
 func TestProbeForSettings(t *testing.T) {

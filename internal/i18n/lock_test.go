@@ -1,6 +1,6 @@
 package i18n
 
-// I4 的两把锁：字面量扫描与缺键扫描。
+// 两把锁：字面量扫描与缺键扫描。
 //
 // 两把锁守的是同一件事的两面——「界面上说的每一句都来自文案表」，缺一面就会漏：
 //   - 字面量扫描：`_test.go` 之外的源码里不许再出现中文（除母版表与白名单）。漏了这面，
@@ -294,10 +294,10 @@ func cjkLiteralsIn(t *testing.T, rel, path string) []string {
 	return bad
 }
 
-// exemptLits 不进表的实参：`panic(...)`——内部一致性断言，读者是改代码的人（I2 规则），
+// exemptLits 不进表的实参：`panic(...)`——内部一致性断言，读者是改代码的人（规则），
 // 不上界面。
 //
-// 日志回调在 L3 之后不再吃文案：`port.Log` 的实参是级别、上下文与两个 key（D276），
+// 日志回调在日志收进一处写出点之后不再吃文案：`port.Log` 的实参是级别、上下文与两个 key（D276），
 // 没有中文可漏，所以这里也不再给日志回调开口子——口子留着，下次有人往里塞一句话就没人拦了。
 func exemptLits(f *ast.File) map[token.Pos]bool {
 	out := make(map[token.Pos]bool)

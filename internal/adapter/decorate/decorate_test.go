@@ -461,7 +461,7 @@ func TestAuditClosedAfterClose(t *testing.T) {
 	}
 }
 
-// TestTailToolCalls S6/D143：尾行截取 + kind=tool + mcp: 前缀过滤 + 按插件名过滤 +
+// TestTailToolCalls D143：尾行截取 + kind=tool + mcp: 前缀过滤 + 按插件名过滤 +
 // 文件不存在 = 空结果（非错误）+ 解析失败行跳过。
 func TestTailToolCalls(t *testing.T) {
 	dir := t.TempDir()

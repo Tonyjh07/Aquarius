@@ -1,5 +1,5 @@
 // Package boot 装配根：config → Secrets/LLM/Store 端口 → 会话 → 主循环的装配与运行
-// 全在这一个包里（§8 布局 / §12 M0 验收）。对外只暴露 Run 与 Opts：cmd/ 下的四个
+// 全在这一个包里（§8 布局 / M0 验收）。对外只暴露 Run 与 Opts：cmd/ 下的四个
 // 入口（aquarius 与三份固定角色产物）只负责 version 注入、角色声明、pluginext 编译期
 // 接入口与 Windows 资源；flag 名的契约在本包（bootflags.go）。
 // 装配细节一律非导出。
@@ -297,7 +297,7 @@ func (w *wiring) emit(p pendingLog) {
 	w.log.Write(p.level, p.ctx, p.event, p.action, p.msg, p.kv...)
 }
 
-// logFrom 注入给适配器与内核组件的结构化日志出口（`port.Log`，D276/L3）：适配器给级别、
+// logFrom 注入给适配器与内核组件的结构化日志出口（`port.Log`，D276）：适配器给级别、
 // 上下文与两个 key，这里翻成 logging 的类型再交 note——适配器不许 import 日志包，翻这一下
 // 就是那条边界的落点。认不出的级别按 warn：宁可多报一行，也不能把一条错误静默成 info。
 func (w *wiring) logFrom(lv port.LogLevel, ctx, event, act string, kv ...any) {
@@ -315,7 +315,7 @@ func (w *wiring) logFrom(lv port.LogLevel, ctx, event, act string, kv ...any) {
 	w.note(level, logging.Context(ctx), event, act, kv...)
 }
 
-// wiring 装配态（S4a）：run() 的装配段拆为方法后共享的上下文——原闭包捕获变
+// wiring 装配态：run() 的装配段拆为方法后共享的上下文——原闭包捕获变
 // 字段。bootstrap 填 profile/配置/权限组；assemble_* 填端口组；host/sess 由后续
 // 构造回填（记忆投影与 surfaces 经字段地址读取，等价原闭包对局部变量的捕获）。
 type wiring struct {
@@ -496,12 +496,12 @@ type wiring struct {
 	host *plugin.Host
 	sess *app.Session
 
-	// S6/D143：工具与 MCP 管理面——内置工具禁用集的运行态持有（启动推导，开关热更）
+	// D143：工具与 MCP 管理面——内置工具禁用集的运行态持有（启动推导，开关热更）
 	// 与快照修订号（host.OnChange + 内置变更递增；设置窗按 Revision 重建行）。
 	disabledTools *disabledHolder
 	toolsRev      atomic.Int64
 
-	// S9-6b/D161：密钥库管理面快照修订号（设置窗按 Revision 重建条目行；每次写入/删除
+	// D161：密钥库管理面快照修订号（设置窗按 Revision 重建条目行；每次写入/删除
 	// 递增）。库本体是 secretsBin（本地文件 IO，无进程内缓存）。
 	secretsRev atomic.Int64
 

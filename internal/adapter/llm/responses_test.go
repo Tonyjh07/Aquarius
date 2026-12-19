@@ -1,6 +1,6 @@
 package llm
 
-// openai-responses 适配器测试（S11-5②）：请求体形状、SSE 事件族回放、签名编解码、
+// openai-responses 适配器测试：请求体形状、SSE 事件族回放、签名编解码、
 // 与 chat 的差异（无剥离重试、429 仍走密钥池规则）。
 // 全部用 httptest 假 server 回放录制的分片，不起真实网络。
 

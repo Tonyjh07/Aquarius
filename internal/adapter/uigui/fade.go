@@ -651,7 +651,7 @@ var defaultRepresentLadder = []time.Duration{
 // fadeStallN 揭示期合成失败计数（D88 取证日志节流；帧循环 goroutine 独占）。
 var fadeStallN int
 
-// 【S4b】原 presentMain / visMain / revealMain 三个包级注入槽已退役：平台面迁入
+// 原 presentMain / visMain / revealMain 三个包级注入槽已退役：平台面迁入
 // `platform` 包后，测试改为注入假平台实现（`u.plat`），生产经 `*platform.Plat`
 // （编译期断言见 platform_api.go）。
 

@@ -117,7 +117,7 @@ func TestProviderManagerApply(t *testing.T) {
 	}
 	data, _ := os.ReadFile(cfgPath)
 	if !strings.Contains(string(data), `"custom_hint": "keep-me"`) {
-		t.Fatal("provider 条目无关键未保留（Q10 规则破坏）")
+		t.Fatal("provider 条目无关键未保留")
 	}
 
 	// 密钥值空 = 保持原值（只写不回显：Keys 槽位不带 Value）。
@@ -133,7 +133,7 @@ func TestProviderManagerApply(t *testing.T) {
 	}
 }
 
-// TestProviderManagerApplyKeyPoolAndCaps S11-7③：密钥池逐槽（改一把不动别一把、删槽、
+// TestProviderManagerApplyKeyPoolAndCaps：密钥池逐槽（改一把不动别一把、删槽、
 // 新增槽按 `_N` 派生名）；模型能力表「动过才固化」（Caps nil 保留原声明、显式空数组 =
 // 三项全关）；上下文窗口写回与清除。
 func TestProviderManagerApplyKeyPoolAndCaps(t *testing.T) {
@@ -443,7 +443,7 @@ func TestProviderManagerApplyStoresPlaintext(t *testing.T) {
 	if got := cfg.Model.Providers[1].keyRefs()[0]; got != "secret:KB" {
 		t.Fatalf("留空应保持原引用: %q", got)
 	}
-	// onStore 每次明文真的写进密钥库才回调（S9-6b/D163）：第一次 Apply 只填了一条 → 恰好 1 次。
+	// onStore 每次明文真的写进密钥库才回调（D163）：第一次 Apply 只填了一条 → 恰好 1 次。
 	if stores != 1 {
 		t.Fatalf("onStore 调用 = %d, want 1（只有一条填了明文）", stores)
 	}
@@ -524,7 +524,7 @@ func TestProviderManagerTest(t *testing.T) {
 
 // TestProviderManagerTestRespectsKind kind = anthropic 的 provider：「测试/获取模型」
 // 要按该协议造客户端（x-api-key + anthropic-version），否则拿 Bearer 打必然 401——
-// 报回来的因还看不出是配置不对还是服务端的事。S11-7③ 起协议进编辑面，故直接取 patch
+// 报回来的因还看不出是配置不对还是服务端的事。协议进编辑面，故直接取 patch
 // 的 Kind；Kind 空才按 Orig 名回查 config（兼容不填 Kind 的调用方）。
 func TestProviderManagerTestRespectsKind(t *testing.T) {
 	var mu sync.Mutex

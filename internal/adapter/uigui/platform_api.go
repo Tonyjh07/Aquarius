@@ -3,7 +3,7 @@ package uigui
 // 平台接口（消费方定义，D111 修订②）：`uigui` 主体只经本接口触达平台能力，具体实现见
 // `internal/adapter/uigui/platform`（纯 Go、不依赖 gio，三平台可各自交叉编译与单测）。
 //
-// 接口随 S4b 分批增长：每迁入一面方法，Windows 实现与非 Windows 降级实现必须同时给出
+// 接口随平台分批增长：每迁入一面方法，Windows 实现与非 Windows 降级实现必须同时给出
 // ——差一个方法 `*platform.Plat` 就满足不了本接口，`platformImpl` 断言即编译失败。
 //
 // 测试替身：headless 测试可把 `u.plat` 换成假实现（原包级注入槽 presentMain/revealMain/

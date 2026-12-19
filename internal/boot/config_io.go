@@ -427,7 +427,7 @@ func providerSection(generic map[string]any, name string) map[string]any {
 	return nil
 }
 
-// cfgWriter 把 UI/命令面触发的 config 写回收拢为一处（S4a）：path 即当前 profile
+// cfgWriter 把 UI/命令面触发的 config 写回收拢为一处：path 即当前 profile
 // 的 config.json，lvl 供 persistLevel 写回成功后同步部署活档位。
 type cfgWriter struct {
 	path       string
@@ -572,7 +572,7 @@ func (c *cfgWriter) persistEffort(level string) error {
 	})
 }
 
-// persistToolsDisabled 写回 config 的 tools.disabled（S6/D143）：只在设置窗动开关时
+// persistToolsDisabled 写回 config 的 tools.disabled（D143）：只在设置窗动开关时
 // 调用（推导态不写盘）；空集 = 显式空数组（≠ 键缺失的推导 ["think"]，见 builtinDisabled）。
 func (c *cfgWriter) persistToolsDisabled(disabled []string) error {
 	return persistConfig(c.path, func(generic map[string]any) {

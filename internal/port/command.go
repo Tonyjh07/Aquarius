@@ -35,7 +35,7 @@ type CommandParam struct {
 	Repeatable bool
 }
 
-// CommandInfo 命令清单条目（D103/S2b-1）：补全浮层与 /help 共用的最小事实。
+// CommandInfo 命令清单条目（D103）：补全浮层与 /help 共用的最小事实。
 // 值语义只读——UI 渲染补全与说明，拿不到命令处理器本体（执行一律走 Prompter →
 // Session.Handle，§7.3）。
 type CommandInfo struct {
@@ -49,7 +49,7 @@ type CommandInfo struct {
 	Params []CommandParam
 }
 
-// CommandCatalog 命令清单只读端口（D103/S2b-1，TreeView 同款反向端口）：UI 补全浮层
+// CommandCatalog 命令清单只读端口（D103，TreeView 同款反向端口）：UI 补全浮层
 // 只读清单事实用，**不给变更入口**（命令执行一律经 Prompter → Session.Handle）。
 //
 // 并发（§15.5）：实现在 app 侧（静态表不可变 + 动态表锁内快照），UI 事件循环

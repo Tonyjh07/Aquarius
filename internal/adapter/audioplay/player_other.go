@@ -14,7 +14,7 @@ import (
 
 var _ port.AudioPlayer = (*Player)(nil)
 
-// Play 非 Windows 一律报因（§12：语音播报首发仅 Windows）。
+// Play 非 Windows 一律报因（语音播报首发仅 Windows）。
 func (p *Player) Play(context.Context, conversation.BlobRef, io.Reader) error {
 	return errors.New(i18n.T("audio.play.err_unsupported_platform"))
 }

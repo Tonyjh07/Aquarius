@@ -161,7 +161,7 @@ type SessionDeps struct {
 	Agent *Agent
 	IDs   port.IDGen
 	Clock port.Clock // persona 节点 CreatedAt
-	// Persona 人格组合器（D144/S7）：新建会话时展开为最终 system 文本快照进 persona 首节点
+	// Persona 人格组合器（D144）：新建会话时展开为最终 system 文本快照进 persona 首节点
 	// （@env.date 取展开时刻 ⇒ 创建当天）。nil = 空规格默认人格。
 	Persona *PersonaComposer
 	// Presets 提示词预设目录（PRESET）：/preset 列名与展开预设文本用。nil = 未接入，命令报错。
@@ -374,16 +374,16 @@ type Session struct {
 	// treeEdit 树编辑会话（D258）：非 nil 时改父只改内存、退出时统一写入磁盘；
 	// nil = 不在模式里。状态只在这里存一份，UI 经 TreeEditActive 读。
 	treeEdit *treeEditSession
-	// tree 会话树只读快照（D80/§7.5，前置 A）：树变更后由 publishTree 整体重建并原子
+	// tree 会话树只读快照（D80/§7.5）：树变更后由 publishTree 整体重建并原子
 	// 发布，UI 事件循环 goroutine 经 Branches 无锁读（见 tree.go）。
 	tree atomic.Pointer[treeSnapshot]
 	// treeRev 快照的内容发布号：内容真变了才递增（发布不等于变更，见 publishTree）。
 	// 只在会话 goroutine 读写，UI 读到的是快照里那份随快照发布的副本。
 	treeRev uint64
-	// facts 会话展示事实快照（D82/§7.6，前置 B）：与 tree 同组发布点原子发布，UI 经
+	// facts 会话展示事实快照（D82/§7.6）：与 tree 同组发布点原子发布，UI 经
 	// Facts 无锁读（见 facts.go）；重算经签名门控，命令类输入不空转。
 	facts atomic.Pointer[factsSnapshot]
-	// sessions 会话列表只读快照（D120⑥，S3 左栏）：与 tree/facts 同组发布点原子发布，
+	// sessions 会话列表只读快照（D120⑥，左栏）：与 tree/facts 同组发布点原子发布，
 	// UI 经 List 无锁读（见 sessionlist.go）。
 	sessions atomic.Pointer[sessionSnapshot]
 	// trashSnap 回收站只读快照（TRASHUI/D389）：同组发布点原子发布，历史窗回收站视图
@@ -454,7 +454,7 @@ func (s *Session) isHiddenCommand(name string) bool {
 }
 
 // SetDynamicCommands 替换动态命令表（装配根随插件启停刷新；锁内整体换）。
-// meta 携带清单元数据（D103/S2b-1：补全浮层与 /help 展示用；缺项按名生成无描述条目）。
+// meta 携带清单元数据（D103：补全浮层与 /help 展示用；缺项按名生成无描述条目）。
 func (s *Session) SetDynamicCommands(cmds map[string]CommandHandler, meta map[string]port.CommandInfo) {
 	s.dynMu.Lock()
 	defer s.dynMu.Unlock()
@@ -654,7 +654,7 @@ func NewConversation(d NewConversationDeps) (*conversation.Conversation, error) 
 	// CFGSC：把 profile 的那几项**物化**拷进来，之后不随 profile 变动。改 profile 只影响
 	// 新会话、正在跑的一个都不动——这是「不要静默影响别人的会话」的唯一自洽解。
 	c.Settings = d.Settings.Clone()
-	prompt, _ := d.Persona.Compose() // D144/S7：人格模块树展开（@env.date = 会话创建当天）
+	prompt, _ := d.Persona.Compose() // D144：人格模块树展开（@env.date = 会话创建当天）
 	if strings.TrimSpace(prompt) == "" {
 		prompt = modeltext.DefaultSystem
 	}

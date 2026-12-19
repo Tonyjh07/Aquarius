@@ -64,7 +64,7 @@ var settingsPages = []settingsPage{
 	sessionPage{},    // 本会话：七项会话级设置（CFGSC）——立即生效、只影响本会话
 	modelPage{},      // 模型：当前模型名 / 原生思考与推理档位 / 有序降级链（D176 规则一）
 	providersPage{},  // 模型服务：provider 管理（协议/端点/密钥池/模型能力表；D176 规则二）
-	secretsPage{},    // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（S9-6b/D161）
+	secretsPage{},    // 密钥库：已存名字 + 尾 4 位掩码 / 新增覆盖 / 行内二次确认删除（D161）
 	chatPage{},       // 对话：限额
 	memoryPage{},     // 记忆：注入来源选择器（D372）
 	promptPage{},     // 系统提示词：人格模块树 / 有序引用 / 内置只读模块 / 组合预览

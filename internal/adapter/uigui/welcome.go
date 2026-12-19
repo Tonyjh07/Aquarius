@@ -163,7 +163,7 @@ func newWelcomeForm(env welcomeEnv) *welcomeForm {
 	for _, ed := range []*widget.Editor{&f.name, &f.baseURL, &f.apiKey, &f.models} {
 		ed.SingleLine = true // 单行档（Enter 无提交语义，推进走按钮）
 	}
-	// 构造不变量（S4c 教训：material.List 未设轴向 = Horizontal）。
+	// 构造不变量（教训：material.List 未设轴向 = Horizontal）。
 	f.tutList.Axis = layout.Vertical
 	f.introList.Axis = layout.Vertical
 	f.termsList.Axis = layout.Vertical

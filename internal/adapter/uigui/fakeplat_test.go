@@ -1,6 +1,6 @@
 package uigui
 
-// 假平台实现（headless 测试，S4b）：替代原先的包级注入槽（presentMain/revealMain/
+// 假平台实现（headless 测试）：替代原先的包级注入槽（presentMain/revealMain/
 // visMain/mainHWND），并记录平台调用供断言。零值语义对齐「平台未接管的降级档」。
 //
 // 用法：`u := newFrameUI()` 已装好一个假平台，取 `fp := fakeOf(u)` 配置钩子/读记账。

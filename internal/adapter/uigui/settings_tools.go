@@ -1,6 +1,6 @@
 package uigui
 
-// 工具与 MCP 管理页数据面（S6/D143）：消费方定义接口与快照类型，装配根实现。
+// 工具与 MCP 管理页数据面（D143）：消费方定义接口与快照类型，装配根实现。
 //
 // 并发规则（同 §15.7）：快照经原子槽读取（次窗 goroutine 无锁读），动作**一律异步**
 // ——`Host.Enable` 拨号上限 15s、信任/能力确认弹窗在主窗，次窗同步调必冻窗；动作在
@@ -26,7 +26,7 @@ type toolActionResult struct {
 	mcp    bool
 }
 
-// toolsAsync 工具页动作统一异步执行（S6/D143）：do 在旁路 goroutine 运行，返回
+// toolsAsync 工具页动作统一异步执行（D143）：do 在旁路 goroutine 运行，返回
 // 完成文案与错误；结果经通道回灌，完成即 Invalidate 重绘。任何路径都不阻塞次窗。
 func (u *UI) toolsAsync(f *settingsForm, do func() (string, error)) {
 	u.settingsAsync(f, false, do)

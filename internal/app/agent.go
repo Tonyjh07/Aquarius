@@ -72,7 +72,7 @@ type Deps struct {
 // Config Agent 行为配置。
 type Config struct {
 	Model string
-	// Persona 人格组合器（D144/S7）：无树内 persona 时兜底注入的 system 文本由该组合器展开
+	// Persona 人格组合器（D144）：无树内 persona 时兜底注入的 system 文本由该组合器展开
 	// （nil = 空规格默认人格）。取代原 System/Env 两字段（环境块并入 @env 内置模块）。
 	Persona  *PersonaComposer
 	Sampling port.Sampling

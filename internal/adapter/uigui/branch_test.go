@@ -26,7 +26,7 @@ func (f fakeTree) Tail(id conversation.MessageID) (conversation.MessageID, bool)
 	return id, true
 }
 
-// Graph 整树快照（D112②/D120⑦）：固定视图不配置图 → 未发布（S3 左栏/关系图另有专项替身）。
+// Graph 整树快照（D112②/D120⑦）：固定视图不配置图 → 未发布（左栏/关系图另有专项替身）。
 func (f fakeTree) Graph() (port.TreeGraph, bool) {
 	return port.TreeGraph{}, false
 }
@@ -115,7 +115,7 @@ func TestCommitStampMatching(t *testing.T) {
 // TestReplayToolTurnAnchorsFork D89 复现：纯工具轮 assistant 节点（只有 thinking +
 // tool_calls、无正文——模型径直发起调用）回放时 thinking 卡与 chip 都不携节点 ID、
 // 空正文不产生 assistant 块 → 转写里没有任何带 ID 的块 → 分叉条无处可挂，
-// 「切到该分支后切不回」（S1-1f 用户实测）。锚点应回填到本轮 chip/思考块上。
+// 「切到该分支后切不回」（用户实测）。锚点应回填到本轮 chip/思考块上。
 func TestReplayToolTurnAnchorsFork(t *testing.T) {
 	t.Parallel()
 	u := newBranchUI(fakeTree{

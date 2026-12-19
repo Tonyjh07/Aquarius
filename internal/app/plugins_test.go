@@ -38,7 +38,7 @@ func (f *fakeAdmin) Disable(name string) error {
 	return nil
 }
 
-// Logs S6/D143：/plugin logs 测试替身。
+// Logs D143：/plugin logs 测试替身。
 func (f *fakeAdmin) Logs(name string) (string, error) {
 	return f.logsOut, f.logsErr
 }
@@ -128,7 +128,7 @@ func TestSessionPluginEmptyList(t *testing.T) {
 	}
 }
 
-// TestSessionPluginLogs /plugin logs [name]（S6/D143）：无参/带名透传、用法错误、
+// TestSessionPluginLogs /plugin logs [name]（D143）：无参/带名透传、用法错误、
 // 实现方报错上抛。
 func TestSessionPluginLogs(t *testing.T) {
 	ctx := context.Background()

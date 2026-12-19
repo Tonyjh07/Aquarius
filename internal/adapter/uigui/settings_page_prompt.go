@@ -24,7 +24,7 @@ type promptPage struct{}
 
 func (promptPage) Key() string { return "prompt" }
 
-// Rows 由 promptEditor 给行表（S7/D144 + S7b/D145：独立成页；D154 与遮罩共用一份）；
+// Rows 由 promptEditor 给行表（D144 + D145：独立成页；D154 与遮罩共用一份）；
 // MODE-2 的两行排在最前：默认档决定人格里常驻的那份判据，先读它再读人格。
 func (promptPage) Rows(f *settingsForm) []rowDesc {
 	rows := []rowDesc{
@@ -67,7 +67,7 @@ func (promptPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	if i := f.promptModeFSeg.clicked(gtx); i >= 0 && i < len(promptModeForms()) {
 		f.promptModeForm = promptModeForms()[i]
 	}
-	// S7/D144：人格模块树与引用编辑（新增/删除/上移/下移、内置模块「引用」）。
+	// D144：人格模块树与引用编辑（新增/删除/上移/下移、内置模块「引用」）。
 	// D148：模块库改成三列网格——新增走网格末尾那格，模块本身的增删改走右键弹窗。
 	// D154：这一组动作收在 promptEditor 里（与遮罩「默认模板」页签共用）。
 	// 模块网格手势与组合预览按**当前页**收窄（磁贴只在「系统提示词」页渲染；

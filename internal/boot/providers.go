@@ -1,7 +1,7 @@
 package boot
 
 // provider 列表管理面（D110②/③）：设置窗 provider 编辑区的装配根实现。
-// 快照 = config providers（容错：旧格式/解析失败返回空，不阻断开窗——Q10 规则）；
+// 快照 = config providers（容错：旧格式/解析失败返回空，不阻断开窗——）；
 // Apply = 全量替换 model.providers（泛键写回：按 Orig 名保留原条目的无关键与逐槽密钥、
 // 清理 fallback 悬挂引用）；Test = 真实最小请求（/models，短超时）；Probe = 能力探测
 // 写回（与 `/model probe` 同一条逻辑，D174）。
@@ -29,10 +29,10 @@ type providerManager struct {
 	secrets port.Secrets     // D151/D161：读链（库 → 同名环境变量）
 	bin     *secretbin.Store // D161：界面明文密钥的写入口（nil = 未接线）
 	stderr  io.Writer        // D35 明文警告出口（os.Stderr；测试可注入）
-	// probe 能力探测数据面（S11-7③/D174；D181 起以编辑区 patch 为准）：由装配根接到
+	// probe 能力探测数据面（D174；D181 起以编辑区 patch 为准）：由装配根接到
 	// wiring.probeForSettings。nil = 未接线（探测按钮报因）。
 	probe func(ctx context.Context, patch uiapi.ProviderPatch, model string) (uiapi.ProbeOutcome, error)
-	// onStore 明文真的写进密钥库后的回调（S9-6b/D163）：递增密钥库快照 Revision，
+	// onStore 明文真的写进密钥库后的回调（D163）：递增密钥库快照 Revision，
 	// 让同一次设置窗会话里刚改过 provider 密钥后切到「密钥库」页也能看见新条目。
 	onStore func()
 }
@@ -67,7 +67,7 @@ func (m *providerManager) Snapshot() []uiapi.ProviderSnapshot {
 	return out
 }
 
-// modelSnapshots 该 provider 模型条目的展示快照（S11-7③）：Caps 取**生效值**（键缺失时
+// modelSnapshots 该 provider 模型条目的展示快照：Caps 取**生效值**（键缺失时
 // 按协议缺省），CapsExplicit 区分「缺省」与「显式声明」（用户没动过就不固化声明）。
 func modelSnapshots(p *providerConfig) []uiapi.ProviderModelSnapshot {
 	out := make([]uiapi.ProviderModelSnapshot, 0, len(p.Models))
@@ -184,7 +184,7 @@ func (m *providerManager) Apply(primary string, patches []uiapi.ProviderPatch) e
 				}
 				w.ref = ref
 				// 明文真的写进密钥库了（非空且不是引用）：递增密钥库快照 Revision，让同一次
-				// 设置窗会话里切到「密钥库」页也能看见新条目（S9-6b/D163）。
+				// 设置窗会话里切到「密钥库」页也能看见新条目（D163）。
 				if m.onStore != nil && !strings.HasPrefix(typed, "secret:") {
 					m.onStore()
 				}
@@ -214,7 +214,7 @@ func (m *providerManager) Apply(primary string, patches []uiapi.ProviderPatch) e
 			entry := map[string]any{}
 			if base != nil {
 				for k, v := range base {
-					entry[k] = v // 无关键保留（Q10 规则：未知键不丢）
+					entry[k] = v // 无关键保留（未知键不丢）
 				}
 			}
 			entry["name"] = strings.TrimSpace(p.Name)
@@ -413,7 +413,7 @@ func (m *providerManager) Models(p uiapi.ProviderPatch) ([]string, error) {
 	return out, nil
 }
 
-// Probe 对某模型发起三项能力探测并带回结论（S11-7③/D174；D181 修规则）：以**编辑区当前
+// Probe 对某模型发起三项能力探测并带回结论（D174；D181 修规则）：以**编辑区当前
 // patch**（端点 / 协议 / 第一把钥匙）构造客户端并探测——改了端点还没应用时测的是「将
 // 要应用的那份」，模型行是编辑区里新建的也能探。结论**无条件带回界面**（回填勾选）；
 // 是否写回配置由装配根按「该模型是否已在配置里」判定（未声明 → Pending，等应用写入磁盘）。
@@ -425,7 +425,7 @@ func (m *providerManager) Probe(model string, p uiapi.ProviderPatch) (uiapi.Prob
 }
 
 // client 以 patch 构造一次性 llm client（凭据解析规则 = Test/Models 共用）：协议取
-// patch 的 Kind（S11-7③ 起协议在编辑面）；Kind 空则回退按 Orig 名从 config 取（兼容不
+// patch 的 Kind（起协议在编辑面）；Kind 空则回退按 Orig 名从 config 取（兼容不
 // 填 Kind 的调用方）。第一把密钥值空 = 取 config 内原条目同槽引用（按 Orig 名），再走
 // D35 解析。
 func (m *providerManager) client(p uiapi.ProviderPatch) (*llm.Client, error) {

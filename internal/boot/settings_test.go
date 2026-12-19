@@ -159,7 +159,7 @@ func TestPersistReadTextSettingsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestWriteRawConfig 高级页整文件替换（Q10）：合法 JSON 写入磁盘（原文即最终态），
+// TestWriteRawConfig 高级页整文件替换：合法 JSON 写入磁盘（原文即最终态），
 // 非法 JSON 拒写且原文件不动。
 func TestWriteRawConfig(t *testing.T) {
 	t.Parallel()
@@ -175,7 +175,7 @@ func TestWriteRawConfig(t *testing.T) {
 	}
 	after, _ := os.ReadFile(cfgPath)
 	if string(before) != string(after) {
-		t.Error("解析失败后原文件应保持不变（Q10）")
+		t.Error("解析失败后原文件应保持不变")
 	}
 
 	raw := string(before)
@@ -242,7 +242,7 @@ func TestPersistSettingsTextKeysTheme(t *testing.T) {
 	}
 }
 
-// TestPersistFallbackChainRoundTrip 降级链写回（S11-7①/D176）：patch.Fallback 全量写回
+// TestPersistFallbackChainRoundTrip 降级链写回（D176）：patch.Fallback 全量写回
 // model.fallback（空 model 落省略键）；读回快照同值；nil = 这条写路径不管链（保持不变）。
 func TestPersistFallbackChainRoundTrip(t *testing.T) {
 	t.Parallel()
@@ -294,7 +294,7 @@ func TestPersistFallbackChainRoundTrip(t *testing.T) {
 	}
 }
 
-// TestFallbackChainValidation 降级链保存前校验（S11-7①/D176）：provider 空/未知、
+// TestFallbackChainValidation 降级链保存前校验（D176）：provider 空/未知、
 // 指向 primary 当前模型、重复项都拦下且原文件不动。
 func TestFallbackChainValidation(t *testing.T) {
 	t.Parallel()

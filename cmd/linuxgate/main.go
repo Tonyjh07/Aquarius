@@ -1,4 +1,4 @@
-// Command linuxgate 跑非 Windows 目标的构建门禁（S4b/D111 出口项）。
+// Command linuxgate 跑非 Windows 目标的构建门禁（D111 出口项）。
 //
 // 为什么需要这个工具：`uigui` 依赖 Gio，而 Gio 在 Linux 上**必须 cgo**（X11/Wayland/EGL/
 // Vulkan 全走 cgo；`CGO_ENABLED=0` 时 `gioui.org/internal/vk` 与 `internal/gl` 直接

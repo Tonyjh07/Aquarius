@@ -49,7 +49,7 @@ type PluginAdmin interface {
 	Enable(ctx context.Context, name string) error
 	// Disable 停用并断开；未声明的插件报错。
 	Disable(name string) error
-	// Logs 插件调用日志（S6/D143）：tail 审计日志的 kind=tool + mcp:<name>: 行；
+	// Logs 插件调用日志（D143）：tail 审计日志的 kind=tool + mcp:<name>: 行；
 	// name 空 = 各插件最近调用摘要（行数上限由实现方控制）。
 	Logs(name string) (string, error)
 }
@@ -97,7 +97,7 @@ func (s *Session) execPlugin(ctx context.Context, args []string) (string, error)
 			return "", err
 		}
 		return i18n.Tf("plugin.disabled", "name", args[1]), nil
-	// S6/D143：tail audit.log 的插件调用行（无参 = 各插件最近调用摘要）
+	// D143：tail audit.log 的插件调用行（无参 = 各插件最近调用摘要）
 	case "logs":
 		if len(args) > 2 {
 			return "", errors.New(i18n.T("plugin.usage.logs"))

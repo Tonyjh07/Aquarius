@@ -6,7 +6,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// Session 实现会话列表只读端口（D120⑥，S3 左栏）；与 TreeView 同款反向端口：
+// Session 实现会话列表只读端口（D120⑥，左栏）；与 TreeView 同款反向端口：
 // 消费方是 UI 适配器、实现方是 app（依赖方向不变，§5 铁律 1）。
 var _ port.SessionLister = (*Session)(nil)
 

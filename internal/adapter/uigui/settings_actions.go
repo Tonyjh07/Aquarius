@@ -422,7 +422,7 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 			return SettingsPatch{}, fmt.Errorf("%s: %w", i18n.T("ui.settings.err.hotkey"), err)
 		}
 	}
-	// S4/D110③ 全量分组页：输出布尔恒写；限制数值空 = 保持；提示词恒写；
+	// D110③ 全量分组页：输出布尔恒写；限制数值空 = 保持；提示词恒写；
 	// raw JSON 改动 = 整文件替换（cmd 侧 JSON 校验，解析失败原文件不动）。
 	p.Notify = f.notify.Value
 	p.TTS = f.tts.Value
@@ -474,13 +474,13 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 		p.BackupKeep = n
 	}
 	p.SystemPrompt = f.sysPrompt.Text()
-	// S7/D144：人格模块树 + 有序引用（恒全量写；空名行在 views 里跳过、cmd 侧校验模块名）。
+	// D144：人格模块树 + 有序引用（恒全量写；空名行在 views 里跳过、cmd 侧校验模块名）。
 	p.PromptModules = f.promptViews()
 	p.PromptPersona = f.promptRefList()
 	// MODE-2：默认档与判据落位（非空 = 本路径管这两项；表单加载时已归一到生效值）。
 	p.PromptMode = f.promptMode
 	p.PromptModeForm = f.promptModeForm
-	// S11-7①/D176：降级链恒全量写（空 = 清空）；provider 名为空的行为空行被跳过，
+	// D176：降级链恒全量写（空 = 清空）；provider 名为空的行为空行被跳过，
 	// cmd 侧再校验 provider 名存在于 providers 列表。
 	p.Fallback = f.fallbackList()
 	// 语音（D179/D222）：恒全量写；provider 空 = 不借任何条目（端点与密钥全靠自己填）。

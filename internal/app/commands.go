@@ -505,7 +505,7 @@ func (s *Session) commandsSplit() (static, dyn []port.CommandInfo) {
 	return static, dyn
 }
 
-// Commands 实现 port.CommandCatalog（D103/S2b-1）：静态在前、动态缀尾的清单快照；
+// Commands 实现 port.CommandCatalog（D103）：静态在前、动态缀尾的清单快照；
 // UI 补全浮层每帧拉取（清单 ≤ 数十条，开销可忽略）。
 func (s *Session) Commands() []port.CommandInfo {
 	static, dyn := s.commandsSplit()

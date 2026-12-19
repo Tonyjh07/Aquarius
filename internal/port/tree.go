@@ -50,7 +50,7 @@ type GraphNode struct {
 	SiblingCount int
 }
 
-// TreeGraph 会话树整树只读快照（D112②/D120⑦，S3 relation-map 数据面）。
+// TreeGraph 会话树整树只读快照（D112②/D120⑦，relation-map 数据面）。
 // 与 Branches/Tail 同源、同一不可变快照发布；展示规则，不参与推理装配。
 type TreeGraph struct {
 	// Anchor 当前 Head 消息（锚点，D120§2.1）；节点不在图内时为空串。
@@ -65,7 +65,7 @@ type TreeGraph struct {
 	Revision uint64
 }
 
-// TreeView 会话树只读视图端口（D80/§7.5，前置 A）：UI 只读树事实用，**不给变更入口**
+// TreeView 会话树只读视图端口（D80/§7.5）：UI 只读树事实用，**不给变更入口**
 // （一切变更经内核命令，§6/§7.3）。
 //
 // 并发（§15.5）：实现在 app 侧以不可变快照 + 原子发布承载，UI 事件循环 goroutine
@@ -75,10 +75,10 @@ type TreeView interface {
 	Branches(id conversation.MessageID) (BranchInfo, bool)
 	// Tail 返回 id 版本子树的对话末端（D94）：id 自身是叶子时即自身，否则取子树中
 	// CreatedAt 最新的叶子——分支切换的落点（切版本应恢复该版本的对话全程，而非停在
-	// 消息节点上——其回答不在 Head 路径上）；S3 树 UI 画叶子亦可复用。
+	// 消息节点上——其回答不在 Head 路径上）；树 UI 画叶子亦可复用。
 	// id 不在树中时 ok=false。
 	Tail(id conversation.MessageID) (conversation.MessageID, bool)
-	// Graph 返回整树只读快照（D112②/D120⑦，S3 relation-map 数据面）；尚未发布时 ok=false。
+	// Graph 返回整树只读快照（D112②/D120⑦，relation-map 数据面）；尚未发布时 ok=false。
 	Graph() (TreeGraph, bool)
 	// NodeText 返回 id 的正文全文（D132：气泡级动作的数据源）——`GraphNode.Snippet` 只有
 	// 40 字摘要，拿摘要预填编辑框会在提交时把消息截断成摘要。规则 = 正文分片（PartText）
@@ -183,7 +183,7 @@ type AttachmentView struct {
 	Size  int64
 }
 
-// SessionSummary 会话列表项（D120⑥，S3 左栏数据面）：UI 只读展示用。
+// SessionSummary 会话列表项（D120⑥，左栏数据面）：UI 只读展示用。
 type SessionSummary struct {
 	ID        conversation.ID
 	Title     string
@@ -194,7 +194,7 @@ type SessionSummary struct {
 	Current bool
 }
 
-// SessionLister 会话列表只读端口（D120⑥，S3 左栏）：与 TreeView 同款**反向端口**
+// SessionLister 会话列表只读端口（D120⑥，左栏）：与 TreeView 同款**反向端口**
 // （实现方 app、消费方 UI 适配器），**只读、无变更入口**——一切变更经内核命令。
 //
 // 并发（§15.5）：实现以不可变快照 + 原子发布承载，UI 事件循环 goroutine 可无锁调用

@@ -129,7 +129,7 @@ func (m *mergedMemory) Search(ctx context.Context, query string) ([]port.MemoryH
 // hostAdmin 把 plugin.Host 适配为 app.PluginAdmin（D13：app 只见消费面接口）。
 type hostAdmin struct {
 	h         *plugin.Host
-	auditPath string // 审计日志路径（S6/D143：/plugin logs 读 tail）
+	auditPath string // 审计日志路径（D143：/plugin logs 读 tail）
 }
 
 // Views MCP server 没有界面面：面板（ViewProvider）是 Tier-1 的概念，process 外的插件只
@@ -168,7 +168,7 @@ func (a hostAdmin) Enable(ctx context.Context, name string) error { return a.h.E
 // Disable 停用并断开。
 func (a hostAdmin) Disable(name string) error { return a.h.Disable(name) }
 
-// Logs 插件调用日志（S6/D143）：tail 审计日志的 kind=tool + mcp:<name>: 行；
+// Logs 插件调用日志（D143）：tail 审计日志的 kind=tool + mcp:<name>: 行；
 // name 空 = 各插件最近调用摘要。
 func (a hostAdmin) Logs(name string) (string, error) {
 	rows, err := decorate.TailToolCalls(a.auditPath, name, pluginLogLines)
@@ -382,7 +382,7 @@ func (w *wiring) newPluginHost(ctx context.Context, confirmer port.Confirmer) {
 		Log:           w.logFrom,
 		// 无人值守下信任门与能力授权直接不启动（没人能批准），而不是把启动挂在等人上。
 		Unattended: w.unattendedFor,
-		// S6/D143：宿主状态变化 → 刷新工具面 + 递增工具快照 Revision（设置窗据此重建行）。
+		// D143：宿主状态变化 → 刷新工具面 + 递增工具快照 Revision（设置窗据此重建行）。
 		OnChange: func() {
 			surfaces.refresh()
 			w.toolsRev.Add(1)

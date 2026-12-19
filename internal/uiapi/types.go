@@ -22,7 +22,7 @@ type ProfilesSnapshot struct {
 }
 
 // ProfilesManager profile 管理面（D110③/修订④，装配根实现）：设置窗 profile 区
-// 数据面与三动作。切换/新建/复制均重启生效（Q1：profile 进程级，运行态不热切）；
+// 数据面与三动作。切换/新建/复制均重启生效（profile 进程级，运行态不热切）；
 // 复制语义 = 仅复制配置（新 profile 以当前 profile 的 config.json 为底，不带会话
 // /记忆/附件数据）。
 type ProfilesManager interface {
@@ -32,7 +32,7 @@ type ProfilesManager interface {
 	Switch(name string) error // 原子写根指针（重启生效）
 }
 
-// ProviderKeySnapshot provider 密钥池单槽快照（S11-7③/D173）：Label = 展示名；
+// ProviderKeySnapshot provider 密钥池单槽快照（D173）：Label = 展示名；
 // Saved = 引用是 `secret:<名>`（值在库里，Ref 给名字供展示与「沿用键名」）；
 // Plain = 引用是明文（**只标形态、永不含值**，D35：密钥只写不回显）。
 type ProviderKeySnapshot struct {
@@ -42,7 +42,7 @@ type ProviderKeySnapshot struct {
 	Ref   string // 仅 Saved：`secret:<名>`（只含名、永不含值）
 }
 
-// ProviderModelSnapshot provider 模型条目快照（S11-7③/D173）：能力位取**生效值**
+// ProviderModelSnapshot provider 模型条目快照（D173）：能力位取**生效值**
 // （缺省时按协议缺省），CapsExplicit 区分「缺省」与「显式声明」——只有用户真动过
 // 能力位才把能力位固化成显式声明。
 type ProviderModelSnapshot struct {
@@ -58,7 +58,7 @@ type ProviderModelSnapshot struct {
 }
 
 // ProviderSnapshot provider 编辑区单条快照（D110②/③）：模型条目与密钥池都以结构化
-// 列表呈现（S11-7③）；APIKey 只写不回显（D35），不进快照。Kind 供折叠卡片摘要。
+// 列表呈现；APIKey 只写不回显（D35），不进快照。Kind 供折叠卡片摘要。
 type ProviderSnapshot struct {
 	Name        string
 	Kind        string // 协议（空 = openai-chat，读侧归一展示）
@@ -70,7 +70,7 @@ type ProviderSnapshot struct {
 	Primary     bool // 是否当前 primary
 }
 
-// ProviderKeyPatch provider 密钥池单槽提交（S11-7③）：Value 空 = 保持不变（含沿用键名，
+// ProviderKeyPatch provider 密钥池单槽提交：Value 空 = 保持不变（含沿用键名，
 // D161 落点③——原引用名从写入磁盘 config 按槽位下标读取）；Value 以 `secret:` 开头 = 照写
 // 引用（不进库）；否则明文写库后 config 只落引用。Label 空 = 不留展示名。
 type ProviderKeyPatch struct {
@@ -78,7 +78,7 @@ type ProviderKeyPatch struct {
 	Label string
 }
 
-// ProviderModelPatch provider 模型条目提交（S11-7③）：Caps nil = 保持原声明（键缺失
+// ProviderModelPatch provider 模型条目提交：Caps nil = 保持原声明（键缺失
 // 与显式都原样保留）；非 nil（含空数组）= 以本次为准（显式声明）。ContextWindow 0 = 不声明。
 // Disabled = true 时写入磁盘为显式 `enabled: false`（D180）；缺省（false）= 启用、不落键。
 // 用「禁用」而不是「启用」命名，是为了让零值等于默认行为：忘了填的提交不会把模型全关掉。
@@ -97,7 +97,7 @@ type ProviderModelPatch struct {
 type ProviderPatch struct {
 	Orig        string
 	Name        string
-	Kind        string // 协议（S11-7③ 起进编辑面）；空 = openai-chat
+	Kind        string // 协议（起进编辑面）；空 = openai-chat
 	BaseURL     string
 	Keys        []ProviderKeyPatch
 	Models      []ProviderModelPatch
@@ -105,7 +105,7 @@ type ProviderPatch struct {
 	Unsupported string // 逗号分隔
 }
 
-// ProbeOutcome 一次能力探测的结果快照（S11-7③/D174）：设置窗「探测能力」按钮经
+// ProbeOutcome 一次能力探测的结果快照（D174）：设置窗「探测能力」按钮经
 // ProviderManager.Probe 走与 `/model probe` 同一条写回逻辑，只把结论带回界面展示。
 type ProbeOutcome struct {
 	Provider string
@@ -169,17 +169,17 @@ type ProviderManager interface {
 	// Models 拉取该 provider 的模型列表（GET /models，短超时；调用方 goroutine 负责）。
 	// 只读：不改配置、不设主。返回顺序按服务端响应（去重）。
 	Models(p ProviderPatch) ([]string, error)
-	// Probe 对某模型发起三项能力探测并写回判定明确的结果（S11-7③/D174）：与
+	// Probe 对某模型发起三项能力探测并写回判定明确的结果（D174）：与
 	// `/model probe` 走**同一条**写回逻辑（装配根 probeModel），只是把结论带回界面。
 	// 调用方 goroutine 负责（三次真请求，可能数十秒，不进帧循环）。
 	Probe(model string, p ProviderPatch) (ProbeOutcome, error)
 }
 
-// PromptModuleView 人格模块树单个节点的编辑视图（S7/D144）。定义在 port，理由同
+// PromptModuleView 人格模块树单个节点的编辑视图（D144）。定义在 port，理由同
 // FallbackLink（数据面真源 = config `prompts.modules`）。
 type PromptModuleView = port.PromptModuleView
 
-// BuiltinModuleView 内置只读模块展示项（S7/D144，`@default`/`@env` 及其子模块）：
+// BuiltinModuleView 内置只读模块展示项（D144，`@default`/`@env` 及其子模块）：
 // 设置窗列出并可一键加入人格引用；不可改名/删除。
 type BuiltinModuleView struct {
 	Name  string // 引用名（含 @ 前缀）
@@ -190,7 +190,7 @@ type BuiltinModuleView struct {
 // Permission/Model/Think/Effort 由装配根取运行态（等级活槽与 Agent 访问器），
 // 其余取 config 文件；密钥永不进快照（D35 只写不回显）。provider 编辑数据面走
 // ProviderManager（D110②），不在本快照。MCPServers/Plugins 只读展示（编辑走
-// 高级页 raw JSON，Q10）；RawJSON = config.json 原文（高级页，解析失败不阻断开窗）。
+// 高级页 raw JSON）；RawJSON = config.json 原文（高级页，解析失败不阻断开窗）。
 type SettingsSnapshot struct {
 	Permission string // 规范值 read-only|strict|permissive|full-access（perm.Level）
 	// Unattended 无人值守开（D185）：运行态现取，与 Permission 同规则。
@@ -210,7 +210,7 @@ type SettingsSnapshot struct {
 	WindowWidth  int     // D90：主窗像素宽；0 = 缺省 608×460dp
 	WindowHeight int
 
-	// 全量分组页（S4/D110③）：输出 / 限制 / 提示词 / MCP 与插件 / 高级。
+	// 全量分组页（D110③）：输出 / 限制 / 提示词 / MCP 与插件 / 高级。
 	Notify           bool
 	TTS              bool
 	MaxTurns         int
@@ -283,7 +283,7 @@ type SettingsSnapshot struct {
 	// 两项都只影响新建会话。
 	PromptMode     string
 	PromptModeForm string
-	Builtins       []BuiltinModuleView // 内置只读模块（展示 + 引用，S7/D144）
+	Builtins       []BuiltinModuleView // 内置只读模块（展示 + 引用，D144）
 	MCPServers     []string            // 只读：声明名清单（sorted）
 	Plugins        []string            // 只读：声明名清单（sorted）
 	RawJSON        string              // config.json 原文（高级页编辑起点）
@@ -864,8 +864,8 @@ type SkillState struct {
 }
 
 // Status 状态行数据（浮层底栏生成时经回调现取）。自 D82 起与 uitui.Status 形状分叉：
-// GUI 额外携带 logo 事实卡（§15.1/S1-1g）要的 profile 与会话事实快照（port.SessionFacts，
-// app 侧原子发布零值安全）——tooltip 按 roadmap 只做 GUI（同 Q15 规则），TUI 不扩展。
+// GUI 额外携带 logo 事实卡（§15.1）要的 profile 与会话事实快照（port.SessionFacts，
+// app 侧原子发布零值安全）——tooltip 只做 GUI，TUI 不扩展。
 type Status struct {
 	Model       string
 	Level       string

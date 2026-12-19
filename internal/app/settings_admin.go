@@ -5,7 +5,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 )
 
-// 命令面用到的四个具名端口（P2-4）：原先都是 SessionDeps 上的匿名回调，调用点
+// 命令面用到的四个具名端口：原先都是 SessionDeps 上的匿名回调，调用点
 // 只有一两处，但每个都带着「nil 时这条命令报什么错」的隐含契约。收成接口后，
 // 判断变成 `if s.x == nil` 一处、实现由装配根一次性提供，而不是散在每条命令里。
 

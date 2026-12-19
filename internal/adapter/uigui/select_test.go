@@ -204,7 +204,7 @@ func TestSelClearSources(t *testing.T) {
 		t.Fatal("Escape 应清选")
 	}
 
-	// ③ 主键新按压清除（副键不碰——留给 S2 右键菜单）。
+	// ③ 主键新按压清除（副键不碰——留给右键菜单）。
 	selArmDrag(t, q, u)
 	r0 := selKeyRect(t, u, 0)
 	q.Queue(selPointer(pointer.Press, r0.Min, true))
@@ -302,7 +302,7 @@ func TestSelSpansOfDirection(t *testing.T) {
 	}
 }
 
-// --- S1c 验收修正（2026-10-05，D91 更正）：行带取整交叠下的行内二分 ---
+// --- 验收修正（2026-10-05，D91 更正）：行带取整交叠下的行内二分 ---
 
 // selLineGroups 折行键的逐视觉行 rune 分组（独立于 caretIn 的线性扫描真值）：
 // 每 rune 的 Regions(m,m+1) 盒顶与 keyRects 行带顶逐一相等（同出 makeRegion），

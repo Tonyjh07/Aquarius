@@ -473,7 +473,7 @@ func TestSaveSettingsZoomErrors(t *testing.T) {
 	}
 }
 
-// TestSaveSettingsFullGroupsHeadless 全量分组页保存流（S4/D110③）：输出布尔恒写、
+// TestSaveSettingsFullGroupsHeadless 全量分组页保存流（D110③）：输出布尔恒写、
 // 限制数值空 = 不改/非法拦截、提示词恒写、raw JSON 改动进 patch。
 func TestSaveSettingsFullGroupsHeadless(t *testing.T) {
 	t.Parallel()

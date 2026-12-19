@@ -2,7 +2,7 @@ package i18n
 
 // zhAdapterGateTexts 转交与插件闸门：acpgate（外部代理的确认句与台账）、mcpgate、plugin（信任与状态文案）、domain 的校验报错、toolbuiltin/toolrun/decorate。key 前缀 acp.* / mcp.* / plugin.* / tool.* / perm.*。
 //
-// 本片补遗的段落（I3 片 D）：密钥库、内置工具词表与确认句、外部代理转交、MCP 闸门、
+// 本片补遗的段落（片 D）：密钥库、内置工具词表与确认句、外部代理转交、MCP 闸门、
 // 插件宿主与配置、会话树不变量、权限等级解析。key 前缀 secret.* / tool.* / acp.* /
 // mcp.* / plugin.* / conv.* / perm.*。
 var zhAdapterGateTexts = map[string]string{
@@ -85,7 +85,7 @@ var zhAdapterGateTexts = map[string]string{
 	"tool.err.no_counter":   "decorate: 内层未实现 TokenCounter",
 	"tool.err.read_audit":   "读取审计日志",
 
-	// ---- toolbuiltin：内置工具的中文词表（S6/D143 工具管理页展示；仅界面文案，非契约）。 ----
+	// ---- toolbuiltin：内置工具的中文词表（D143 工具管理页展示；仅界面文案，非契约）。 ----
 	"tool.label.memory_list":    "记忆索引",
 	"tool.label.memory_read":    "读取记忆",
 	"tool.label.memory_search":  "检索记忆",

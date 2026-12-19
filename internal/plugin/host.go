@@ -531,7 +531,7 @@ func (h *Host) Disable(name string) error {
 	return nil
 }
 
-// GrantCap 手动预授权一个能力（S6/D143）：免一次确认写入 State.Granted 并写入磁盘。
+// GrantCap 手动预授权一个能力（D143）：免一次确认写入 State.Granted 并写入磁盘。
 // 插件未启用时仅记录授权——下一次 Enable 不再对该能力弹确认（省一次确认，不等于
 // 绕过风险；UI 需标注）。未知能力不校验（声明清单之外的能力由调用方负责，host 只记状态）。
 func (h *Host) GrantCap(name string, cap string) error {
@@ -554,7 +554,7 @@ func (h *Host) GrantCap(name string, cap string) error {
 	return nil
 }
 
-// RevokeGrant 撤销一个能力（S6/D143）：**同时停用该插件并清除该能力授权**——
+// RevokeGrant 撤销一个能力（D143）：**同时停用该插件并清除该能力授权**——
 // capability 在能力 spawn 时注入、无法从运行中会话回收；不清会留「已授权但半生效」
 // 的悬挂态。再启用即重走能力确认。
 func (h *Host) RevokeGrant(name string, cap string) error {
@@ -583,7 +583,7 @@ func (h *Host) RevokeGrant(name string, cap string) error {
 	return nil
 }
 
-// RevokeTrust 撤销插件目录来源插件的启动信任（S6/D143）：清 D138 信任指纹 + 断开。
+// RevokeTrust 撤销插件目录来源插件的启动信任（D143）：清 D138 信任指纹 + 断开。
 // config `mcpServers` 来源 = 用户显式信任（自己写的配置），不提供撤销——报错。
 // 启用态保持不变：下次启动/启用时信任门会因指纹缺失重新确认。
 func (h *Host) RevokeTrust(name string) error {

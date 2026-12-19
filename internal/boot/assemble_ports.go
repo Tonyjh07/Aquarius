@@ -857,7 +857,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 			Sandbox:  w.sandboxDir,
 			Commands: sessionCommands{p: &w.sessPtr},
 		},
-	}) // S6/D143：内置工具禁用集（config tools.disabled 推导；启动期定值，运行期经
+	}) // D143：内置工具禁用集（config tools.disabled 推导；启动期定值，运行期经
 	// toolsAdmin.SetBuiltinEnabled 热更——不再装配期摘 think）。
 	w.disabledTools = newDisabledHolder(w.builtinDisabled())
 	// 呈现模式（D319，实验性）：词表外启动报错；ptc 档模型面只发 run_code 一个声明。
@@ -1236,7 +1236,7 @@ func (w *wiring) listModels(ctx context.Context) ([]port.ModelInfo, error) {
 
 // stackDecorators 叠横切装饰器链（D14/§10，装配根叠加，铁律 9）：审计记每次真实
 // 调用，重试包在审计之外（一次用户可见的 Generate = 多条审计行），硬保底截断最内
-// （发给服务端前裁到预算内）；跨 provider 降级（D110②/Q5/修订③）罩全体最外——
+// （发给服务端前裁到预算内）；跨 provider 降级（D110②）罩全体最外——
 // 重试在内、降级在外。审计句柄存 wiring（run 据此登记退出时关闭）。
 func (w *wiring) stackDecorators(ctx context.Context) (port.LLM, error) {
 	// 审计通常在确认链之前就打开了（决策模型的判定要落同一条日志），这里只补开。
@@ -1269,7 +1269,7 @@ func (w *wiring) stackDecorators(ctx context.Context) (port.LLM, error) {
 		})
 	}
 	// 每 provider 一条内链：硬保底截断最内（发给服务端前裁到预算内）→ 审计（记每次
-	// 真实调用）→ 同 provider 重试（外）；跨 provider 降级（D110②/Q5/修订③）罩在每条
+	// 真实调用）→ 同 provider 重试（外）；跨 provider 降级（D110②）罩在每条
 	// 链头上——重试在内、降级在外（铁律 9：装饰器只在装配根叠加）。
 	//
 	// D382：按 provider 建，不再只给 primary 与 fallback 建。`/model provider/model`

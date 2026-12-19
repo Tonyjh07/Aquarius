@@ -36,7 +36,7 @@ import (
 type Options struct {
 	// Tools 初始工具集（可后经 Add 注册，如 agent 的 context_compact）。
 	Tools []port.Tool
-	// Disabled 内置工具禁用集（S6/D143，config tools.disabled 推导）：Specs 过滤、
+	// Disabled 内置工具禁用集（D143，config tools.disabled 推导）：Specs 过滤、
 	// Execute 对禁用名按 unknown 拒绝（与未注册不可区分）；可经 SetDisabled 热更新。
 	Disabled map[string]bool
 	// Confirmer 逐次确认；nil 且判定为 Ask 时执行报错（fail-closed，不静默放行）。
@@ -168,7 +168,7 @@ func New(opts Options) *Runner {
 	return r
 }
 
-// SetDisabled 热更新内置工具禁用集（S6/D143：设置窗「工具与 MCP」页开关即时生效；
+// SetDisabled 热更新内置工具禁用集（D143：设置窗「工具与 MCP」页开关即时生效；
 // 锁内整体替换，Specs/Execute 下帧可见）。空 map = 全部启用。
 func (r *Runner) SetDisabled(disabled map[string]bool) {
 	r.mu.Lock()
@@ -181,7 +181,7 @@ func (r *Runner) SetDisabled(disabled map[string]bool) {
 	}
 }
 
-// Disabled 当前禁用集拷贝（S6 快照对照用）。
+// Disabled 当前禁用集拷贝（快照对照用）。
 func (r *Runner) Disabled() map[string]bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -267,7 +267,7 @@ func toolsOf(order []string, m map[string]port.Tool) []port.Tool {
 }
 
 // Specs 返回模型可见的工具声明（按注册序）。呈现模式（D319）：native 全量（禁用集之外的，
-// S6/D143）；ptc 只出 run_code 一个声明——其余工具声明不发，但 Execute 照常可达（脚本绑定）。
+// D143）；ptc 只出 run_code 一个声明——其余工具声明不发，但 Execute 照常可达（脚本绑定）。
 func (r *Runner) Specs(ctx context.Context) ([]tool.Spec, error) {
 	if r.ptc {
 		r.mu.Lock()
@@ -466,10 +466,10 @@ func (r *Runner) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 			}
 		}
 	}
-	// 禁用集只管静态工具（S6/D143 设置窗的逐项开关）：工具源的名字按会话逐轮变化，
+	// 禁用集只管静态工具（D143 设置窗的逐项开关）：工具源的名字按会话逐轮变化，
 	// 逐名禁用没有意义，开关是插件自己的启停。
 	if !ok || (static && disabled[call.Name] && call.Name != port.RunCodeTool) {
-		// 禁用工具按 unknown 拒绝（S6/D143：与未注册不可区分——模型拿到的工具面一致）；
+		// 禁用工具按 unknown 拒绝（D143：与未注册不可区分——模型拿到的工具面一致）；
 		// run_code 豁免（D319）：脚本调用面不受 disabled 约束，呈现模式的开关是 tools.mode。
 		return tool.Result{CallID: call.ID, OK: false, Err: fmt.Sprintf("unknown tool %q", call.Name)}, nil
 	}

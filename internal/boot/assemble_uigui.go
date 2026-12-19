@@ -36,9 +36,9 @@ func (w *wiring) newGUIUI(stdin io.Reader, stdout io.Writer) uiFrontend {
 		Presets:             presetsAdmin{w: w},         // PRESET：设置窗「预设」页（预设表 / 删除回落 / 存为预设）
 		ApplySettings:       w.applySettings,
 		Profiles:            &profilesManager{dataDir: w.dir, current: w.profileName, profileCfg: w.cfgPath},                                                                                   // D110③：profile 区
-		ProviderMgr:         &providerManager{cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin, stderr: w.stderr, probe: w.probeForSettings, onStore: func() { w.secretsRev.Add(1) }}, // D110②：provider 编辑区（D161：明文入库；S9-6b/D163：写进密钥库后递增快照 Revision；S11-7③：能力探测走 /model probe 同一写回）
+		ProviderMgr:         &providerManager{cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin, stderr: w.stderr, probe: w.probeForSettings, onStore: func() { w.secretsRev.Add(1) }}, // D110②：provider 编辑区（D161：明文入库；D163：写进密钥库后递增快照 Revision；能力探测走 /model probe 同一写回）
 		Tree:                sessionTree{p: &w.sessPtr},                                                                                                                                        // D80/§7.5：分叉条只读数据面
-		Commands:            sessionCommands{p: &w.sessPtr},                                                                                                                                    // D103/S2b-1：补全浮层命令清单只读数据面
+		Commands:            sessionCommands{p: &w.sessPtr},                                                                                                                                    // D103：补全浮层命令清单只读数据面
 		ModelCands:          &modelCandidates{w: w, cfgPath: w.cfgPath},                                                                                                                        // D383：模型候选（补全的 `/model` 参数位与设置窗「选」共用一份分组清单）
 		Lister:              sessionList{p: &w.sessPtr},                                                                                                                                        // D120⑥：会话历史窗左栏只读数据面
 		Search:              sessionSearch{p: &w.sessPtr},                                                                                                                                      // P4-4：历史窗跨会话搜索（后台 goroutine 调，读盘）
@@ -59,18 +59,18 @@ func (w *wiring) newGUIUI(stdin io.Reader, stdout io.Writer) uiFrontend {
 		FontSize:            w.cfg.UI.FontSize,    // 正文字号 sp（D90；0 = 15）
 		WindowWidth:         w.cfg.UI.WindowWidth, // 主窗像素尺寸（D90；0 = 缺省 608×460dp）
 		WindowHeight:        w.cfg.UI.WindowHeight,
-		Welcome:             &welcomeManager{cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin, stderr: w.stderr, hotkey: w.cfg.UI.Hotkey, onStore: func() { w.secretsRev.Add(1) }}, // D141：欢迎 / 首次运行引导数据面（S9-6b/D163：明文写进密钥库后递增快照 Revision）
-		Tools:               &toolsAdmin{w: w},                                                                                                                                              // S6/D143：工具与 MCP 管理面（host/runner 由 wiring 后绑定，开窗时已就绪）
+		Welcome:             &welcomeManager{cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin, stderr: w.stderr, hotkey: w.cfg.UI.Hotkey, onStore: func() { w.secretsRev.Add(1) }}, // D141：欢迎 / 首次运行引导数据面（D163：明文写进密钥库后递增快照 Revision）
+		Tools:               &toolsAdmin{w: w},                                                                                                                                              // D143：工具与 MCP 管理面（host/runner 由 wiring 后绑定，开窗时已就绪）
 		MCP:                 &mcpAdmin{w: w},                                                                                                                                                // v1.2.0：MCP 声明增删改与连通测试（写盘 + 宿主登记 + 立即连接）
 		Perms:               permSettings{w: w},                                                                                                                                             // D331：权限档热切换（确认卡选档 / 运行中菜单改档不等轮末）
 		Modes:               modeSettings{w: w},                                                                                                                                             // MODE-2：工作档位 chip 的选档（会话内，不写配置）
 		Efforts:             effortSettings{w: w},                                                                                                                                           // MODE-2：面板推理强度刻度（全局写盘，热路径）
-		Secrets:             &secretsAdmin{w: w},                                                                                                                                            // S9-6b/D161：密钥库管理面（secretsBin 由 bootstrap 填，开窗时已就绪）
+		Secrets:             &secretsAdmin{w: w},                                                                                                                                            // D161：密钥库管理面（secretsBin 由 bootstrap 填，开窗时已就绪）
 		DataDir:             &dataDirAdmin{w: w},                                                                                                                                            // 数据目录删除入口：标记待删，进程退出前删整个数据根（datadiradmin.go）
 		Delegates:           &delegateAdmin{w: w},                                                                                                                                           // D270：外部代理管理面（显示配置事实 + 现探 PATH，改动重启生效）
 		Skills:              &skillsAdmin{w: w},                                                                                                                                             // D202/D203：技能管理面（清单来自 skillfs.Catalog，安装走 skillfs.Installer）
 		Characters:          charView.snapshot,                                                                                                                                              // §5.17：角色卡清单只读快照（动作经 /character 命令通道）
-		PreviewPrompts:      w.previewPrompts,                                                                                                                                               // S7/D144：人格组合预览（当前表单 → 最终 system 文本）
+		PreviewPrompts:      w.previewPrompts,                                                                                                                                               // D144：人格组合预览（当前表单 → 最终 system 文本）
 		ApplyPromptTemplate: w.applyPromptTemplate,                                                                                                                                          // D154：人格模板窄写回（遮罩「默认模板」页签保存）
 		Voice:               w.voiceSlot(),                                                                                                                                                  // D179：空输入时右钮 = 录音键（录→转写→回填，不自动发送）；识别未配置则为 nil（右钮保持发送）
 		PreviewVoice:        w.previewVoice,                                                                                                                                                 // D179：设置窗「语音」页试听

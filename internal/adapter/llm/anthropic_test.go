@@ -1,6 +1,6 @@
 package llm
 
-// anthropic 适配器测试（S11-6）：请求体形状（system 顶层、tool_use/tool_result 内容块）、
+// anthropic 适配器测试：请求体形状（system 顶层、tool_use/tool_result 内容块）、
 // SSE 事件族回放、思考签名、鉴权头，以及与既有协议共用的错误规则。
 // 全部用 httptest 假 server 回放录制的分片，不起真实网络。
 
@@ -104,7 +104,7 @@ func anthropicClient(t *testing.T, base, key string) *Client {
 	return c
 }
 
-// TestAnthropicGenerateStreams D175/S11-6：事件族回放——思考分片、单独到达的签名、
+// TestAnthropicGenerateStreams D175：事件族回放——思考分片、单独到达的签名、
 // 正文、工具调用的 ID/名字（content_block_start）与参数增量、合并后的 usage。
 func TestAnthropicGenerateStreams(t *testing.T) {
 	srv, rec := newAnthropicServer(t, anthropicSSEScript)
@@ -156,7 +156,7 @@ func TestAnthropicGenerateStreams(t *testing.T) {
 	}
 }
 
-// TestAnthropicRequestShape S11-6：请求形状——system 走顶层、图片走 image/base64 块、
+// TestAnthropicRequestShape：请求形状——system 走顶层、图片走 image/base64 块、
 // assistant 的思考→thinking 块（含签名）、工具调用→tool_use（input 是对象）、
 // tool 应答→user 里的 tool_result 块、工具声明用 input_schema。
 func TestAnthropicRequestShape(t *testing.T) {

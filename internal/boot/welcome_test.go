@@ -173,7 +173,7 @@ func TestWelcomeManagerApply(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if stores != 1 {
-		t.Fatalf("onStore 调用 = %d, want 1（填入明文写进密钥库；S9-6b/D163）", stores)
+		t.Fatalf("onStore 调用 = %d, want 1（填入明文写进密钥库；D163）", stores)
 	}
 	generic := readCfgMap(t, cfgPath)
 	model := generic["model"].(map[string]any)
@@ -633,7 +633,7 @@ func TestSetupWizardDoneWithoutKeyStartsAtAssembly(t *testing.T) {
 }
 
 // TestSetupWizardCancelledExitsZero D141 启动流①：已存在的配置缺密钥 + 用户取消 ⇒ 退出 0
-// 并指出缺哪个 provider 的哪个环境变量（不再是 fatal 英文错误框，Q4）。
+// 并指出缺哪个 provider 的哪个环境变量（不再是 fatal 英文错误框）。
 func TestSetupWizardCancelledExitsZero(t *testing.T) {
 	dir := t.TempDir()
 	writeProfileLayout(t, dir, `{"model":{"providers":[{"name":"openai","base_url":"http://127.0.0.1:1/v1","keys":[{"api_key":"secret:AQ_MISSING"}],"models":[{"name":"m1"}]}],"name":"m1"},"ui":{"kind":"gui"}}`)

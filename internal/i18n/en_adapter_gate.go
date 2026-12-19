@@ -81,7 +81,7 @@ var enAdapterGateTexts = map[string]string{
 	"tool.err.no_counter":   "decorate: the inner layer does not implement TokenCounter",
 	"tool.err.read_audit":   "cannot read the audit log",
 
-	// ---- toolbuiltin：内置工具的中文词表（S6/D143 工具管理页展示；仅界面文案，非契约）。 ----
+	// ---- toolbuiltin：内置工具的中文词表（D143 工具管理页展示；仅界面文案，非契约）。 ----
 	"tool.label.memory_list":    "Memory index",
 	"tool.label.memory_read":    "Read memory",
 	"tool.label.memory_search":  "Search memory",

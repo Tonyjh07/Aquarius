@@ -1,6 +1,6 @@
 package i18n
 
-// I6 的锁：测试期望值跟 key 走。
+// 测试期望值的锁：断言跟 key 走。
 //
 // 前三把锁都只扫**非测试**源码；测试侧留了一个同构的盲区——期望值按中文写死。默认语言是
 // zh 时全绿，但「跟 key 走」的契约只对生产代码成立：一旦有人在 `AQUARIUS_UI_LANG=en` 下跑
@@ -14,12 +14,12 @@ package i18n
 //  3. 赋值/声明目标名以 `want` 开头（大小写不敏感）的字面量（`want := "…"` / `var want = "…"`）；
 //  4. 复合字面量里键名以 `want` 开头的字段值（表驱动测试的 `want: "…"`，含 `wantErr` 一类）。
 //
-// 三类**不在锁内**：`t.Fatalf/Errorf` 等失败消息（开发面文案，语言约定就是中文，plan I6 第 3 类）；
+// 三类**不在锁内**：`t.Fatalf/Errorf` 等失败消息（开发面文案，语言约定就是中文，plan 第 3 类）；
 // 测试**输入**（喂给被测对象的数据，`SetText("…")`、`conversation.New("…")` 等）不在四类位置；
 // 表驱动测试按**位置**初始化的元素（无字段名可判，AST 拿不到对应关系）——这三处是已知盲区，
 // 靠 `AQUARIUS_UI_LANG=en go test ./...` 兜底。
 //
-// 白名单 `testDataLiterals` 只收 plan I6 第 2 类：用户数据 / 模型输出 / 写入磁盘的内容——这些内容的
+// 白名单 `testDataLiterals` 只收 plan 第 2 类：用户数据 / 模型输出 / 写入磁盘的内容——这些内容的
 // 中文是被测对象本身，不随界面语言变。每一条都要写得出理由（同 cjkAllowed：按文件给、
 // 整串相等或前缀匹配）。
 
@@ -48,7 +48,7 @@ var expectStringsFns = map[string]bool{
 var expectEqualFns = map[string]bool{"Equal": true}
 
 // testDataLiterals 白名单：测试期望值里「不是文案」的中文，按仓库相对路径分组。
-// 只许三类理由（plan I6 第 2 类）：用户数据、模型输出、写入磁盘的内容。匹配规则同 cjkAllowed：
+// 只许三类理由（plan 第 2 类）：用户数据、模型输出、写入磁盘的内容。匹配规则同 cjkAllowed：
 // 整串相等或以片段为前缀——写短片段要小心，一条 "会话" 会放过 "会话树"。
 var testDataLiterals = map[string][]string{
 	// 确认归属测试：prompt 是调用方/模型传入的确认文本（被测对象本身），「普通输入」是用户输入；

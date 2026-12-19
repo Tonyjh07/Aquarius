@@ -130,7 +130,7 @@ func (u *UI) inputBar(gtx layout.Context, w, absY int) {
 		// D85：logo 门控 = 矩形直采 × WindowFromPoint 命中直证（事件态不可靠——
 		// Enter 在「窗口出现于静止光标下/首次悬停」场景永不投递，仅 Press 会送）。
 		if u.cursorHitsLogo(cur) {
-			// D82/S1-1g：事实快照就绪则显多行事实卡，未就绪（零值）回退启动提示。
+			// D82：事实快照就绪则显多行事实卡，未就绪（零值）回退启动提示。
 			if lines := u.factsCard(); len(lines) > 0 {
 				u.hoverCard(gtx, absY, lines, false)
 			} else {
@@ -258,7 +258,7 @@ func (u *UI) hoverTip(gtx layout.Context, absY int, text string, rightAlign bool
 	u.hoverCard(gtx, absY, []string{text}, rightAlign)
 }
 
-// hoverCard 多行悬浮提示卡（D82/S1-1g，泛化自单行 tips）：texts 逐行左对齐、宽度取
+// hoverCard 多行悬浮提示卡（D82，泛化自单行 tips）：texts 逐行左对齐、宽度取
 // 最宽行；画在胶囊上沿之上（输入栏段局部坐标，可为负 → 溢出到转写区之上，无遮挡
 // 裁剪）；自带底板并登记形状（形状规则同单行）。rightAlign=右对齐到胶囊内边距
 // （发送键），false=左对齐（logo）。

@@ -35,7 +35,7 @@ const (
 	// inputRowBandDp 输入行带总高（D90 单源）＝行元素 + 上 8 下 16 透明边距：布局区高
 	// 划分、球锚、心跳带、停靠恢复共用（旧为五处手写重复组合式，改几何须五处同步）。
 	inputRowBandDp = inputRowDp + pillTopDp + inputRowBottomDp
-	// inputPillExpandDp 展开态胶囊高（D106/S2b-4，修订⑸ = 160dp ≈ 6 行）：原地增高多行
+	// inputPillExpandDp 展开态胶囊高（D106，修订⑸ = 160dp ≈ 6 行）：原地增高多行
 	// 编辑；输入带随之增高 inputPillExpandDp−inputRowDp，转写区相应压缩。瞬时切换、
 	// 不做高度动画。
 	inputPillExpandDp = 160
@@ -170,7 +170,7 @@ type drawShape struct {
 	flat    bool // 不随淡出带渐变：模态卡片这类「不跟背景一起淡」的元素
 }
 
-// 【S4b 注】原先的包级全局态（mainHWND / win32Run 窗口线程投递槽）已随平台面迁入
+// 【注】原先的包级全局态（mainHWND / win32Run 窗口线程投递槽）已随平台面迁入
 // platform 包，经 u.plat 触达；本文件只留帧循环视角的本地副本 u.hwnd。
 
 // runWindow Gio 窗口事件循环（本 goroutine 独占状态机与窗口侧控件）。
@@ -210,7 +210,7 @@ func (u *UI) runWindow(w *app.Window) {
 			// 用户关窗 = 输入流结束（Next → EOF → 装配根退出，退出码 0；
 			// 创建失败 Err 非空 → Next 上抛，退出码 1）。
 			// 正常 Alt+F4 已被 WM_CLOSE 拦截为隐藏（§15.1），走到这里 = 真销毁
-			//（装配根收尾/系统关闭）——清托盘图标防悬浮区残留（S4b-3 迁入平台面）。
+			//（装配根收尾/系统关闭）——清托盘图标防悬浮区残留（迁入平台面）。
 			u.plat.DropTray()
 			u.signalEOF(e.Err)
 			return

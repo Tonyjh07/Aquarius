@@ -190,7 +190,7 @@ func scrimColor() color.NRGBA {
 
 // ── 行内容：引用行与内置模块行（D144）──────────────────────────────────────
 
-// promptRefRow 人格引用行（S7/D144）：序号 + 引用名 + 上移/下移/删除（顺序 = 拼接顺序）。
+// promptRefRow 人格引用行（D144）：序号 + 引用名 + 上移/下移/删除（顺序 = 拼接顺序）。
 func (f *promptEditor) promptRefRow(gtx layout.Context, th *material.Theme, i int) layout.Dimensions {
 	rf := f.promptRefs[i]
 	small := func(c *widget.Clickable, label string) layout.Widget {
@@ -211,7 +211,7 @@ func (f *promptEditor) promptRefRow(gtx layout.Context, th *material.Theme, i in
 	)
 }
 
-// promptBuiltinRow 内置只读模块行（S7/D144）：引用名 + 说明 + 「引用」按钮（加入人格引用）。
+// promptBuiltinRow 内置只读模块行（D144）：引用名 + 说明 + 「引用」按钮（加入人格引用）。
 func (f *promptEditor) promptBuiltinRow(gtx layout.Context, th *material.Theme, b BuiltinModuleView) layout.Dimensions {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

@@ -8,7 +8,7 @@
 //     装饰窗（NativeWindowControl() = false，uigui 据此决定 app.Decorated）；
 //   - 无 ULW 像素提交（Present 恒 false）→ 内容由 Gio 自身表面渲染，半透明/羽化/逐像素
 //     穿透不可达；位置记忆/停靠/吸附随之失活（WorkArea/MonitorAt 无数据源）；
-//   - 托盘与全局热键缺失（S4b 外壳面迁入后由 StartShell 发提示）。
+//   - 托盘与全局热键缺失（外壳面迁入后由 StartShell 发提示）。
 package platform
 
 // NativeWindowControl 非 Windows = false：无原生句柄，窗口位置/尺寸/显隐由窗口管理器

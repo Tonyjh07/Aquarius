@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestNotifyDetachedChildHidden 通知子进程不得外露窗口（D117，roadmap「已知缺陷」复现）：
+// TestNotifyDetachedChildHidden 通知子进程不得外露窗口（D117 回归复现）：
 // Windows 通知 = 拉起 powershell 跑气泡脚本（子进程存活 ≈6s）；D114 双击启动 FreeConsole
 // 后父进程无控制台可继承 → Windows 为该子进程**新建可见控制台**，直到气泡结束才消失
 // （D114 前继承的是已隐藏的自建控制台，不可见）。分离启动前必须挂

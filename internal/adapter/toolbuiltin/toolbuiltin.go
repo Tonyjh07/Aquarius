@@ -86,7 +86,7 @@ func New(d Deps) []port.Tool {
 	return allTools(d)
 }
 
-// allTools 内置工具清单（装配序 = Spec 注册序 = Names 序；S6/D143 词表对照的
+// allTools 内置工具清单（装配序 = Spec 注册序 = Names 序；D143 词表对照的
 // 单一事实源——New 与 Names/DisplayName 不得各自维护一份）。
 func allTools(d Deps) []port.Tool {
 	base := []port.Tool{
@@ -190,7 +190,7 @@ var hostNames = []string{"host_help"}
 // 产物）里不注册。
 var envNames = []string{"window_list", "screen_capture"}
 
-// Names 内置工具名清单（装配序；S6/D143 工具管理页清单的事实源）。
+// Names 内置工具名清单（装配序；D143 工具管理页清单的事实源）。
 //
 // 尾部 host_help 与三个 delegate* 恒在名单里，但不一定在工具表里（没有数据目录/零可用代理
 // 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。环境工具同理
@@ -209,7 +209,7 @@ func Names() []string {
 	return append(out, delegateNames...)
 }
 
-// displayNameKeys 内置工具词表（S6/D143 工具管理页展示；仅界面文案，非契约）。
+// displayNameKeys 内置工具词表（D143 工具管理页展示；仅界面文案，非契约）。
 //
 // 词表里存 key 而不是句子：语言在 main 才定，包级字面量会在 init 期就钉死在本机
 // locale（§7.1 的同一类毛病）。取词放在 DisplayName 里按调用时的语言来。

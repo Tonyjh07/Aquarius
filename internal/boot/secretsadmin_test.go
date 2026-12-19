@@ -1,6 +1,6 @@
 package boot
 
-// 密钥库管理面装配根侧测试（S9-6b/D161）：uigui.SecretsAdmin 的列出 / 新增覆盖 /
+// 密钥库管理面装配根侧测试（D161）：uigui.SecretsAdmin 的列出 / 新增覆盖 /
 // 删除——经真实 secretbin.Store（临时目录）跑，锁「写库即递增 Revision、掩码只出
 // 尾 4 位、删不存在报错、未接线报错」。
 

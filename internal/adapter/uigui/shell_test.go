@@ -1,6 +1,6 @@
 package uigui
 
-// 外壳与菜单 headless 测试（S4b 起中性：菜单项集/分发与显隐策略与平台无关；平台能力经
+// 外壳与菜单 headless 测试（中性：菜单项集/分发与显隐策略与平台无关；平台能力经
 // 假平台注入，见 fakeplat_test.go）。原生实现自身的测试随面迁入 platform 包。
 
 import (
@@ -77,7 +77,7 @@ func TestLogoMenuItems(t *testing.T) {
 	}
 }
 
-// TestMenuItemsViaHost 菜单项集经宿主回调现取（平台呈现前调用；S4b 规则：平台只拿
+// TestMenuItemsViaHost 菜单项集经宿主回调现取（平台呈现前调用；平台只拿
 // 中性 DTO，值随出口处数据源变化——顶置勾选态来自平台查询）。
 func TestMenuItemsViaHost(t *testing.T) {
 	t.Parallel()
@@ -366,7 +366,7 @@ func TestShowMainGateBeforeFirstFrame(t *testing.T) {
 	}
 }
 
-// TestToggleWindowAndHotkey 显隐策略（§15.1，S4b 中性化）：托盘左键切换显隐——可见 →
+// TestToggleWindowAndHotkey 显隐策略（§15.1，中性化）：托盘左键切换显隐——可见 →
 // 平台隐藏；隐藏 → 呼出（揭示 + 展开）；快捷键在可见时投展开↔收起互切。
 func TestToggleWindowAndHotkey(t *testing.T) {
 	t.Parallel()

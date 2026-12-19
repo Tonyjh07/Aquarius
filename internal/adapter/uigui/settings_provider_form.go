@@ -13,9 +13,9 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// providerForm 单个 provider 的编辑控件组（D110②；本窗 goroutine 独占）。S11-7② 起
+// providerForm 单个 provider 的编辑控件组（D110②；本窗 goroutine 独占）。
 // 折叠成一张卡片（D176 规则二）：收起态只露一行摘要（`rowProvSummary`），展开才露出
-// 下面的字段行。S11-7③ 起展开区含**密钥池**（多把，`keyForms`）与**模型能力表**
+// 下面的字段行。展开区含**密钥池**（多把，`keyForms`）与**模型能力表**
 // （每行 name + 三个能力勾选 + 上下文窗口 + 「探测能力」按钮，`modelForms`）。
 // 同一时刻只展开一张（展开多张又回到「一堵墙」）。
 type providerForm struct {
@@ -29,13 +29,13 @@ type providerForm struct {
 	modelsBtn   widget.Clickable // 「获取模型」（D153）：拉 /models 并列候选
 	del         widget.Clickable
 	setPrimary  widget.Clickable
-	// 折叠卡片（S11-7②/D176 规则二）：toggle = 摘要行点击件；expanded 由表单级
+	// 折叠卡片（D176 规则二）：toggle = 摘要行点击件；expanded 由表单级
 	// provOpen 决定。
 	toggle widget.Clickable
-	// 密钥池（S11-7③/D173）：每把一组（label + 值只写不回显 + 删除），尾部「＋ 添加」。
+	// 密钥池（D173）：每把一组（label + 值只写不回显 + 删除），尾部「＋ 添加」。
 	keyForms []*providerKeyForm
 	keyAdd   widget.Clickable
-	// 模型列表（S11-7③/D173；D181 起一张表装全部模型）：每行一组（启用 + 名字 + 三能力
+	// 模型列表（D173；D181 起一张表装全部模型）：每行一组（启用 + 名字 + 三能力
 	// 勾选 + 上下文窗口 + 探测 + 删除），尾部「＋ 添加模型」；行数不设上限，界面按
 	// provModelPageSize 分页（modelPage = 当前页，越界由 Rows 夹回）。
 	modelForms []*providerModelForm
@@ -50,7 +50,7 @@ type providerForm struct {
 	fetchErr  bool
 }
 
-// providerKeyForm 密钥池单槽编辑控件组（S11-7③）。
+// providerKeyForm 密钥池单槽编辑控件组。
 type providerKeyForm struct {
 	snap  ProviderKeySnapshot // 快照（读侧形态：已入库 / 明文 / 空；值不回显）
 	label widget.Editor       // 展示名（空 = 「第 N 把」）
@@ -58,7 +58,7 @@ type providerKeyForm struct {
 	del   widget.Clickable
 }
 
-// providerModelForm 模型能力表单行编辑控件组（S11-7③）：启用勾选 + 能力位三勾选 +
+// providerModelForm 模型能力表单行编辑控件组：启用勾选 + 能力位三勾选 +
 // 上下文窗口 + 探测按钮。base* 记录填表基线（快照生效值），只有用户动过勾选才把能力位
 // 固化成显式声明（键缺失 = 协议缺省；不动就保持「缺省」这个形态）。
 type providerModelForm struct {
@@ -161,11 +161,11 @@ type testOutcome struct {
 const (
 	probePing   = iota // 连通测试
 	probeModels        // 获取模型列表
-	probeCaps          // 探测能力（D174/S11-7③）
+	probeCaps          // 探测能力（D174）
 )
 
 // addProviderForm 追加一个空白 provider 编辑组（帧循环与测试共用；Apply 校验必填项）。
-// S11-7②：新条目直接展开（刚建好就等着填，收起态反而要多点一次）。
+// 新条目直接展开（刚建好就等着填，收起态反而要多点一次）。
 func (f *settingsForm) addProviderForm() {
 	f.provs = append(f.provs, newProviderForm())
 	f.provOpen = len(f.provs) - 1 // 展开新条目（同时收起其它）
@@ -250,7 +250,7 @@ func newModelRow(name, kind string, enabled bool) *providerModelForm {
 }
 
 // loadProviders 以快照重建 provider 编辑区（开窗填表；快照空 = 无条目，留新增入口）。
-// S11-7②：重建后全收起（展开态不跨重建保留——展开态属界面状态，重建即回到稳定落点）。
+// 重建后全收起（展开态不跨重建保留——展开态属界面状态，重建即回到稳定落点）。
 func (f *settingsForm) loadProviders(snap []ProviderSnapshot) {
 	f.provs = make([]*providerForm, 0, len(snap))
 	f.primaryIdx = 0

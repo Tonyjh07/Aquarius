@@ -1,4 +1,4 @@
-// Package platform 提供 GUI（`uigui`）所需的平台能力（D111/S4b）。
+// Package platform 提供 GUI（`uigui`）所需的平台能力（D111）。
 //
 // 分层规则（D111 修订）：
 //   - 本包**不 import gio**，也不 import `uigui`——因此三平台都能单独交叉编译与单测

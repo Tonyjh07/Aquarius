@@ -1,6 +1,6 @@
 package boot
 
-// 人格模块树装配根侧（S7/D144 + S7b/D145）：config `prompts` 段读写往返、模块名校验、
+// 人格模块树装配根侧（D144 + D145）：config `prompts` 段读写往返、模块名校验、
 // 内置模块清单、组合预览与运行环境取值。
 
 import (

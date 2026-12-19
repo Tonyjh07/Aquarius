@@ -54,7 +54,7 @@ func (w *wiring) setupWizard(ctx context.Context, dataDir, profileFlag, modelNam
 	mgr := &welcomeManager{
 		cfgPath: w.cfgPath, secrets: w.secrets, bin: w.secretsBin,
 		stderr: w.stderr, hotkey: w.cfg.UI.Hotkey,
-		onStore: func() { w.secretsRev.Add(1) }, // S9-6b/D163：明文写进密钥库后递增快照 Revision
+		onStore: func() { w.secretsRev.Add(1) }, // D163：明文写进密钥库后递增快照 Revision
 	}
 	outcome, err := setupWindowRunner(uigui.SetupRequest{
 		Theme:       w.cfg.UI.Theme,

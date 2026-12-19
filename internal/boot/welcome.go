@@ -33,7 +33,7 @@ type welcomeManager struct {
 	bin     *secretbin.Store // D161：界面明文密钥的写入口（nil = 未接线）
 	stderr  io.Writer        // D35 明文警告出口（os.Stderr；测试可注入）
 	hotkey  string           // ui.hotkey（教程页展示用；空 = Alt+A）
-	// onStore 明文真的写进密钥库后的回调（S9-6b/D163）：递增密钥库快照 Revision，
+	// onStore 明文真的写进密钥库后的回调（D163）：递增密钥库快照 Revision，
 	// 让别处（设置窗「密钥库」页）也能看见新条目。
 	onStore func()
 }
@@ -52,7 +52,7 @@ func (m *welcomeManager) Issues() []string {
 }
 
 // Snapshot 欢迎窗快照（开窗现取；**密钥不回显**）：primary provider 三项 + 标记。
-// 读失败/无 provider 返回零值（不阻断开窗，Q10 同规则）。
+// 读失败/无 provider 返回零值（不阻断开窗，同规则）。
 func (m *welcomeManager) Snapshot() uiapi.WelcomeSnapshot {
 	snap := uiapi.WelcomeSnapshot{Hotkey: m.hotkey}
 	cfg, err := loadConfig(m.cfgPath)
@@ -108,7 +108,7 @@ func (m *welcomeManager) Apply(p uiapi.WelcomePatch) error {
 		if len(old) > 0 {
 			if first, ok := old[0].(map[string]any); ok {
 				for k, v := range first {
-					entry[k] = v // 无关键保留（Q10 规则：tokenizer / unsupported_params / 未知键不丢）
+					entry[k] = v // 无关键保留（tokenizer / unsupported_params / 未知键不丢）
 				}
 			}
 		}
@@ -163,7 +163,7 @@ func (m *welcomeManager) Apply(p uiapi.WelcomePatch) error {
 // welcomeKeyRef 欢迎窗密钥写入规则（D161 落点①）：明文 → 写进本机密钥库、返回
 // `secret:<名>` 引用；引用 → 原样保留；空 → 返回 ""（保持原值）。
 // 键名沿用 providers[0] 现有引用名（改名不 churn），否则按 provider 名生成。
-// 明文真的写进密钥库时回调 onStore（S9-6b/D163：递增密钥库快照 Revision）。
+// 明文真的写进密钥库时回调 onStore（D163：递增密钥库快照 Revision）。
 func welcomeKeyRef(m *welcomeManager, name, typed string) (string, error) {
 	if strings.TrimSpace(typed) == "" {
 		return "", nil

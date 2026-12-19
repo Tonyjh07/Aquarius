@@ -12,7 +12,7 @@ import (
 // 与 llm/store 的 实现方=adapter 反向；两侧都只依赖 port，依赖方向不变（§5 铁律 1）。
 var _ port.TreeView = (*Session)(nil)
 
-// treeSnapshot 会话树只读快照（D80/§7.5，前置 A）：整树一次重建、整体发布的**不可变**
+// treeSnapshot 会话树只读快照（D80/§7.5）：整树一次重建、整体发布的**不可变**
 // 值——发布后不再改写，UI 事件循环 goroutine 无锁读，故无竞态（-race 干净）。
 //
 // 规则：展示面（供 UI 画分叉编号与左右切换），不参与推理装配（装配走 assemblePath/水位）。
@@ -22,7 +22,7 @@ type treeSnapshot struct {
 	branches map[conversation.MessageID]port.BranchInfo
 	// tails 每个节点 → 其版本子树的对话末端（D94：最新叶子，分支切换落点）。
 	tails map[conversation.MessageID]conversation.MessageID
-	// graph 整树快照（D112②/D120⑦，S3 relation-map 数据面）：同一构建过程产出，
+	// graph 整树快照（D112②/D120⑦，relation-map 数据面）：同一构建过程产出，
 	// 与 branches/tails 自洽（同一次发布）。
 	graph port.TreeGraph
 	// msgs 每个节点的只读副本（D132：气泡级动作要正文全文，GraphNode.Snippet 只有 40 字
@@ -141,7 +141,7 @@ func (s *Session) Tail(id conversation.MessageID) (conversation.MessageID, bool)
 	return t, ok
 }
 
-// Graph 实现 port.TreeView（D112②/D120⑦，S3 relation-map 数据面）：读已发布的不可变
+// Graph 实现 port.TreeView（D112②/D120⑦，relation-map 数据面）：读已发布的不可变
 // 快照，无锁——规则同 Branches；尚未发布时 ok=false。返回值整体按值拷贝，Nodes 切片为
 // 快照内部数据，调用方只读、不得改写。
 func (s *Session) Graph() (port.TreeGraph, bool) {

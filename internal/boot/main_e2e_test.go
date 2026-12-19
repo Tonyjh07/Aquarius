@@ -165,7 +165,7 @@ func TestRunTUIAcceptsKind(t *testing.T) {
 	}
 }
 
-// TestRunTUIConfirmE2E §12 TUI 验收线：TUI 前端完成带工具确认的完整路径——
+// TestRunTUIConfirmE2E TUI 验收线：TUI 前端完成带工具确认的完整路径——
 // 脚本 LLM 发起 file_delete → [y/N] 确认对话 → 键入 y 放行 → 结果回填 → /quit。
 func TestRunTUIConfirmE2E(t *testing.T) {
 	dir := t.TempDir()
@@ -292,10 +292,10 @@ func TestRunRmConfirmE2E(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// M2：记忆工具、确认拦截、权限等级生效（§12 M2 验收）
+// M2：记忆工具、确认拦截、权限等级生效（M2 验收）
 // ---------------------------------------------------------------------------
 
-// TestRunFallbackDegradesE2E D110②/Q5 全路径：primary（bad）持续 5xx → 内层重试
+// TestRunFallbackDegradesE2E D110② 全路径：primary（bad）持续 5xx → 内层重试
 // 耗尽 → 降级到 fallback（good）成功；降级请求改写为其 models[0]，状态行出现一次性
 // 降级提示（NoticeEvent → repl 转写）。
 func TestRunFallbackDegradesE2E(t *testing.T) {

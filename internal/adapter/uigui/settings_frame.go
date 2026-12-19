@@ -14,7 +14,7 @@ import (
 	"gioui.org/widget/material"
 )
 
-// settingsFrame 设置窗单帧（S4d/D142 分页；D162 页面注册表）：左侧导航栏 + 当前页滚动
+// settingsFrame 设置窗单帧（D142 分页；D162 页面注册表）：左侧导航栏 + 当前页滚动
 // 表单 + 全局底栏。事件先于渲染取尽（Clicked 自带 Update；导航点击本帧即按新页渲染）。
 //
 // 事件分两层：**帧级**（保存键、开窗焦点、异步结果排空、工具页快照同步——与页无关，恒执行）
@@ -149,7 +149,7 @@ func (f *settingsForm) syncPageSnapshots() {
 	f.syncSkillsSnapshot()
 }
 
-// navColumn 左侧导航栏（S4d/D142）：页名竖排，当前页高亮；点击切页在帧首消费。
+// navColumn 左侧导航栏（D142）：页名竖排，当前页高亮；点击切页在帧首消费。
 //
 // **可滚动**：页数是注册表长度（今天十四页，之后还会长），窗矮一点或字号放大一点就装
 // 不下——从前用 Flex 一路 Rigid 排下来，装不下的项直接被裁掉，且没有任何滚动条提示，
@@ -253,7 +253,7 @@ func (f *settingsForm) navItem(gtx layout.Context, th *material.Theme, p int) la
 	})
 }
 
-// bottomBar 全局底栏（S4d/D142）：「保存并应用」+ 反馈文案任何页常驻——保存仍是一次
+// bottomBar 全局底栏（D142）：「保存并应用」+ 反馈文案任何页常驻——保存仍是一次
 // 全量 patch（跨页 diff 基准 = 开窗快照 f.snap），语义与改前一致。
 func (f *settingsForm) bottomBar(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	return layout.Stack{}.Layout(gtx,

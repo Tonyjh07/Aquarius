@@ -266,7 +266,7 @@ func (s *auditStream) finish(err error) {
 // 工具调用审计
 // ---------------------------------------------------------------------------
 
-// ToolCallLine 审计日志中一条工具调用行（S6/D143 日志查看面的解码形态）。
+// ToolCallLine 审计日志中一条工具调用行（D143 日志查看面的解码形态）。
 type ToolCallLine struct {
 	TS    string `json:"ts"`
 	Name  string `json:"name"`
@@ -275,7 +275,7 @@ type ToolCallLine struct {
 	Err   string `json:"err,omitempty"`
 }
 
-// TailToolCalls 读审计文件尾部的工具调用行（S6/D143）：只取最后 last 行内 kind=tool
+// TailToolCalls 读审计文件尾部的工具调用行（D143）：只取最后 last 行内 kind=tool
 // 且 Name 以 "mcp:" 开头的行；mcpName 非空时再按前缀 "mcp:<mcpName>:" 过滤。
 // 文件不存在 = 空结果（无记录，非错误）；解析失败的行跳过（防御：日志轮转/截断）。
 func TailToolCalls(path, mcpName string, last int) ([]ToolCallLine, error) {

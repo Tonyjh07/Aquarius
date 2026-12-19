@@ -1,6 +1,6 @@
 package boot
 
-// 人格模块树装配根侧（S7/D144）：设置窗「对话」页数据面——内置模块展示清单、组合预览
+// 人格模块树装配根侧（D144）：设置窗「对话」页数据面——内置模块展示清单、组合预览
 // （未保存的表单现状 → 最终 system 文本，纯计算）；config `prompts` 段的读写见
 // settings.go 的 readTextSettings / persistSettingsTextKeys。
 
@@ -94,7 +94,7 @@ func cleanRefs(refs []string) []string {
 	return out
 }
 
-// validatePromptModules 用户模块名校验（S7/D144）：空名行跳过（未填完的新增行）；非空名
+// validatePromptModules 用户模块名校验（D144）：空名行跳过（未填完的新增行）；非空名
 // 不得以 `@` 开头（保留给内置）、不得重复。
 func validatePromptModules(mods []uiapi.PromptModuleView) error {
 	seen := map[string]bool{}
@@ -115,7 +115,7 @@ func validatePromptModules(mods []uiapi.PromptModuleView) error {
 	return nil
 }
 
-// previewPrompts 组合预览（S7/D144）：设置窗当前（未保存）模块树 + 引用 → 最终 system 文本。
+// previewPrompts 组合预览（D144）：设置窗当前（未保存）模块树 + 引用 → 最终 system 文本。
 // 与新建会话同规则（环境事实取本次装配、日期取当天），仅纯计算、不写入磁盘。
 func (w *wiring) previewPrompts(mods []uiapi.PromptModuleView, persona []string, legacy string) string {
 	spec := app.PromptSpec{Persona: cleanRefs(persona), Legacy: legacy, UserName: w.cfg.Prompts.UserName}

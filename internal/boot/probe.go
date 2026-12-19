@@ -6,7 +6,7 @@ package boot
 // 两条纪律：
 //   - 探测**只读运行态**：不改 config 以外的任何东西，也不改 `unsupported_params`。
 //     写回是唯一副作用，且要重启才生效（与 provider 编辑同规则——port.LLM 构造期固化）。
-//   - 探测用该 provider 的**第一把钥匙**：探测不该扰动密钥池的冷却状态（S11-4）。
+//   - 探测用该 provider 的**第一把钥匙**：探测不该扰动密钥池的冷却状态。
 
 import (
 	"context"
@@ -40,7 +40,7 @@ func (w *wiring) probeModel(ctx context.Context, model string) (app.ProbeReport,
 	return w.probeProvider(ctx, p, name)
 }
 
-// probeForSettings 设置窗「探测能力」按钮的数据面（S11-7③/D174；D181 修规则）：用**编辑区
+// probeForSettings 设置窗「探测能力」按钮的数据面（D174；D181 修规则）：用**编辑区
 // 当前值**（端点 / 协议 / 第一把钥匙）造一次性客户端——改了端点还没应用时，该测的是「将要
 // 应用的那份」，而不是启动快照里那份。结论一律带回界面；写回 config 只在该模型**已经在
 // 配置里**的时候发生，否则留给「应用 provider 变更」一并写入磁盘（Pending）。

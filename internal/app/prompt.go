@@ -26,14 +26,14 @@ type RuntimeEnv struct {
 	ToolTimeoutSec int
 }
 
-// PromptModule 模块树节点（D144/S7）：叶 = 仅 Text（命名片段）；组 = Children（子模块名有序
+// PromptModule 模块树节点（D144）：叶 = 仅 Text（命名片段）；组 = Children（子模块名有序
 // 列表，可多级嵌套），亦可同时带 Text（组头）。真源在 config `prompts.modules`。
 type PromptModule struct {
 	Text     string
 	Children []string
 }
 
-// PromptSpec 人格装配规格（D144/S7）：模块树 + 有序顶层引用 + 兼容单串。
+// PromptSpec 人格装配规格（D144）：模块树 + 有序顶层引用 + 兼容单串。
 // 由装配根从 config `prompts` 段构造；app 侧只做纯组合、不读配置文件。
 type PromptSpec struct {
 	// Modules 模块树：name → 节点。用户模块名不得以 `@` 开头（保留给内置模块）。
@@ -102,7 +102,7 @@ var builtinModeRefs = []string{"@mode.a", "@mode.b", "@mode.c"}
 var builtinCharRefs = []string{"@char.identity", "@char.description", "@char.personality", "@char.scenario", "@char.system", "@char.book"}
 
 // BuiltinModuleNames 内置模块引用名（含 `@` 前缀，展示序：@default → @env → 各子模块 →
-// @char → 各子模块）。设置窗用这份清单列出「可引用的内置模块」（S7/D144）；返回副本，调用方可安全改写。
+// @char → 各子模块）。设置窗用这份清单列出「可引用的内置模块」（D144）；返回副本，调用方可安全改写。
 func BuiltinModuleNames() []string {
 	out := make([]string, 0, 6+len(builtinEnvRefs)+len(builtinHostRefs)+len(builtinModeRefs)+len(builtinCharRefs))
 	out = append(out, "@default", "@env")
@@ -115,7 +115,7 @@ func BuiltinModuleNames() []string {
 	return append(out, builtinCharRefs...)
 }
 
-// PersonaComposer 人格组合器（D144/S7）：绑定模块规格 + 内置模块动态取值（环境事实 + 时钟）。
+// PersonaComposer 人格组合器（D144）：绑定模块规格 + 内置模块动态取值（环境事实 + 时钟）。
 // Compose 每次重新展开——@env.date 取 now()，故 persona 快照（会话创建时调用）得到「创建当天」。
 type PersonaComposer struct {
 	spec PromptSpec

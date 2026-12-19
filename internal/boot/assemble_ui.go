@@ -84,7 +84,7 @@ func (w *wiring) settingsSnapshot() uiapi.SettingsSnapshot {
 		s.Think = agent.ThinkOn()
 		s.Effort = agent.CurrentEffort()
 	}
-	// S11-7①/D176 规则三：降级链取**启动时载入的** config（链改动与 provider 变更同
+	// D176 规则三：降级链取**启动时载入的** config（链改动与 provider 变更同
 	// 规则——重启生效），并现算链窄于当前模型的警示。
 	s.Fallback = fallbackLinksOf(w.cfg.Model.Fallback)
 	s.FallbackNote = w.cfg.Model.narrowNote()
@@ -165,7 +165,7 @@ func (w *wiring) uiStatus() uiapi.Status {
 		Level:      w.focusLevel().String(),
 		Effort:     agent.CurrentEffort(), // D34：effort 档位（off 时为空）
 		Unattended: w.focusUnattended(),   // D185：状态行常驻标记 + 菜单勾选源
-		// D82：logo 事实卡（§15.1/S1-1g）——D110 起为真实 profile 名，
+		// D82：logo 事实卡（§15.1）——D110 起为真实 profile 名，
 		// 会话事实取 app 侧发布快照（无锁原子读，§15.5 同规则）。
 		Profile: w.profileName,
 	}

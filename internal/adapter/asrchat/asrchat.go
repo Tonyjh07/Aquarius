@@ -31,7 +31,7 @@ import (
 const (
 	chatPath = "/chat/completions"
 	// maxAudioBytes 单次转写音频上限：MiMo 的 Base64 体积上限 10MB，原字节还要
-	// 再乘 3/4（§12 的硬顶规则）。16kHz 单声道 16bit ≈ 4 分钟。
+	// 再乘 3/4（硬顶规则）。16kHz 单声道 16bit ≈ 4 分钟。
 	maxAudioBytes = 10 << 20
 	// maxRespBody 响应体上限：正文只是几段文本，1MB 远够。
 	maxRespBody = 1 << 20

@@ -12,7 +12,7 @@
 //     结构与 uitui 一致：先取尽排队输入再判 EOF。
 //   - 修改性原生调用（Win32 等）一律经窗口线程投递（§15.6 铁律 1；投递槽在平台实现内）。
 //
-// 平台边界（D111/S4b）：平台能力全部收在 `internal/adapter/uigui/platform`（纯 Go、不依赖
+// 平台边界（D111）：平台能力全部收在 `internal/adapter/uigui/platform`（纯 Go、不依赖
 // gio；Windows 实测实现 + 非 Windows 降级实现），本包只经消费方接口 `u.plat` 触达，向平台
 // 回传只经 `platform.Host` 的动作枚举。从 Gio 事件里提取原生句柄的一步留在本包
 // （view_windows.go / view_other.go），平台自身不 import gio。窗口循环不调 app.Main——
@@ -139,10 +139,10 @@ type Options struct {
 	// 返回待执行内核命令（diff 运行态；设置窗经 inCh 与键入同路径串行执行）；
 	// nil = 设置窗只读占位。
 	ApplySettings func(SettingsPatch) ([]port.Command, error)
-	// Tree 会话树只读视图（D80/§7.5，前置 A）：分叉条（D81）每帧无锁读快照，取
+	// Tree 会话树只读视图（D80/§7.5）：分叉条（D81）每帧无锁读快照，取
 	// 「同级集合 + 自身下标」；nil = 不渲染分叉条。实现方须线程安全（UI 事件循环 goroutine 调用）。
 	Tree port.TreeView
-	// Commands 命令清单只读数据面（D103/S2b-1）：补全浮层数据源，与 /help 同源
+	// Commands 命令清单只读数据面（D103）：补全浮层数据源，与 /help 同源
 	// （port.CommandCatalog 反向端口，实现方 app.Session）；nil = 无补全。
 	// 实现方须线程安全（UI 事件循环 goroutine 调用）。
 	Commands port.CommandCatalog
@@ -151,7 +151,7 @@ type Options struct {
 	// 设置窗的「选」按钮不出现）。
 	// 实现方须线程安全（主窗与设置窗两个 goroutine 都会调）。
 	ModelCands port.ModelCandidateSource
-	// Lister 会话列表只读数据面（D120⑥，S3 左栏）：会话历史窗左栏数据源
+	// Lister 会话列表只读数据面（D120⑥，左栏）：会话历史窗左栏数据源
 	// （port.SessionLister 反向端口，实现方 app.Session）；nil = 左栏空列表。
 	// 实现方须线程安全（历史窗 goroutine 调用——快照读，无锁）。
 	Lister port.SessionLister
@@ -185,7 +185,7 @@ type Options struct {
 	// Welcome 欢迎 / 首次运行引导数据面（D141/§15.7）：winWelcome 次窗（设置窗入口 +
 	// 首跑/标记缺失时自动开一次）；nil = 窗内为只读占位提示。
 	Welcome WelcomeManager
-	// Tools 工具与 MCP 管理面（S6/D143）：设置窗「工具与 MCP」页数据面 + 异步动作
+	// Tools 工具与 MCP 管理面（D143）：设置窗「工具与 MCP」页数据面 + 异步动作
 	// （内置启停热生效 / 插件启停 / 授权撤销与预授权 / 信任撤销 / 日志）；nil = 该页只读占位。
 	Tools ToolsAdmin
 	// Memory 记忆来源选择面（D372）：设置窗「记忆」页的现状与切换；nil = 该页只读说明。
@@ -196,7 +196,7 @@ type Options struct {
 	// Delegates 外部代理管理面（D270）：设置窗「外部代理」页数据面 + 三个写 config 的动作
 	// （命令行 / 启停 / 缺省，均重启生效）；nil = 该页只读占位。
 	Delegates DelegateAdmin
-	// Secrets 密钥库管理面（S9-6b/D161）：设置窗「密钥库」页数据面 + 同步动作
+	// Secrets 密钥库管理面（D161）：设置窗「密钥库」页数据面 + 同步动作
 	// （列出 / 新增覆盖 / 删除任意名字；本地小文件 IO，不走工具页那套异步通道）；
 	// nil = 该页只读占位。
 	Secrets SecretsAdmin
@@ -210,7 +210,7 @@ type Options struct {
 	// 开始对话不在此面——本页动作一律经 `/character` 命令通道（回执进主窗转写区）。
 	// 逐帧问：装配根实现可自行节流读盘；nil = 该页只读占位。
 	Characters func() CharactersSnapshot
-	// PreviewPrompts 人格组合预览（S7/D144，装配根实现）：按设置窗当前（未保存）模块树 +
+	// PreviewPrompts 人格组合预览（D144，装配根实现）：按设置窗当前（未保存）模块树 +
 	// 引用展开最终 system 文本（纯计算，与新建会话同规则；不写入磁盘、不阻断）。nil = 无预览行。
 	PreviewPrompts func(nodes []PromptModuleView, persona []string, legacy string) string
 	// ApplyPromptTemplate 人格模板写回（D154，装配根实现）：只改 config 的 system_prompt +
@@ -283,7 +283,7 @@ func clampKnobs(scale, fontSp float64) zoomKnobs {
 // UI GUI 前端句柄（装配根按 uiFrontend 使用）。
 type UI struct {
 	opts Options
-	// plat 平台实现（D111/S4b）：所有平台能力经该实现触达——Windows 实测实现 / 非 Windows
+	// plat 平台实现（D111）：所有平台能力经该实现触达——Windows 实测实现 / 非 Windows
 	// 降级实现；构造后只读（测试可在 newUI 后替换为假实现）。headless（window=false）
 	// 同样持有一个真实现（未起外壳线程，方法多为 no-op/中性回落）。
 	plat platformAPI

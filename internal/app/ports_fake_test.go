@@ -8,7 +8,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// 命令面四个具名端口的测试替身（P2-4）。放在非 _test 文件里会污染生产包，
+// 命令面四个具名端口的测试替身。放在非 _test 文件里会污染生产包，
 // 所以集中写在 _test 里；各替身只记调用、不碰 IO。
 
 // fakePerms app.PermissionSettings 替身：只记**部署级**写回。

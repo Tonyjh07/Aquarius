@@ -1,7 +1,7 @@
 package uigui
 
 // settings_page_secrets.go 「密钥库」页（D162 页面注册表；数据面与动作见
-// settings_secrets.go，S9-6b/D161）：本机加密密钥库（`secret:<名>`）的可视管理面
+// settings_secrets.go，D161）：本机加密密钥库（`secret:<名>`）的可视管理面
 // ——列出已有名字（只给尾 4 位掩码）、新增/覆盖、行内二次确认删除。
 //
 // 页序契约：插在「模型」之后（D161 落点④），页集由注册表次序决定，加页只动

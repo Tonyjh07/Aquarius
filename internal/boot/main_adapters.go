@@ -25,7 +25,7 @@ type terminalSuspend interface {
 	Resume() error
 }
 
-// sessionTree 会话树只读视图的装配侧代理（D80/§7.5，前置 A）：Session 构造晚于 UI，
+// sessionTree 会话树只读视图的装配侧代理（D80/§7.5）：Session 构造晚于 UI，
 // 故经原子槽间接取用；零开销包装，Branches/Tail 直接转发（快照读本身无锁，§15.5）。
 type sessionTree struct{ p *atomic.Pointer[app.Session] }
 
@@ -91,7 +91,7 @@ func (t sessionTree) TreeEditState() (bool, int) {
 	return s.TreeEditState()
 }
 
-// sessionList 会话列表只读视图的装配侧代理（D120⑥，S3 左栏）：Session 构造晚于 UI，
+// sessionList 会话列表只读视图的装配侧代理（D120⑥，左栏）：Session 构造晚于 UI，
 // 故经原子槽间接取用；未就绪返回 nil（左栏空列表）。
 type sessionList struct{ p *atomic.Pointer[app.Session] }
 
@@ -149,7 +149,7 @@ func (u sessionUsage) Usage(ctx context.Context, session conversation.ID) (port.
 	return s.Usage(ctx, session)
 }
 
-// sessionCommands 命令清单只读视图的装配侧代理（D103/S2b-1）：Session 构造晚于 UI，
+// sessionCommands 命令清单只读视图的装配侧代理（D103）：Session 构造晚于 UI，
 // 故经原子槽间接取用；未就绪返回空清单（补全浮层不出现）。
 type sessionCommands struct{ p *atomic.Pointer[app.Session] }
 

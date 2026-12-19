@@ -616,7 +616,7 @@ func TestHostPersistErrorSurfaced(t *testing.T) {
 func boolPtr(b bool) *bool { return &b }
 
 // ---------------------------------------------------------------------------
-// 管理面（S6/D143）：GrantCap / RevokeGrant / RevokeTrust
+// 管理面（D143）：GrantCap / RevokeGrant / RevokeTrust
 // ---------------------------------------------------------------------------
 
 // TestHostGrantCapManual 手动预授权：免确认写入 granted + 写入磁盘 + 触发 OnChange。
@@ -670,7 +670,7 @@ func TestHostGrantCapManual(t *testing.T) {
 	}
 }
 
-// TestHostRevokeGrantDisables 撤销能力 = 同时停用该插件并清除 granted（S6/D143）；
+// TestHostRevokeGrantDisables 撤销能力 = 同时停用该插件并清除 granted（D143）；
 // 再启用重走能力确认。
 func TestHostRevokeGrantDisables(t *testing.T) {
 	on := true

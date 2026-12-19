@@ -1,6 +1,6 @@
 package uigui
 
-// 分页导航与窗几何测试（S4d/D142；D162 页面注册表）：页名集与页序契约、行型覆盖、
+// 分页导航与窗几何测试（D142；D162 页面注册表）：页名集与页序契约、行型覆盖、
 // 行列表真渲染回归、窗几何与切页、逐页离屏渲染、行腔留白。
 
 import (
@@ -22,7 +22,7 @@ import (
 
 // TestSettingsPageNamesContract 页名集与页序为契约（导航项与页标题同源，D162 起由注册表
 // 推导）；每页行计划非空且首行为页标题——防「某页忘了挂行」；提示词行只挂「系统提示词」
-// 页（S7b/D145）。另锁两条注册表结构不变量：页常量与注册表长度一致、Key 唯一。
+// 页（D145）。另锁两条注册表结构不变量：页常量与注册表长度一致、Key 唯一。
 func TestSettingsPageNamesContract(t *testing.T) {
 	t.Parallel()
 	// wantKeys 是页标识（Key，英文、不随语言变），wantNames 是 zh 下的显示名。两者分开锁：
@@ -70,7 +70,7 @@ func TestSettingsPageNamesContract(t *testing.T) {
 		}
 	}
 
-	// 「模型」页必须含模型名行（D110② 起该行在 UI 上失位，S4d 补回）。
+	// 「模型」页必须含模型名行（D110② 起该行在 UI 上失位，补回）。
 	found := false
 	for _, r := range f.pageRows(pageModel) {
 		if r.kind == rowModelName {
@@ -80,7 +80,7 @@ func TestSettingsPageNamesContract(t *testing.T) {
 	if !found {
 		t.Error("「模型」页缺 rowModelName 行（当前模型名在 UI 上无处可改）")
 	}
-	// S7b/D145：提示词行归「系统提示词」页；「对话」页只留限额——防两页都挂或都不挂
+	// D145：提示词行归「系统提示词」页；「对话」页只留限额——防两页都挂或都不挂
 	// （拆页时最容易犯的错是把 pageChat 的行计划整体复制一份而忘了删原处）。行数随快照
 	// 变化的模块/引用/内置行在 TestPromptRowsLiveOnPromptPage 里带快照判定。
 	promptFixed := []rowKind{rowSysPrompt, rowPromptNote, rowPromptGrid, rowPromptRefAdd, rowPromptPreview}
@@ -234,7 +234,7 @@ func TestPromptRowsLiveOnPromptPage(t *testing.T) {
 	}
 }
 
-// TestSettingsFrameRowsFillViewport 设置窗行列表真渲染回归（S4c 根因防线；S4d 分页后按
+// TestSettingsFrameRowsFillViewport 设置窗行列表真渲染回归（根因防线；分页后按
 // 新几何与新帧结构复检）。
 //
 // 复现过的故障：`settingsForm` 的 `material.List` 未设 `layout.Axis` → 按**水平**轴向做
@@ -316,7 +316,7 @@ func TestSettingsFrameRowsFillViewport(t *testing.T) {
 	halfRows, halfPx := rowsWith(contentBottom/2, contentBottom)
 	if halfRows < 20 || halfPx < 300 {
 		t.Errorf("页内容区下半幅内容过少：有内容的行数=%d 像素=%d（want ≥20 行 / ≥300 px）"+
-			"——列表很可能按错误轴向迭代、只画出首行（S4c 根因）", halfRows, halfPx)
+			"——列表很可能按错误轴向迭代、只画出首行（根因）", halfRows, halfPx)
 	}
 	// 底带（内容区末 12%）也必须有内容：轴向错配时内容在首行之后即断流。
 	band := contentBottom - contentBottom*12/100
@@ -386,7 +386,7 @@ func TestSettingsRowGeometryTracksDensity(t *testing.T) {
 	}
 }
 
-// TestSettingsWindowGeometry S4d/D142：分页后窗加宽到 720×560（min 620×420）——左侧
+// TestSettingsWindowGeometry D142：分页后窗加宽到 720×560（min 620×420）——左侧
 // 140dp 导航栏之外仍留 ≈552dp 页内容区（改前 = 532dp，不得倒退）。
 func TestSettingsWindowGeometry(t *testing.T) {
 	t.Parallel()
@@ -461,7 +461,7 @@ func TestSettingsNavClickSwitchesPage(t *testing.T) {
 }
 
 // TestSettingsPagesRenderContent 逐页离屏单帧渲染：每页**内容区**必须确有内容
-// （S4c 同款防线的按页复制——分页后「某页空白」是新的可能故障）。
+// （同款防线的按页复制——分页后「某页空白」是新的可能故障）。
 func TestSettingsPagesRenderContent(t *testing.T) {
 	t.Parallel()
 	const (

@@ -1,6 +1,6 @@
 package port
 
-// SessionFacts 会话展示事实快照（D82/§7.6，前置 B）：logo tooltip 的只读数据面。
+// SessionFacts 会话展示事实快照（D82/§7.6）：logo tooltip 的只读数据面。
 // 值语义、只读——由 app 侧在会话 goroutine 计算后原子发布（发布点同树快照 D80：
 // 构造完成 + 每次 Handle 返回前），UI 事件循环 goroutine 无锁读（§15.5 同规则）。
 type SessionFacts struct {
@@ -12,7 +12,7 @@ type SessionFacts struct {
 	CtxTokens int
 	// CtxExact CtxTokens 是否精确计数（适配器 TokenCounter 生效）。
 	CtxExact bool
-	// CtxMax 上下文预算 tokens（分母 = limits.max_context_tokens，Q6）。
+	// CtxMax 上下文预算 tokens（分母 = limits.max_context_tokens）。
 	CtxMax int
 	// SumIn / SumOut 当前 Path 内累计实测 tokens（服务端返回）。
 	SumIn  int

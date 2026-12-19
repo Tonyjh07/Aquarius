@@ -23,7 +23,7 @@ type FallbackEntry struct {
 	Sampling *port.Sampling
 }
 
-// Fallback 跨 provider 降级装饰器（D110②/Q5/修订③，S5）：按序尝试 entries——
+// Fallback 跨 provider 降级装饰器（D110②）：按序尝试 entries——
 // 当前 provider 的 Generate 失败且错误链含 port.ErrTransient（同 provider 重试已在
 // 内层耗尽）时降级到下一条；非瞬时错误（401/400 等配置/请求错误）与 ctx 取消立即
 // 上抛。无粘态：每次 Generate 仍从 primary 起试。流中途断连不降级（err 由 Recv
@@ -31,7 +31,7 @@ type FallbackEntry struct {
 // 分层（铁律 9）：同 provider 重试在内、跨 provider 降级在外，装配根叠加。
 type Fallback struct {
 	entries   []FallbackEntry
-	onDegrade func(from, to string) // 降级发生时回调一次（Q5：状态行一次性提示）；nil = 静默
+	onDegrade func(from, to string) // 降级发生时回调一次（状态行一次性提示）；nil = 静默
 }
 
 // NewFallback 构造降级装饰器。entries[0] 为 primary，至少一条（单条 = 无降级面，

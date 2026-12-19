@@ -576,7 +576,7 @@ func (s *blockTool) Execute(context.Context, tool.Call) (tool.Result, error) {
 }
 
 // TestExecuteHardTimeout 工具无视 ctx 阻塞时，runner 仍在超时点回填 OK=false 返回
-// （P1-3：协作式超时对阻塞型 IO 无效 → 旁路 goroutine 硬超时）。
+// 协作式超时对阻塞型 IO 无效 → 旁路 goroutine 硬超时。
 func TestExecuteHardTimeout(t *testing.T) {
 	r := New(Options{
 		Tools:   []port.Tool{&blockTool{spec: tool.Spec{Name: "blocked", Risk: tool.Safe}, d: time.Second}},
@@ -974,7 +974,7 @@ func TestRunnerRemove(t *testing.T) {
 	r.Remove("不存在的工具") // 无操作不 panic
 }
 
-// TestDisabledSet S6/D143：禁用集过滤 Specs、Execute 按 unknown 拒绝、SetDisabled
+// TestDisabledSet D143：禁用集过滤 Specs、Execute 按 unknown 拒绝、SetDisabled
 // 热更（空集 = 全部启用；恢复禁用 = 重新过滤）。
 func TestDisabledSet(t *testing.T) {
 	ctx := context.Background()

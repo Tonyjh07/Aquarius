@@ -208,7 +208,7 @@ type modelConfig struct {
 	Providers []providerConfig `json:"providers"`
 	// Primary 当前生效 provider（providers 中的 name；缺省 = 首个）。
 	Primary string `json:"primary,omitempty"`
-	// Fallback 有序降级顺序（Q5：仅网络类错误触发；二元组不得重复、不含 primary 当前模型）。
+	// Fallback 有序降级顺序（仅网络类错误触发；二元组不得重复、不含 primary 当前模型）。
 	Fallback []fallbackEntry `json:"fallback,omitempty"`
 	// Name 当前模型名（在 primary 的 models 内；缺省 = primary.models[0]）。
 	Name string `json:"name"`

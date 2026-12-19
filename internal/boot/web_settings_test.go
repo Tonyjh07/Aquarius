@@ -143,7 +143,7 @@ func TestPersistWebSettingsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestPersistWebKeepsUnknownKeys 列表项的未知键按同类型的旧条目保留（Q10 规则：用户手写
+// TestPersistWebKeepsUnknownKeys 列表项的未知键按同类型的旧条目保留（规则：用户手写
 // 的字段不因一次保存而丢）。
 func TestPersistWebKeepsUnknownKeys(t *testing.T) {
 	t.Parallel()

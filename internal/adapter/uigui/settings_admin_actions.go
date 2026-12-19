@@ -309,7 +309,7 @@ func (pf *providerForm) appendModelCand(name string) {
 	pf.modelForms = append(pf.modelForms, newModelRow(name, pf.kind.value(), true))
 }
 
-// runProbeModel 单个模型行的「探测能力」（S11-7③/D174）：与 `/model probe` 同一条写回
+// runProbeModel 单个模型行的「探测能力」（D174）：与 `/model probe` 同一条写回
 // 逻辑（ProviderManager.Probe → 装配根 probeModel），只是把结论带回这一行展示。
 // goroutine 跑（网络 + 可能 30s×3，不得卡帧循环），结果经 testResults 回灌。
 func (u *UI) runProbeModel(f *settingsForm, pf *providerForm, mf *providerModelForm) {

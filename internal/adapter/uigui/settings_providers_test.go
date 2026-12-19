@@ -1,6 +1,6 @@
 package uigui
 
-// 「模型服务」页测试（S11/D173–D177）：降级链编辑、provider 折叠卡片、密钥池、
+// 「模型服务」页测试（D173–D177）：降级链编辑、provider 折叠卡片、密钥池、
 // 模型能力表、自动拉取与分页、能力探测。
 
 import (
@@ -82,7 +82,7 @@ func (f *fakeProviderMgr) Probe(model string, p ProviderPatch) (ProbeOutcome, er
 	return f.probeOutcome, f.probeErr
 }
 
-// TestFallbackChainEditorHeadless 降级链编辑（S11-7①/D176 规则三）：快照填表 →
+// TestFallbackChainEditorHeadless 降级链编辑（D176 规则三）：快照填表 →
 // 每项 provider/model 控件就位；添加/上移/下移/删除；保存时链恒全量进 patch。
 func TestFallbackChainEditorHeadless(t *testing.T) {
 	t.Parallel()
@@ -164,7 +164,7 @@ func TestFallbackChainEmptyAddRowSkipped(t *testing.T) {
 	}
 }
 
-// TestProviderRowsLiveOnProvidersPage 拆页契约（S11-7①/D176 规则一）：provider 编辑行
+// TestProviderRowsLiveOnProvidersPage 拆页契约（D176 规则一）：provider 编辑行
 // 只挂「模型服务」页，「模型」页只剩 当前模型/思考/档位/降级链——防两页都挂或都不挂
 // （拆页时最容易犯的错是把行计划整体复制一份而忘了删原处）。
 func TestProviderRowsLiveOnProvidersPage(t *testing.T) {
@@ -215,7 +215,7 @@ func TestProviderRowsLiveOnProvidersPage(t *testing.T) {
 	}
 }
 
-// TestProviderCardCollapse 折叠卡片（S11-7②/D176 规则二）：同一时刻只展开一张；
+// TestProviderCardCollapse 折叠卡片（D176 规则二）：同一时刻只展开一张；
 // 再点摘要行收起；新增条目自动展开；收起后行计划里只留摘要行。
 func TestProviderCardCollapse(t *testing.T) {
 	t.Parallel()
@@ -354,7 +354,7 @@ func TestProviderEditorHeadless(t *testing.T) {
 	}
 }
 
-// TestProviderKeyPoolHeadless 密钥池多把编辑（S11-7③）：快照逐槽填表（值恒空、形态只标
+// TestProviderKeyPoolHeadless 密钥池多把编辑：快照逐槽填表（值恒空、形态只标
 // 已入库/明文/空）、添加/删除槽（≥1）、patch 逐槽带上 Value（空 = 保持）与 Label。
 func TestProviderKeyPoolHeadless(t *testing.T) {
 	t.Parallel()
@@ -408,7 +408,7 @@ func TestProviderKeyPoolHeadless(t *testing.T) {
 	}
 }
 
-// TestProviderModelTableHeadless 模型能力表（S11-7③）：勾选初值 = 生效能力（缺省按协议
+// TestProviderModelTableHeadless 模型能力表：勾选初值 = 生效能力（缺省按协议
 // 给全）；上下文窗口填表；「未动」→ Caps nil、「动过」→ 显式列表。
 func TestProviderModelTableHeadless(t *testing.T) {
 	t.Parallel()
@@ -497,7 +497,7 @@ func TestProviderModelCostValidation(t *testing.T) {
 	}
 }
 
-// TestFetchModelsAppendsRows 拉服务端清单（S11-7③；D181 改版）：**全部**并进模型列表
+// TestFetchModelsAppendsRows 拉服务端清单（D181 改版）：**全部**并进模型列表
 // （已存在的名字跳过），新增行默认未启用、只落在本卡片的反馈里；失败不动表；结果按
 // provider 名回灌（期间删过条目就丢弃）。
 func TestFetchModelsAppendsRows(t *testing.T) {
@@ -688,7 +688,7 @@ func TestProvidersAutoFetchOnce(t *testing.T) {
 	}
 }
 
-// TestProbeModelRow 「探测能力」按钮（S11-7③/D174）：走 ProviderManager.Probe，结论回灌
+// TestProbeModelRow 「探测能力」按钮（D174）：走 ProviderManager.Probe，结论回灌
 // 该模型行（写回时同步勾选）。
 func TestProbeModelRow(t *testing.T) {
 	t.Parallel()

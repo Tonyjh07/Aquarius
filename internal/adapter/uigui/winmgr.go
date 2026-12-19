@@ -90,7 +90,7 @@ func (k winKind) placeholder() string {
 	case winSettings:
 		return i18n.T("ui.win.ph.settings")
 	case winHistory:
-		return "" // D112/S3：由 historyFrame 渲染，此处不应到达
+		return "" // D112：由 historyFrame 渲染，此处不应到达
 	case winRaw:
 		return "" // D99：专用帧（rawViewFrame），不走占位正文
 	case winImage:
@@ -108,7 +108,7 @@ func (k winKind) placeholder() string {
 func (k winKind) geometry() winGeom {
 	switch k {
 	case winSettings:
-		// S4d/D142：左侧 140dp 导航栏 + 右页内容 + 全局底栏（分页后需要更宽的内容区）。
+		// D142：左侧 140dp 导航栏 + 右页内容 + 全局底栏（分页后需要更宽的内容区）。
 		return winGeom{720, 560, 620, 420}
 	case winHistory:
 		// §5.4：左栏 200dp + 右栏关系图 + 状态栏；min 620×360。
@@ -467,7 +467,7 @@ func (u *UI) runSecondary(w *app.Window, key winKey, ctl *winHandle, title strin
 	}
 	var hist *historyState
 	if k == winHistory {
-		hist = newHistoryState(u) // D112/S3：会话历史帧状态（仅本窗 goroutine 读写）
+		hist = newHistoryState(u) // D112：会话历史帧状态（仅本窗 goroutine 读写）
 		hist.inval = w.Invalidate // D379：分片页缩略图解码完成后请本窗重绘
 	}
 	var welc *welcomeForm
@@ -508,7 +508,7 @@ func (u *UI) runSecondary(w *app.Window, key winKey, ctl *winHandle, title strin
 			} else if iview != nil {
 				imgViewFrame(gtx, th, u, iview) // 图片预览 = 适配 + 缩放平移（D207）
 			} else if hist != nil {
-				historyFrame(gtx, th, u, hist) // 会话历史 = 左栏+右图+状态栏（D112/S3）
+				historyFrame(gtx, th, u, hist) // 会话历史 = 左栏+右图+状态栏（D112）
 			} else if welc != nil {
 				welcomeFrame(gtx, th, welc) // 欢迎 / 首次运行引导（D141）
 			} else {

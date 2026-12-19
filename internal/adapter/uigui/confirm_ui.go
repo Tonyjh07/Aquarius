@@ -17,8 +17,8 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// factsCard logo 悬停事实卡内容（D82/S1-1g，§15.1）：profile · 会话（标题+ID 前缀）·
-// 模型（权限档/effort）· 上下文占用（Q6：精确优先 est 兜底，分母 max_context_tokens）·
+// factsCard logo 悬停事实卡内容（D82，§15.1）：profile · 会话（标题+ID 前缀）·
+// 模型（权限档/effort）· 上下文占用（精确优先 est 兜底，分母 max_context_tokens）·
 // 用量（Path 累计 + 有实测时上轮）。快照未就绪（零值）→ nil（调用方回退启动提示）。
 // 纯逻辑（读 Status 回调后不触 GUI 状态），可测。
 func (u *UI) factsCard() []string {
@@ -31,7 +31,7 @@ func (u *UI) factsCard() []string {
 		return nil
 	}
 	profile := st.Profile
-	if profile == "" { // S4/Q1 前装配根留空 → 占位
+	if profile == "" { // profile 尚未传入 → 占位
 		profile = "default"
 	}
 	title := f.Title

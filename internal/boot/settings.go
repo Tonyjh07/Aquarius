@@ -25,7 +25,7 @@ import (
 
 // textSettings 设置窗文本键与全量分组页数据（config 文件即事实源）。D110②：
 // provider/base_url/api_key 编辑走 ProviderManager（providers 列表结构），不在
-// 此处；MCPServers/Plugins 只读取名（结构化编辑走高级页 raw JSON，Q10）。
+// 此处；MCPServers/Plugins 只读取名（结构化编辑走高级页 raw JSON）。
 type textSettings struct {
 	SystemPrompt string        `json:"system_prompt"`
 	Prompts      promptsConfig `json:"prompts"`
@@ -114,7 +114,7 @@ func effectiveThreshold(raw *textSettings) float64 {
 }
 
 // readTextSettings 读 config 的设置窗文本键与全量分组页数据（运行态四键由调用方
-// 补；读失败/解析失败返回零值——快照容错不阻断开窗，Q10；RawJSON 原文照带）。
+// 补；读失败/解析失败返回零值——快照容错不阻断开窗；RawJSON 原文照带）。
 func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 	var raw textSettings
 	data, err := os.ReadFile(cfgPath)
@@ -444,7 +444,7 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 	default:
 		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", p.PromptModeForm))
 	}
-	// 降级链（S11-7①/D176）：仅当 patch 带链（nil = 本条路径不管链）时才校验与写回；
+	// 降级链（D176）：仅当 patch 带链（nil = 本条路径不管链）时才校验与写回；
 	// 高级页整文件替换时跳过校验（那时 facts 来自用户手写的文件本身）。
 	if p.Fallback != nil && p.RawJSON == "" {
 		if err := validateFallbackChain(cfgPath, p.Fallback); err != nil {
@@ -463,7 +463,7 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 		}
 	}
 	if p.RawJSON != "" {
-		// 高级页（Q10）：整文件替换——JSON 对象校验后原子写（cfgWriteMu 串行与其他
+		// 高级页：整文件替换——JSON 对象校验后原子写（cfgWriteMu 串行与其他
 		// 写回互斥）；原文即最终态，未知键天然保留。后续 mutate 在新文件上照常叠加
 		// 本 patch 的其余键（读-改-写重新读盘，规则一致）。
 		if err := writeRawConfig(cfgPath, p.RawJSON); err != nil {
@@ -651,7 +651,7 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 	}
 	// 人格（恒写：清空 = 合法语义「内置默认」，D20）。
 	generic["system_prompt"] = p.SystemPrompt
-	// 人格模块树（S7/D144，恒全量写）：modules = name → {text?, children?[]}，persona = 有序引用。
+	// 人格模块树（D144，恒全量写）：modules = name → {text?, children?[]}，persona = 有序引用。
 	pSec, _ := generic["prompts"].(map[string]any)
 	if pSec == nil {
 		pSec = map[string]any{}
@@ -682,7 +682,7 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 	if p.PromptModeForm != "" {
 		pSec["mode_form"] = p.PromptModeForm
 	}
-	// 降级链（S11-7①/D176 规则三）：恒全量写（空 = 清空）；链条目 {provider, model?}。
+	// 降级链（D176 规则三）：恒全量写（空 = 清空）；链条目 {provider, model?}。
 	if p.Fallback != nil {
 		fbs := make([]any, 0, len(p.Fallback))
 		for _, l := range p.Fallback {
@@ -899,7 +899,7 @@ func applyAudioPatch(generic map[string]any, p uiapi.SettingsPatch) {
 	}
 }
 
-// validateFallbackChain 降级链校验（S11-7①/D176）：provider 名不得为空、必须存在于
+// validateFallbackChain 降级链校验（D176）：provider 名不得为空、必须存在于
 // config 的 providers 列表；二元组不得重复；不得指向当前生效的 primary 当前模型。
 // 与启动期 modelConfig.normalize 同规则，只是运行在这里以「设置窗保存前」拦截
 // （否则写入磁盘即进入一份启动会被拒的配置）。
@@ -990,7 +990,7 @@ func fallbackLinksOf(fbs []fallbackEntry) []uiapi.FallbackLink {
 	return out
 }
 
-// writeRawConfig 高级页整文件替换（S4/D110③/Q10）：JSON 对象校验通过才写入磁盘，
+// writeRawConfig 高级页整文件替换（D110③）：JSON 对象校验通过才写入磁盘，
 // 解析失败报因且原文件不动。
 func writeRawConfig(cfgPath, raw string) error {
 	var probe map[string]any

@@ -1,6 +1,6 @@
 package ingestfile
 
-// 常见文档转文本提取（Q17/D105，S2b-3）：pdf/docx/xlsx/html 各用现成纯 Go 库
+// 常见文档转文本提取（D105）：pdf/docx/xlsx/html 各用现成纯 Go 库
 // （选型表与 spike 实证见 D105）；pptx/rtf/legacy 二进制 Office 首批缓，走二进制占位。
 // 统一规则：提取尽力而为——任何解析失败由调用方回落二进制占位（不让摄取整体失败）；
 // 文本上限 maxDocText 截断、文件上限 maxIngestFile 不解析。

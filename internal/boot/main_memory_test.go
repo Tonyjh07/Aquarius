@@ -259,7 +259,7 @@ func TestRunMemoryWriteConfirmE2E(t *testing.T) {
 }
 
 // TestEditorHelperProcess 假编辑器（helper 进程模式）：EDITOR 指向本测试二进制时，
-// 向命令行末尾的路径写入标记，证明编辑器收到了正确目标（P1-4 e2e 用）。
+// 向命令行末尾的路径写入标记，证明编辑器收到了正确目标（e2e 用）。
 func TestEditorHelperProcess(t *testing.T) {
 	if os.Getenv("AQUARIUS_EDITOR_HELPER") != "1" {
 		t.Skip("非 helper 进程运行")
@@ -277,7 +277,7 @@ func TestEditorHelperProcess(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// M3：term_exec / 后台任务（§12 M3 验收）
+// M3：term_exec / 后台任务（M3 验收）
 // ---------------------------------------------------------------------------
 
 // TestRunMemoryCommandE2E /memory global 端到端（M2 验收）：run() 注入的标准流直达编辑器

@@ -132,7 +132,7 @@ func TestNewRegistersAllTools(t *testing.T) {
 	}
 }
 
-// TestNamesAndDisplayNames S6/D143：Names() 的前段与 New() 的 Spec 名一一对应（词表对照
+// TestNamesAndDisplayNames D143：Names() 的前段与 New() 的 Spec 名一一对应（词表对照
 // 的单一事实源不漂移），其后是恒在名单里的几组工具——环境工具、桌面操作、host_help 与
 // delegate*（各自缺依赖时不注册，但管理页要看见），且中文词表覆盖全部内置工具。
 func TestNamesAndDisplayNames(t *testing.T) {

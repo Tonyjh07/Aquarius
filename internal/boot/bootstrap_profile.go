@@ -53,7 +53,7 @@ func resolveDataDir(dataDir string) (string, error) {
 
 // bootstrap 完成 profile 解析与 profile 配置加载（D110①/修订②）：--profile > 根
 // 指针；根 config.json 仅存指针，会话/记忆/附件等数据全部落 profiles/<name>/
-// 整目录隔离（Q1）。成功后填好 wiring 的 profile/配置/权限字段；该 profile 首次
+// 整目录隔离。成功后填好 wiring 的 profile/配置/权限字段；该 profile 首次
 // 运行写模板并置 firstRun——**gui 形态继续装配**（缺项由 run() 的欢迎向导窗接管，
 // D141），tui/repl 打完指引返回 errFirstRun（run 按退出码 0 结束）。
 func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) error {

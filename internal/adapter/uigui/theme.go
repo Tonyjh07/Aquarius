@@ -99,7 +99,7 @@ type palette struct {
 	// trackDim chip 三条的底轨：表示「这项最长能到哪」，比该行最低档还淡。从 chip 底色
 	// 压一档派生，不能用 iconDim——深色主题下它比青阶最低档还亮，底轨会抢过数据。
 	trackDim color.NRGBA
-	// depthMap 深度色带（D120§3.2，S3 关系图）：`Level mod 4` → 节点填充色——颜色是
+	// depthMap 深度色带（D120§3.2，关系图）：`Level mod 4` → 节点填充色——颜色是
 	// 层号的纯投影（A2）；浅色版以品牌色为首色族（相邻色相 ≥ 40°），深色版压低明度保证
 	// 深底可分辨。加色不改代码：纯数据预设（§15.4/D61）。
 	depthMap [4]color.NRGBA

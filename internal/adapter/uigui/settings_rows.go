@@ -25,7 +25,7 @@ func fieldLabelW() unit.Dp {
 }
 
 // rowKind 表单行类型（动态行计划：provider 编辑区行数随 providers 数量变化，D110②；
-// S4d/D142 起按页分组——页序与页内容见 pageRows）。
+// D142 起按页分组——页序与页内容见 pageRows）。
 type rowKind int
 
 // rowInsetDp 每行上下左右的行腔留白（各页共用，D148）。
@@ -110,7 +110,7 @@ const (
 	rowDeferUnfold // 不折叠名单（多行档）
 	rowSysPrompt
 	rowRaw
-	// S11-7③/D176 规则二：「模型服务」页 provider 卡片。
+	// D176 规则二：「模型服务」页 provider 卡片。
 	rowProvSummary // 折叠卡片收起态摘要行（点击展开/收起）
 	rowProvName    // 名称（单行档）
 	rowProvKind    // 协议（选择器：chat/responses/anthropic）
@@ -205,7 +205,7 @@ const (
 	rowLoreOn      // 世界书按关键词激活（lore.enabled；默认开）
 	rowLoreScan    // 扫描最近多少条消息（lore.scan_depth；0 = 缺省）
 	rowLoreBudget  // 世界书能占上下文预算的比例（lore.budget_ratio；0 = 缺省）
-	// S7/D144：人格模块树（「系统提示词」页，S7b/D145 独立成页）。
+	// D144：人格模块树（「系统提示词」页，D145 独立成页）。
 	rowPromptNote     // 说明（text = 文案）
 	rowPromptMode     // 默认工作档（MODE-2：三档分段）
 	rowPromptModeForm // 判据落位（MODE-2：常驻人格 / 每轮注入 + 说明）
@@ -214,7 +214,7 @@ const (
 	rowPromptRefAdd   // 「＋ 添加引用」
 	rowPromptBuiltin  // 内置只读模块行（field = builtins 下标）
 	rowPromptPreview  // 组合预览（只读全文）
-	// S9-6b/D161：密钥库页（名字 + 尾 4 位掩码；值永不回显）。
+	// D161：密钥库页（名字 + 尾 4 位掩码；值永不回显）。
 	rowSecretEntry  // 已存条目行（name = 键名；行内删除/二次确认）
 	rowSecretEmpty  // 空态/未接线占位（text = 文案）
 	rowSecretNote   // 导入区说明（文案走 i18n，text 忽略）

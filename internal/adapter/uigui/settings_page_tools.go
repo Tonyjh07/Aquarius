@@ -1,7 +1,7 @@
 package uigui
 
 // settings_page_tools.go 「工具与 MCP」页（D162 页面注册表；数据面与动作见
-// settings_tools.go，S6/D143）：内置工具启停 + 每行放行档位（D280/D282）+ 插件管理 +
+// settings_tools.go，D143）：内置工具启停 + 每行放行档位（D280/D282）+ 插件管理 +
 // 外部代理整来源的放行档位。行数随快照变化，状态行由动作结果回灌。
 
 import (
@@ -318,7 +318,7 @@ func (toolsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	if f.tools == nil {
 		return
 	}
-	// S6/D143：动作分发（按钮只在工具页渲染；快照取上帧同步值）。
+	// D143：动作分发（按钮只在工具页渲染；快照取上帧同步值）。
 	for key, btn := range f.toolBtns {
 		if !btn.Clicked(gtx) {
 			continue

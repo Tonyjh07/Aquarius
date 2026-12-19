@@ -725,7 +725,7 @@ func TestWelcomeUISideHost(t *testing.T) {
 
 // TestWelcomeFrameRendersPages 三页离屏单帧渲染（真窗尺寸 560×520dp @1.25）：各页都有
 // 实质内容（非空窗）；教程页**下半幅**也必须有内容——锁住滚动列表的垂直轴向
-// （S4c 教训：轴向错配 = 只画首行、下半幅纯底色）。
+// （教训：轴向错配 = 只画首行、下半幅纯底色）。
 func TestWelcomeFrameRendersPages(t *testing.T) {
 	const (
 		viewW, viewH = 825, 800 // winWelcome 几何 660×640dp @1.25
@@ -834,7 +834,7 @@ func TestTrayMenuItemsNoWelcome(t *testing.T) {
 }
 
 // TestSettingsRowPlanHasWelcome D141：欢迎引导行紧随 Profile 区（设置窗 = 唯一菜单外入口）；
-// S4d/D142 起 Profile 区与欢迎行同在「常规」页。
+// D142 起 Profile 区与欢迎行同在「常规」页。
 func TestSettingsRowPlanHasWelcome(t *testing.T) {
 	u := newHeadless(t, Options{Settings: func() SettingsSnapshot { return fillSnapshot() }})
 	f := newSettingsForm(u)

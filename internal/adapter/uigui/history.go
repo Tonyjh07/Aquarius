@@ -1,6 +1,6 @@
 package uigui
 
-// history.go 会话历史次窗（D112/S3，§15.7）：左栏会话选择 + 右栏关系图 + 底部状态栏。
+// history.go 会话历史次窗（D112，§15.7）：左栏会话选择 + 右栏关系图 + 底部状态栏。
 //
 // 数据面（D120§6.1）：左栏 = port.SessionLister（app 原子发布快照），右图 = port.TreeView
 // .Graph()——均为不可变只读快照，历史窗 goroutine 无锁读（§15.5），**不做任何 store I/O**。

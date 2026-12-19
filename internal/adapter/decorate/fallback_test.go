@@ -21,7 +21,7 @@ func (l *recordingLLM) Generate(ctx context.Context, req port.GenerateRequest) (
 	return l.fakeLLM.Generate(ctx, req)
 }
 
-// TestFallbackTransientDegrades Q5/D110 修订③主路径：primary 瞬时错误 → 降级到
+// TestFallbackTransientDegrades D110 修订③主路径：primary 瞬时错误 → 降级到
 // 下一 provider 成功；降级请求模型改写为其 models[0]，primary 透传 req.Model。
 func TestFallbackTransientDegrades(t *testing.T) {
 	primary := &recordingLLM{fakeLLM: fakeLLM{genErrs: []error{transient("429")}}}
@@ -54,7 +54,7 @@ func TestFallbackTransientDegrades(t *testing.T) {
 	}
 }
 
-// TestFallbackNonTransientNoDegrade 401/400 等非瞬时错误直接上抛（Q5：配置错误
+// TestFallbackNonTransientNoDegrade 401/400 等非瞬时错误直接上抛（配置错误
 // 必须暴露），不降级、不回调。
 func TestFallbackNonTransientNoDegrade(t *testing.T) {
 	primary := &fakeLLM{genErrs: []error{errors.New("401 unauthorized")}}

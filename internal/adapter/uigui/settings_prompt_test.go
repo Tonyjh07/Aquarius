@@ -1,6 +1,6 @@
 package uigui
 
-// 人格模块树设置页（S7/D144；S7b/D145 独立成「系统提示词」页）：快照填表、模块/引用编辑、
+// 人格模块树设置页（D144；D145 独立成「系统提示词」页）：快照填表、模块/引用编辑、
 // 保存组装、组合预览、离屏渲染。
 
 import (
@@ -180,7 +180,7 @@ func TestPromptsPreview(t *testing.T) {
 	}
 }
 
-// TestSettingsPromptPageRendersPrompts 离屏渲染：「系统提示词」页（S7b/D145 起独立成页）按真窗
+// TestSettingsPromptPageRendersPrompts 离屏渲染：「系统提示词」页（D145 起独立成页）按真窗
 // 尺寸光栅化后，页内容区下半幅确有内容（模块行/预览确实画出；防「新增行没挂进 pageRows」）。
 func TestSettingsPromptPageRendersPrompts(t *testing.T) {
 	t.Parallel()
