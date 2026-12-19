@@ -269,6 +269,9 @@ func (f *settingsForm) pickerCard(gtx layout.Context, th *material.Theme) layout
 	p := &f.pick
 	c := p.field
 	pp := paperOf()
+	// 选项表是纵向的：widget.List 零值轴为 Horizontal，不设会把五档选项挤成一行横向排开
+	// （离屏实测只露出前几项、文字还被裁掉一截）。
+	p.list.Axis = layout.Vertical
 	// 选中项可能在视口外（选项多时）：打开当帧把选中项滚进来，之后不再干预用户滚动。
 	if !p.scrolled {
 		p.scrolled = true

@@ -191,6 +191,27 @@ func pickerGtx(w, h int) layout.Context {
 	}
 }
 
+// TestPickerOptionsStackVertically 选项表纵向排列：widget.List 零值轴是横向，画一帧不设
+// 纵向会把五档选项挤成一行、文字被卡片右边裁掉（离屏实测只看见前几项）。
+func TestPickerOptionsStackVertically(t *testing.T) {
+	t.Parallel()
+	u := newHeadless(t, Options{
+		Settings:      func() SettingsSnapshot { return audioSnapshot() },
+		ApplySettings: func(SettingsPatch) ([]port.Command, error) { return nil, nil },
+	})
+	f := newSettingsForm(u)
+	f.uiLang.click.Click()
+	f.openPicker(pickerGtx(720, 560), "ui language", &f.uiLang)
+	if f.pickerOptions() == nil {
+		t.Fatal("弹层没打开")
+	}
+	f.pick.list.Axis = layout.Horizontal
+	f.pickerFrame(pickerGtx(720, 560), testTheme())
+	if f.pick.list.Axis != layout.Vertical {
+		t.Fatalf("弹层选项轴 = %v, want Vertical", f.pick.list.Axis)
+	}
+}
+
 // TestPickerOpenAndCancel 弹层开合：点按钮打开、「取消」收起、不改选项。
 func TestPickerOpenAndCancel(t *testing.T) {
 	t.Parallel()

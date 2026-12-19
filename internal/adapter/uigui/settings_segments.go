@@ -41,24 +41,73 @@ func (s *segmented) clicked(gtx layout.Context) int {
 }
 
 // layout 画一组分段按钮。selected 越界或为负 = 全不选中（档位是未知值时的兜底）。
+//
+// 一行放不下时按完整按钮换行：不换行会由 Flex 硬压最后几项，标签被拆成
+// 「full-access」→ `full/acc/ess` 三行竖排（六档权限含 always-ask 后实测）。量宽取
+// 当前选中态的粗体与普通体较大者，并留 1px 余量，再按行宽分行。
 func (s *segmented) layout(gtx layout.Context, th *material.Theme, labels []string, selected int) layout.Dimensions {
 	if len(s.btns) < len(labels) {
 		s.btns = append(s.btns, make([]widget.Clickable, len(labels)-len(s.btns))...)
 	}
-	children := make([]layout.FlexChild, 0, len(labels))
+	if len(labels) == 0 {
+		return layout.Dimensions{}
+	}
+	padX := gtx.Dp(unit.Dp(20))
+	gap := gtx.Dp(unit.Dp(2))
+	widths := make([]int, len(labels))
+	for i, label := range labels {
+		l := material.Label(th, paperNoteSp(th), label)
+		w := measureLabel(gtx, l)
+		l.Font.Weight = font.Bold
+		if bw := measureLabel(gtx, l); bw > w {
+			w = bw
+		}
+		widths[i] = w + padX + 1
+	}
+	maxW := gtx.Constraints.Max.X
+	if maxW <= 0 {
+		maxW = 1 << 20
+	}
+	var rows [][]int
+	var row []int
+	rowW := 0
 	for i := range labels {
-		i := i
+		need := widths[i]
+		if len(row) > 0 {
+			need += gap
+		}
+		if len(row) > 0 && rowW+need > maxW {
+			rows = append(rows, row)
+			row, rowW = nil, 0
+			need = widths[i]
+		}
+		row = append(row, i)
+		rowW += need
+	}
+	if len(row) > 0 {
+		rows = append(rows, row)
+	}
+	children := make([]layout.FlexChild, 0, len(rows))
+	for _, ids := range rows {
+		ids := ids
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			var gap unit.Dp
-			if i > 0 {
-				gap = 2
+			items := make([]layout.FlexChild, 0, len(ids))
+			for k, i := range ids {
+				i := i
+				var left unit.Dp
+				if k > 0 {
+					left = 2
+				}
+				items = append(items, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Left: left}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return s.btn(gtx, th, &s.btns[i], labels[i], i == selected)
+					})
+				}))
 			}
-			return layout.Inset{Left: gap}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return s.btn(gtx, th, &s.btns[i], labels[i], i == selected)
-			})
+			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, items...)
 		}))
 	}
-	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 // btn 单个分段：先按内容量出尺寸，再在按钮底下铺底色，最后画字（录制成宏保证顺序）。
