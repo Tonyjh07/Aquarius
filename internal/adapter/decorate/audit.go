@@ -40,16 +40,24 @@ type Audit struct {
 
 // auditLine 单条审计记录（一行 JSON）。
 type auditLine struct {
-	TS    string `json:"ts"`              // RFC3339Nano（UTC）
-	Kind  string `json:"kind"`            // "llm" | "tool" | "policy" | "decide" | "secret" | "session"
-	Model string `json:"model,omitempty"` // kind=llm：目标模型
-	Name  string `json:"name,omitempty"`  // kind=tool/policy：工具名
-	Msgs  int    `json:"msgs,omitempty"`  // kind=llm：请求消息条数
-	DurMS int64  `json:"dur_ms"`
-	OK    bool   `json:"ok"`
-	Err   string `json:"err,omitempty"`
-	In    int    `json:"in,omitempty"`  // usage.input_tokens（流末）
-	Out   int    `json:"out,omitempty"` // usage.output_tokens（流末）
+	TS   string `json:"ts"`   // RFC3339Nano（UTC）
+	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "turn" | "confirm"
+	// 归属字段（多端）：哪个会话、哪一轮、谁（角色）、哪个客户端（稳定 ID 与名字快照）、
+	// 什么动作。只记标识与动作，不记输入正文、工具参数或确认目标内容。
+	SessionID  string `json:"session_id,omitempty"`
+	Turn       string `json:"turn,omitempty"`
+	Actor      string `json:"actor,omitempty"`
+	Client     string `json:"client,omitempty"`
+	ClientName string `json:"client_name,omitempty"`
+	Action     string `json:"action,omitempty"`
+	Model      string `json:"model,omitempty"` // kind=llm：目标模型
+	Name       string `json:"name,omitempty"`  // kind=tool/policy：工具名
+	Msgs       int    `json:"msgs,omitempty"`  // kind=llm：请求消息条数
+	DurMS      int64  `json:"dur_ms"`
+	OK         bool   `json:"ok"`
+	Err        string `json:"err,omitempty"`
+	In         int    `json:"in,omitempty"`  // usage.input_tokens（流末）
+	Out        int    `json:"out,omitempty"` // usage.output_tokens（流末）
 	// kind=policy：「以后都允许」写进策略表的那一条（D282）。谁、哪个工具、放宽到
 	// 哪一档、范围多宽，以及促使该策略写入的那次调用（操作 + 目标）——确认疲劳最容易发生在
 	// 这一刻，事后要能看出「这条是第 N 次弹窗时点的」。
@@ -383,6 +391,52 @@ func (a *Audit) SessionSetting(id, field, oldValue, newValue, actor, client stri
 	_ = a.record(auditLine{
 		TS: tsNow(), Kind: "session", Name: field, OK: true,
 		Session: &sessionAudit{ID: id, Field: field, Old: oldValue, New: newValue, Actor: actor, Client: client},
+	})
+}
+
+// TurnAudit 一轮用户输入/停止的归属记录（kind=turn）。
+type TurnAudit struct {
+	SessionID  string
+	Turn       string
+	Actor      string
+	Client     string
+	ClientName string
+	Action     string
+	OK         bool
+	Err        string
+}
+
+// Turn 记一次按会话的用户动作（输入提交、停止）；只记动作与归属，不记消息正文。
+func (a *Audit) Turn(rec TurnAudit) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "turn", OK: rec.OK, Err: rec.Err,
+		SessionID: rec.SessionID, Turn: rec.Turn, Actor: rec.Actor,
+		Client: rec.Client, ClientName: rec.ClientName, Action: rec.Action,
+	})
+}
+
+// Confirm 记一次确认裁决的归属（kind=confirm）：谁在哪个会话上批/拒了哪个工具。
+func (a *Audit) Confirm(sessionID, tool string, allow bool, actor, clientID, clientName string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "confirm", Name: tool, OK: allow, SessionID: sessionID,
+		Actor: actor, Client: clientID, ClientName: clientName, Action: "resolve",
+	})
+}
+
+// SessionAction 记一次会话管理动作（kind=session：新建、改名、删除）。
+func (a *Audit) SessionAction(sessionID, action, actor, clientID, clientName string, ok bool, errMsg string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "session", Name: action, Action: action, OK: ok, Err: errMsg,
+		SessionID: sessionID, Actor: actor, Client: clientID, ClientName: clientName,
 	})
 }
 

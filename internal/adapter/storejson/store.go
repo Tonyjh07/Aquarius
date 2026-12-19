@@ -499,10 +499,12 @@ type wireTree struct {
 	Mode string `json:"mode,omitempty"`
 	// Settings 会话级设置（CFGSC）。缺键即零值 = 全部跟随 profile：旧文件天然兼容，
 	// 不升 wire 版本。字段名与 config 侧同名，读文件的人不必再对照一份映射表。
-	Settings    wireSettings                                        `json:"settings,omitzero"`
-	Nodes       map[conversation.MessageID]wireNode                 `json:"nodes"`
-	Children    map[conversation.MessageID][]conversation.MessageID `json:"children"`
-	RevisedFrom map[conversation.MessageID]conversation.MessageID   `json:"revised_from"`
+	Settings wireSettings `json:"settings,omitzero"`
+	// Participants 会话参与者（多端归属）。缺键 = 空列表，旧文件天然兼容，不升 wire 版本。
+	Participants []conversation.Participant                          `json:"participants,omitempty"`
+	Nodes        map[conversation.MessageID]wireNode                 `json:"nodes"`
+	Children     map[conversation.MessageID][]conversation.MessageID `json:"children"`
+	RevisedFrom  map[conversation.MessageID]conversation.MessageID   `json:"revised_from"`
 	// Detached 溯源路牌（D256）。缺键即空：旧文件天然兼容，不升 wire 版本；
 	// 新文件被旧版读到也只是忽略这一个键（旧版不做改父，路牌没有消费方）。
 	Detached  []wireDetachment `json:"detached,omitempty"`
@@ -589,21 +591,22 @@ func cloneBool(p *bool) *bool {
 func encode(c *conversation.Conversation) wireTree {
 	s := c.Snapshot()
 	w := wireTree{
-		ID:          s.ID,
-		Title:       s.Title,
-		Head:        s.Head,
-		Character:   s.Character,
-		Tail:        s.Tail,
-		PersonaTail: s.PersonaTail,
-		Tags:        s.Tags,
-		Pinned:      s.Pinned,
-		Mode:        s.Mode,
-		Settings:    encodeSettings(s.Settings),
-		Nodes:       make(map[conversation.MessageID]wireNode, len(s.Nodes)),
-		Children:    make(map[conversation.MessageID][]conversation.MessageID, len(s.Edges)),
-		RevisedFrom: make(map[conversation.MessageID]conversation.MessageID, len(s.RevisedFrom)),
-		CreatedAt:   s.CreatedAt,
-		UpdatedAt:   s.UpdatedAt,
+		ID:           s.ID,
+		Title:        s.Title,
+		Head:         s.Head,
+		Character:    s.Character,
+		Tail:         s.Tail,
+		PersonaTail:  s.PersonaTail,
+		Tags:         s.Tags,
+		Pinned:       s.Pinned,
+		Mode:         s.Mode,
+		Settings:     encodeSettings(s.Settings),
+		Participants: append([]conversation.Participant(nil), s.Participants...),
+		Nodes:        make(map[conversation.MessageID]wireNode, len(s.Nodes)),
+		Children:     make(map[conversation.MessageID][]conversation.MessageID, len(s.Edges)),
+		RevisedFrom:  make(map[conversation.MessageID]conversation.MessageID, len(s.RevisedFrom)),
+		CreatedAt:    s.CreatedAt,
+		UpdatedAt:    s.UpdatedAt,
 	}
 	for _, m := range s.Nodes {
 		w.Nodes[m.ID] = wireNode{Message: m}
@@ -657,21 +660,22 @@ func decodeTree(w wireTree) (*conversation.Conversation, error) {
 		}
 	}
 	s := conversation.Snapshot{
-		ID:          w.ID,
-		Title:       w.Title,
-		Head:        w.Head,
-		Character:   w.Character,
-		Tail:        w.Tail,
-		PersonaTail: w.PersonaTail,
-		Tags:        w.Tags,
-		Pinned:      w.Pinned,
-		Mode:        w.Mode,
-		Settings:    decodeSettings(w.Settings),
-		Nodes:       make([]conversation.Message, 0, len(w.Nodes)),
-		Edges:       make([]conversation.SnapshotEdge, 0, len(w.Children)),
-		RevisedFrom: make([]conversation.SnapshotEdition, 0, len(w.RevisedFrom)),
-		CreatedAt:   w.CreatedAt,
-		UpdatedAt:   w.UpdatedAt,
+		ID:           w.ID,
+		Title:        w.Title,
+		Head:         w.Head,
+		Character:    w.Character,
+		Tail:         w.Tail,
+		PersonaTail:  w.PersonaTail,
+		Tags:         w.Tags,
+		Pinned:       w.Pinned,
+		Mode:         w.Mode,
+		Settings:     decodeSettings(w.Settings),
+		Participants: append([]conversation.Participant(nil), w.Participants...),
+		Nodes:        make([]conversation.Message, 0, len(w.Nodes)),
+		Edges:        make([]conversation.SnapshotEdge, 0, len(w.Children)),
+		RevisedFrom:  make([]conversation.SnapshotEdition, 0, len(w.RevisedFrom)),
+		CreatedAt:    w.CreatedAt,
+		UpdatedAt:    w.UpdatedAt,
 	}
 	for _, n := range w.Nodes {
 		s.Nodes = append(s.Nodes, n.Message)

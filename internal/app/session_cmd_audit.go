@@ -22,19 +22,32 @@ func (s *Session) execAudit(ctx context.Context, cmd port.Command) (string, erro
 	if s.auditPath == "" {
 		return "", errors.New(i18n.T("session.audit.no_path"))
 	}
-	limit, tool := auditDefaultLines, ""
+	limit := auditDefaultLines
+	filter := auditFilter{}
 	args := cmd.Args
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--tool":
+		case a == "--tool" || a == "--actor" || a == "--turn":
 			if i+1 >= len(args) {
 				return "", errors.New(i18n.T("usage.audit"))
 			}
-			tool = args[i+1]
+			val := args[i+1]
+			switch a {
+			case "--tool":
+				filter.Tool = val
+			case "--actor":
+				filter.Actor = val
+			case "--turn":
+				filter.Turn = val
+			}
 			i++
 		case strings.HasPrefix(a, "--tool="):
-			tool = strings.TrimPrefix(a, "--tool=")
+			filter.Tool = strings.TrimPrefix(a, "--tool=")
+		case strings.HasPrefix(a, "--actor="):
+			filter.Actor = strings.TrimPrefix(a, "--actor=")
+		case strings.HasPrefix(a, "--turn="):
+			filter.Turn = strings.TrimPrefix(a, "--turn=")
 		case a == "-n":
 			if i+1 >= len(args) {
 				return "", errors.New(i18n.T("usage.audit"))
@@ -59,5 +72,5 @@ func (s *Session) execAudit(ctx context.Context, cmd port.Command) (string, erro
 	if err != nil {
 		return "", err
 	}
-	return renderAudit(pickAuditRows(rows, limit, tool), total, tool), nil
+	return renderAuditFiltered(pickAuditRowsFiltered(rows, limit, filter), total, filter), nil
 }

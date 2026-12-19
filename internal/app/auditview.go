@@ -48,6 +48,13 @@ type auditRow struct {
 	Mode   string `json:"mode,omitempty"`
 	Op     string `json:"op,omitempty"`
 	Target string `json:"target,omitempty"`
+	// 归属字段（多端）：会话、轮次、角色、设备 ID 与名字快照、动作。
+	SessionID  string `json:"session_id,omitempty"`
+	Turn       string `json:"turn,omitempty"`
+	Actor      string `json:"actor,omitempty"`
+	Client     string `json:"client,omitempty"`
+	ClientName string `json:"client_name,omitempty"`
+	Action     string `json:"action,omitempty"`
 	// Decide kind=decide 的结论（`verdict` 是判定的落点，比 ok 更能说明那一行在干什么）。
 	Decide *auditDecide `json:"decide,omitempty"`
 }
@@ -88,14 +95,41 @@ func readAudit(path string) ([]auditRow, int, error) {
 	return rows, total, nil
 }
 
-// pickAuditRows 倒着取最后 limit 条（可再按工具名过滤），返回保持文件顺序的子集。
+// auditFilter /audit 的筛选条件：工具名、归属角色、轮次。
+type auditFilter struct {
+	Tool  string
+	Actor string
+	Turn  string
+}
+
+func (f auditFilter) hasTool() bool { return f.Tool != "" }
+func (f auditFilter) empty() bool   { return f.Tool == "" && f.Actor == "" && f.Turn == "" }
+
+func (f auditFilter) match(r auditRow) bool {
+	if f.Tool != "" && !strings.EqualFold(r.Name, f.Tool) {
+		return false
+	}
+	if f.Actor != "" && !strings.EqualFold(r.Actor, f.Actor) {
+		return false
+	}
+	if f.Turn != "" && r.Turn != f.Turn {
+		return false
+	}
+	return true
+}
+
+// pickAuditRows 倒着取最后 limit 条（按工具名过滤），返回保持文件顺序的子集。
 func pickAuditRows(rows []auditRow, limit int, tool string) []auditRow {
+	return pickAuditRowsFiltered(rows, limit, auditFilter{Tool: tool})
+}
+
+func pickAuditRowsFiltered(rows []auditRow, limit int, f auditFilter) []auditRow {
 	if limit <= 0 {
 		limit = auditDefaultLines
 	}
 	out := make([]auditRow, 0, limit)
 	for i := len(rows) - 1; i >= 0 && len(out) < limit; i-- {
-		if tool != "" && !strings.EqualFold(rows[i].Name, tool) {
+		if !f.match(rows[i]) {
 			continue
 		}
 		out = append(out, rows[i])
@@ -106,20 +140,30 @@ func pickAuditRows(rows []auditRow, limit int, tool string) []auditRow {
 	return out
 }
 
-// renderAudit 审计行表格：一行一条，时间/种类/名字/耗时/状态 + 该 kind 的要点。
+// renderAudit 审计行表格（按工具名过滤的兼容入口）。
 func renderAudit(rows []auditRow, total int, tool string) string {
+	return renderAuditFiltered(rows, total, auditFilter{Tool: tool})
+}
+
+func renderAuditFiltered(rows []auditRow, total int, f auditFilter) string {
 	if total == 0 {
 		return i18n.T("session.audit.empty")
 	}
 	if len(rows) == 0 {
-		return i18n.Tf("session.audit.no_match", "tool", tool)
+		if f.Tool != "" && f.Actor == "" && f.Turn == "" {
+			return i18n.Tf("session.audit.no_match", "tool", f.Tool)
+		}
+		return i18n.T("session.audit.no_match_filter")
 	}
 	var b strings.Builder
-	if tool == "" {
+	switch {
+	case f.empty():
 		b.WriteString(i18n.Tf("session.audit.head", "n", fmt.Sprint(len(rows)), "all", fmt.Sprint(total)))
-	} else {
+	case f.Tool != "" && f.Actor == "" && f.Turn == "":
 		b.WriteString(i18n.Tf("session.audit.head_tool", "n", fmt.Sprint(len(rows)),
-			"all", fmt.Sprint(total), "tool", tool))
+			"all", fmt.Sprint(total), "tool", f.Tool))
+	default:
+		b.WriteString(i18n.Tf("session.audit.head_filter", "n", fmt.Sprint(len(rows)), "all", fmt.Sprint(total)))
 	}
 	for _, r := range rows {
 		b.WriteByte('\n')
@@ -188,6 +232,26 @@ func auditStatus(r auditRow) string {
 func auditDetail(r auditRow) string {
 	if r.Err != "" {
 		return "  " + auditClip(r.Err, auditErrMax)
+	}
+	if r.Actor != "" || r.ClientName != "" || r.Client != "" || r.Action != "" {
+		parts := make([]string, 0, 4)
+		if r.Actor != "" {
+			parts = append(parts, r.Actor)
+		}
+		if r.ClientName != "" {
+			parts = append(parts, r.ClientName)
+		} else if r.Client != "" {
+			parts = append(parts, auditClip(r.Client, 12))
+		}
+		if r.Action != "" {
+			parts = append(parts, r.Action)
+		}
+		if r.Turn != "" {
+			parts = append(parts, "turn "+auditClip(r.Turn, 10))
+		}
+		if len(parts) > 0 {
+			return "  " + strings.Join(parts, " · ")
+		}
 	}
 	switch r.Kind {
 	case "llm":

@@ -164,3 +164,31 @@ func TestRestoreCopiesParts(t *testing.T) {
 		t.Fatalf("重建后的节点内容跟着快照变了：%q → %q", orig, m.Content[0].Text)
 	}
 }
+
+// TestSnapshotParticipantsRoundTrip 参与者表随快照与重建往返，且两边不共享切片。
+func TestSnapshotParticipantsRoundTrip(t *testing.T) {
+	c := buildTree(t)
+	c.Participants = []Participant{
+		{DeviceID: "d1", Name: "laptop", FirstSeen: c.CreatedAt, LastSeen: c.CreatedAt},
+		{DeviceID: "d2", Name: "phone", FirstSeen: c.CreatedAt, LastSeen: c.CreatedAt},
+	}
+	s := c.Snapshot()
+	if len(s.Participants) != 2 || s.Participants[0].DeviceID != "d1" {
+		t.Fatalf("快照参与者 = %+v", s.Participants)
+	}
+	s.Participants[0].Name = "changed"
+	if c.Participants[0].Name != "laptop" {
+		t.Fatalf("改快照影响了原会话：%q", c.Participants[0].Name)
+	}
+	back, err := Restore(s)
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if len(back.Participants) != 2 || back.Participants[0].Name != "changed" || back.Participants[1].DeviceID != "d2" {
+		t.Fatalf("重建参与者 = %+v", back.Participants)
+	}
+	back.Participants[1].Name = "changed2"
+	if s.Participants[1].Name != "phone" {
+		t.Fatalf("改重建影响了快照：%q", s.Participants[1].Name)
+	}
+}

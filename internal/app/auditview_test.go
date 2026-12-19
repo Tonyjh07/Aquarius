@@ -137,3 +137,26 @@ func TestExecAuditArgs(t *testing.T) {
 		t.Fatal("want usage error for a dangling --tool")
 	}
 }
+
+// TestExecAuditAttributionFilter 归属字段显示在行里，--actor 与 --turn 能叠加过滤。
+func TestExecAuditAttributionFilter(t *testing.T) {
+	path := writeAuditLog(t,
+		`{"ts":"2026-11-16T10:00:00Z","kind":"turn","name":"input","ok":true,"session_id":"s1","turn":"t1","actor":"user","client":"d1","client_name":"devA","action":"input"}`,
+		`{"ts":"2026-11-16T10:00:01Z","kind":"turn","name":"input","ok":true,"session_id":"s1","turn":"t2","actor":"user","client":"d2","client_name":"devB","action":"input"}`,
+		`{"ts":"2026-11-16T10:00:02Z","kind":"tool","name":"file_read","ok":true,"session_id":"s1","turn":"t1","actor":"agent","action":"tool"}`,
+	)
+	s := &Session{auditPath: path}
+	out, err := s.execAudit(context.Background(), port.Command{Args: []string{"--actor", "user", "--turn", "t1"}})
+	if err != nil {
+		t.Fatalf("exec audit: %v", err)
+	}
+	if !strings.Contains(out, "devA") || !strings.Contains(out, "t1") || !strings.Contains(out, "input") {
+		t.Fatalf("attribution missing in output:\n%s", out)
+	}
+	if strings.Contains(out, "devB") || strings.Contains(out, "file_read") {
+		t.Fatalf("filter leaked other rows:\n%s", out)
+	}
+	if _, err := s.execAudit(context.Background(), port.Command{Args: []string{"--actor"}}); err == nil {
+		t.Fatal("want usage error for a dangling --actor")
+	}
+}

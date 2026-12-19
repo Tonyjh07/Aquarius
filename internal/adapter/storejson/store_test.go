@@ -40,6 +40,11 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	src.Character = "aria"
 	src.Tail = "After history, stay Aria."
 	src.Mode = "c" // MODE-3：工作档位随会话落盘
+	now := src.CreatedAt
+	src.Participants = []conversation.Participant{
+		{DeviceID: "d1", Name: "laptop", FirstSeen: now, LastSeen: now},
+		{DeviceID: "d2", Name: "phone", FirstSeen: now, LastSeen: now},
+	}
 
 	if err := s.Save(ctx, src); err != nil {
 		t.Fatalf("save: %v", err)
@@ -59,6 +64,10 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	}
 	if got.Mode != "c" {
 		t.Fatalf("mode = %q, want c", got.Mode)
+	}
+	if len(got.Participants) != 2 || got.Participants[0].DeviceID != "d1" || got.Participants[0].Name != "laptop" ||
+		got.Participants[1].DeviceID != "d2" || got.Participants[1].Name != "phone" {
+		t.Fatalf("参与者落盘往返 = %+v", got.Participants)
 	}
 	if got.NodeCount() != src.NodeCount() {
 		t.Fatalf("nodes = %d, want %d", got.NodeCount(), src.NodeCount())
