@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-18 @ 79058cd -->
+<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -154,7 +154,7 @@ Root(实节点, ID=会话ID, role=root)
 （M4）：`decorate`（横切装饰器）/ `mcpgate`（MCP → port 投影）/ `uitui`（bubbletea TUI）+
 `internal/plugin` 宿主（发现/grant/崩溃限次重启）；
 （M5 主体已落位）：`uigui`（Gio 悬浮球 GUI，D43/§15——悬浮球/托盘/快捷键/主题/设置核心档与
-S1/S1b/S1c/S2/S2b 增强均已完成，步骤见 [roadmap.md](roadmap.md)，后续计划见 [plan.md](plan.md)）；
+界面增强均已完成，后续计划见 [plan.md](plan.md)）；
 Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源码）随 v1.1.0 落位；`plugingo` 与
 `pluginapi/v1` 也已落位。语音侧适配器（`asrchat`/`asrwhisper`/`asropenai`/
 `asrfunasr`/`mimotts`/`vitstts`/`gptsovitstts`/`zhconv`/`micwin`/`vadsilero`/`audioplay`/`outputtts`）与屏幕

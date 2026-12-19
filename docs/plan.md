@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-19 @ 45b230b -->
+<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -23,7 +23,7 @@
 - 规模记号按 **AI 实做速度**估（2026-11-05 口径）：**S** ≈ 20 分钟，**M** ≈ 1 小时，**L** ≈ 几小时；
   均含测试与文档。旧条目里按人日写的档不再折算，看到时以这里为准。
 - 版本记号：一个版本 = 一组完整的、可验证的收口；不把半截工作留成版本边界。
-- 批次记号：`P<n>-<m>` 是执行批次里的条目号，跨文档引用写批次号（如 `P2-4`），不要用节号。
+- 批次记号：批次用大写代号（`SRV3b`、`MA1`、`CONNFIX` 等），跨文档引用写代号，不要用节号。
 - 2.0 的整体设计（信号总线、目标、主动性、插件面、多 agent、拆分、沙盒、连接器、控制台）不在
   本文：见 [aquarius-next-stage.md](aquarius-next-stage.md)。那份是规划与实现参考、不是权威，
   实现时发现问题可以直接改，改完把结论写回 [contracts.md](contracts.md) 或决策记录。
@@ -188,7 +188,7 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
 上互等——这一类既不该做也不该给机会。两个平台各自怎么判断（Windows 比 PID，macOS 比
 `NSRunningApplication` 的进程）在后面统一成一条前置检查。
 
-**五块交付**：S0 已交付（2026-12-15，见 [roadmap.md](roadmap.md)），S1 排 1.7，S3 与 S4 排
+**五块交付**：S0 已交付（2026-12-15，见 [releases/v1.6.0.md](releases/v1.6.0.md)），S1 排 1.7，S3 与 S4 排
 2.0（用户 2026-12-16 拍板：1.7 的 CU 只做 S1），S2 只做预留（手上没有 mac 机器）。它们各自
 可验收，不是预先拆好的任务单。
 
@@ -443,8 +443,8 @@ helper 出去）；把私有符号当必需依赖（缺失就降级，能力里�
 > 内核（会话树 / 压缩 / 记忆 / 工具 / MCP / 技能）已强于对照面，差距全在边缘。
 > 动手前先按「先文档后代码」写成 [contracts.md](contracts.md) 对应节 + 决策编号。
 >
-> 下表的编号是原本的优先序，已完成项与已移入版本线的项不再重复（角色卡批次见
-> [roadmap.md](roadmap.md) 的 `v0.3.0-D`，世界书按关键词激活见 D294；会话搜索的界面面与
+> 下表的编号是原本的优先序，已完成项与已移入版本线的项不再重复（角色卡只读导入随 v0.3.0 交付，
+> 见 [releases/v0.3.0.md](releases/v0.3.0.md)；世界书按关键词激活见 D294；会话搜索的界面面与
 > `cache_control` 断点随 `v1.4.0` 交付，MCP server 管理界面随 `v1.2.0` 交付），跳过即可。
 
 #### 未排期
@@ -454,8 +454,7 @@ helper 出去）；把私有符号当必需依赖（缺失就降级，能力里�
 
 ### 测试并行的剩余部分
 
-> v0.5.0 已把全量 `-race` 从 341.7 秒压到约 103 秒；逐包数字、串行判据与压测结论见
-> [roadmap.md](roadmap.md) 的 `v0.5.0-E` 行。
+> v0.5.0 已把全量 `-race` 从 341.7 秒压到约 103 秒。
 
 **还能压什么**：其余小包，以及 `internal/boot` 里剩下 98 个保持串行的顶层测试。
 
@@ -642,7 +641,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - 非 GBK 的遗留代码页（CP437/latin-1 等）终端输出识别（D41 内容探测只有 UTF-8/GBK 两档，会误判成乱码中文）
 - `file_read` 等文件文本入口的遗留编码解码（与 D41 同算法，终端之外的文本入口）
 - MCP 插件主动健康检查与按需懒加载（当前：启动即连接 + 被动 `Wait` 感知，[contracts.md](contracts.md) §6.4 #4）。
-  S6 之后这条不再是「可选优化」：`Wait` 判不出 HTTP 插件的死活，连接器批先按「已知未修项」改判活，
+  MCP 管理界面随 v1.2.0 交付后，这条不再是「可选优化」：`Wait` 判不出 HTTP 插件的死活，连接器批先按「已知未修项」改判活，
   再谈主动检查
 - **备份的定时化**：增量与归档加密已排 1.8（BACKUP）；定时要等 SCHED 的语义拍板（「到点发
   提醒」还是「自动跑一轮」），密钥库那条仍是另一件事
@@ -674,8 +673,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - **外部代理转交（ACP）的后续**（2026-10-27 调研记录，主线见 [contracts.md](contracts.md) §5.18/D244）：v1 只做
   全新会话、不写入磁盘、不转发 Aquarius 的 MCP server。① 会话内复用子代理**已排 1.11（ACP）**
   （`session/resume` + `<profile>/delegate/` 句柄写入磁盘，端口复用位已留）；仍未排期的是
-  ② 子代理转录按需写入磁盘供事后翻（不进上下文）。设置窗配置与 `fs` / `terminal` 申报已随 v0.6.0 发布
-  （见 [roadmap.md](roadmap.md)）；**转接的并行**不单列——这项随后台化一起进主线（D261）。
+  ② 子代理转录按需写入磁盘供事后翻（不进上下文）。设置窗配置与 `fs` / `terminal` 申报已随 v0.6.0 发布；**转接的并行**不单列——这项随后台化一起进主线（D261）。
   **明确不做**：内置代理预设、按 registry 自动安装与升级、ACP v2。
 - **决策策略的两个阈值**（`auto` / `review`）：影子模式跑够样本后定，本文不预设。独立评测显示
   二值概率不能按 0.5 直接切（同一份数据上按训练集调阈值后 micro-F1 从 0.50 到 0.75），且零样本
@@ -691,7 +689,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
     升级要逐次读 diff——这个库承载语音分段的推理与权重，`Detector`/`Stream`/`Segmenter` 的行为变化
     会直接改分段结果，不能靠「跑一下还能编过」验收。
   - **判据**：见到任一条发 tag（或有安全通告）当天换上，并各跑一次绑定测试：lipgloss → TUI 观感，
-    pdf → 文档转文本的 PDF 路径（选型见 [roadmap.md](roadmap.md) 的 Q17），
+    pdf → 文档转文本的 PDF 路径（选型见 D105），
     silerovad → 分段回归（静音零段、单段、三段与停顿阈值）。
 
 ## 仍需人工拍板与已知未修项
@@ -711,16 +709,16 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 
 > 前四条（MCP 的四条实测缺陷）已转为在排：1.9 的 CONNFIX。这里保留实测记录，不再当「等条件」。
 
-- **MCP 工具的注解在投影时丢掉，档位反了**（S6 实测）：wire 上 `readOnlyHint` / `destructiveHint` /
+- **MCP 工具的注解在投影时丢掉，档位反了**（实测）：wire 上 `readOnlyHint` / `destructiveHint` /
   `openWorldHint` 都在，且缺省值恰好是 fail-closed 要的那一档；`mcpgate` 取 `Risk` 时只看声明，
   于是一个在声明 safe 的 server 上标了 `destructiveHint=true` 的工具仍显示 `Safe`。连接器批之前必须
   按「注解比声明严」取一次，否则「装即信任」这句话在工具面上不成立。
-- **`Wait` 对 HTTP 插件不构成掉线检测**（S6 实测）：对端消失后 `Wait` 不返回（旧协议加 `KeepAlive`
+- **`Wait` 对 HTTP 插件不构成掉线检测**（实测）：对端消失后 `Wait` 不返回（旧协议加 `KeepAlive`
   才靠 DELETE 失败返回，而新协议走 discover 分支直接 `return`，永远起不了 keepalive）。`Host.watch`
   的崩溃重启对 HTTP 插件现在等于没接。连接器批之前要改成「业务调用失败判活 + 重连退避」。
-- **MCP 工具表只取第一页**（S6 实测）：`Tools()` 不看 `NextCursor`，页大小 2、共 5 个工具时只见 2 个。
+- **MCP 工具表只取第一页**（实测）：`Tools()` 不看 `NextCursor`，页大小 2、共 5 个工具时只见 2 个。
   第三方 server 的页大小各不相同，连接器批之前必须翻页。
-- **结构化输出未读**（S6 实测）：只给 `StructuredContent` 的调用，`contentParts` 返回空正文，
+- **结构化输出未读**（实测）：只给 `StructuredContent` 的调用，`contentParts` 返回空正文，
   模型看到的工具结果是一句话都没有。
 - ~~**Anthropic 侧没有开前缀缓存**~~（已修：D393 / D394，随 1.4 发布）：原先
   `anthropicRequest.System` 是一串不带 `cache_control` 的文本块，而 Messages API 必须显式标注

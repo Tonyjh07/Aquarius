@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 4c9326f -->
+<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -14,7 +14,7 @@
 > **节号沿用拆分前的总设计文档**（2026-10-29 拆篇，正文未改）：全仓注释里的 `§4`–`§7`、`§9`、
 > `§10` 都指本文同名小节。其余节号各有归属：`§1`–`§3` 见 [overview.md](overview.md)，
 > `§8` 见 [storage.md](storage.md) 与 [configuration.md](configuration.md)，`§11` 见
-> [development.md](development.md)，`§12` 见 [roadmap.md](roadmap.md)，`§14` 见 [plan.md](plan.md)，
+> [development.md](development.md)，`§12` 见 [roadmap.md](roadmap.md) 附录（早期开发期里程碑），`§14` 见 [plan.md](plan.md)，
 > `§15` 见 [gui-design.md](design/gui-design.md)。
 
 ---
@@ -204,7 +204,7 @@
   的端点上，文档在上传时由服务端解析（扫描件 OCR、内嵌图随 `rich_layout_recognition` 交模型），
   装配时发 `{"type":"file","file_id":…}` 引用块；本地提取文本**永远保留在分片里**——能力位不生效
   （端点没声明 / 降级到别家 / 协议不是 `openai-chat`）就照旧拍平 text，请求体与从前一字节不差。
-  引用块只在 `openai-chat` wire 实现（D315 决策 4），其余协议收到引用分片回落发文本。常见文档转文本（D105/S2b-3）：pdf/docx/xlsx/html 按扩展名
+  引用块只在 `openai-chat` wire 实现（D315 决策 4），其余协议收到引用分片回落发文本。常见文档转文本（D105）：pdf/docx/xlsx/html 按扩展名
   分派到现成纯 Go 库提取（选型表与统一规则见 D105）；pptx/rtf/legacy 二进制 Office 首批缓，
   走二进制占位文案（原文仍可 `file_read`）；解析失败（加密/损坏/超限）同样回落占位并注明原因。
 - **文件读取分页**（D169）：`file_read` 接受 `offset`（1 起，行号或目录项）与 `limit`（缺省且上限
@@ -1855,7 +1855,7 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
    进程还是老的」）；删除即断开，其工具与 `/mcp:<server>:<prompt>` 由工具面的集合 diff 摘掉。
    主动健康检查与按需懒加载未实现，见 §14。
 5. **可观测**：记录每个调用的 插件名/耗时/结果状态，供 `/plugin` 命令查看（同源数据进审计日志，§8）。
-6. **管理面（S6/D143）**：设置窗「工具与 MCP」页与 `/plugin` 命令共用宿主管理面——
+6. **管理面（D143）**：设置窗「工具与 MCP」页与 `/plugin` 命令共用宿主管理面——
    `GrantCap`（手动预授权：免一次确认写入 `granted`）/ `RevokeGrant`（**撤销能力 = 同时停用该插件
    并清除 `granted`**——capability 在能力 spawn 时注入、无法从运行中会话回收，不清会留悬挂态；
    再启用即重走确认）/ `RevokeTrust`（撤销插件目录来源的启动信任：清 D138 指纹 + 断开，仅
@@ -2423,8 +2423,8 @@ provider 分组的只读清单，`Local` 给配置里已启用的声明模型与
 - **repl 同权**：repl 前端按行打印同一语义（`> ` 输入行、正文、`[tool]` 行），保证
   e2e/管道输出与 TUI 信息一致。
 
-### 7.5 会话树只读视图（D80，前置 A；**D112 扩展整树快照**）
-UI 要画分叉按钮（[gui-design.md](design/gui-design.md) §15.3）与会话树界面（S3 relation-map）就得知道**树事实**（某节点的同级集合与
+### 7.5 会话树只读视图（D80；**D112 扩展整树快照**）
+UI 要画分叉按钮（[gui-design.md](design/gui-design.md) §15.3）与会话树界面（relation-map）就得知道**树事实**（某节点的同级集合与
 自身下标），但 Presenter 只发渲染事件、不给树；UI 又跑在独立 goroutine，直读
 `Session.Current()` 会与装配根的树变更并发（`-race` 必红），铁律 5 亦不许 UI 直连 store。
 - **端口**：`port.TreeView` —— `Branches(id) (BranchInfo, bool)` 与 `Tail(id)
@@ -2436,7 +2436,7 @@ UI 要画分叉按钮（[gui-design.md](design/gui-design.md) §15.3）与会话
   结构父位，若按「同父孩子」计数，原来同父的两个回答会被拆到两个组里、各自 1/1，图上的
   分叉编号与左右切换随之消失；衬垫透明、衬垫的孩子提升到祖父那一层后，a1/a2 仍是 1/2、2/2，
   衬垫自己不占槽位（`SiblingCount` 为 0）。一句话：**分组键是最近的非衬垫祖先，不是结构父**。
-- **整树快照（D112②/D120⑦，S3 relation-map 数据面）**：增 `Graph()` —— 返回 `TreeGraph`
+- **整树快照（D112②/D120⑦，relation-map 数据面）**：增 `Graph()` —— 返回 `TreeGraph`
   `{Anchor, Nodes[], Total, Revision}`，`GraphNode{ID, Parent, Role, Snippet, CreatedAt,
   EdgeKind, SiblingIdx, SiblingCount}`（`Anchor` = 当前 Head 锚点；`EdgeKind` = 与父边的种类
   `顺接|版本链`；`Total` 供「共 N · 呈现 M」的 A7 规则）；与 `Branches`/`Tail` 同源、
@@ -2447,7 +2447,7 @@ UI 要画分叉按钮（[gui-design.md](design/gui-design.md) §15.3）与会话
   `Depth`/`InPath`/扇区/坐标/配色**不入端口**，由 UI 侧派生。**状态规格见
   [docs/design/relation-map-design.md](design/relation-map-design.md)**（D112 的方向级描述由 D120 细化：
   结构根/锚点拆分、类别=形状、层号=深度色带、版本链走线型）。
-- **会话列表（D120⑥，S3 左栏数据面）**：另立只读端口 `port.SessionLister{List() []SessionSummary}`
+- **会话列表（D120⑥，左栏数据面）**：另立只读端口 `port.SessionLister{List() []SessionSummary}`
   （`ID/Title/UpdatedAt/Messages/Current`；数据源 = 已有 `ConversationStore.List`；D80/D103 同款
   反向端口：app 实现、UI 消费，只读无变更入口）。
 - **节点正文全文（D132）**：增 `NodeText(id) (string, bool)` —— 消息管理面节点右键的动作
@@ -2517,7 +2517,7 @@ UI 要画分叉按钮（[gui-design.md](design/gui-design.md) §15.3）与会话
   实现方**不读**当前会话的内存态（后台读 `s.cur` 与 `/switch` 换指针即竞态）。只读、无变更
   入口。
 
-### 7.6 会话展示事实快照（D82，前置 B）
+### 7.6 会话展示事实快照（D82）
 
 GUI 的 logo tooltip（[gui-design.md](design/gui-design.md) §15.1）要读**会话事实**（标题、上下文占用、用量），与树事实
 同病：Presenter 只发渲染事件、`Agent.UsageReport` 又需全量装配后计数（只能在会话

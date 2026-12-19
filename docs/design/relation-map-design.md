@@ -1,9 +1,9 @@
 # 会话树关系图 · 设计语言（relation-map · 时间轴横树）
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
 
 > **一句话抽象**：以**当前 Head 消息**为右端基准、按「跳数与条数」预算化展开的、
 > **时间成轴、版本分杈**的有向图——`uigui` 会话历史次窗（winHistory）的形态规格
-> （D112/S3，**D127 时间轴横树版**）。
+> （D112，**D127 时间轴横树版**）。
 >
 > 关系图的全部视觉张力来自三件事——**右端锚定**、**时间成轴**、**版本分杈**。其余都是工程细节。
 
@@ -19,7 +19,7 @@
 | 适用范围 | `uigui` 的**会话历史次窗**（[gui-design.md](gui-design.md) §15.7 窗口清单「会话历史」）：左栏会话选择 + 右栏关系图 |
 | 上位文档 | [contracts.md](../contracts.md) §7.5 树只读数据面；[gui-design.md](gui-design.md) §15.4 主题 / §15.7 窗口管理；决策链 D112 → D120 → D121/D122 → D124 → D125 → D126 → **D127** |
 | 技术前提 | 纯 Gio 自绘；数据只经 `port` 只读快照（铁律 5） |
-| 完成步骤 | roadmap §2-S3（已完成）；D127 当时的实现顺序见 [archive/relation-map-d127-record.md](../archive/relation-map-d127-record.md) |
+| 完成状态 | 已完成（D112、D120–D132）；D127 当时的实现顺序见 [archive/relation-map-d127-record.md](../archive/relation-map-d127-record.md) |
 
 **本文的权威性**：本文是**形态规格**（L1–L3 语义与行为契约 + L2 通道分配），与 [contracts.md](../contracts.md)/[decisions.md](../decisions.md)
 冲突时以后者为准。**所有通道分配与约束都是可被测试断言的**——这是这份设计区别于「审美稿」的根本点。

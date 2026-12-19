@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-19 @ af582a9 -->
+<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -338,7 +338,7 @@ testy 会往会话 `cwd` 写 `testy-write.txt`，用临时目录跑。
 
 - 「`port` 里放业务纯函数（`ResolveJobID` 等）违规」——[contracts.md](contracts.md) §5 明文允许无状态纯函数助手；
   真问题是同一套前缀解析策略曾有 4 份实现，两份分别在 `port/job.go`、`port/watch.go`，另一份
-  在 `app` 的手写循环里——这四份实现已经合并成 `port.MatchPrefix`（v0.2.0 的 P2-1）。
+  在 `app` 的手写循环里——这四份实现已经合并成 `port.MatchPrefix`。
 - 「`mcpgate → plugin` 依赖方向错」——方向是对的（`plugin` 只依赖 `domain`/`port`，`mcpgate`
   是插件宿主的协议适配器）；[overview.md](overview.md) 依赖图已补上 `internal/plugin`。
 - 「`PromptPart.Kind` 用裸 `string` 违规」——设计原本就这么定（[contracts.md](contracts.md) §5.1）。要改得先改设计，
