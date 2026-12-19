@@ -76,6 +76,9 @@ func (m *model) replayAssistant(msg conversation.Message) {
 				continue
 			}
 			m.addToolCall(tool.Call{ID: tool.CallID(p.Tool.CallID), Name: p.Tool.Name, Args: p.Tool.Args})
+			if p.Tool.JobID != "" {
+				m.bindJobCall(tool.CallID(p.Tool.CallID), port.JobID(p.Tool.JobID))
+			}
 			if p.Tool.Result != nil {
 				m.attachToolResult(*p.Tool.Result) // D67：按 CallID 并入调用 chip
 			}

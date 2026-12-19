@@ -40,6 +40,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui/platform"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/inhistory"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -675,6 +676,17 @@ type UI struct {
 	jobTick     chan struct{} // 「已运行多久」的时钟（只在入口可见时走）
 	jobCancels  []func()      // 取消订阅（Close 时调）
 	jobsWatched bool          // 订阅是否已登记（StartJobWatch 幂等）
+
+	// jobOuts 工具卡任务输出缓存与跟随器状态（TASKUI；按任务 ID，最多 32 个 LRU）。
+	// jobOutClock 是 LRU 时间戳计数器。仅事件循环 goroutine 读写。
+	jobOuts     map[port.JobID]*jobOutState
+	jobOutClock int64
+	// jobWait 模型正在阻塞等待的任务（等待条数据源；按工具调用 ID）与每行的点击件。
+	jobWait     map[tool.CallID]jobWaitEntry
+	waitCtls    map[tool.CallID]*waitCtl
+	waitMoreBtn widget.Clickable
+	// blockOff 各块在转写内容坐标里的起点（上一帧绘制时记录；定位滚动用）。
+	blockOff []int
 
 	// wins 功能窗注册表（§15.7/D60）：单实例防重开 + 退出收编。互斥锁保护，
 	// 托盘线程/事件循环均可开窗；headless 构造成无开窗器（openWin no-op）。

@@ -47,10 +47,7 @@ func (m *model) bindJobCall(callID tool.CallID, id port.JobID) {
 	if callID == "" || id == "" {
 		return
 	}
-	if m.jobIDs == nil {
-		m.jobIDs = map[tool.CallID]port.JobID{}
-	}
-	m.jobIDs[callID] = id
+	m.noteJobID(callID, id)
 	for i := len(m.blocks) - 1; i >= 0; i-- {
 		if c := m.blocks[i].chip; c != nil && c.id == callID {
 			c.jobID = id
@@ -60,8 +57,10 @@ func (m *model) bindJobCall(callID tool.CallID, id port.JobID) {
 }
 
 // attachToolResult 按 CallID 回填最新匹配 chip（D67；并行调用交错不错配）；
-// 找不到（历史截断等）则新开结果 chip 兜底。
+// 找不到（历史截断等）则新开结果 chip 兜底。结果里带的任务 ID 一并绑到 chip
+// 与 jobIDs（replay 与实时两条路都由此认回任务）。
 func (m *model) attachToolResult(r tool.Result) {
+	jobID := port.JobID(r.JobID)
 	for i := len(m.blocks) - 1; i >= 0; i-- {
 		c := m.blocks[i].chip
 		if c == nil || c.id != r.CallID {
@@ -73,15 +72,35 @@ func (m *model) attachToolResult(r tool.Result) {
 		} else {
 			c.result = sanitizeControl(r.Err)
 		}
+		if jobID != "" {
+			c.jobID = jobID
+			m.noteJobID(r.CallID, jobID)
+		}
 		c.images = append(c.images, r.Images...) // D207：工具产出的图进 chip 展开体
 		return
 	}
 	m.blocks = append(m.blocks, block{kind: blockTool, chip: &toolChip{
+		id:     r.CallID,
+		jobID:  jobID,
 		done:   true,
 		ok:     r.OK,
 		result: sanitizeControl(resultText(r)),
 		images: append([]tool.ImageRef(nil), r.Images...),
 	}})
+	if jobID != "" {
+		m.noteJobID(r.CallID, jobID)
+	}
+}
+
+// noteJobID 记下工具调用与任务的绑定（空值不记；调用 ID 为空不记）。
+func (m *model) noteJobID(callID tool.CallID, id port.JobID) {
+	if callID == "" || id == "" {
+		return
+	}
+	if m.jobIDs == nil {
+		m.jobIDs = map[tool.CallID]port.JobID{}
+	}
+	m.jobIDs[callID] = id
 }
 
 // resultText 取结果文本（ok = 输出，!ok = 错误）。
@@ -549,13 +568,27 @@ func (m *model) addMsg(kind blockKind, text string, id conversation.MessageID) {
 
 // addInject 追加注入块（D166）：来源/触发只作头部展示（D150 的实现事实）。
 // 空正文的注入不落块——没有可读内容，头部单独成行只会制造噪声。
+// 任务完成报告（source=job:<id>）另存一份，供工具卡在日志不可用时回填最终输出。
 func (m *model) addInject(text, source string, trigger bool) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
+	m.noteJobReport(source, text)
 	m.blocks = append(m.blocks, block{
 		kind: blockInject, text: text, source: source, trigger: trigger, part: -1,
 	})
+}
+
+// noteJobReport 记下一份任务完成报告（source=job:<id>）。
+func (m *model) noteJobReport(source, text string) {
+	id, ok := strings.CutPrefix(source, "job:")
+	if !ok || id == "" {
+		return
+	}
+	if m.jobReports == nil {
+		m.jobReports = map[port.JobID]string{}
+	}
+	m.jobReports[port.JobID(id)] = text
 }
 
 // addInjectPart 轮内注入分片（INJECT）：与独立注入节点同一张折叠卡，来源取分片，
@@ -572,6 +605,7 @@ func (m *model) addInjectPartPart(part *conversation.InjectPart) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
+	m.noteJobReport(part.Source, text)
 	m.blocks = append(m.blocks, block{
 		kind: blockInject, text: text, source: part.Source, inline: true, part: -1,
 	})

@@ -18,10 +18,11 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
-// chipJobCtl 运行中工具卡的「转后台 / 停止」点击件（按块序缓存）。
+// chipJobCtl 运行中工具卡的「转后台 / 停止」与输出块「查看全文」点击件（按块序缓存）。
 type chipJobCtl struct {
 	detach widget.Clickable
 	stop   widget.Clickable
+	full   widget.Clickable
 }
 
 // chipJobCtl 第 i 块工具卡的按钮点击件 get-or-create。
@@ -106,8 +107,9 @@ func chipHeaderText(c *toolChip, open bool) string {
 }
 
 // chipCopyText chip 的复制文本（D100④）：工具名 + 参数 + 结果——与展开体同源数据，
-// 剔除箭头/状态/问答着色等 UI 修饰。
-func chipCopyText(c *toolChip) string {
+// 剔除箭头/状态/问答着色等 UI 修饰。关联任务的最终输出也一并带上（后台调用回执里
+// 本没有输出，输出块的内容只能从这里取）。
+func (u *UI) chipCopyText(c *toolChip) string {
 	var b strings.Builder
 	b.WriteString(c.name)
 	if s := strings.TrimSpace(c.args); s != "" {
@@ -124,12 +126,28 @@ func chipCopyText(c *toolChip) string {
 		b.WriteString("\n")
 		b.WriteString(c.result)
 	}
+	if out := u.chipJobOutput(c); out != "" && !strings.Contains(b.String(), out) {
+		b.WriteString("\n")
+		b.WriteString(out)
+	}
 	return b.String()
 }
 
+// chipJobOutput 工具卡关联任务当前缓存到的输出正文（无任务/无缓存/记录缺失时为空）。
+func (u *UI) chipJobOutput(c *toolChip) string {
+	if c == nil || c.jobID == "" {
+		return ""
+	}
+	st := u.jobOuts[c.jobID]
+	if st == nil || st.missing {
+		return ""
+	}
+	return st.text
+}
+
 // chipRaw chip 的查看原文内容（D100④）：调用/结果组为 JSON（参数为合法 JSON 时内嵌
-// 原值，否则降级为字符串字段）。
-func chipRaw(c *toolChip) rawContent {
+// 原值，否则降级为字符串字段）；关联任务另带任务 ID 与已缓存的输出。
+func (u *UI) chipRaw(c *toolChip) rawContent {
 	payload := struct {
 		Tool      string          `json:"tool"`
 		Arguments json.RawMessage `json:"arguments,omitempty"`
@@ -137,7 +155,12 @@ func chipRaw(c *toolChip) rawContent {
 		Done      bool            `json:"done"`
 		OK        bool            `json:"ok,omitempty"`
 		Result    string          `json:"result,omitempty"`
-	}{Tool: c.name, Done: c.done, OK: c.ok, Result: c.result}
+		JobID     string          `json:"job_id,omitempty"`
+		JobOutput string          `json:"job_output,omitempty"`
+	}{
+		Tool: c.name, Done: c.done, OK: c.ok, Result: c.result,
+		JobID: string(c.jobID), JobOutput: u.chipJobOutput(c),
+	}
 	if json.Valid([]byte(c.args)) {
 		payload.Arguments = json.RawMessage(c.args)
 	} else {
@@ -226,29 +249,36 @@ func (u *UI) toolChipRow(it blockView, rs *rowSel, cardR int) (layout.Widget, co
 						return l.Layout(gtx)
 					})
 				}
-				switch {
-				case c.done:
-					mark := i18n.T("ui.chat.chip_result_ok")
-					if !c.ok {
-						mark = i18n.T("ui.chat.chip_result_fail")
+				if c.jobID != "" && u.opts.Jobs != nil {
+					// 任务输出块替换普通结果区（回执里的状态行与输出就在这里，别再铺两份）。
+					line(func(gtx layout.Context) layout.Dimensions {
+						return u.jobOutView(gtx, it.chipIdx, c)
+					})
+				} else {
+					switch {
+					case c.done:
+						mark := i18n.T("ui.chat.chip_result_ok")
+						if !c.ok {
+							mark = i18n.T("ui.chat.chip_result_fail")
+						}
+						line(func(gtx layout.Context) layout.Dimensions {
+							l := material.Caption(u.th, mark)
+							l.Color = tok().textDim
+							return l.Layout(gtx)
+						})
+						add(1, func(gtx layout.Context) layout.Dimensions {
+							s := material.Body2(u.th, c.result)
+							s.Color = tok().textMuted
+							s.State = rs.sel(1)
+							return s.Layout(gtx)
+						})
+					case c.confirmQ == "": // 运行中且无待确认（展开查看时）
+						line(func(gtx layout.Context) layout.Dimensions {
+							l := material.Caption(u.th, i18n.T("ui.chat.chip_running"))
+							l.Color = tok().textDim
+							return l.Layout(gtx)
+						})
 					}
-					line(func(gtx layout.Context) layout.Dimensions {
-						l := material.Caption(u.th, mark)
-						l.Color = tok().textDim
-						return l.Layout(gtx)
-					})
-					add(1, func(gtx layout.Context) layout.Dimensions {
-						s := material.Body2(u.th, c.result)
-						s.Color = tok().textMuted
-						s.State = rs.sel(1)
-						return s.Layout(gtx)
-					})
-				case c.confirmQ == "": // 运行中且无待确认（展开查看时）
-					line(func(gtx layout.Context) layout.Dimensions {
-						l := material.Caption(u.th, i18n.T("ui.chat.chip_running"))
-						l.Color = tok().textDim
-						return l.Layout(gtx)
-					})
 				}
 				// D207：工具产出的图（截屏、内联图）排在结果之后，按小一档的方格铺。
 				if imgs := imgRefOfChip(c.images); len(imgs) > 0 {

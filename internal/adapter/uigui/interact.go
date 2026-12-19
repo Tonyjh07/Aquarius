@@ -27,6 +27,7 @@ import (
 // 助手定稿块 = 单条目携 markdown 结构块（D66 单回复单气泡），工具块 = 合并 chip
 // 携块序（D67），live 草稿原样单行；带分叉的正文块后紧跟一条分叉条（D81）。
 func (u *UI) frameItems() []blockView {
+	u.resetBlockOff() // TASKUI：块定位偏移每帧复位（工具块在绘制期记录）
 	strips := u.branchStrips()
 	next := 0 // strips 按块序升序，指针单向前进即对齐
 	items := make([]blockView, 0, len(u.m.blocks)+len(strips)+2)
@@ -276,6 +277,7 @@ func (u *UI) updateClicks(gtx layout.Context) {
 	}
 	u.knobClicks(gtx) // 面板的点选与「点卡外收起」
 	u.jobClicks(gtx)  // JOBUI：任务入口 chip 与面板点击（停止在后台执行）
+	u.waitClicks(gtx) // TASKUI：等待条上的转后台/停止/定位与「还有 N 个」
 	if u.attachClear.Clicked(gtx) {
 		u.m.clearAttach() // D186：收起态汇总 chip 点击 = 清空全部暂存
 	}
@@ -314,9 +316,16 @@ func (u *UI) updateClicks(gtx layout.Context) {
 				switch {
 				case ctl.detach.Clicked(gtx):
 					u.detachJobID(c.jobID)
+					continue
 				case ctl.stop.Clicked(gtx):
 					u.killJobID(c.jobID)
+					continue
 				}
+			}
+			// TASKUI：输出块「查看全文」（只在展开态画出时才会登记点击）。
+			if c.jobID != "" && u.chipIsOpen(i, c) && u.chipJobCtl(i).full.Clicked(gtx) {
+				u.requestJobFull(c.jobID)
+				continue
 			}
 		}
 	}
@@ -580,7 +589,7 @@ func (u *UI) bubbleCtx(h int) *bubbleMenuCtx {
 	case u.sel.active:
 		ctx.copy = u.selText()
 	case chip != nil:
-		ctx.copy = chipCopyText(chip)
+		ctx.copy = u.chipCopyText(chip)
 	case it.kind == blockThinking:
 		// D182：思考块定稿默认折叠，正文不铺开 → 行选键里没有文本（D100④ 同款问题）。
 		// 复制规则改取所源块原文，与「思考原文」窗同源。
@@ -598,7 +607,7 @@ func (u *UI) bubbleCtx(h int) *bubbleMenuCtx {
 	}
 	switch {
 	case chip != nil:
-		ctx.raw = chipRaw(chip)
+		ctx.raw = u.chipRaw(chip)
 	case it.kind == blockThinking && it.bi < len(u.m.blocks):
 		ctx.raw = rawContent{title: i18n.Tf("ui.chat.thinking_raw_title", "id", shortID(string(it.id))), text: u.m.blocks[it.bi].text}
 	case it.bi < len(u.m.blocks):

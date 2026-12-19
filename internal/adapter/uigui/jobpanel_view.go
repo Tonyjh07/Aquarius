@@ -19,6 +19,7 @@ import (
 	"gioui.org/widget/material"
 
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // jobPanelGeom 面板几何（窗口坐标）：卡、标题行、各行、日志块、底注。
@@ -174,7 +175,13 @@ func (u *UI) jobPanelRow(gtx layout.Context, i int, row jobRow, r image.Rectangl
 	if showDetach {
 		detachW = measureLabel(gtx, material.Caption(u.th, detachLabel)) + gtx.Dp(10)
 	}
-	actionsW := stopW + detachW
+	locateLabel := i18n.T("ui.jobs.locate")
+	showLocate := !row.deleg && u.jobCallBlock(row.id) >= 0
+	locateW := 0
+	if showLocate {
+		locateW = measureLabel(gtx, material.Caption(u.th, locateLabel)) + gtx.Dp(10)
+	}
+	actionsW := stopW + detachW + locateW
 	body := image.Rect(0, 0, r.Dx()-actionsW, r.Dy())
 	gtxBody := gtx
 	gtxBody.Constraints = layout.Exact(body.Size())
@@ -192,6 +199,11 @@ func (u *UI) jobPanelRow(gtx layout.Context, i int, row jobRow, r image.Rectangl
 	})
 	off.Pop()
 	x := r.Max.X - actionsW
+	if locateW > 0 {
+		rect := image.Rect(x, r.Min.Y, x+locateW, r.Max.Y)
+		u.jobActionBtn(gtx, st.locateClick(i), rect, locateLabel, tok().textMuted)
+		x += locateW
+	}
 	if showDetach {
 		rect := image.Rect(x, r.Min.Y, x+detachW, r.Max.Y)
 		u.jobActionBtn(gtx, st.detachClick(i), rect, detachLabel, tok().textMuted)
@@ -305,9 +317,25 @@ func (u *UI) jobLogText() (string, []string) {
 		title = row.title
 	}
 	head := i18n.Tf("ui.jobs.log_head", "title", title)
-	switch {
-	case row != nil && row.deleg:
+	if row != nil && row.deleg {
 		return head, []string{i18n.T("ui.jobs.no_log")}
+	}
+	// 跟随器已跟踪该任务时用它的输出缓存（工具卡与面板同一份，实时/终态都定稿一致）；
+	// 否则回落面板自己那份一次性的日志快照。
+	if out := u.selectedJobOut(); out != nil && (out.hasJob || out.missing) {
+		if out.logErr && strings.TrimSpace(out.text) == "" {
+			return head, []string{i18n.T("ui.jobs.log_failed")}
+		}
+		if strings.TrimSpace(out.text) == "" {
+			return head, []string{i18n.T("ui.jobs.log_empty")}
+		}
+		lines := jobOutLines(out.text)
+		if len(lines) > jobLogTail {
+			lines = lines[len(lines)-jobLogTail:]
+		}
+		return head, lines
+	}
+	switch {
 	case st.logFailed:
 		return head, []string{i18n.T("ui.jobs.log_failed")}
 	case strings.TrimSpace(st.logText) == "":
@@ -318,6 +346,15 @@ func (u *UI) jobLogText() (string, []string) {
 		lines = lines[len(lines)-jobLogTail:]
 	}
 	return head, lines
+}
+
+// selectedJobOut 面板当前展开任务对应的输出缓存（未展开/未跟踪 = nil）。
+func (u *UI) selectedJobOut() *jobOutState {
+	sel := u.jpanel.sel
+	if !strings.HasPrefix(sel, "j:") {
+		return nil
+	}
+	return u.jobOuts[port.JobID(strings.TrimPrefix(sel, "j:"))]
 }
 
 // selectedJobRow 展开项的当前行（快照换了一轮之后行可能已经不在了 → nil）。

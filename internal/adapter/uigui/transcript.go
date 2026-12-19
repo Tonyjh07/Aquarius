@@ -107,6 +107,7 @@ func (u *UI) transcript(gtx layout.Context, w, h int) {
 	for i := range rows {
 		it := items[i]
 		rh := rowShownH(it, rows[i].height())
+		u.noteBlockOff(it, y-base+u.scrollPx) // TASKUI：记下工具块的定位偏移
 		if !rowOnScreen(y, rh, h, buf) {
 			// 视口外：只登记键几何与右键热区（选区、命中、指纹都要看到它），不进 ops。
 			u.placeRow(gtx, it, rows[i], w, y, fph)

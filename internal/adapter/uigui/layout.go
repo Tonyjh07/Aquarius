@@ -62,6 +62,7 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 	// JOBUI：面板事务（认领日志回投、按推送重取快照）+ 已运行时长时钟。放在算状态行
 	// 高度之前——入口是否占位取决于这一拍拿到的那张表。
 	u.jobPanelSync(gtx)
+	u.jobOutputSync(gtx) // TASKUI：展开工具卡的任务输出跟随器（每秒节拍）
 	u.armJobTick()
 
 	size := gtx.Constraints.Max
@@ -87,9 +88,12 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 	if u.statusText() != "" || u.jobChipText(gtx.Now) != "" {
 		statusH = gtx.Dp(statusChipDp + statusGapDp)
 	}
+	// TASKUI 等待条：模型阻塞等待任务时的一排常驻操作，夹在状态行与输入栏之间；
+	// 没有等待任务时高度为 0（布局与没有它时一致）。
+	waitH := u.waitBandPx(gtx)
 	// D272 待发条：状态行与输入栏之间的一条薄带，没有待发时高度为 0（布局与今天一致）。
 	pendingH := u.pendingBandPx(gtx)
-	transH := size.Y - inputH - statusH - pendingH
+	transH := size.Y - inputH - statusH - waitH - pendingH
 	if transH < 0 {
 		transH = 0
 	}
@@ -131,13 +135,18 @@ func (u *UI) layout(gtx layout.Context) layout.Dimensions {
 				u.statusChip(gtx, size.X, statusH, transH)
 				so.Pop()
 			}
+			if waitH > 0 {
+				wo := op.Offset(image.Pt(0, transH+statusH)).Push(gtx.Ops)
+				u.waitBand(gtx, size.X, transH+statusH)
+				wo.Pop()
+			}
 			if pendingH > 0 {
-				po := op.Offset(image.Pt(0, transH+statusH)).Push(gtx.Ops)
-				u.pendingBand(gtx, size.X, transH+statusH)
+				po := op.Offset(image.Pt(0, transH+statusH+waitH)).Push(gtx.Ops)
+				u.pendingBand(gtx, size.X, transH+statusH+waitH)
 				po.Pop()
 			}
-			off := op.Offset(image.Pt(0, transH+statusH+pendingH)).Push(gtx.Ops)
-			u.inputBar(gtx, size.X, transH+statusH+pendingH)
+			off := op.Offset(image.Pt(0, transH+statusH+waitH+pendingH)).Push(gtx.Ops)
+			u.inputBar(gtx, size.X, transH+statusH+waitH+pendingH)
 			off.Pop()
 			return layout.Dimensions{Size: size}
 		}),

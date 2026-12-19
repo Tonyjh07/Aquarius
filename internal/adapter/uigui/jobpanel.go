@@ -98,6 +98,7 @@ type jobPanelState struct {
 	rowClicks    []*widget.Clickable
 	stopClicks   []*widget.Clickable
 	detachClicks []*widget.Clickable
+	locateClicks []*widget.Clickable
 	chipWin      image.Rectangle // 入口 chip 的窗口系矩形（面板锚定）
 
 	mu       sync.Mutex
@@ -133,6 +134,14 @@ func (st *jobPanelState) detachClick(i int) *widget.Clickable {
 		st.detachClicks = append(st.detachClicks, new(widget.Clickable))
 	}
 	return st.detachClicks[i]
+}
+
+// locateClick 第 i 行的「定位」点击件（展开对应工具卡并滚过去）。
+func (st *jobPanelState) locateClick(i int) *widget.Clickable {
+	for len(st.locateClicks) <= i {
+		st.locateClicks = append(st.locateClicks, new(widget.Clickable))
+	}
+	return st.locateClicks[i]
 }
 
 // NoteJobCall 工具侧报告某次调用关联的任务（TASK）：投到事件循环回填聊天工具卡。
@@ -417,6 +426,14 @@ func (u *UI) jobClicks(gtx layout.Context) {
 		}
 	}
 	for i := range st.rows {
+		if !st.rows[i].deleg && u.jobCallBlock(st.rows[i].id) >= 0 && st.locateClick(i).Clicked(gtx) {
+			if bi := u.jobCallBlock(st.rows[i].id); bi >= 0 {
+				u.openChipBlock(bi)
+			}
+			return
+		}
+	}
+	for i := range st.rows {
 		if st.rowClick(i).Clicked(gtx) {
 			u.toggleJobRow(i)
 			return
@@ -424,13 +441,32 @@ func (u *UI) jobClicks(gtx layout.Context) {
 	}
 }
 
+// jobCallBlock 面板某条任务对应的工具卡块序（没有对应调用返回 -1）。
+func (u *UI) jobCallBlock(id string) int {
+	if id == "" {
+		return -1
+	}
+	for i := len(u.m.blocks) - 1; i >= 0; i-- {
+		c := u.m.blocks[i].chip
+		if u.m.blocks[i].kind == blockTool && c != nil && string(c.jobID) == id {
+			return i
+		}
+	}
+	return -1
+}
+
 // armJobTick 「已运行多久」这只时钟（入口可见时走）：chip 与行里的时长每秒都要变一次，
 // 没有它就只能等下一次推送。面板收起后停——静息态照旧零帧。
 func (u *UI) armJobTick() {
 	// 收起态（球）没有状态行，入口不可见：时长字没人看，就不为它唤帧。
 	need := false
-	if n, _ := u.jobRunning(); n > 0 && !u.collapsed {
-		need = true
+	if !u.collapsed && u.w != nil {
+		if n, _ := u.jobRunning(); n > 0 {
+			need = true
+		} else if u.jobOutFollowing() || len(u.jobWait) > 0 {
+			// 任务刚结束还差终态补读，或等待条还要走时长：时钟不能立刻停。
+			need = true
+		}
 	}
 	if need && u.w != nil {
 		if u.jobTick != nil {

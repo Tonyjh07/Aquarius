@@ -133,8 +133,11 @@ type model struct {
 	blocks              []block
 	// jobIDs 工具调用 → 任务 ID（job_run/job_wait 启动/挂接任务时由工具侧通知，
 	// 供运行中的聊天工具卡显示「转后台 / 停止」；清屏时随块一起清掉）。
-	jobIDs  map[tool.CallID]port.JobID
-	thinkAt time.Time // 首个思考增量时刻（flush → ms 定稿耗时）
+	jobIDs map[tool.CallID]port.JobID
+	// jobReports 后台任务完成报告缓存（任务 ID → 注入报告正文）：重启或任务记录被
+	// 滚动淘汰后，工具卡展开体据此回填最终输出（只读，不再刷新）。
+	jobReports map[port.JobID]string
+	thinkAt    time.Time // 首个思考增量时刻（flush → ms 定稿耗时）
 
 	confirm *pendingConfirm
 	// confirmQueue 排队的后续确认：并行工具调用会同时举手要权限，界面一次只问一条，
@@ -366,6 +369,7 @@ func (m *model) clear() {
 	m.blocks = nil
 	m.resetConfirmsForClear()
 	m.jobIDs = nil
+	m.jobReports = nil
 	m.u.chipJobCtls = nil
 	m.thinkAt = time.Time{}
 	m.u.scrollPx, m.u.contentH = 0, 0

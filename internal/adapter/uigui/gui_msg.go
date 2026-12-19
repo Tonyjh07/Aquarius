@@ -110,6 +110,23 @@ type (
 		callID tool.CallID
 		jobID  port.JobID
 	}
+	// jobWaitMsg 等待上报（TASKUI：job_run / job_wait 进入或离开阻塞等待，等待条数据源）。
+	jobWaitMsg struct {
+		session conversation.ID
+		callID  tool.CallID
+		job     port.Job
+		waiting bool
+	}
+	// jobOutMsg 工具卡输出跟随器的一次读取回投（Status + 日志尾部；full = 查看全文整窗）。
+	jobOutMsg struct {
+		id     port.JobID
+		seq    int
+		full   bool
+		job    port.Job
+		jobErr error
+		text   string
+		logErr error
+	}
 	// voiceMsg 语音键结果（D179）：text = 转写文本（回填输入框、不自动发送）；
 	// err 非空 = 录音/转写失败（状态行提示）。
 	voiceMsg struct {
@@ -187,6 +204,10 @@ func (u *UI) apply(msg uiMsg) bool {
 		u.m.addErr(m.text) // 面板动作失败：「点了没反应」是最坏的回执
 	case jobCallMsg:
 		u.m.bindJobCall(m.callID, m.jobID)
+	case jobWaitMsg:
+		u.applyJobWait(m)
+	case jobOutMsg:
+		u.applyJobOut(m)
 	case inputMsg:
 		u.m.submit(m.text)
 	case riskMsg:
