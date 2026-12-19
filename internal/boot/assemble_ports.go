@@ -470,8 +470,13 @@ func (w *wiring) buildPresenter() {
 	}
 	// 事件寻址（多会话）：焦点门贴着界面，只把焦点会话的增量放进转写区；输出器在它外层，
 	// 后台会话跑完照样发通知。会话出口再套一层 Scoped 盖 ID（下面那行），顺序是契约。
+	// 服务器角色不装焦点门：连接层按订阅会话过滤，各端视图互不干扰。
+	var inner port.Presenter = decorate.FocusGate(w.ui, w.focusID)
+	if w.role == RoleServer {
+		inner = w.ui
+	}
 	w.presenter = &outputsPresenter{
-		inner: w.wrapPresenterTap(decorate.FocusGate(w.ui, w.focusID)),
+		inner: w.wrapPresenterTap(inner),
 		outs:  outs,
 		log: func(err error) {
 			w.note(logging.LevelWarn, logging.UI, "log.ui.output_failed",

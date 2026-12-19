@@ -45,6 +45,7 @@ const (
 	TypeConfirmAsk  = "confirm.request"
 	TypeConfirmDone = "confirm.resolved"
 	TypeSessions    = "sessions"
+	TypeSessionGone = "session.deleted"
 	TypeBye         = "bye"
 )
 
@@ -178,17 +179,28 @@ type ConfirmResolved struct {
 	Level     string `json:"level,omitempty"`
 	// By 裁决设备名（空 = 服务器自身，例如停止导致的取消）。
 	By string `json:"by,omitempty"`
+	// ByID 裁决设备的稳定标识（客户端首次生成的 client_id）。
+	ByID string `json:"by_id,omitempty"`
 	// Note 人读的一句话（例如「已在某设备上批准」的补充说明）。
 	Note string `json:"note,omitempty"`
 	// Session 裁决所属会话（与请求上的 Session 对应）。
 	Session string `json:"session,omitempty"`
 }
 
-// Hello 握手：连上 /events 后第一帧，带客户端 ID 与协议版本。
+// Hello 握手：连上 /events 后第一帧，带连接 ID 与协议版本。
 type Hello struct {
 	ClientID string `json:"client_id"`
+	DeviceID string `json:"device_id,omitempty"`
+	Name     string `json:"name,omitempty"`
 	Version  int    `json:"version"`
 	Session  string `json:"session,omitempty"`
+	Seq      int64  `json:"seq"`
+}
+
+// SessionDeleted 会话被删除时广播的全局事件；订阅该会话的连接据此改看下一条或空态。
+type SessionDeleted struct {
+	Session string `json:"session"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // Bye 服务端关闭下行流。

@@ -62,6 +62,8 @@ type sessionHost struct {
 	runners    map[conversation.ID]*sessionRunner
 	focus      *sessionRunner
 	quitCancel context.CancelFunc
+	// openMu 串行化「查无则建槽」：并发打开同一会话不能造出两个 Agent。
+	openMu sync.Mutex
 
 	// hidden 当前隐藏的内置命令（D337：记忆被接管时 /memory 退出）。
 	// 存在这里而不是各实例里：新建的会话也要按这一份设，否则 /new 之后刚藏起来的
@@ -110,6 +112,8 @@ func (w *wiring) newSessionHost(p sessionParts) *sessionHost {
 
 // open 打开（或复用）一个会话的执行槽。want 为空 = 启动语义（恢复最近，没有就新建）。
 func (h *sessionHost) open(ctx context.Context, want conversation.ID) (*sessionRunner, error) {
+	h.openMu.Lock()
+	defer h.openMu.Unlock()
 	if want != "" {
 		if r := h.byID(want); r != nil {
 			return r, nil
@@ -284,8 +288,10 @@ func (r *sessionRunner) turn(ctx context.Context, in port.UserInput) {
 		r.host.afterTurn(ctx, r)
 	}()
 	out, err := r.sess.Handle(hctx, in)
-	if out != "" && r.host.isFocus(r) {
-		r.host.w.ui.Say(out)
+	if out != "" {
+		// 回执走该会话自己的出口：带会话 ID，本地焦点门按焦点过滤，服务器按订阅推给
+		// 订阅了目标会话的客户端（非焦点会话的命令回执不再丢）。
+		_ = r.pres.Emit(ctx, port.NoticeEvent{Text: out})
 	}
 	if errors.Is(err, app.ErrQuit) {
 		r.host.quit()
@@ -295,9 +301,7 @@ func (r *sessionRunner) turn(ctx context.Context, in port.UserInput) {
 	// 这句重新起一轮——用户按停止的意思是「先别跑这个，听我说这句话」。
 	if ctx.Err() == nil && r.sess.Stopped() {
 		if text, ok := r.sess.TakeSteer(); ok {
-			if r.host.isFocus(r) {
-				r.host.w.ui.Say(i18n.T("cmd.boot.steer_retry"))
-			}
+			_ = r.pres.Emit(ctx, port.NoticeEvent{Text: i18n.T("cmd.boot.steer_retry")})
 			r.post(runnerOp{in: port.UserInput{Text: text}})
 			return
 		}
@@ -417,6 +421,9 @@ func (h *sessionHost) refreshInterrupt() {
 func (h *sessionHost) publishFocus() {
 	r := h.focusRunner()
 	if r == nil {
+		h.w.sessPtr.Store(nil)
+		h.w.agentPtr.Store(nil)
+		h.refreshInterrupt()
 		return
 	}
 	h.w.sessPtr.Store(r.sess)
@@ -467,6 +474,16 @@ func (h *sessionHost) route(ctx context.Context, in port.UserInput) error {
 		// 每个槽只排空自己的注入队列，没欠账的就是一次空转。
 		for _, r := range h.snapshot() {
 			r.post(runnerOp{in: port.UserInput{Wake: true}})
+		}
+		return nil
+	}
+	if in.Session != "" {
+		r, err := h.open(ctx, in.Session)
+		if err != nil {
+			return err
+		}
+		if !r.post(runnerOp{in: in}) {
+			return errors.New(i18n.T("ui.state.buf_full_line"))
 		}
 		return nil
 	}

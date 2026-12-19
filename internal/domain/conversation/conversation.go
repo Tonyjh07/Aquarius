@@ -119,9 +119,21 @@ type Conversation struct {
 	// Settings 会话级设置（CFGSC）：模型与推理参数、上下文与压缩阈值、放行与确认策略。
 	// 零值 = 全部跟随 profile（建会话时物化一份，之后独立演化）。同样是元数据不是节点。
 	Settings Settings
+	// Participants 会话参与者（多端归属）：设备 ID、名字快照与首次/末次出现时间。
+	// 元数据不是节点——不进水位、不参与推理装配。
+	Participants []Participant
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Participant 曾在某个会话上动作过的界面端。DeviceID 是客户端生成并持久化的稳定标识；
+// Name 是最近一次上报的可读设备名快照。首末出现时间取服务器时钟。
+type Participant struct {
+	DeviceID  string    `json:"device_id"`
+	Name      string    `json:"name,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
 }
 
 // New 创建空会话：Root 空节点（ID = id、Role = root）入树，Children[""] = [Root]，Head 指向 Root。

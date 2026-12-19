@@ -37,6 +37,8 @@ type Snapshot struct {
 	Mode string
 	// Settings 会话级设置（CFGSC）：物化自 profile，之后随会话独立演化；零值 = 跟随默认。
 	Settings Settings
+	// Participants 会话参与者（多端归属）；空 = 从未有远程端动作过。
+	Participants []Participant
 	// Nodes 全部节点，按 ID 升序（确定性，便于 diff 与人工核对）。
 	Nodes []Message
 	// Edges 结构边，按父 ID 升序；每个父的孩子保持结构插入序（兄弟顺序即图上左→右，D152）。
@@ -73,20 +75,21 @@ type SnapshotDetachment struct {
 // Snapshot 导出整棵树。返回的切片与新分配的结构不与内部表共享，调用方可随意改写。
 func (c *Conversation) Snapshot() Snapshot {
 	s := Snapshot{
-		ID:          c.ID,
-		Title:       c.Title,
-		Head:        c.Head,
-		Character:   c.Character,
-		Tail:        c.Tail,
-		PersonaTail: c.PersonaTail,
-		Tags:        append([]string(nil), c.Tags...),
-		Pinned:      c.Pinned,
-		Mode:        c.Mode,
-		Settings:    c.Settings.Clone(),
-		Nodes:       make([]Message, 0, len(c.nodes)),
-		Edges:       make([]SnapshotEdge, 0, len(c.children)),
-		CreatedAt:   c.CreatedAt,
-		UpdatedAt:   c.UpdatedAt,
+		ID:           c.ID,
+		Title:        c.Title,
+		Head:         c.Head,
+		Character:    c.Character,
+		Tail:         c.Tail,
+		PersonaTail:  c.PersonaTail,
+		Tags:         append([]string(nil), c.Tags...),
+		Pinned:       c.Pinned,
+		Mode:         c.Mode,
+		Settings:     c.Settings.Clone(),
+		Participants: append([]Participant(nil), c.Participants...),
+		Nodes:        make([]Message, 0, len(c.nodes)),
+		Edges:        make([]SnapshotEdge, 0, len(c.children)),
+		CreatedAt:    c.CreatedAt,
+		UpdatedAt:    c.UpdatedAt,
 	}
 	for _, m := range c.nodes {
 		s.Nodes = append(s.Nodes, m)
@@ -127,21 +130,22 @@ func (c *Conversation) Snapshot() Snapshot {
 // 重建路径不再各写一套检查。
 func Restore(s Snapshot) (*Conversation, error) {
 	c := &Conversation{
-		ID:          s.ID,
-		Title:       s.Title,
-		Head:        s.Head,
-		Character:   s.Character,
-		Tail:        s.Tail,
-		PersonaTail: s.PersonaTail,
-		Tags:        append([]string(nil), s.Tags...),
-		Pinned:      s.Pinned,
-		Mode:        s.Mode,
-		Settings:    s.Settings.Clone(),
-		nodes:       make(map[MessageID]Message, len(s.Nodes)),
-		children:    make(map[MessageID][]MessageID, len(s.Edges)),
-		revisedFrom: make(map[MessageID]MessageID, len(s.RevisedFrom)),
-		CreatedAt:   s.CreatedAt,
-		UpdatedAt:   s.UpdatedAt,
+		ID:           s.ID,
+		Title:        s.Title,
+		Head:         s.Head,
+		Character:    s.Character,
+		Tail:         s.Tail,
+		PersonaTail:  s.PersonaTail,
+		Tags:         append([]string(nil), s.Tags...),
+		Pinned:       s.Pinned,
+		Mode:         s.Mode,
+		Settings:     s.Settings.Clone(),
+		Participants: append([]Participant(nil), s.Participants...),
+		nodes:        make(map[MessageID]Message, len(s.Nodes)),
+		children:     make(map[MessageID][]MessageID, len(s.Edges)),
+		revisedFrom:  make(map[MessageID]MessageID, len(s.RevisedFrom)),
+		CreatedAt:    s.CreatedAt,
+		UpdatedAt:    s.UpdatedAt,
 	}
 	for _, m := range s.Nodes {
 		if _, dup := c.nodes[m.ID]; dup {
