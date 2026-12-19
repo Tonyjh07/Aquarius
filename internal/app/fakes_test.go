@@ -187,6 +187,8 @@ func eventNames(events []port.Event) []string {
 			out = append(out, "notice")
 		case port.HistoryEvent:
 			out = append(out, "history")
+		case port.InjectPartEvent:
+			out = append(out, "inject_part")
 		case port.ClearEvent:
 			out = append(out, "clear")
 		default:

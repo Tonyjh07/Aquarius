@@ -400,8 +400,9 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 			u.revealBody(vs, v, mdBlockGapDp, func(base image.Point) layout.Widget {
 				return func(gtx layout.Context) layout.Dimensions {
 					body := beginVStack(gtx)
+					state := injectBlockState(it)
 					body.add(func(gtx layout.Context) layout.Dimensions {
-						s := material.Caption(u.th, injectState(it.trigger))
+						s := material.Caption(u.th, state)
 						s.Color = tok().textDim
 						return s.Layout(gtx)
 					})
@@ -649,6 +650,15 @@ const mdBlockGapDp unit.Dp = 4
 // injectHeadline 注入卡片头部（D166）：来源（友好化表） + 写入时是否触发了响应。
 // 转写头部与遮罩来源行共用 injectState 一词，措辞不漂移。
 // injectState 触发状态词（D166）：记录的是**实际发生**（Message.Trigger），不是来源默认表。
+// injectBlockState 注入块展开体的状态行：轮内注入分片写随本轮请求送出，
+// 独立注入节点仍写是否触发起轮（D166）。
+func injectBlockState(it blockView) string {
+	if it.inline {
+		return i18n.T("ui.inject.part_state")
+	}
+	return injectState(it.trigger)
+}
+
 func injectState(trigger bool) string {
 	if trigger {
 		return i18n.T("ui.state.fired")

@@ -435,7 +435,7 @@ var testDataLiterals = map[string][]string{
 	"internal/adapter/uitui/tui_test.go": {
 		"你好", "确认删除？", "第一行", "scanner 故障", "流式中",
 		"旧会话的内容", "旧提示", "压缩摘要", "先想一想", "答案",
-		"丢弃这行", "正文加粗", "[thinking] 先想",
+		"丢弃这行", "正文加粗", "[thinking] 先想", "轮内上下文",
 	},
 	// agent_m2：脚本 LLM 摘要/回答与会话记忆文档。
 	"internal/app/agent_m2_test.go": {
@@ -612,6 +612,19 @@ var testDataLiterals = map[string][]string{
 	"internal/domain/conversation/inject_test.go":   {"新"},
 	"internal/domain/conversation/snapshot_test.go": {"篡改"},
 	"internal/domain/conversation/view_test.go":     {"篡改"},
+	// INJECT：断言的正文、来源说明与用户输入都是测试自备数据，原样回显或入树，
+	// 不随界面语言变（换语言也还是这几串）。
+	"internal/adapter/uicommon/transcript_test.go": {
+		"前文", "注入正文", "甲", "乙",
+	},
+	"internal/adapter/uigui/inject_block_test.go": {
+		"前", "后", "答复", "轮内报告",
+	},
+	"internal/app/inject_part_test.go": {
+		"后台任务完成", "用户插话", "答复", "改一", "二", "合并",
+	},
+	"internal/domain/conversation/inject_part_test.go": {"原文"},
+	"internal/wire/inject_test.go":                     {"报告", "上下文"},
 	// fill() 机制测试自备的模板。
 	"internal/i18n/i18n_test.go": {
 		"原样 {a}",

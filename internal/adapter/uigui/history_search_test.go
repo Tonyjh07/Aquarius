@@ -15,6 +15,7 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 
+	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -279,10 +280,10 @@ func TestHistRelTime(t *testing.T) {
 		at   time.Time
 		want string
 	}{
-		{now.Add(-10 * time.Second), "刚刚"},
-		{now.Add(-5 * time.Minute), "5 分钟前"},
-		{now.Add(-3 * time.Hour), "3 小时前"},
-		{now.Add(-3 * 24 * time.Hour), "3 天前"},
+		{now.Add(-10 * time.Second), i18n.T("ui.history.time_now")},
+		{now.Add(-5 * time.Minute), i18n.Tf("ui.history.time_minutes", "n", 5)},
+		{now.Add(-3 * time.Hour), i18n.Tf("ui.history.time_hours", "n", 3)},
+		{now.Add(-3 * 24 * time.Hour), i18n.Tf("ui.history.time_days", "n", 3)},
 		{time.Date(2026, 3, 2, 10, 0, 0, 0, time.Local), "03-02"},
 		{time.Date(2025, 12, 30, 10, 0, 0, 0, time.Local), "2025-12-30"},
 	}

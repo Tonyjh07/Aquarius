@@ -480,6 +480,39 @@ func TestHistoryReplayInject(t *testing.T) {
 	}
 }
 
+// TestHistoryReplayInjectPart 轮内注入分片（INJECT）按节点 Part 序回放为只读注入块：
+// 头部只写来源、不带触发状态；实时注入事件同渲染。
+func TestHistoryReplayInjectPart(t *testing.T) {
+	m, _ := newTestModel(t)
+	part := conversation.InjectPart{
+		Source: "tool:think", Trust: conversation.TrustHost,
+		Parts: []conversation.Part{{Kind: conversation.PartText, Text: "轮内上下文"}},
+	}
+	m.handleEvent(port.HistoryEvent{Message: conversation.Message{
+		Role: conversation.RoleAssistant, Content: []conversation.Part{
+			{Kind: conversation.PartText, Text: "前"},
+			{Kind: conversation.PartInject, Inject: &part},
+			{Kind: conversation.PartText, Text: "后"},
+		},
+	}})
+	if len(m.blocks) != 3 || m.blocks[0].kind != blockAssistant ||
+		m.blocks[1].kind != blockInject || m.blocks[2].kind != blockAssistant {
+		t.Fatalf("blocks = %+v，want 正文/注入/正文三段", m.blocks)
+	}
+	header := i18n.Tf("tui.status.inject_part", "source", port.InjectSourceLabel("tool:think"))
+	if !strings.Contains(m.blocks[1].text, header) || !strings.Contains(m.blocks[1].text, "轮内上下文") {
+		t.Fatalf("注入块 = %q，缺头部或正文", m.blocks[1].text)
+	}
+	if strings.Contains(m.blocks[1].text, i18n.T("tui.state.fired")) ||
+		strings.Contains(m.blocks[1].text, i18n.T("tui.state.idle")) {
+		t.Fatalf("轮内注入块不应写触发状态: %q", m.blocks[1].text)
+	}
+	m.handleEvent(port.InjectPartEvent{Part: part})
+	if len(m.blocks) != 4 || m.blocks[3].kind != blockInject || !strings.Contains(m.blocks[3].text, "轮内上下文") {
+		t.Fatalf("实时注入事件未落块: %+v", m.blocks)
+	}
+}
+
 // TestHistoryReplayThinking D42：回放规则恒含思考——思考分片渲染为独立暗块、不并入正文；
 // 实时流场景下"思考分片 → 节点提交（Content 带思考）"恰好落一个暗块，不重复渲染。
 func TestHistoryReplayThinking(t *testing.T) {

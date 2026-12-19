@@ -724,13 +724,12 @@ func assemblePathLabeled(ctx context.Context, path []conversation.Message, opt a
 		case conversation.RoleAssistant:
 			// D95 Turn 粒度：一个节点可含多段"思考/正文 + 工具分片"交错——按 tool 边界
 			// 切段投影（调用与结果同片恒成对；Result=nil 的分片不声明也不应答）。
+			// INJECT：PartInject 先 flush 当前段，再作为独立注入消息紧跟其后投影。
 			msgs, err := assembleAssistantNode(ctx, m, opt)
 			if err != nil {
 				return nil, err
 			}
-			for _, pm := range msgs {
-				out = append(out, assembledMessage{Msg: pm, Label: assistantLabel(pm)})
-			}
+			out = append(out, msgs...)
 		case conversation.RoleUser:
 			if len(m.Content) == 0 {
 				continue
@@ -794,18 +793,24 @@ func injectDetail(source string) string {
 //
 // 空内容返回 nil（不占一条消息，与 user/system 空节点同规则）。
 func projectInjection(ctx context.Context, m conversation.Message, opt assembleOpts) (*port.PromptMessage, error) {
-	if len(m.Content) == 0 {
+	return projectInjectContent(ctx, m.Source, m.Trust, m.Content, opt)
+}
+
+// projectInjectContent 是轮外注入节点与轮内 PartInject 共用的投影函数（INJECT）：
+// 信任/围栏规则只有这一份，二者不会各写一套。
+func projectInjectContent(ctx context.Context, source string, trust conversation.InjectTrust, content []conversation.Part, opt assembleOpts) (*port.PromptMessage, error) {
+	if len(content) == 0 {
 		return nil, nil
 	}
-	parts, err := assembleParts(ctx, m.Content, opt)
+	parts, err := assembleParts(ctx, content, opt)
 	if err != nil {
 		return nil, err
 	}
-	if m.Trust == conversation.TrustHost {
+	if trust == conversation.TrustHost {
 		// 用户自己的动作仍是 user 角色：换成 system 会让模型把用户的原话当成
 		// 系统设定，回答语气与优先级都会跑偏。
 		role := port.PromptSystem
-		if m.Source == "user" || strings.HasPrefix(m.Source, "user:") {
+		if source == "user" || strings.HasPrefix(source, "user:") {
 			role = port.PromptUser
 		}
 		return &port.PromptMessage{Role: role, Content: parts}, nil
@@ -816,7 +821,7 @@ func projectInjection(ctx context.Context, m conversation.Message, opt assembleO
 	fenced = append(fenced, port.PromptPart{Kind: port.PromptText, Text: modeltext.InjectFenceNote})
 	fenced = append(fenced, port.PromptPart{
 		Kind: port.PromptText,
-		Text: modeltext.InjectFenceOpen(modeltext.EscapeFenceAttr(m.Source)),
+		Text: modeltext.InjectFenceOpen(modeltext.EscapeFenceAttr(source)),
 	})
 	for _, p := range parts {
 		if p.Kind == port.PromptText {
@@ -838,78 +843,58 @@ func projectInjection(ctx context.Context, m conversation.Message, opt assembleO
 // assistant(tool_calls) 后面紧跟每一条调用对应的 tool 应答，中间夹一条 user 会让
 // 「两图两调用」的轮次被判成 insufficient tool messages（各自紧随其后只在前一调用
 // 带图、后一调用不带图时碰巧成立）。
-func assembleAssistantNode(ctx context.Context, m conversation.Message, opt assembleOpts) ([]port.PromptMessage, error) {
-	var out []port.PromptMessage
-	var (
-		reasoning []string
-		thinkSig  string
-		content   []port.PromptPart
-		calls     []tool.Call
-		replies   []port.PromptMessage // tool 应答（紧跟 assistant 的全部调用）
-		images    []port.PromptMessage // 工具产图（全部应答之后）
-		servers   []json.RawMessage    // 服务端工具块（D310）：整块原样回传
-	)
-	flush := func() {
-		if len(content) == 0 && len(reasoning) == 0 && len(calls) == 0 && thinkSig == "" && len(servers) == 0 {
-			reasoning, thinkSig, content, calls, replies, images, servers = nil, "", nil, nil, nil, nil, nil
-			return
-		}
-		out = append(out, port.PromptMessage{
-			Role:               port.PromptAssistant,
-			Content:            content,
-			Reasoning:          strings.Join(reasoning, "\n\n"),
-			ReasoningSignature: thinkSig,
-			ToolCalls:          calls,
-			ServerBlocks:       servers,
-		})
-		out = append(out, replies...)
-		if len(images) > 0 {
-			// 多张工具图合成一条 user 消息：连续 user 消息虽然多数端点接受，但
-			// 一条消息里「说明句 + 图片」成组更不容易被端点的多模态校验挑刺。
-			var parts []port.PromptPart
-			for _, im := range images {
-				parts = append(parts, im.Content...)
-			}
-			out = append(out, port.PromptMessage{Role: port.PromptUser, Content: parts})
-		}
-		reasoning, thinkSig, content, calls, replies, images = nil, "", nil, nil, nil, nil
-	}
+//
+// INJECT：遇 PartInject 先 flush 已积攒的正文/工具段，再把注入作为独立消息紧跟其后
+// 投影（与 RoleInject 共用 projectInjectContent）；注入之后的内容开启新 assistant 段。
+func assembleAssistantNode(ctx context.Context, m conversation.Message, opt assembleOpts) ([]assembledMessage, error) {
+	var out []assembledMessage
+	var d assistantDraft
+	flush := func() { d.flush(&out) }
 	for _, p := range m.Content {
 		switch p.Kind {
 		case conversation.PartThinking:
 			if opt.echoThinking { // 关（显式 false）= 丢弃，不回传（D42）
-				if len(calls) > 0 || len(replies) > 0 || len(images) > 0 {
+				if len(d.calls) > 0 || len(d.replies) > 0 || len(d.images) > 0 {
 					flush() // tool 之后再来的思考：开启新段
 				}
-				reasoning = append(reasoning, p.Text)
+				d.reasoning = append(d.reasoning, p.Text)
 				if p.Signature != "" {
-					thinkSig = p.Signature // D175：段内后到的签名覆盖先到的（一轮一签）
+					d.thinkSig = p.Signature // D175：段内后到的签名覆盖先到的（一轮一签）
 				}
 			}
 		case conversation.PartText, conversation.PartImage, conversation.PartAudio, conversation.PartDoc:
-			if len(calls) > 0 || len(replies) > 0 || len(images) > 0 {
+			if len(d.calls) > 0 || len(d.replies) > 0 || len(d.images) > 0 {
 				flush() // tool 之后再来的正文：开启新段
 			}
 			pp, err := assembleParts(ctx, []conversation.Part{p}, opt)
 			if err != nil {
 				return nil, err
 			}
-			content = append(content, pp...)
+			d.content = append(d.content, pp...)
 		case conversation.PartServer:
 			// 服务端工具块（D310）：不是正文，不进 Content；只把整块原文交给适配器。
 			if p.Server != nil && len(p.Server.Raw) > 0 {
-				servers = append(servers, p.Server.Raw)
+				d.servers = append(d.servers, p.Server.Raw)
+			}
+		case conversation.PartInject:
+			flush() // 注入独占独立消息：先落已积攒的 assistant/tool 段
+			am, err := projectInjectPart(ctx, p, opt)
+			if err != nil {
+				return nil, err
+			}
+			if am != nil {
+				out = append(out, *am)
 			}
 		case conversation.PartTool:
 			if p.Tool == nil || p.Tool.Result == nil {
 				continue // 未执行/被取消：不声明也不应答（API 不接受无应答的 tool_calls）
 			}
-			calls = append(calls, tool.Call{
+			d.calls = append(d.calls, tool.Call{
 				ID:   tool.CallID(p.Tool.CallID),
 				Name: p.Tool.Name,
 				Args: p.Tool.Args,
 			})
-			replies = append(replies, port.PromptMessage{
+			d.replies = append(d.replies, port.PromptMessage{
 				Role:    port.PromptTool,
 				CallID:  p.Tool.CallID,
 				Content: []port.PromptPart{{Kind: port.PromptText, Text: toolResultText(p.Tool.Result)}},
@@ -922,12 +907,71 @@ func assembleAssistantNode(ctx context.Context, m conversation.Message, opt asse
 				return nil, err
 			}
 			if img != nil {
-				images = append(images, *img)
+				d.images = append(d.images, *img)
 			}
 		}
 	}
 	flush()
 	return out, nil
+}
+
+// assistantDraft 是 assembleAssistantNode 正在拼装的一段 assistant 内容；
+// flush 把已积攒的段与 tool 应答、工具产图按协议顺序落进 out，并清空草稿。
+type assistantDraft struct {
+	reasoning []string
+	thinkSig  string
+	content   []port.PromptPart
+	calls     []tool.Call
+	replies   []port.PromptMessage // tool 应答（紧跟 assistant 的全部调用）
+	images    []port.PromptMessage // 工具产图（全部应答之后）
+	servers   []json.RawMessage    // 服务端工具块（D310）：整块原样回传
+}
+
+func (d *assistantDraft) flush(out *[]assembledMessage) {
+	if len(d.content) == 0 && len(d.reasoning) == 0 && len(d.calls) == 0 && d.thinkSig == "" && len(d.servers) == 0 {
+		*d = assistantDraft{}
+		return
+	}
+	pm := port.PromptMessage{
+		Role:               port.PromptAssistant,
+		Content:            d.content,
+		Reasoning:          strings.Join(d.reasoning, "\n\n"),
+		ReasoningSignature: d.thinkSig,
+		ToolCalls:          d.calls,
+		ServerBlocks:       d.servers,
+	}
+	*out = append(*out, assembledMessage{Msg: pm, Label: assistantLabel(pm)})
+	for _, r := range d.replies {
+		*out = append(*out, assembledMessage{Msg: r, Label: assistantLabel(r)})
+	}
+	if len(d.images) > 0 {
+		// 多张工具图合成一条 user 消息：连续 user 消息虽然多数端点接受，但
+		// 一条消息里「说明句 + 图片」成组更不容易被端点的多模态校验挑刺。
+		var parts []port.PromptPart
+		for _, im := range d.images {
+			parts = append(parts, im.Content...)
+		}
+		im := port.PromptMessage{Role: port.PromptUser, Content: parts}
+		*out = append(*out, assembledMessage{Msg: im, Label: assistantLabel(im)})
+	}
+	*d = assistantDraft{}
+}
+
+// projectInjectPart 把 assistant 节点里的单个 PartInject 投影为一条独立消息
+// （与 RoleInject 共用 projectInjectContent）；空载荷或空投影返回 nil。
+func projectInjectPart(ctx context.Context, p conversation.Part, opt assembleOpts) (*assembledMessage, error) {
+	if p.Inject == nil {
+		return nil, nil
+	}
+	pm, err := projectInjectContent(ctx, p.Inject.Source, p.Inject.Trust, p.Inject.Parts, opt)
+	if err != nil || pm == nil {
+		return nil, err
+	}
+	label := labelInjectExt
+	if p.Inject.Trust == conversation.TrustHost {
+		label = labelInjectHost
+	}
+	return &assembledMessage{Msg: *pm, Label: label, Detail: injectDetail(p.Inject.Source)}, nil
 }
 
 // toolImageMessage 把工具结果里的图片引用投影为一条 user 消息（D169）。

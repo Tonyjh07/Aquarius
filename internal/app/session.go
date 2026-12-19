@@ -392,10 +392,10 @@ type Session struct {
 	// resumed 本次启动是否恢复了既有会话（NewSession 走 Load 分支）；
 	// ReplayHistory 仅在恢复时回放（新建会话无历史可回放，D40/§7.4）。
 	resumed bool
-	// injectCh 注入队列（D150）：工具/MCP/轮询器等外部生产者经 Inject 非阻塞入队，
-	// 实现由会话 goroutine 在排空点（Handle 入口 / 轮末 / 驱动式命令）独占执行——
-	// 树变更始终单线程（§7.5），外部 goroutine 只碰这个 channel。
-	injectCh chan pendingInjection
+	// injectQ 注入待实现队列（D150/INJECT）：工具/MCP/轮询器等外部生产者经 Inject 非阻塞
+	// 入队；轮外排空点由会话 goroutine 独占执行（树变更单线程，§7.5），Turn 活跃时 steer 项
+	// 在模型请求边界被 Agent 取走写进 assistant 节点的 PartInject。
+	injectQ *injectionQueue
 	// pendingQ 待发清单（D272）：会话级、内存态、有序、有上限。前端在**自己的事件循环
 	// 里**直接读写待发清单——主循环此刻卡在 Handle 里，走输入通道等于「等本轮结束才看得到」，
 	// 那正是这条端口要修的毛病。切会话即丢（见 dropPending）。字段名不叫 pending：
@@ -553,11 +553,15 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		diagLint:         d.DiagramLint,
 		diagRepairOff:    d.DiagramRepairOff,
 		dynamic:          map[string]CommandHandler{},
-		injectCh:         make(chan pendingInjection, injectQueueCap),
+		injectQ:          newInjectionQueue(),
 		pendingQ:         newPendingList(),
 	}
 	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
 	d.Agent.setPending(s.pendingQ)
+	// 轮内注入桥（INJECT）：Agent 在模型请求边界取 steer 注入并回调持久化/回执。
+	d.Agent.setInjectBridge(s)
+	// 任何 steer 项入队即让位：唤回本会话当前 Turn 里仍阻塞等待的前台任务（不杀进程）。
+	s.pendingQ.onSteer = s.yieldSteerWaiters
 	s.defaultMode = d.Agent.modeState() // prompts.mode 解析后的初值（MODE-4）
 
 	if err := s.openConversation(ctx, want); err != nil {

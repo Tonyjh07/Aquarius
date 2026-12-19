@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // TestInjectBlockCommitReplay 注入节点在提交与回放两路都成独立暗块（D166）：
@@ -51,6 +52,57 @@ func TestInjectBlockCommitReplay(t *testing.T) {
 	if len(items) != 2 || items[0].source != "job:j1" || !items[0].trigger ||
 		items[1].source != "tool:think" || items[1].trigger {
 		t.Fatalf("frameItems 未带来源/触发: %+v", items)
+	}
+}
+
+// TestInjectPartReplayLiveAndCommit 轮内注入分片：回放按节点 Part 序成只读块（inline 标记），
+// 实时事件先落块、随后提交同一分片不重复；frameItems 保留 inline。
+func TestInjectPartReplayLiveAndCommit(t *testing.T) {
+	t.Parallel()
+	m, u := newTestModel(t)
+	u.m = m
+	part := conversation.InjectPart{
+		Source: "job:j1", Trust: conversation.TrustHost,
+		Parts: []conversation.Part{{Kind: conversation.PartText, Text: "轮内报告"}},
+	}
+	m.replay(conversation.Message{
+		ID: "a1", Role: conversation.RoleAssistant,
+		Content: []conversation.Part{
+			{Kind: conversation.PartText, Text: "前"},
+			{Kind: conversation.PartInject, Inject: &part},
+			{Kind: conversation.PartText, Text: "后"},
+		},
+	})
+	if len(m.blocks) != 3 || m.blocks[0].text != "前" || m.blocks[1].kind != blockInject || m.blocks[2].text != "后" {
+		t.Fatalf("回放 blocks = %+v，want 正文/注入/正文", m.blocks)
+	}
+	if !m.blocks[1].inline || m.blocks[1].source != "job:j1" || m.blocks[1].text != "轮内报告" {
+		t.Fatalf("回放注入块 = %+v", m.blocks[1])
+	}
+	items := u.frameItems()
+	hasInline := false
+	for _, it := range items {
+		if it.kind == blockInject && it.inline {
+			hasInline = true
+		}
+	}
+	if !hasInline {
+		t.Fatalf("frameItems 未保留 inline: %+v", items)
+	}
+
+	m2, u2 := newTestModel(t)
+	u2.m = m2
+	m2.handleEvent(port.InjectPartEvent{MessageID: "a2", Part: part})
+	m2.handleEvent(port.CommittedEvent{Message: conversation.Message{
+		ID: "a2", Role: conversation.RoleAssistant,
+		Content: []conversation.Part{
+			{Kind: conversation.PartInject, Inject: &part},
+			{Kind: conversation.PartText, Text: "答复"},
+		},
+	}})
+	if len(m2.blocks) != 2 || m2.blocks[0].kind != blockInject || !m2.blocks[0].inline ||
+		m2.blocks[1].kind != blockAssistant || m2.blocks[1].text != "答复" {
+		t.Fatalf("实时+提交 blocks = %+v，want 注入块只一次 + 正文", m2.blocks)
 	}
 }
 

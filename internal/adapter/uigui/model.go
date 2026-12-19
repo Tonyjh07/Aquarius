@@ -51,9 +51,11 @@ type block struct {
 	chip *toolChip
 	id   conversation.MessageID
 	// source/trigger 仅注入块使用（D166）：来源键（展示期经 port.InjectSourceLabel
-	// 翻成用户面措辞）与实现时是否随附起了响应。只作展示，不改标题、不挂分叉条。
+	// 翻成用户面措辞）与实现时是否随附起了响应。inline 表示轮内注入分片（INJECT），
+	// 非独立节点，展开体不写触发状态。
 	source  string
 	trigger bool
+	inline  bool
 	// part 正文分片序号（D107②）：该块所源正文段内首个 PartText 在节点 Content 中的
 	// 序号（0 起；编辑回传 --part 用）——回放/提交调和两路盖章；-1 = 未盖章（草稿期/
 	// 非正文块）。
@@ -199,6 +201,7 @@ func (m *model) newSink() uicommon.Sink {
 		ToolResult: m.attachToolResult,
 		Committed:  m.commit,
 		History:    m.replay,
+		Inject:     m.addInjectPart,
 		Error:      m.addErr,
 		Notice: func(text string, attention bool) {
 			// D267：回执收进折叠条；改变了本轮上下文预期的才留在转写里当一行提示。

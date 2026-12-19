@@ -8,8 +8,8 @@ import (
 )
 
 // Event UI 事件（联合类型）：DeltaEvent | ToolCallEvent | ToolResultEvent | CommittedEvent
-// | ErrorEvent | NoticeEvent | HistoryEvent | ClearEvent | TextViewEvent | OpenViewEvent
-// | CloseViewEvent。
+// | InjectPartEvent | ErrorEvent | NoticeEvent | HistoryEvent | ClearEvent | TextViewEvent
+// | OpenViewEvent | CloseViewEvent。
 //
 // 每条事件都可以盖一个会话 ID（Session 字段，经 WithSession 盖、SessionOf 读）：装配根
 // 在会话的出口套一层装饰器，界面据此只呈现焦点会话的内容。空值 = 非会话来源（启动提示、
@@ -44,6 +44,14 @@ type ToolResultEvent struct {
 type CommittedEvent struct {
 	Session conversation.ID      `json:"session,omitempty"`
 	Message conversation.Message `json:"message"`
+}
+
+// InjectPartEvent 轮内注入进入当前 assistant 缓冲（INJECT）：非持久化实时事件，
+// 前端据此先铺只读注入块，最终以 CommittedEvent 节点内的 PartInject 为准。
+type InjectPartEvent struct {
+	Session   conversation.ID         `json:"session,omitempty"`
+	MessageID conversation.MessageID  `json:"message_id"`
+	Part      conversation.InjectPart `json:"part"`
 }
 
 // HistoryEvent 启动恢复时的历史回放节点（D40/§7.4）：Message 为已提交节点，
@@ -131,6 +139,9 @@ func WithSession(ev Event, id conversation.ID) Event {
 	case CommittedEvent:
 		e.Session = id
 		return e
+	case InjectPartEvent:
+		e.Session = id
+		return e
 	case HistoryEvent:
 		e.Session = id
 		return e
@@ -166,6 +177,8 @@ func SessionOf(ev Event) conversation.ID {
 	case ToolResultEvent:
 		return e.Session
 	case CommittedEvent:
+		return e.Session
+	case InjectPartEvent:
 		return e.Session
 	case HistoryEvent:
 		return e.Session

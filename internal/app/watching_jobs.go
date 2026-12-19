@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -29,7 +30,11 @@ type watchingJobs struct {
 }
 
 // waitWaiter 一个阻塞中的 Wait 的解除挂接开关：取消即唤醒底层 Wait。
-type waitWaiter struct{ cancel context.CancelCauseFunc }
+// session 记录等待方所属会话（来自 ctx，INJECT 让位按会话隔离）。
+type waitWaiter struct {
+	cancel  context.CancelCauseFunc
+	session conversation.ID
+}
 
 var _ port.JobManager = (*watchingJobs)(nil)
 
@@ -106,7 +111,8 @@ func (w *watchingJobs) Wait(ctx context.Context, id port.JobID) (port.Job, error
 	}
 	wctx, wcancel := context.WithCancelCause(ctx)
 	defer wcancel(nil)
-	wl := w.addWaiter(id, wcancel)
+	sid, _ := port.SessionIDFrom(ctx)
+	wl := w.addWaiter(id, wcancel, sid)
 	defer w.removeWaiter(id, wl)
 	release, claimed := w.watcher.Claim(id)
 
@@ -262,8 +268,8 @@ func (w *watchingJobs) cancelWait(ctx context.Context, id port.JobID, release fu
 }
 
 // addWaiter 登记一个阻塞中的 Wait；解除挂接时经 cancel 唤醒它。
-func (w *watchingJobs) addWaiter(id port.JobID, cancel context.CancelCauseFunc) *waitWaiter {
-	wl := &waitWaiter{cancel: cancel}
+func (w *watchingJobs) addWaiter(id port.JobID, cancel context.CancelCauseFunc, session conversation.ID) *waitWaiter {
+	wl := &waitWaiter{cancel: cancel, session: session}
 	w.mu.Lock()
 	if w.waiters == nil {
 		w.waiters = map[port.JobID]map[*waitWaiter]struct{}{}
@@ -276,6 +282,39 @@ func (w *watchingJobs) addWaiter(id port.JobID, cancel context.CancelCauseFunc) 
 	set[wl] = struct{}{}
 	w.mu.Unlock()
 	return wl
+}
+
+// detachSessionWaiters INJECT 让位：对指定会话当前仍在阻塞等待的前台任务解除挂接，
+// 唤醒等待方（ErrJobDetached）让 job_wait/job_run 返回带任务 ID 的 running 回执。
+// 只处理有等待方、运行中、未脱附的任务；不杀进程，按会话隔离，一次性无宽限。
+// 等待方已先领走终态时状态不再是 running，这里跳过（不会重复注入/自触发）。
+func (w *watchingJobs) detachSessionWaiters(session conversation.ID) {
+	if w == nil || session == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	bg := context.Background()
+	for id, set := range w.waiters {
+		match := false
+		for wl := range set {
+			if wl.session == session {
+				match = true
+				break
+			}
+		}
+		if !match {
+			continue
+		}
+		j, err := w.JobManager.Status(bg, id)
+		if err != nil || j.Status != port.JobRunning || j.Detached {
+			continue
+		}
+		if err := w.JobManager.Detach(bg, id); err != nil {
+			continue
+		}
+		w.wakeLocked(id)
+	}
 }
 
 // removeWaiter 注销等待方（已被唤醒并清掉整组时静默）。

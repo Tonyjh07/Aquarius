@@ -558,6 +558,25 @@ func (m *model) addInject(text, source string, trigger bool) {
 	})
 }
 
+// addInjectPart 轮内注入分片（INJECT）：与独立注入节点同一张折叠卡，来源取分片，
+// 展开体不写触发状态；正文按纯文本呈现，附件只留可读占位。
+func (m *model) addInjectPart(part conversation.InjectPart) {
+	m.addInjectPartPart(&part)
+}
+
+func (m *model) addInjectPartPart(part *conversation.InjectPart) {
+	if part == nil {
+		return
+	}
+	text := uicommon.PartsText(part.Parts, uicommon.ImageNamed)
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	m.blocks = append(m.blocks, block{
+		kind: blockInject, text: text, source: part.Source, inline: true, part: -1,
+	})
+}
+
 // partsText 节点文本：文本分片直连，其余留占位（§4.2 多模态呈现 MVP）；
 // 出口统一剥控制序列（提交内容是不可信模型输出，§9）。
 // 思考分片不并入正文——回放路径单独渲染为思考块（D42）；

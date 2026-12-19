@@ -31,6 +31,9 @@ type pendingList struct {
 	mu    sync.Mutex
 	seq   int
 	items []port.PendingInput
+	// onSteer steer 项入队或改档为 steer 时回调（锁外调用）：让当前 Turn 阻塞等待中的
+	// 前台任务让位（INJECT）。不持锁调用，避免界面线程与任务管理器互锁。
+	onSteer func()
 	// paused 停止键按过之后为真：本轮收尾不再自动续跑（清单原样保留）。下一次真实用户输入
 	// 到来时清掉——停止是停手，不是「这些都不要了」，也不能一停就接着跑队列里那条。
 	paused bool
@@ -53,8 +56,8 @@ func (p *pendingList) Add(text string, d port.Delivery) (port.PendingInput, erro
 		d = port.DeliveryQueue // 未知档位按排队：宁可晚一轮，不擅自插话
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if len(p.items) >= pendingMaxItems {
+		p.mu.Unlock()
 		return port.PendingInput{}, port.ErrPendingFull
 	}
 	p.seq++
@@ -65,6 +68,12 @@ func (p *pendingList) Add(text string, d port.Delivery) (port.PendingInput, erro
 		AddedAt:  time.Now(),
 	}
 	p.items = append(p.items, it)
+	fire := d == port.DeliverySteer && p.onSteer != nil
+	cb := p.onSteer
+	p.mu.Unlock()
+	if fire {
+		cb()
+	}
 	return it, nil
 }
 
@@ -96,14 +105,23 @@ func (p *pendingList) SetDelivery(id string, d port.Delivery) bool {
 		return false
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	found := false
+	fire := false
 	for i := range p.items {
 		if p.items[i].ID == id {
+			was := p.items[i].Delivery
 			p.items[i].Delivery = d
-			return true
+			found = true
+			fire = d == port.DeliverySteer && was != port.DeliverySteer && p.onSteer != nil
+			break
 		}
 	}
-	return false
+	cb := p.onSteer
+	p.mu.Unlock()
+	if fire {
+		cb()
+	}
+	return found
 }
 
 // Take 取走一条（拉回输入框）：此后不再被取用。

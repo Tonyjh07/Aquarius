@@ -29,85 +29,7 @@ func (m *model) replay(msg conversation.Message) {
 			})
 		}
 	case conversation.RoleAssistant:
-		start := len(m.blocks)
-		var seg strings.Builder
-		var segImgs []imgRef
-		// D107④：段序盖章——segStart = 本段首个 PartText 在 Content 中的序号（0 起），
-		// 编辑回传 --part 用；flushSeg 产出块即盖。
-		textOrd, segStart := -1, -1
-		flushSeg := func() {
-			s := sanitizeControl(seg.String())
-			if strings.TrimSpace(s) != "" || len(segImgs) > 0 {
-				// 段先不带 ID：末段统一盖。**不用 addMsg**——addMsg 按空文本丢弃，
-				// 纯图段（有图无字）会整段消失（D207）。
-				m.blocks = append(m.blocks, block{kind: blockAssistant, text: s, part: segStart, imgs: segImgs})
-			}
-			seg.Reset()
-			segImgs = nil
-			segStart = -1
-		}
-		for _, p := range msg.Content {
-			switch p.Kind {
-			case conversation.PartThinking:
-				flushSeg()
-				if strings.TrimSpace(p.Text) != "" {
-					m.addMsg(blockThinking, p.Text, msg.ID) // 回放无耗时 → ms 置 -1；D100② 直盖节点 ID
-				}
-			case conversation.PartTool:
-				flushSeg()
-				if p.Tool == nil {
-					continue
-				}
-				m.addToolCall(tool.Call{ID: tool.CallID(p.Tool.CallID), Name: p.Tool.Name, Args: p.Tool.Args})
-				if p.Tool.Result != nil {
-					m.attachToolResult(*p.Tool.Result) // D67：按 CallID 并入调用 chip
-				}
-			default:
-				if p.Kind == conversation.PartText {
-					textOrd++
-					if segStart == -1 {
-						segStart = textOrd
-					}
-				}
-				if p.Kind == conversation.PartImage {
-					if r, ok := imageRefOf(p); ok {
-						segImgs = append(segImgs, r)
-						continue
-					}
-				}
-				appendPartText(&seg, p)
-			}
-		}
-		flushSeg()
-		// 非 done 终态：标记行并入最后一个正文气泡（与实时 commit 同规则）；
-		// 无正文段（空内容的取消/错误）单独给标记块。
-		// 空 Outcome 不打标记（D107 补：旧版 Revise 产的修订节点零值——标记会渲染成 `[]`）。
-		if msg.Outcome != "" && msg.Outcome != conversation.OutcomeDone {
-			marked := false
-			for i := len(m.blocks) - 1; i >= start; i-- {
-				if m.blocks[i].kind == blockAssistant {
-					m.blocks[i].text = fmt.Sprintf("[%s]\n%s", msg.Outcome, m.blocks[i].text)
-					marked = true
-					break
-				}
-			}
-			if !marked {
-				m.addMsg(blockAssistant, fmt.Sprintf("[%s]", msg.Outcome), "")
-			}
-		}
-		// 最后一个正文气泡盖节点 ID（D81 分叉条每 Turn 一个挂点）；
-		// 无正文段（纯工具/思考轮）走 D89 锚点回填。
-		stamped := false
-		for i := len(m.blocks) - 1; i >= start; i-- {
-			if m.blocks[i].kind == blockAssistant {
-				m.blocks[i].id = msg.ID
-				stamped = true
-				break
-			}
-		}
-		if !stamped {
-			m.stampAssistantAnchor(msg, start) // D89：纯工具/思考轮锚点（见函数注释）
-		}
+		m.replayAssistant(msg)
 	case conversation.RoleSystem:
 		if strings.TrimSpace(text) != "" {
 			m.add(blockSystem, text)
@@ -115,6 +37,93 @@ func (m *model) replay(msg conversation.Message) {
 	case conversation.RoleInject:
 		m.addInject(text, msg.Source, msg.Trigger) // D166：暗色卡片，不参与 user 盖章/分叉
 	default: // root 等不该出现在回放区间
+	}
+}
+
+// replayAssistant 回放 assistant 节点：按分片序切正文段、思考块、工具 chip 与
+// 轮内注入只读块（INJECT），并在末尾盖节点 ID 或补锚点。
+func (m *model) replayAssistant(msg conversation.Message) {
+	start := len(m.blocks)
+	var seg strings.Builder
+	var segImgs []imgRef
+	// D107④：段序盖章——segStart = 本段首个 PartText 在 Content 中的序号（0 起），
+	// 编辑回传 --part 用；flushSeg 产出块即盖。
+	textOrd, segStart := -1, -1
+	flushSeg := func() {
+		s := sanitizeControl(seg.String())
+		if strings.TrimSpace(s) != "" || len(segImgs) > 0 {
+			// 段先不带 ID：末段统一盖。**不用 addMsg**——addMsg 按空文本丢弃，
+			// 纯图段（有图无字）会整段消失（D207）。
+			m.blocks = append(m.blocks, block{kind: blockAssistant, text: s, part: segStart, imgs: segImgs})
+		}
+		seg.Reset()
+		segImgs = nil
+		segStart = -1
+	}
+	for _, p := range msg.Content {
+		switch p.Kind {
+		case conversation.PartThinking:
+			flushSeg()
+			if strings.TrimSpace(p.Text) != "" {
+				m.addMsg(blockThinking, p.Text, msg.ID) // 回放无耗时 → ms 置 -1；D100② 直盖节点 ID
+			}
+		case conversation.PartInject:
+			flushSeg()
+			m.addInjectPartPart(p.Inject)
+		case conversation.PartTool:
+			flushSeg()
+			if p.Tool == nil {
+				continue
+			}
+			m.addToolCall(tool.Call{ID: tool.CallID(p.Tool.CallID), Name: p.Tool.Name, Args: p.Tool.Args})
+			if p.Tool.Result != nil {
+				m.attachToolResult(*p.Tool.Result) // D67：按 CallID 并入调用 chip
+			}
+		default:
+			if p.Kind == conversation.PartText {
+				textOrd++
+				if segStart == -1 {
+					segStart = textOrd
+				}
+			}
+			if p.Kind == conversation.PartImage {
+				if r, ok := imageRefOf(p); ok {
+					segImgs = append(segImgs, r)
+					continue
+				}
+			}
+			appendPartText(&seg, p)
+		}
+	}
+	flushSeg()
+	// 非 done 终态：标记行并入最后一个正文气泡（与实时 commit 同规则）；
+	// 无正文段（空内容的取消/错误）单独给标记块。
+	// 空 Outcome 不打标记（D107 补：旧版 Revise 产的修订节点零值——标记会渲染成 `[]`）。
+	if msg.Outcome != "" && msg.Outcome != conversation.OutcomeDone {
+		marked := false
+		for i := len(m.blocks) - 1; i >= start; i-- {
+			if m.blocks[i].kind == blockAssistant {
+				m.blocks[i].text = fmt.Sprintf("[%s]\n%s", msg.Outcome, m.blocks[i].text)
+				marked = true
+				break
+			}
+		}
+		if !marked {
+			m.addMsg(blockAssistant, fmt.Sprintf("[%s]", msg.Outcome), "")
+		}
+	}
+	// 最后一个正文气泡盖节点 ID（D81 分叉条每 Turn 一个挂点）；
+	// 无正文段（纯工具/思考轮）走 D89 锚点回填。
+	stamped := false
+	for i := len(m.blocks) - 1; i >= start; i-- {
+		if m.blocks[i].kind == blockAssistant {
+			m.blocks[i].id = msg.ID
+			stamped = true
+			break
+		}
+	}
+	if !stamped {
+		m.stampAssistantAnchor(msg, start) // D89：纯工具/思考轮锚点（见函数注释）
 	}
 }
 

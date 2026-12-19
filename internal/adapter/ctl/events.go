@@ -94,6 +94,10 @@ func (l *EventLog) Record(ev port.Event) {
 			text = e.Result.Err
 		}
 		l.Append("tool_result", session, "", "", status, text)
+	case port.InjectPartEvent:
+		l.Append("inject_part", session, string(conversation.RoleAssistant), "", "", injectPartText(e.Part))
+	case *port.InjectPartEvent:
+		l.Append("inject_part", session, string(conversation.RoleAssistant), "", "", injectPartText(e.Part))
 	case port.NoticeEvent:
 		l.Append("notice", session, "", "", "", e.Text)
 	case *port.NoticeEvent:
@@ -171,6 +175,27 @@ func (l *EventLog) Since(ctx context.Context, since uint64, wait time.Duration) 
 		case <-ch:
 		}
 	}
+}
+
+// injectPartText 轮内注入分片的控制台预览：来源 + 可读载荷文本。
+func injectPartText(p conversation.InjectPart) string {
+	var parts []string
+	for _, inner := range p.Parts {
+		switch inner.Kind {
+		case conversation.PartText, conversation.PartDoc:
+			if s := strings.TrimSpace(inner.Text); s != "" {
+				parts = append(parts, s)
+			}
+		case conversation.PartAudio:
+			if s := strings.TrimSpace(inner.Transcript); s != "" {
+				parts = append(parts, s)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return p.Source
+	}
+	return p.Source + ": " + strings.Join(parts, "\n")
 }
 
 // messageText 把消息的文本分片拼成一段供控制台预览的正文。

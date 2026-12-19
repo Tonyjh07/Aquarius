@@ -21,8 +21,9 @@ const (
 	TrustHost
 )
 
-// Injection 一条待注入会话的上下文（D150）：来源 + 内容分片 + 触发规则。
-// 值语义；调用方经 Injector 交给内核，内核负责实现为 `Role=inject` 节点。
+// Injection 一条待注入会话的上下文（D150/INJECT）：来源 + 内容分片 + 投递档位 + 触发规则。
+// 值语义；调用方经 Injector 交给内核：Turn 活跃时在请求边界取走的是 steer 项（写进当前
+// assistant 节点的 PartInject），其余写成 `Role=inject` 节点。
 type Injection struct {
 	// Source 注入来源（D150）：`job:<id>` / `tool:<name>` / `plugin:<name>` / `poller:<id>` / `user`。
 	// 只作展示与审计（不进模型上下文）；未知前缀按普通来源处理，不设白名单。
@@ -33,8 +34,11 @@ type Injection struct {
 	// Parts 注入内容分片——与 user 同规则（text/image/audio/doc；thinking/tool 一律拒），
 	// 由内核在入队前校验：坏包当场报给调用方，不让坏包无声落进树。
 	Parts []conversation.Part
-	// Trigger 是否随附起一轮响应：nil = 由内核按来源取默认（任务/观察/手动注入默认起，
-	// 工具/插件注入默认不起）；非 nil = 调用方显式覆盖。
+	// Delivery 投递档位（INJECT）：steer 在 Turn 活跃时于下一次模型请求边界插入并续跑
+	// 同一轮；queue（缺省，按来源默认）留到轮末落节点。零值/未知值按来源默认表解析。
+	Delivery Delivery
+	// Trigger 落成独立注入节点后是否起一轮响应：nil = 由内核按来源取默认（任务/观察/手动
+	// 注入默认起，工具/插件注入默认不起）；非 nil = 调用方显式覆盖。轮内 steer 不读它。
 	Trigger *bool
 	// Session 目标会话（D167/D261，仅任务收尾/观察器等跨轮生产者使用）：空 = 实现时取当前会话；
 	// 非空而实现时当前会话已不是该目标 → 落到**那个会话自己的树**上（异地送达：load → 追加 →

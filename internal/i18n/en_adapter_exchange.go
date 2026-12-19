@@ -23,6 +23,7 @@ var enAdapterExchangeTexts = map[string]string{
 	"exchange.io.drop.attach_no_bytes":  "Attachments (carried without bytes)",
 	"exchange.io.drop.attach":           "Attachments",
 	"exchange.io.drop.thinking":         "Reasoning",
+	"exchange.io.drop.inject":           "In-run injection parts",
 	"exchange.io.drop.tool":             "Tool calls",
 	"exchange.io.drop.unknown_part":     "Unrecognised parts",
 	"exchange.io.drop.unknown_content":  "Unrecognised content",

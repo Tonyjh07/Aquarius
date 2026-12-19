@@ -88,6 +88,14 @@ func (c *Client) Call(ctx context.Context, cmd string, args Args) (json.RawMessa
 	}
 	line, err := bufio.NewReaderSize(conn, 256<<10).ReadBytes('\n')
 	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		// conn 的 deadline 与 ctx 的 deadline 是两个定时器：可能 conn 先醒一步，
+		// 此时 ctx.Err() 尚未置位；按截止时刻判定，避免把正常到期误报成 IO 错。
+		if dl, ok := ctx.Deadline(); ok && !time.Now().Before(dl) {
+			return nil, context.DeadlineExceeded
+		}
 		return nil, fmt.Errorf("%s: %w", i18n.T("cmd.ctl.err.io"), err)
 	}
 	var resp rawResponse

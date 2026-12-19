@@ -34,6 +34,7 @@ const (
 	TypeToolResult  = "tool_result"
 	TypeCommitted   = "committed"
 	TypeHistory     = "history"
+	TypeInjectPart  = "inject_part"
 	TypeClear       = "clear"
 	TypeError       = "error"
 	TypeNotice      = "notice"
@@ -86,11 +87,26 @@ type ToolResult struct {
 
 // Part 渲染用的分片子集：只给文本与工具摘要，附件带引用不搬字节。
 type Part struct {
-	Kind       string    `json:"kind"`
-	Text       string    `json:"text,omitempty"`
-	Transcript string    `json:"transcript,omitempty"`
-	Ref        string    `json:"ref,omitempty"`
-	Tool       *ToolPart `json:"tool,omitempty"`
+	Kind       string      `json:"kind"`
+	Text       string      `json:"text,omitempty"`
+	Transcript string      `json:"transcript,omitempty"`
+	Ref        string      `json:"ref,omitempty"`
+	Tool       *ToolPart   `json:"tool,omitempty"`
+	Inject     *InjectPart `json:"inject,omitempty"`
+}
+
+// InjectPart 轮内注入分片（INJECT）：来源、信任域与可读载荷分片。
+type InjectPart struct {
+	Source string `json:"source"`
+	Trust  string `json:"trust,omitempty"`
+	Parts  []Part `json:"parts,omitempty"`
+}
+
+// Inject 实时注入分片事件（inject_part）：进入当前 assistant 缓冲时先下发，
+// 最终仍以 committed/history 节点里的同一分片为准。
+type Inject struct {
+	MessageID string `json:"message_id"`
+	InjectPart
 }
 
 // ToolPart 工具分片的摘要（渲染用：名字、是否成功、回填文本）。
@@ -204,6 +220,16 @@ func FromEvent(seq int64, ev port.Event) (env Envelope, ok bool, err error) {
 	case *port.ToolResultEvent:
 		out, omitted := ClipOutput(e.Result.Output)
 		return build(TypeToolResult, ToolResult{CallID: string(e.Result.CallID), OK: e.Result.OK, Output: out, Omitted: omitted, Err: e.Result.Err})
+	case port.InjectPartEvent:
+		return build(TypeInjectPart, Inject{
+			MessageID:  string(e.MessageID),
+			InjectPart: InjectPart{Source: e.Part.Source, Trust: string(e.Part.Trust), Parts: projectParts(e.Part.Parts)},
+		})
+	case *port.InjectPartEvent:
+		return build(TypeInjectPart, Inject{
+			MessageID:  string(e.MessageID),
+			InjectPart: InjectPart{Source: e.Part.Source, Trust: string(e.Part.Trust), Parts: projectParts(e.Part.Parts)},
+		})
 	case port.CommittedEvent:
 		return build(TypeCommitted, ProjectMessage(e.Message))
 	case *port.CommittedEvent:
@@ -244,8 +270,14 @@ func FromEvent(seq int64, ev port.Event) (env Envelope, ok bool, err error) {
 // 快照与增量都不该背着它跑。工具输出同理，只留头尾（ClipOutput）。
 func ProjectMessage(m conversation.Message) Message {
 	out := Message{ID: string(m.ID), Role: string(m.Role), Outcome: string(m.Outcome)}
-	out.Parts = make([]Part, 0, len(m.Content))
-	for _, p := range m.Content {
+	out.Parts = projectParts(m.Content)
+	return out
+}
+
+// projectParts 领域分片列表 → 线上渲染分片（节点正文与注入载荷共用一套规则）。
+func projectParts(parts []conversation.Part) []Part {
+	out := make([]Part, 0, len(parts))
+	for _, p := range parts {
 		wp := Part{Kind: string(p.Kind), Text: p.Text, Transcript: p.Transcript}
 		if p.Ref != nil {
 			wp.Ref = "ref:" + p.Ref.Hash
@@ -258,7 +290,13 @@ func ProjectMessage(m conversation.Message) Message {
 				wp.Tool.Err = r.Err
 			}
 		}
-		out.Parts = append(out.Parts, wp)
+		if p.Inject != nil {
+			wp.Inject = &InjectPart{
+				Source: p.Inject.Source, Trust: string(p.Inject.Trust),
+				Parts: projectParts(p.Inject.Parts),
+			}
+		}
+		out = append(out, wp)
 	}
 	return out
 }

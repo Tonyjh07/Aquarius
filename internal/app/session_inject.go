@@ -16,13 +16,14 @@ import (
 // 排空在会话 goroutine；队列满时 Inject 立即报错——**绝不阻塞**调用方（§10 并发规则）。
 const injectQueueCap = 64
 
-// pendingInjection 队列里的一条待实现注入（触发规则已解析好，排空时只看这一个布尔）。
+// pendingInjection 队列里的一条待实现注入（触发规则与投递档位已解析好，排空/取用时只看结果）。
 type pendingInjection struct {
-	source  string
-	trust   conversation.InjectTrust
-	parts   []conversation.Part
-	trigger bool
-	session conversation.ID // 目标会话（D261）：空 = 实现时取当前会话；非当前则异地实现
+	source   string
+	trust    conversation.InjectTrust
+	parts    []conversation.Part
+	delivery port.Delivery
+	trigger  bool
+	session  conversation.ID // 目标会话（D261）：空 = 实现时取当前会话；非当前则异地实现
 	// done 送达回执（D264）：非 nil 时，排空把这条写成节点并写入磁盘（或确认丢弃）后写入结果。
 	// 投递方靠该回执区分「已入队」与「已实现」——报告要不要从台账上销账，只能按后者判。
 	done chan error
@@ -39,12 +40,13 @@ func (s *Session) Inject(_ context.Context, in port.Injection) error {
 	if err != nil {
 		return err
 	}
-	select {
-	case s.injectCh <- item:
-		return nil
-	default:
+	if !s.injectQ.push(item) {
 		return errInjectQueueFull()
 	}
+	if item.delivery == port.DeliverySteer {
+		s.yieldSteerWaiters()
+	}
+	return nil
 }
 
 // errInjectQueueFull 队列满（D150）：不阻塞调用方，由调用方自行退避重试。
@@ -64,10 +66,11 @@ func (s *Session) InjectAndWait(ctx context.Context, in port.Injection) error {
 	}
 	done := make(chan error, 1)
 	item.done = done
-	select {
-	case s.injectCh <- item:
-	default:
+	if !s.injectQ.push(item) {
 		return errInjectQueueFull()
+	}
+	if item.delivery == port.DeliverySteer {
+		s.yieldSteerWaiters()
 	}
 	// 排空由会话 goroutine 驱动（输入 / 轮末 / 空闲唤醒），这里得自己敲一下，否则
 	// 用户一直不输入就永远等不到。
@@ -91,12 +94,27 @@ func (s *Session) pending(in port.Injection) (pendingInjection, error) {
 		return pendingInjection{}, wrapSession("inject.invalid", err)
 	}
 	return pendingInjection{
-		source:  strings.TrimSpace(in.Source),
-		trust:   injectTrust(in.Trust),
-		parts:   in.Parts,
-		trigger: resolveInjectTrigger(in.Source, in.Trigger),
-		session: in.Session,
+		source:   strings.TrimSpace(in.Source),
+		trust:    injectTrust(in.Trust),
+		parts:    in.Parts,
+		delivery: resolveInjectDelivery(in.Source, in.Delivery),
+		trigger:  resolveInjectTrigger(in.Source, in.Trigger),
+		session:  in.Session,
 	}, nil
+}
+
+// resolveInjectDelivery 投递档位默认表（INJECT）：显式档位优先；未给定时任务完成报告与
+// 转交完成报告走 steer（下一次模型请求边界插入、续跑同一轮），其余缺省 queue（轮末落节点）。
+func resolveInjectDelivery(source string, override port.Delivery) port.Delivery {
+	if override.Valid() {
+		return override
+	}
+	switch {
+	case strings.HasPrefix(source, "job:"), strings.HasPrefix(source, "delegate:"):
+		return port.DeliverySteer
+	default:
+		return port.DeliveryQueue
+	}
 }
 
 // injectTrust 端口信任级 → 领域信任级（D170）。两处各自定义是为了守住依赖方向
@@ -178,48 +196,12 @@ func (s *Session) drainInjections(ctx context.Context, at drainPoint) (landed []
 	var receipts []chan error
 	defer func() {
 		for _, ch := range receipts {
-			ch <- err
-			close(ch)
+			confirmInjectDone(ch, err)
 		}
 	}()
 	for {
-		select {
-		case item := <-s.injectCh:
-			// 目标会话不是当前会话（D261）：落到目标会话自己的树上，不等用户切回去。
-			// 转交与后台任务都注定跨切换，报告按归属实现而不是按焦点实现。
-			if item.session != "" && item.session != s.cur.ID {
-				if err := s.landElsewhere(ctx, item); err != nil {
-					return landed, wantTurn, err
-				}
-				if item.done != nil {
-					receipts = append(receipts, item.done)
-				}
-				continue
-			}
-			trigger := item.trigger && plan.driven
-			node, err := s.landInjection(item, trigger)
-			if err != nil {
-				return landed, false, err
-			}
-			landed = append(landed, node)
-			if item.done != nil {
-				receipts = append(receipts, item.done)
-			}
-			if trigger {
-				wantTurn = true
-			}
-			// 轮末实现的触发型注入欠一轮（D189）：报告是在本轮内到的，不能打断本轮；
-			// 但「任务完成即汇报」这条规则要求接着跑，交给下一次空闲唤醒（见 Handle）。
-			// 入口点①不记账：用户马上就发话，那一轮自然带上这条注入。
-			if item.trigger && !plan.driven && at == drainAfterTurn {
-				s.owedTurn = true
-			}
-			if plan.announce && s.ui != nil {
-				if err := s.ui.Emit(ctx, port.HistoryEvent{Message: node}); err != nil {
-					return landed, wantTurn, fmt.Errorf("%s: %w", i18n.T("inject.announce"), err)
-				}
-			}
-		default:
+		item, ok := s.injectQ.popFront()
+		if !ok {
 			if len(landed) > 0 {
 				if err := s.persist(ctx); err != nil {
 					return landed, wantTurn, err
@@ -227,7 +209,53 @@ func (s *Session) drainInjections(ctx context.Context, at drainPoint) (landed []
 			}
 			return landed, wantTurn, nil
 		}
+		// 目标会话不是当前会话（D261）：落到目标会话自己的树上，不等用户切回去。
+		// 转交与后台任务都注定跨切换，报告按归属实现而不是按焦点实现。
+		if item.session != "" && item.session != s.cur.ID {
+			if item.done != nil {
+				receipts = append(receipts, item.done)
+			}
+			if err := s.landElsewhere(ctx, item); err != nil {
+				return landed, wantTurn, err
+			}
+			continue
+		}
+		trigger := item.trigger && plan.driven
+		if item.done != nil {
+			receipts = append(receipts, item.done)
+		}
+		node, err := s.landInjection(item, trigger)
+		if err != nil {
+			return landed, false, err
+		}
+		landed = append(landed, node)
+		if trigger {
+			wantTurn = true
+		}
+		// 轮末实现的触发型注入欠一轮（D189）：报告是在本轮内到的，不能打断本轮；
+		// 但「任务完成即汇报」这条规则要求接着跑，交给下一次空闲唤醒（见 Handle）。
+		// 入口点①不记账：用户马上就发话，那一轮自然带上这条注入。
+		if item.trigger && !plan.driven && at == drainAfterTurn {
+			s.owedTurn = true
+		}
+		if plan.announce && s.ui != nil {
+			if err := s.ui.Emit(ctx, port.HistoryEvent{Message: node}); err != nil {
+				return landed, wantTurn, fmt.Errorf("%s: %w", i18n.T("inject.announce"), err)
+			}
+		}
 	}
+}
+
+// confirmInjectDone 写回一条送达回执并关闭（不发双份；接收方已放弃等待时也不阻塞）。
+func confirmInjectDone(ch chan error, err error) {
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- err:
+	default:
+	}
+	close(ch)
 }
 
 // landInjection 把一条注入写成不可变节点（D150）：父 = 当前 Head，Head 随之前移。

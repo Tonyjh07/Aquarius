@@ -232,6 +232,14 @@ func nodeParts(m conversation.Message) []port.PartView {
 				Tool: p.Server.Tool, Kind: p.Server.Kind,
 				URL: p.Server.URL, Title: p.Server.Title, Raw: string(p.Server.Raw),
 			}
+		case conversation.PartInject:
+			if p.Inject == nil {
+				continue
+			}
+			v.Inject = &port.InjectPartView{
+				Source: p.Inject.Source, Trust: p.Inject.Trust,
+				Text: injectViewText(p.Inject.Parts),
+			}
 		default:
 			v.Text = p.Text
 			if p.Kind == conversation.PartAudio && p.Transcript != "" {
@@ -252,6 +260,33 @@ func nodeParts(m conversation.Message) []port.PartView {
 		out = append(out, v)
 	}
 	return out
+}
+
+// injectViewText 注入分片载荷的可读文本（分片页签与只读块用）：文本/文档/转写原样
+// 拼接，图片和无文本音频给占位名，分隔用空行。
+func injectViewText(parts []conversation.Part) string {
+	var out []string
+	for _, p := range parts {
+		switch p.Kind {
+		case conversation.PartText, conversation.PartDoc:
+			if s := strings.TrimSpace(p.Text); s != "" {
+				out = append(out, s)
+			}
+		case conversation.PartAudio:
+			if s := strings.TrimSpace(p.Transcript); s != "" {
+				out = append(out, s)
+			} else {
+				out = append(out, i18n.T("attach.transcript"))
+			}
+		case conversation.PartImage:
+			name := i18n.T("tree.attachment.unnamed")
+			if p.Ref != nil && p.Ref.Name != "" {
+				name = p.Ref.Name
+			}
+			out = append(out, i18n.Tf("attach.image_named", "name", name))
+		}
+	}
+	return strings.Join(out, "\n\n")
 }
 
 // nodeAttachments 节点附件分片清单（D188）：序号即 `/edit --drop N` 的 N——与 editParts

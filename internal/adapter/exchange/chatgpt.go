@@ -152,6 +152,8 @@ func toChatMessage(m conversation.Message, counts map[string]int) chatMsg {
 			counts[i18n.T("exchange.io.drop.attach_no_bytes")]++
 		case conversation.PartThinking:
 			counts[i18n.T("exchange.io.drop.thinking")]++
+		case conversation.PartInject:
+			counts[i18n.T("exchange.io.drop.inject")]++
 		case conversation.PartTool:
 			counts[i18n.T("exchange.io.drop.tool")]++
 		default:

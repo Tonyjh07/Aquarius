@@ -115,6 +115,17 @@ type PartView struct {
 	Att *AttachmentPartView
 	// Server 非 nil 当且仅当 Kind == conversation.PartServer（D310）。
 	Server *ServerPartView
+	// Inject 非 nil 当且仅当 Kind == conversation.PartInject（INJECT）：轮内注入
+	// 分片的只读投影，Source/Trust 给来源，Text 为可直接展示的载荷文本。
+	Inject *InjectPartView
+}
+
+// InjectPartView 轮内注入分片的展示投影：只带来源与可读正文（含附件占位），
+// 不暴露内外层结构，也不提供编辑入口。
+type InjectPartView struct {
+	Source string
+	Trust  conversation.InjectTrust
+	Text   string
 }
 
 // ToolPartView 工具分片的展示投影（D95：调用与结果同片）。Result 为空且 Done=false

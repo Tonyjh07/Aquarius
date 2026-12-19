@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-18 @ e1236cf -->
+<!-- docs-sync: 2026-12-19 @ 45b230b -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -423,6 +423,7 @@
 | [D397](#d397) | 输入草稿（DRAFT）：输入框里还没发出去的那半句话按会话落一份小文件（`<profile>/drafts/<会话 id>.txt`），**不进会话树**（草稿没有角色与父节点，进树等于让「半条消息」成为合法状态）。打字不写盘、停手 600ms 才落一版（原子替换）、退出前强制一次；发送成功即删，删光也删；切会话时框里的字跟着旧会话走（先落旧盘再取新盘），不两边各留；编辑/确认/提问态里的文字不算草稿，进这些态之前先把那半句落盘。归属取自 `Facts().ConvID` 的已发布快照，界面不另记「当前是谁」；启动清掉 30 天没写过与超过 200 份之外最旧的 | 生效（1.5 开发中） |
 | [D401](#d401) | 模型面不披露权限档（MODSURF）：档位只决定要不要弹确认，不是能力边界；工具声明、环境/宿主行与工作档位说明不写档位名和确认策略，只披露「无人值守」这一会话态事实（尾部 system 排在所有缓存前缀之后，`context.disabled` 加 `unattended` 可关，设置窗「对话」页同开关，`/context` 记 `unattended` 段、关掉只进已关闭列表）。人工拒绝与自动拒绝分开（`ConfirmAnswer.AutoDeny`，策略拒回 `refused <tool>`，人工点拒仍 `user denied <tool>`）；相关运行时文案迁入 `internal/modeltext` 并纳入 `modelsurface` 门禁。默认人格改两段式：身份/语言/简洁 + 用户设定角色就照办，第二段以「当用户给出任务时」限域工具、推进到底、先诊断再试替代、区分已核实与未核实；不新增 `@agent` 模块 | 生效（1.7 开发中） |
 | [D402](#d402) | 新增最严权限档 `always-ask`（READALL）：读、写、工具逐次确认，读也不免；忽略例外表、确认框不提供「以后都允许」；`Risk=Inert`（`think`/`sleep`/`ask_user`）全档免确认；决策模型在 always-ask 下短路直交人工；与无人值守叠加时弹窗二次确认（命令面 `confirm`、GUI 组合风险卡、启动配置记告警）；模型面沙箱句改为「用户没有指定目录时把产物放这里」，不披露批准与权限档 | 生效（1.7 开发中） |
+| [D403](#d403) | 注入统一（INJECT）：Turn 活跃时在模型请求边界取走的注入写成当前 `assistant` 节点里的 `PartInject` 分片，其余仍落独立 `RoleInject` 节点；每条注入增加投递档位 `Delivery`（`steer` / `queue`），`Trigger` 只决定落节点后是否起轮；`steer` 入队即让本会话阻塞等待的前台任务转后台（不杀进程）；回执随含注入的段落盘才确认，取消或无模型产出时退回队列；投影、界面只读块、编辑/分叉与导出按统一口径处理 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6122,3 +6123,48 @@
   `internal/i18n/*`、`internal/modeltext/modules.go`、`docs/model-surface/annotations.zh.yaml`、
   `docs/model-surface/texts.md`。规格见 [contracts.md](contracts.md) §9，
   配置见 [configuration.md](configuration.md) 的 `permissions`。
+
+<a id="d403"></a>
+### D403 · 注入统一（INJECT）：轮内注入写进 assistant 节点分片，投递档位与触发解耦
+
+- **背景**：注入原来只在 `Handle` 入口、Turn 提交后与空闲唤醒三处排空。Turn 内产生的注入
+  （后台任务完成、模型在 `job_wait` 阻塞期间到达的报告）要等本轮结束才落树，模型先交总结、
+  下一轮才看到；`RoleInject` 节点还会随注入次数拉长树链。用户引导已有 `steer` 与切段续跑，
+  注入可以复用同一条「下一次请求前」通道，但落点要按取用位置区分。
+- **决策**：
+  1. **两种落点**：Turn 活跃时在模型请求边界取走的注入写进当前 `assistant` 节点的
+     `PartInject` 分片；空闲、轮末剩余、目标非当前会话的注入仍落独立 `RoleInject` 节点。
+     一次投递对应一个分片与一个回执，不合并。
+  2. **领域结构**：新增 `PartKind="inject"`，`InjectPart` 带 `Source`、`Trust` 与内层 `Parts`
+     （只收 text/image/audio/doc，禁 thinking/tool/server/inject）。只允许出现在
+     `RoleAssistant.Content`，可在开头、有多枚、按到达序穿插；节点至少有一个非注入产出。
+     `Message.Source/Trust/Trigger` 仍只属于独立 `RoleInject` 节点；旧文件免迁移。
+  3. **投递与触发分开**：`Injection.Delivery` 取 `steer` / `queue`，显式优先；未声明时
+     `job:` / `delegate:` 默认 `steer`，其余默认 `queue`。`Trigger` 只管落成独立节点后是否
+     起轮。`/inject` 缺省 `queue`，`--steer` 显式改档；`queue` 项不挡 `steer`，按档筛选且类内
+     保持到达序。
+  4. **请求边界取用**：工具批后或用户引导续跑后的下一次请求前，取当前会话全部待发 `steer`；
+     收场前先让用户引导切段，再以待发 `steer` 续同一 Turn（不记 `owedTurn`、不起新 Turn）。
+     本轮未发请求、段内无模型产出或写盘失败时，注入退回队列且不确认回执。
+  5. **等待让位**：任何 `steer` 入队（用户消息、改档、注入）都让该会话里仍在阻塞等待的前台
+     任务 `Detach`，等待方拿 running 回执并翻到下一请求；不杀进程，终态/未知/已脱附跳过，
+     按会话隔离。ESC 取消仍杀仍附着的前台任务。
+  6. **投影与界面**：`PartInject` 在装配时先 flush 已积攒的 assistant/tool 消息，再按与
+     `RoleInject` 相同的信任与围栏规则投影；实时展示走非持久化事件，历史回放、转写与导出
+     按分片序渲染只读块。编辑保留注入分片且不可改，分叉带走，从父节点重跑不带旧 Turn 注入。
+     线性导出格式丢弃注入分片并记丢项回执，原生 aqx 保留。
+  7. **回执随段落盘**：含注入的段提交且写盘成功后才确认 `done`；取消时已提交段保留，只有注入
+     没有模型产出的段不提交空节点，注入退回队列。任务台账销账仍按「写入磁盘」。
+- **否决**：
+  1. **轮内注入仍落独立 `RoleInject` 节点**：要等轮末或中断当前轮，任务报告到不了请求边界，
+     树链也继续拉长。
+  2. **复用 `Trigger` 当插队开关**：触发回答的是「落节点后起不起轮」，插队回答的是「放在哪个
+     请求里」，混在一起会让 `--no-trigger` 与 `steer` 语义互相矛盾。
+  3. **`steer` 入队时杀掉等待中的前台任务**：任务可能已跑了很久，用户要的是马上说话，不是
+     丢掉后台工作；转后台即可让模型拿到 running 回执。
+  4. **多条注入合并成一片**：回执与送达无法一一对应，等待让位与取消退回也失去逐条粒度。
+- **落点**：`internal/domain/conversation/{message,validate}.go`、`internal/port/{inject,ui,tree}.go`、
+  `internal/app/{inject_queue,session_inject,session_inject_turn,session_cmd_inject,agent,runsettle,turnbuffer,prompt,watching_jobs,pending,tree}.go`、
+  `internal/adapter/{uicommon,uitui,uigui,repl,ctl,exchange,httplink}`、`internal/wire`、`internal/i18n`。
+  规格见 [contracts.md](contracts.md) §4.1、§7.1.1、§7.1.2；磁盘形状见
+  [storage.md](storage.md)；用户命令见 [usage.md](usage.md)。

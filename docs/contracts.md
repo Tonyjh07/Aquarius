@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-18 @ 79058cd -->
+<!-- docs-sync: 2026-12-19 @ 45b230b -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -38,8 +38,8 @@
 就等于把「只有方法能改」作废（任何一处直接写表都能绕过不变量检查）。对象对外只露三个标量：
 会话 ID、标题、当前游标 `Head`。
 
-**词汇**（取值就是协议字符串，写入磁盘与外层映射都按这个字符串）：分片 `text|image|audio|doc|thinking|tool`
-（thinking/tool 仅 assistant 可携带）；角色 `root|user|assistant|system|inject`；修订模式
+**词汇**（取值就是协议字符串，写入磁盘与外层映射都按这个字符串）：分片 `text|image|audio|doc|thinking|tool|inject`
+（thinking/tool 仅 assistant 可携带；`inject` 是 assistant 内的轮内注入分片，见 §7.1.1 D403）；角色 `root|user|assistant|system|inject`；修订模式
 `Fresh|Carry|Clone`；路牌种类 `transfer|reparent`。
 
 **方法面**：签名与字段级注释看代码——`go doc ./internal/domain/conversation` 与包内注释同源，
@@ -114,9 +114,11 @@
   `Snapshot`/`Restore` 与磁盘上的 wire 走，旧文件缺键 = 空。两者都不在树里，水位、压缩、
   分支与导出树都不受影响；删掉角色卡也不改写已有会话。**`Tail` 存的是宏替换后的终稿**
   （§7.7）——`Tail` 在导入时就展开好，之后改 `prompts.user_name` 也不会改写已写入磁盘的会话。
-- **注入节点（D150）**：内核里是**独立角色 `inject`**，与 system 分开——system 是「水位语义」
-  （人格快照与压缩摘要会切断上文），注入节点**只追加上下文、不动水位**。内容只有正文分片
-  （text/image/audio/doc，与 user 同规则；thinking/tool 一律拒）。装配投影由适配层决定
+- **注入节点（D150 / D403）**：轮外的注入落**独立角色 `inject`**；Turn 活跃时在模型请求边界
+  取走的注入写进当前 `assistant` 节点的 `PartInject` 分片（§7.1.1）。`inject` 与 system 分开——
+  system 是「水位语义」（人格快照与压缩摘要会切断上文），注入**只追加上下文、不动水位**。独立节点
+  的内容只有正文分片（text/image/audio/doc，与 user 同规则；thinking/tool 一律拒；`PartInject`
+  的内层分片同一规则且禁用嵌套）。装配投影由适配层决定
   （§7.1）：默认为 **user 角色 + 数据围栏**，显式声明 `Trust=host` 的（用户动作、任务汇报）
   投影为 system（用户动作仍取 user 角色）且不套围栏。`Message.Source` 记录来源
   （`job:<id>` / `tool:<name>` / `plugin:<name>` / `poller:<id>` / `user`），只作展示与审计，
@@ -2078,11 +2080,53 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 模型想在本轮拿到结果就调 `job_wait`；**没有终态**的外部状态（CI 变绿、日志出现某行、
 文件出现）用**观察器**——模型声明探针/判据/节奏/期限，宿主按节奏取样、命中才回报。
 
-**注入节点**（§4.1 `RoleInject`）是唯一通道：
+**注入通道**有两处落点：轮外写独立 `RoleInject` 节点；Turn 活跃时在模型请求边界取走的项写进
+当前 `assistant` 节点的 `PartInject` 分片（INJECT，D403）。
 
-一次注入 = 来源标签（`job:` / `tool:` / `plugin:` / `poller:` / `user`）+ **信任位**（宿主事实
-还是外部内容；零值即外部，D170）+ 内容分片 + 可选的触发覆盖（nil = 按来源取默认，D166）
-+ 可选目标会话（空 = 送达时取当前会话，D261）。
+一次注入 = 来源标签（`job:` / `delegate:` / `tool:` / `plugin:` / `poller:` / `user`）+ **信任位**
+（宿主事实还是外部内容；零值即外部，D170）+ 内容分片 + 投递档位 `Delivery`（`steer` / `queue`）
++ 可选的触发覆盖（nil = 按来源取默认，D166）+ 可选目标会话（空 = 送达时取当前会话，D261）。
+
+**轮内注入（INJECT，D403）**：
+
+- **领域**：新增分片种类 `PartKind="inject"`，分片载荷 `InjectPart` 只带 `Source`、`Trust` 与内层
+  `Parts`（仅 `text`/`image`/`audio`/`doc`，禁 `thinking`/`tool`/`server`/`inject`）。`PartInject`
+  只允许出现在 `RoleAssistant` 的 `Content`，允许出现在开头、可有多枚、按到达序穿插在其它分片
+  之间；节点至少要有一个非注入产出，只有注入分片的节点非法。`Message.Source/Trust/Trigger` 仍只
+  属于独立 `RoleInject` 节点；不新增角色，旧文件免迁移。一次投递对应一个分片与一个回执。
+- **投递档位**：`Delivery` 显式优先；未声明时 `job:` / `delegate:` 默认 `steer`，其余默认 `queue`。
+  `Trigger` 只决定落成独立节点后是否起轮。`/inject` 缺省 `queue`，`--steer` 显式声明 `steer`；
+  `job_wait` 当场领走的终态不注入。`queue` 项不挡 `steer`：按档位筛选，同档内保持到达序。
+
+  | Delivery | Trigger | Turn 活跃 | 空闲 |
+  |---|---|---|---|
+  | `steer` | `true` | 下一请求边界成 `PartInject`；收场时续同一轮、不记 `owedTurn` | 落节点并起一轮 |
+  | `steer` | `false` | 同上，不主动起新轮 | 落节点，不起轮 |
+  | `queue` | `true` | 留队列，Turn 收尾后落节点再起下一轮 | 落节点并起一轮 |
+  | `queue` | `false` | 留队列，轮末落节点，不起轮 | 落节点，不起轮 |
+
+- **取用**：只在模型请求边界取用，不打断流式，不拆开工具调用与结果。下一次请求前（工具批后，
+  或用户引导已把本轮续下去）取当前会话全部待发 `steer` 注入；不判断 `Trigger`、不记 `owedTurn`、
+  不起新 Turn。本来要收场时先处理用户引导（切段续跑，注入随后进新缓冲，体现用户优先）；没有引导
+  但有至少一条待发 `steer` 时续跑同一 Turn；都没有才收尾，剩余项走轮末排空落节点。第一条请求前也
+  可取用。本轮没发出请求、段内没有模型产出，或写盘失败时，已进缓冲的注入退回队列且不确认回执。
+  目标会话不是当前会话的项就地走异地送达，落成 `RoleInject` 节点并确认回执。
+- **等待让位**：任何 `steer` 项入队（用户 steer 消息、待发改档为 steer、steer 注入）都会触发让位：
+  对触发项所属会话里仍在阻塞等待的前台任务（有等待方、运行中、未脱附）调 `Detach`，唤醒等待方
+  （`ErrJobDetached`），让 `job_wait` / `job_run` 返回带任务 ID 的 running 回执并翻到下一请求。
+  不杀进程，终态、未知、已脱附的任务跳过；按会话隔离。一次性、无宽限；ESC 取消本轮仍杀仍附着的
+  前台任务。
+- **投影与界面**：`assembleAssistantNode` 遇 `PartInject` 先 flush 已积攒的 assistant 与 tool 消息，
+  再把注入投影为紧跟其后的独立消息，与 `RoleInject` 共用投影函数及信任/围栏规则。上下文视图标明
+  「宿主注入/外部注入」与来源明细，用量按投影消息计。实时展示用非持久化的注入分片事件；历史回放、
+  转写与导出按节点内分片序渲染只读块。编辑保留注入分片且不可修改，分叉带走，从父节点重跑不带旧
+  Turn 注入。线性导出格式（OpenAI / ChatGPT 等）丢弃 `PartInject` 并记一条丢项回执（
+  `exchange.io.drop.inject`）；原生 aqx 导出与导入保留。
+- **回执与取消**：`done` 回执随取进缓冲的注入转交给对应分片，含它的段提交且 `Session.persist`
+  成功后才算送达；提交或写盘失败退回队列，之后按轮外节点落。`InjectAndWait` 与任务台账销账判据
+  仍是「写入磁盘」：期间崩溃则节点未落盘、台账保留，下次启动对账再报。已随段落盘的注入不再重复
+  落节点；轮末 `drainAfterTurn` 处理剩余 `queue` 与未取用的 `steer`。ESC 取消时已提交段与已随段
+  提交的注入保留；当前段若只有注入分片、没有模型产出则不提交空节点，注入退回队列。
 
 **送达回执（D264）**：`Inject` 的「返回 nil」只说明**入了队**。跨轮生产者（任务收尾报告）要
 判断「这次真的送到了」，会话侧另提供一个可选能力：
@@ -2093,25 +2137,26 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 仍然送达，调用方按**未确认**处理）。语义差别就一句话：入队的报告随进程一起消失，写进磁盘的不会。
 收尾观察者据此决定台账销不销账——判据是送达，不是入队。
 
-- **写入路径**：`Session.Inject` **先校验、后只入队**（带缓冲 channel，非阻塞，队列满立即
-  报错）——坏包（思考/工具分片、空内容）当场拒给调用方，不让坏包无声落进树。**队列满时
-  谁来重试**：内核内的跨轮生产者（任务收尾、delegate 收尾）自带限次重试——队列满最多再试
-  3 次（`jobInjectAttempts`），每次重试前检查 `ctx`；其余调用方（MCP、UI 命令）**不重试**，
-  队列满的错误原样上抛，由调用方决定怎么办。重试规则只在两处 watcher 实现里，不散落在
-  生产方；排空由会话
-  goroutine 在 `Handle` 入口、每轮 Turn 结束、以及显式的驱动式排空点执行——**不在别的
-  goroutine 里改树**（树变更只发生在 `Handle` 内，§7.5 并发规则不变）。注入可带**目标会话**：
-  排空时若当前会话已不是目标会话，走**异地送达**（`store.Load` → 追加 `RoleInject` → `store.Save`），
-  报告落在目标会话自己的树上而不是丢给当前会话；目标已删除则丢弃并记一条运行日志。
-- **排空时机**：① `Handle` 开始时（用户输入优先，注入不抢手输入）；② 一轮 Turn 提交后
-  （工具在轮内注入的内容在同一轮结束后写入，不打断当前轮）；③ 空闲等待期间由装配根的
-  `Wake` 通道投递一次唤醒输入（`port.UserInput.Wake`，不是用户输入）触发。①②只**写入**、
-  `Trigger` 记 `false`（记的是**实际发生**：本轮确未随附起响应）；③与 `/inject` 是**驱动式**
-  排空——触发型注入写入后自己跑一轮，`Trigger` 记 `true`。
-  三个时机在代码里是四个**具名排空点**（`drainBeforeInput`、`drainAfterTurn`、`drainOnWake`、
-  `drainBeforeReplay`，最后一个是 `/inject`、`/skill` 这类自己移 Head 后要清屏回放的命令），
-  每个点「是否驱动一轮」「是否逐条呈现」由**一张规则表**给出，调用点只说在哪里排空——不再由
-  调用方组合两个布尔。
+- **写入路径**：`Session.Inject` **先校验、后只入队**（互斥切片队列，容量 64 条，非阻塞，队列满
+  立即报错）——坏包（思考/工具/注入分片混入、空内容）当场拒给调用方，不让坏包无声落进树。轮内
+  取用要按档位筛选 `steer` 并保留 `queue` 的到达序，channel 做不到，所以队列用互斥切片。
+  **队列满时谁来重试**：
+  内核内的跨轮生产者（任务收尾、delegate 收尾）自带限次重试——队列满最多再试 3 次
+  （`jobInjectAttempts`），每次重试前检查 `ctx`；其余调用方（MCP、UI 命令）**不重试**，队列满的
+  错误原样上抛，由调用方决定怎么办。重试规则只在两处 watcher 实现里，不散落在生产方；取用与写入
+  发生在会话 goroutine 的 `Handle` 入口、Turn 请求边界、每轮 Turn 结束、以及显式的驱动式排空点
+  ——**不在别的 goroutine 里改树**（树变更只发生在 `Handle` 内，§7.5 并发规则不变）。注入可带
+  **目标会话**：取用或排空时若当前会话已不是目标会话，走**异地送达**（`store.Load` → 追加
+  `RoleInject` → `store.Save`），报告落在目标会话自己的树上而不是丢给当前会话；目标已删除则丢弃
+  并记一条运行日志。
+- **排空时机**：`steer` 档在 Turn 请求边界取用（见上）；轮外排空有四个具名点——① `Handle` 开始时
+  （用户输入优先，注入不抢手输入）；② 一轮 Turn 提交后（剩余 `queue` 与未取用的项写入，不打断
+  当前轮）；③ 空闲等待期间由装配根的 `Wake` 通道投递一次唤醒输入（`port.UserInput.Wake`，不是
+  用户输入）触发；④ `/inject`、`/skill` 这类自己移 Head 后要清屏回放的命令。①②只**写入**、
+  `Trigger` 记 `false`（记的是**实际发生**：本轮确未随附起响应）；③与④是**驱动式**排空——触发型
+  注入写入后自己跑一轮，`Trigger` 记 `true`。代码里的排空点为 `drainBeforeInput`、`drainAfterTurn`、
+  `drainOnWake`、`drainBeforeReplay`，每个点「是否驱动一轮」「是否逐条呈现」由**一张规则表**给出，
+  调用点只说在哪里排空。
 - **装配投影**（§7.1 装配规则）：inject 节点按**显式信任位**（`Injection.Trust`，写入会话树后是
   `Message.Trust`）决定投影角色——**可信**（宿主事实：`user` 的动作、`job` 的任务汇报、
   `poller` 的命中断言/命中次数/间隔）投影为 **system 或 user、不套围栏**；**不可信**
@@ -2128,7 +2173,8 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
   打断流程与重复计费）；`user:`（含 `/inject` 缺省）默认 true。`Injection.Trigger` 非 nil
   时以其为准（`/inject --no-trigger` 即显式 false）。默认表只在内核一处（`resolveInjectTrigger`）。
 - **展示**：主窗转写区与历史关系图都按独立档位呈现（关系图 = **三角形**，用户的要求：
-  「直观不容易混」）；回放不重放触发行为（`Message.Trigger` 只是记录）。
+  「直观不容易混」）；`PartInject` 在历史回放与转写里按节点内分片序渲成只读块，不占独立节点；
+  回放不重放触发行为（`Message.Trigger` 只是记录）。
 
 **任务收尾**（`app/jobwatch.go`）——完成是**事件**，不是待猜的状态（D189）：
 
@@ -2190,7 +2236,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 
 1. **轮内（引导）**——`Agent.Run` 在工具批结束、下一次请求装配之前取**全部** `steer`
    （`cutSegment`），并在「本来要收场」那一刻再看一眼（有人插话就不收场）。取用与切段同一
-   动作（§7.1）。
+   动作（§7.1）；同一边界随后取 `steer` 注入，用户引导先于注入（§7.1.1）。
 2. **轮末（排队 + 漏网的引导）**——`runTurn` 提交末段之后按 **FIFO 取一条**（不分档位：
    引导错过窗口就只是「一句话」，按下一轮发出去是对的），接着起下一轮，**不回到输入循环**。
    这条让「刚按回车，正好这轮结束了」不会卡在清单里发霉，也让排队消息真的连跑。

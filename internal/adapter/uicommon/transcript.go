@@ -139,7 +139,7 @@ func Segments(parts []conversation.Part, o SegOpts) []Segment {
 		start = -1
 	}
 	for _, p := range parts {
-		if p.Kind == conversation.PartTool {
+		if p.Kind == conversation.PartTool || p.Kind == conversation.PartInject {
 			flush()
 			continue
 		}
@@ -199,6 +199,9 @@ type Sink struct {
 	// Committed / History 提交节点与历史回放节点（渲染在前端：盖章/回填规则各异）。
 	Committed func(msg conversation.Message)
 	History   func(msg conversation.Message)
+	// Inject 轮内注入进入当前 assistant 缓冲（INJECT）：实时先铺只读注入块，
+	// 最终以 CommittedEvent 节点内的 PartInject 为准。
+	Inject func(part conversation.InjectPart)
 	// Error 错误行（已消毒）。
 	Error func(text string)
 	// Notice 提示（D267）：attention = 改变了本轮上下文预期，必须立刻看得见、留在
@@ -271,6 +274,11 @@ func (t *Transcript) Dispatch(ev port.Event, s *Sink) {
 	case port.HistoryEvent:
 		if s.History != nil {
 			s.History(e.Message) // 启动历史回放（D40/§7.4）：按节点角色定稿渲染
+		}
+	case port.InjectPartEvent:
+		t.flushSegment(s) // 注入是独立块：先收口之前未落块的草稿段
+		if s.Inject != nil {
+			s.Inject(e.Part)
 		}
 	case port.ErrorEvent:
 		if s.Error != nil {

@@ -275,6 +275,13 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		u.flushDeltaLocked()
 		return u.history(e.Message)
 
+	case port.InjectPartEvent:
+		// 轮内注入（INJECT）：不落节点前先铺只读行；提交后历史回放以节点分片为准。
+		u.flushDeltaLocked()
+		text := uicommon.PartsText(e.Part.Parts, uicommon.ImageAlways)
+		_, err := fmt.Fprintf(u.out, "%s\n%s\n", injectPartHeader(e.Part.Source), text)
+		return err
+
 	case port.ErrorEvent:
 		u.flushDeltaLocked()
 		_, err := fmt.Fprintf(u.out, "error: %s\n", sanitizeControl(e.Err.Error()))
@@ -343,6 +350,12 @@ func (u *UI) history(msg conversation.Message) error {
 				if strings.TrimSpace(p.Text) != "" {
 					fmt.Fprintf(&b, "[thinking] %s\n", sanitizeControl(p.Text))
 				}
+			case conversation.PartInject:
+				flushSeg()
+				if ip := p.Inject; ip != nil {
+					fmt.Fprintf(&b, "%s\n%s\n", injectPartHeader(ip.Source),
+						uicommon.PartsText(ip.Parts, uicommon.ImageAlways))
+				}
 			case conversation.PartTool:
 				flushSeg()
 				tp := p.Tool
@@ -396,6 +409,11 @@ func (u *UI) history(msg conversation.Message) error {
 	default:
 		return nil
 	}
+}
+
+// injectPartHeader 轮内注入行头部：只写来源（随本轮请求送出，无独立触发状态）。
+func injectPartHeader(source string) string {
+	return i18n.Tf("tui.status.inject_part", "source", port.InjectSourceLabel(source))
 }
 
 // partsText 节点文本拼接：文本/文档分片直连，图片/音频留占位；思考分片不并入正文

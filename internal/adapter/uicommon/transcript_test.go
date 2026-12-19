@@ -22,6 +22,7 @@ type recorder struct {
 	toolCalls  []string
 	toolRes    []tool.Result
 	committed  []conversation.Message
+	injects    []conversation.InjectPart
 	errors     []string
 	notices    []noticeRec
 	cleared    int
@@ -50,6 +51,7 @@ func (r *recorder) sink(t *Transcript) *Sink {
 		ToolCall:   func(call tool.Call) { r.toolCalls = append(r.toolCalls, call.Name) },
 		ToolResult: func(res tool.Result) { r.toolRes = append(r.toolRes, res) },
 		Committed:  func(msg conversation.Message) { r.committed = append(r.committed, msg) },
+		Inject:     func(part conversation.InjectPart) { r.injects = append(r.injects, part) },
 		Error:      func(text string) { r.errors = append(r.errors, text) },
 		Notice:     func(text string, attention bool) { r.notices = append(r.notices, noticeRec{text, attention}) },
 		Clear:      func() { r.cleared++ },
@@ -345,5 +347,31 @@ func TestDispatchSummaryNotice(t *testing.T) {
 		if n.text != i18n.T("compact.generating") || !n.attention {
 			t.Fatalf("notice = %+v", n)
 		}
+	}
+}
+
+// TestDispatchInjectPart 轮内注入事件先收口草稿段再落注入块；Segments 把 PartInject 当段边界。
+func TestDispatchInjectPart(t *testing.T) {
+	var tr Transcript
+	r := &recorder{}
+	s := r.sink(&tr)
+	tr.Dispatch(port.DeltaEvent{Delta: port.Delta{Text: "前文"}}, s)
+	tr.Dispatch(port.InjectPartEvent{Part: conversation.InjectPart{
+		Source: "job:j1",
+		Parts:  []conversation.Part{{Kind: conversation.PartText, Text: "注入正文"}},
+	}}, s)
+	if len(r.segments) != 1 || r.segments[0] != "前文" {
+		t.Fatalf("segments = %v，want 注入前草稿先落段", r.segments)
+	}
+	if len(r.injects) != 1 || r.injects[0].Source != "job:j1" || r.injects[0].Parts[0].Text != "注入正文" {
+		t.Fatalf("injects = %+v", r.injects)
+	}
+	segs := Segments([]conversation.Part{
+		{Kind: conversation.PartText, Text: "甲"},
+		{Kind: conversation.PartInject, Inject: &conversation.InjectPart{Source: "job:j1"}},
+		{Kind: conversation.PartText, Text: "乙"},
+	}, SegOpts{})
+	if len(segs) != 2 || segs[0].Text != "甲" || segs[1].Text != "乙" {
+		t.Fatalf("Segments = %+v，want 注入两侧分成两段", segs)
 	}
 }

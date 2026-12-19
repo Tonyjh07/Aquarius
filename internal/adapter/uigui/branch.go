@@ -37,6 +37,7 @@ type blockView struct {
 	// source/trigger 注入块的头部数据（D166）：来源键与写入时是否触发了响应。
 	source  string
 	trigger bool
+	inline  bool
 	// cmds 命令折叠条的条目（D265）：命令行与命令自身的返回文本。
 	cmds []cmdEntry
 	// confirms 权限确认折叠条的条目：没有 chip 承载的确认，收起只报数与成败。

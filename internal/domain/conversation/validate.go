@@ -37,19 +37,8 @@ func checkNodeShape(m Message) error {
 	if m.Role != RoleUser && m.Role != RoleAssistant && m.Role != RoleSystem && m.Role != RoleInject {
 		return fmt.Errorf("node %q: %w: unknown role %q", m.ID, ErrInvalidNode, m.Role)
 	}
-	// 思考分片（D42）与工具分片（D95）仅 assistant 可携带：入树入口统一把关。
-	if m.Role != RoleAssistant {
-		for _, p := range m.Content {
-			if p.Kind == PartThinking {
-				return fmt.Errorf("node %q: %w: thinking part only allowed on assistant message", m.ID, ErrInvalidNode)
-			}
-			if p.Kind == PartTool {
-				return fmt.Errorf("node %q: %w: tool part only allowed on assistant message", m.ID, ErrInvalidNode)
-			}
-			if p.Kind == PartServer {
-				return fmt.Errorf("node %q: %w: server part only allowed on assistant message", m.ID, ErrInvalidNode)
-			}
-		}
+	if err := validateContentParts(m); err != nil {
+		return err
 	}
 	// 思考块签名（D175）只属于思考分片：写错位置（如文本分片带上签名）说明适配器接线有误，
 	// 静默忽略会让「签名明明写了却没生效」变成难以定位的问题。
@@ -99,13 +88,102 @@ func checkNodeShape(m Message) error {
 	return nil
 }
 
-// ValidateInjectParts 校验一组待注入内容分片的形态（D150）：与节点入树走**同一条**规则
-// （思考/工具分片仅 assistant 可携带 ⇒ 注入内容一律拒），供外部生产者（工具/MCP/轮询器）
+// validateContentParts 校验分片种类与角色、注入载荷的归属（D42/D95/D310/INJECT）：
+// 思考、工具、服务端工具块与轮内注入分片仅 assistant 可携带；注入节点正文与轮内注入分片
+// 内层走同一份 ValidateInjectParts；assistant 节点至少要有一个非注入分片。
+func validateContentParts(m Message) error {
+	if m.Role != RoleAssistant {
+		for _, p := range m.Content {
+			switch p.Kind {
+			case PartThinking:
+				return fmt.Errorf("node %q: %w: thinking part only allowed on assistant message", m.ID, ErrInvalidNode)
+			case PartTool:
+				return fmt.Errorf("node %q: %w: tool part only allowed on assistant message", m.ID, ErrInvalidNode)
+			case PartServer:
+				return fmt.Errorf("node %q: %w: server part only allowed on assistant message", m.ID, ErrInvalidNode)
+			case PartInject:
+				return fmt.Errorf("node %q: %w: inject part only allowed on assistant message", m.ID, ErrInvalidNode)
+			}
+		}
+		if m.Role == RoleInject {
+			if err := ValidateInjectParts(m.Content); err != nil {
+				return fmt.Errorf("node %q: %w: %v", m.ID, ErrInvalidNode, err)
+			}
+		}
+		for _, p := range m.Content {
+			if p.Inject != nil && p.Kind != PartInject {
+				return fmt.Errorf("node %q: %w: inject payload only allowed on inject part", m.ID, ErrInvalidNode)
+			}
+		}
+		return nil
+	}
+	hasNonInject := false
+	for _, p := range m.Content {
+		if p.Kind == PartInject {
+			if err := validateInjectPartPayload(m.ID, p); err != nil {
+				return err
+			}
+			continue
+		}
+		if p.Inject != nil {
+			return fmt.Errorf("node %q: %w: inject payload only allowed on inject part", m.ID, ErrInvalidNode)
+		}
+		hasNonInject = true
+	}
+	if !hasNonInject && hasInjectPart(m.Content) {
+		return fmt.Errorf("node %q: %w: assistant message with only inject parts", m.ID, ErrInvalidNode)
+	}
+	return nil
+}
+
+// ValidateInjectParts 校验一组待注入内容分片的形态（D150/INJECT）：只允许
+// text/image/audio/doc，禁 thinking/tool/server/inject；供外部生产者（工具/MCP/轮询器）
 // 在**入队前**当场拒掉坏包——不必先改树再回滚。空包由调用方按语义拒，此处不判空。
-//
-// 实现 = 拿一份注入形态的探针节点过 checkNodeShape：规则只有一处，避免两边各写一套词表。
 func ValidateInjectParts(parts []Part) error {
-	return checkNodeShape(Message{ID: "inject-content", Parent: "inject-parent", Role: RoleInject, Content: parts})
+	for _, p := range parts {
+		if !validInjectContentKind(p.Kind) {
+			return fmt.Errorf("%w: inject content kind %q not allowed", ErrInvalidNode, p.Kind)
+		}
+		if p.Signature != "" {
+			return fmt.Errorf("%w: signature not allowed on inject content (kind %q)", ErrInvalidNode, p.Kind)
+		}
+		if p.Inject != nil {
+			return fmt.Errorf("%w: nested inject part not allowed", ErrInvalidNode)
+		}
+	}
+	return nil
+}
+
+// validInjectContentKind 注入内容（RoleInject 节点正文与 PartInject 内层分片）允许的分片种类。
+func validInjectContentKind(k PartKind) bool {
+	switch k {
+	case PartText, PartImage, PartAudio, PartDoc:
+		return true
+	}
+	return false
+}
+
+func hasInjectPart(parts []Part) bool {
+	for _, p := range parts {
+		if p.Kind == PartInject {
+			return true
+		}
+	}
+	return false
+}
+
+// validateInjectPartPayload 校验 assistant 节点里的单个注入分片：载荷非空、内层分片合法且非空。
+func validateInjectPartPayload(id MessageID, p Part) error {
+	if p.Inject == nil {
+		return fmt.Errorf("node %q: %w: inject part missing payload", id, ErrInvalidNode)
+	}
+	if len(p.Inject.Parts) == 0 {
+		return fmt.Errorf("node %q: %w: inject part has no content", id, ErrInvalidNode)
+	}
+	if err := ValidateInjectParts(p.Inject.Parts); err != nil {
+		return fmt.Errorf("node %q: %w: %v", id, ErrInvalidNode, err)
+	}
+	return nil
 }
 
 // Validate 整树自检：不变量 1（树合法：唯一实根、双向一致、无环、Head 在树）必须恒成立，
@@ -155,41 +233,7 @@ func (c *Conversation) Validate() error {
 		if m.ID != nid {
 			errs = append(errs, fmt.Errorf("invariant immutable: node key %q holds message %q", nid, m.ID))
 		}
-		if err := checkNodeShape(m); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-
-		// 不变量 1：Parent/Children 双向一致。
-		if !kidsOf[m.Parent][nid] {
-			errs = append(errs, fmt.Errorf("invariant tree: missing child edge %q -> %q", m.Parent, nid))
-		}
-		for k := range kidsOf[nid] {
-			km, ok := c.nodes[k]
-			if !ok {
-				errs = append(errs, fmt.Errorf("invariant tree: edge %q -> %q points outside tree", nid, k))
-				continue
-			}
-			if km.Parent != nid {
-				errs = append(errs, fmt.Errorf("invariant tree: edge %q -> %q but child parent is %q", nid, k, km.Parent))
-			}
-		}
-
-		// 不变量 1：无环（沿 Parent 上溯）。
-		seen := map[MessageID]bool{nid: true}
-		for cur := m.Parent; cur != ""; {
-			if seen[cur] {
-				errs = append(errs, fmt.Errorf("invariant tree: cycle through node %q", nid))
-				break
-			}
-			seen[cur] = true
-			p, ok := c.nodes[cur]
-			if !ok {
-				errs = append(errs, fmt.Errorf("invariant tree: node %q has dangling parent %q", nid, cur))
-				break
-			}
-			cur = p.Parent
-		}
+		errs = append(errs, c.nodeInvariantErrors(nid, m, kidsOf)...)
 	}
 
 	// 不变量 1：Head 属于树（初始 = Root；空串即旧格式残留，D19 无空串特例）。
@@ -227,6 +271,44 @@ func (c *Conversation) Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// nodeInvariantErrors 校验单个节点的形态与结构边：形态不过时直接返回，不再查边。
+func (c *Conversation) nodeInvariantErrors(nid MessageID, m Message, kidsOf map[MessageID]map[MessageID]bool) []error {
+	if err := checkNodeShape(m); err != nil {
+		return []error{err}
+	}
+	var errs []error
+	// 不变量 1：Parent/Children 双向一致。
+	if !kidsOf[m.Parent][nid] {
+		errs = append(errs, fmt.Errorf("invariant tree: missing child edge %q -> %q", m.Parent, nid))
+	}
+	for k := range kidsOf[nid] {
+		km, ok := c.nodes[k]
+		if !ok {
+			errs = append(errs, fmt.Errorf("invariant tree: edge %q -> %q points outside tree", nid, k))
+			continue
+		}
+		if km.Parent != nid {
+			errs = append(errs, fmt.Errorf("invariant tree: edge %q -> %q but child parent is %q", nid, k, km.Parent))
+		}
+	}
+	// 不变量 1：无环（沿 Parent 上溯）。
+	seen := map[MessageID]bool{nid: true}
+	for cur := m.Parent; cur != ""; {
+		if seen[cur] {
+			errs = append(errs, fmt.Errorf("invariant tree: cycle through node %q", nid))
+			break
+		}
+		seen[cur] = true
+		p, ok := c.nodes[cur]
+		if !ok {
+			errs = append(errs, fmt.Errorf("invariant tree: node %q has dangling parent %q", nid, cur))
+			break
+		}
+		cur = p.Parent
+	}
+	return errs
 }
 
 // editionCycleErrors 校验版本链无环（D255）：`revisedFrom` 是「新 → 旧」的单出边函数图，

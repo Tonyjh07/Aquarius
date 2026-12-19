@@ -15,6 +15,7 @@ var enGuiChatTexts = map[string]string{
 	"ui.state.unattended_deny": "Unattended · out-of-bounds actions will be denied",
 	"ui.state.fired":           "response triggered",
 	"ui.state.idle":            "not triggered",
+	"ui.inject.part_state":     "injected into this turn",
 	// Redraw button on diagram blocks (MERMAID-2 manual entry).
 	"ui.diagram.redraw": "Redraw",
 

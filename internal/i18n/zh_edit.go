@@ -12,7 +12,7 @@ var zhEditTexts = map[string]string{
 	"usage.regen":     "用法: /regen <id>（id 可为用户或助手消息，支持唯一前缀）",
 	"usage.character": "用法: /character list | /character show <角色> | /character import <卡文件> | /character start <角色> [开场白序号] | /character remove <角色>",
 	"usage.skill":     "用法: /skill list | /skill <名字> | /skill install <路径或链接> | /skill remove <名字> | /skill update [名字|all]",
-	"usage.inject":    "用法: /inject [--source <名>] [--no-trigger] <文本>",
+	"usage.inject":    "用法: /inject [--source <名>] [--no-trigger] [--steer] <文本>",
 	"usage.respond":   "用法: /respond <id>（id 支持唯一前缀）",
 
 	// /edit 与 /regen 的回执

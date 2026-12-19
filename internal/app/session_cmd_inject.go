@@ -11,7 +11,7 @@ import (
 
 // execInject 实现 /inject：手动注入一条上下文（D150）。
 //
-// 用法：/inject [--source <名>] [--no-trigger] <文本>。与 /respond 同形（移 Head 类命令）：
+// 用法：/inject [--source <名>] [--no-trigger] [--steer] <文本>。与 /respond 同形（移 Head 类命令）：
 // 入队 → **驱动式排空**（触发则自己跑一轮）→ 清屏回放把新路径（含注入节点）铺开。
 //
 // 契约要点：
@@ -19,9 +19,10 @@ import (
 //     默认该起一轮（与外部来源的默认表同表，见 session_inject.go）。
 //   - `--no-trigger` 显式不起响应（只把上下文塞进树，等下一次输入）；`--source` 给的来源
 //     若默认该触发，没有 `--no-trigger` 就会起一轮。
+//   - `--steer` 显式声明 steer 档（Turn 活跃时下一请求边界插入并续跑同一轮）；缺省 queue。
 //   - 入队前的校验由 Inject 做（坏包当场拒），本命令只负责把参数拼成 Injection。
 func (s *Session) execInject(ctx context.Context, cmd port.Command) (string, error) {
-	source, noTrigger, text, err := parseInjectArgs(cmd.Args)
+	source, noTrigger, steer, text, err := parseInjectArgs(cmd.Args)
 	if err != nil {
 		return "", err
 	}
@@ -31,6 +32,9 @@ func (s *Session) execInject(ctx context.Context, cmd port.Command) (string, err
 		// 来源名只影响展示与触发默认，不是提权开关。
 		Trust: port.TrustHost,
 		Parts: []conversation.Part{{Kind: conversation.PartText, Text: text}},
+	}
+	if steer {
+		in.Delivery = port.DeliverySteer
 	}
 	if noTrigger {
 		v := false
@@ -77,29 +81,32 @@ func injectUsage() string { return i18n.T("usage.inject") }
 var injectFlags = []flagDecl{
 	{name: "--source", value: true},
 	{name: "--no-trigger"},
+	{name: "--steer"},
 }
 
-// parseInjectArgs 解析 /inject 参数：`[--source <名>] [--no-trigger] <文本>`（顺序自由、
-// 选项可在文本任意位置）。文本为剩余参数空格拼接。
-func parseInjectArgs(args []string) (source string, noTrigger bool, text string, err error) {
-	// 缺省来源：手动注入（默认触发）
+// parseInjectArgs 解析 /inject 参数：`[--source <名>] [--no-trigger] [--steer] <文本>`
+// （顺序自由、选项可在文本任意位置）。文本为剩余参数空格拼接。
+func parseInjectArgs(args []string) (source string, noTrigger, steer bool, text string, err error) {
+	// 缺省来源：手动注入（默认触发、queue 档）
 	source = "user"
 	flags, rest, err := scanFlags(args, flagScan{pos: flagsAnywhere}, injectFlags)
 	if err != nil {
-		return "", false, "", errors.New(i18n.Tf("inject.usage_error", "usage", injectUsage(), "reason", err))
+		return "", false, false, "", errors.New(i18n.Tf("inject.usage_error", "usage", injectUsage(), "reason", err))
 	}
 	for _, f := range flags {
 		switch f.name {
 		case "--no-trigger":
 			noTrigger = true
+		case "--steer":
+			steer = true
 		case "--source":
 			source = f.value
 		}
 	}
 	if text = joinArgs(rest); text == "" {
-		return "", false, "", errors.New(injectUsage())
+		return "", false, false, "", errors.New(injectUsage())
 	}
-	return source, noTrigger, text, nil
+	return source, noTrigger, steer, text, nil
 }
 
 // 来源友好化表在 port.InjectSourceLabel——命令输出与 GUI 展示共用同一张表（D166）。

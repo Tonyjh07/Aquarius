@@ -124,6 +124,9 @@ try {
   .think { color:var(--text2); font-size:12px; max-width:82%; padding-left:10px; border-left:2px solid var(--hairline); }
   .think summary { cursor:pointer; margin-bottom:4px; color:var(--text3); font-size:11px; }
   .think .think-body { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .inject { color:var(--text2); font-size:12px; max-width:82%; padding-left:10px; border-left:2px solid var(--brand); }
+  .inject summary { cursor:pointer; margin-bottom:4px; color:var(--text3); font-size:11px; }
+  .inject .inject-body { white-space:pre-wrap; overflow-wrap:anywhere; }
   .tool-card { border:1px solid var(--hairline); border-radius:var(--r-card); overflow:hidden; background:var(--win); max-width:82%; }
   .tool-head { display:flex; align-items:center; gap:8px; padding:8px 11px; font-size:12px; min-width:0; }
   .tool-head code { font-family:var(--mono); font-size:11px; color:var(--accent); overflow:hidden;
@@ -737,6 +740,7 @@ try {
     tree: null,
     edit: { active: false, edits: 0 },
     expandedGroups: new Set(),
+    liveInjects: new Set(),
     manualPos: new Map(),
     selectedNode: '',
     model: null,
@@ -1268,6 +1272,24 @@ try {
     stickBottom(stick);
     return details;
   }
+  function injectText(ip) {
+    const out = [];
+    for (const x of (ip && ip.parts) || []) {
+      if (x.kind === 'text' || x.kind === 'doc') { if (x.text) out.push(x.text); }
+      else if (x.kind === 'audio') out.push(x.transcript || '〔音频转写〕');
+      else if (x.kind === 'image') out.push('〔图片〕');
+    }
+    return out.join('\n\n');
+  }
+  function addInjectBlock(ip) {
+    if (!ip) return;
+    const stick = atBottom();
+    const details = el('details', 'inject');
+    details.append(el('summary', '', '注入 · ' + (ip.source || '')));
+    details.append(el('div', 'inject-body', injectText(ip)));
+    tinner.append(details);
+    stickBottom(stick);
+  }
   function addToolCard(tool) {
     if (!tool) return;
     const stick = atBottom();
@@ -1298,7 +1320,7 @@ try {
   function textOfParts(parts) {
     return (parts || []).filter(x => x.kind === 'text').map(x => x.text || '').join('');
   }
-  function renderMessage(m) {
+  function renderMessage(m, skipInject) {
     const role = m.role === 'user' ? 'user' : 'assistant';
     const parts = m.parts || [];
     if (m.role === 'root' || m.role === 'system' || m.role === 'inject') return;
@@ -1312,11 +1334,13 @@ try {
     for (const p of parts) {
       if (p.kind === 'thinking' && p.text) addThink(p.text);
       else if (p.kind === 'tool') addToolCard(p.tool);
+      else if (p.kind === 'inject' && p.inject && !skipInject) addInjectBlock(p.inject);
     }
   }
   function resetTranscript() {
     tinner.replaceChildren();
     drafts.clear();
+    state.liveInjects.clear();
     state.firstUserText = '';
     updateScrollPill();
   }
@@ -1473,11 +1497,17 @@ try {
         addNotice('工具回填 ' + (p.ok ? '成功' : '失败') + (p.err ? '：' + p.err : '') + cut, false, 'tool');
         break;
       }
+      case 'inject_part': {
+        state.liveInjects.add(p.message_id);
+        addInjectBlock(p);
+        break;
+      }
       case 'committed': {
         const parts = p.parts || [];
         const d = drafts.get(p.id);
         const dr = drafts.get(p.id + ':r');
         const streamed = !!(d || dr);
+        const hadInject = state.liveInjects.delete(p.id);
         if (d) {
           d.wrap.classList.remove('streaming');
           const full = textOfParts(parts);
@@ -1485,7 +1515,7 @@ try {
         }
         drafts.delete(p.id);
         drafts.delete(p.id + ':r');
-        if (!streamed) renderMessage(p);
+        if (!streamed) renderMessage(p, hadInject);
         setBusy(false);
         scheduleRefresh();
         break;

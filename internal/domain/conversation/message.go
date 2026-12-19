@@ -19,7 +19,18 @@ const (
 	PartTool     PartKind = "tool"     // 工具调用+结果同片（D95）：仅 assistant 节点可携带
 	// PartServer 服务端工具块（D310）：仅 assistant 节点可携带。内容不解释，只原样回传。
 	PartServer PartKind = "server"
+	// PartInject 轮内注入分片（INJECT）：Turn 活跃时在模型请求边界取走的 steer 注入，
+	// 随当前 assistant 段落盘。仅 assistant 节点可携带，且节点须至少有一个非注入分片。
+	PartInject PartKind = "inject"
 )
+
+// InjectPart 轮内注入分片载荷（INJECT）：只带来源、信任级与注入内容，不带节点级字段。
+// 一次投递一个分片；Parts 只允许 text/image/audio/doc（禁嵌套 thinking/tool/server/inject）。
+type InjectPart struct {
+	Source string      `json:"source,omitempty"`
+	Trust  InjectTrust `json:"trust,omitempty"`
+	Parts  []Part      `json:"parts,omitempty"`
+}
 
 // ApprovalState 工具确认态（D95 预留字段，M5 工具确认接线；"" = 未进入确认流程）。
 type ApprovalState string
@@ -69,6 +80,8 @@ type Part struct {
 	Tool       *ToolPart `json:"tool,omitempty"`       // Kind=tool：调用与结果同片（D95）
 	// Server Kind=server：服务端工具块的原文（D310）。
 	Server *ServerPart `json:"server,omitempty"`
+	// Inject Kind=inject：轮内注入分片（INJECT），仅 assistant 节点可携带。
+	Inject *InjectPart `json:"inject,omitempty"`
 	// Signature Kind=thinking 的思考块签名（D175）：适配器写入的不透明串（**带协议前缀**，
 	// 如 `anthropic:<sig>` / `responses:<压缩 JSON>`），装配时原样回传，由各协议适配器按前缀
 	// 识别归属——跨 provider 复制会话时不会把 A 家的签名发给 B 家。空 = 该协议无回传要求
@@ -242,6 +255,20 @@ func cloneParts(in []Part) []Part {
 		}
 		if in[i].Tool != nil {
 			out[i].Tool = cloneToolPart(in[i].Tool)
+		}
+		if in[i].Server != nil {
+			srv := *in[i].Server
+			if len(in[i].Server.Raw) > 0 {
+				raw := make(json.RawMessage, len(in[i].Server.Raw))
+				copy(raw, in[i].Server.Raw)
+				srv.Raw = raw
+			}
+			out[i].Server = &srv
+		}
+		if in[i].Inject != nil {
+			inj := *in[i].Inject
+			inj.Parts = cloneParts(in[i].Inject.Parts)
+			out[i].Inject = &inj
 		}
 	}
 	return out

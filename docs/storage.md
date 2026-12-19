@@ -1,5 +1,5 @@
 # 数据布局与备份
-<!-- docs-sync: 2026-12-13 @ 931601c -->
+<!-- docs-sync: 2026-12-19 @ 45b230b -->
 
 > 本文与 `storejson` 的实际写入磁盘行为一致；**磁盘形状以本文为准**。
 > 原则：**本地优先、用户数据主权**——全部明文，卸载 = 删二进制 + 删目录，
@@ -133,7 +133,10 @@
     审计与装配，不进模型上下文。
 - **`content` 分片 `kind`**：`text`（正文）、`thinking`（思考，可带 `signature` 供原样回传）、
   `tool`（调用与结果同片）、`image` / `audio` / `doc`（带 `ref` 指向附件库；
-  `audio` 另带 `transcript` 转写文本）。
+  `audio` 另带 `transcript` 转写文本）、`inject`（轮内注入分片，只出现在 `assistant` 节点的
+  `content` 里，形状为 `{"kind":"inject","inject":{"source":"…","trust":"host","parts":[…]}}`；
+  内层 `parts` 只收 `text` / `image` / `audio` / `doc`，可出现在开头、有多枚或穿插在其它分片之间，
+  节点至少还要有一个非注入产出；旧会话没有该分片，免迁移）。
 - **`outcome`**：`done` / `cancelled` / `error`（提交时一次定死）。
 - **`head`**：游标（初始 = Root）；**`revised_from`**：修订版本链（新 → 旧）。
 - **`character` / `tail`**：会话级元数据，**不是节点**——`character` 是这张会话用了哪张角色卡

@@ -34,9 +34,11 @@ func (a *Agent) consume(ctx context.Context, stream port.Stream, buf *turnBuffer
 // turnBuffer 流式缓冲（D95 Turn 粒度）：一次 Turn（可含多轮"生成+工具"循环）只提交
 // 一个不可变节点。已定稿段存 content（按到达序交错：思考/正文段与工具分片）；当前轮
 // 增量进 text/thinking builder，轮末 sealRound 定稿；usage 逐轮累计（roundUsage 供校准）。
+// injects 与 content 里的 PartInject 一一对应（同序），用于段提交后确认回执/失败退回。
 type turnBuffer struct {
 	id       conversation.MessageID
 	content  []conversation.Part
+	injects  []pendingInjection
 	text     strings.Builder    // 当前轮正文
 	thinking strings.Builder    // 当前轮思考
 	thinkSig string             // 当前轮思考块签名（D175；空 = 无）
@@ -138,6 +140,61 @@ func (b *turnBuffer) addToolPart(call tool.Call, res *tool.Result) {
 		Args:   call.Args,
 		Result: res,
 	}})
+}
+
+// addInjects 在请求边界把取到的 steer 注入追加进当前缓冲（INJECT）：每个 pendingInjection
+// 写成一枚 PartInject，一并记进 injects 以便段提交后确认回执/失败退回。
+func (b *turnBuffer) addInjects(items []pendingInjection) {
+	for _, it := range items {
+		parts := append([]conversation.Part(nil), it.parts...)
+		b.content = append(b.content, conversation.Part{
+			Kind: conversation.PartInject,
+			Inject: &conversation.InjectPart{
+				Source: it.source,
+				Trust:  it.trust,
+				Parts:  parts,
+			},
+		})
+		b.injects = append(b.injects, it)
+	}
+}
+
+// dropLastInjects 撤回最近追加的 n 枚注入分片（请求未发出/失败时退回队列用）：
+// 返回被撤回的 pendingInjection（保持到达序）；分片应位于 content 尾部，仍按序安全移除。
+func (b *turnBuffer) dropLastInjects(n int) []pendingInjection {
+	if n <= 0 || len(b.injects) == 0 {
+		return nil
+	}
+	if n > len(b.injects) {
+		n = len(b.injects)
+	}
+	start := len(b.injects) - n
+	dropped := append([]pendingInjection(nil), b.injects[start:]...)
+	b.injects = b.injects[:start]
+	removed := 0
+	for i := len(b.content) - 1; i >= 0 && removed < n; i-- {
+		if b.content[i].Kind == conversation.PartInject {
+			b.content = append(b.content[:i], b.content[i+1:]...)
+			removed++
+		}
+	}
+	return dropped
+}
+
+// onlyInjects 缓冲是否只有注入分片、没有任何模型产出（段不提交，注入退回队列）。
+func (b *turnBuffer) onlyInjects() bool {
+	if len(b.injects) == 0 {
+		return false
+	}
+	if b.text.Len() > 0 || b.thinking.Len() > 0 || b.thinkSig != "" || len(b.server) > 0 {
+		return false
+	}
+	for _, p := range b.content {
+		if p.Kind != conversation.PartInject {
+			return false
+		}
+	}
+	return true
 }
 
 // empty 缓冲是否没有任何可提交内容。

@@ -287,6 +287,8 @@ func linearText(m conversation.Message, counts map[string]int) (string, bool) {
 			counts[i18n.T("exchange.io.drop.attach")]++
 		case conversation.PartThinking:
 			counts[i18n.T("exchange.io.drop.thinking")]++
+		case conversation.PartInject:
+			counts[i18n.T("exchange.io.drop.inject")]++
 		case conversation.PartTool:
 			counts[i18n.T("exchange.io.drop.tool")]++
 		default:

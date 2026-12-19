@@ -195,6 +195,9 @@ type Agent struct {
 	// pending 待发清单（D272/D273）：会话级一份，由 Session 在构造时注入；
 	// nil = 没有清单（直接构造 Agent 的测试），此时切段与队列续跑都退化成空操作。
 	pending *pendingList
+	// injects 轮内注入桥（INJECT）：会话级接缝，由 Session 在构造时注入；nil = 直接构造
+	// Agent 的测试，请求边界不取 steer、段提交不回执。
+	injects turnInjectBridge
 	// lore 世界书条目来源（D294）；nil = 没有角色卡目录，装配时不读世界书。
 	lore *loreSource
 	// lastSnap 上一轮实发请求的留档（/context last，§7.1）：只留最近一份，覆盖式。
@@ -217,6 +220,9 @@ type Agent struct {
 
 // setPending 注入待发清单（Session 构造时调用；一个进程只有一个在跑的 Session）。
 func (a *Agent) setPending(p *pendingList) { a.pending = p }
+
+// setInjectBridge 注入轮内注入桥（Session 构造时调用；每个会话一份 Agent）。
+func (a *Agent) setInjectBridge(b turnInjectBridge) { a.injects = b }
 
 // New 创建 Agent 并校验必需依赖。
 func New(d Deps, cfg Config) (*Agent, error) {
@@ -480,10 +486,24 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 			}
 			_ = cut
 		}
+		// 请求边界（INJECT）：取当前会话全部待发 steer 注入写进当前 assistant 缓冲。
+		// 不判断 Trigger、不记 owedTurn、不起新 Turn。
+		took, ierr := a.takeTurnInjects(ctx, mid, buf)
+		if ierr != nil {
+			if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeError); cerr != nil {
+				return fmt.Errorf("%s: %w (commit failed: %v)", i18n.T("agent.err_assemble"), ierr, cerr)
+			}
+			return fmt.Errorf("%s: %w", i18n.T("agent.err_assemble"), ierr)
+		}
 		req, marks, err := a.buildRequestTracked(ctx, c, buf)
 		if err != nil {
-			if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeError); cerr != nil {
-				return fmt.Errorf("%s: %w (commit failed: %v)", i18n.T("agent.err_assemble"), err, cerr)
+			if buf.onlyInjects() {
+				_, _ = a.finishTurn(ctx, c, buf, conversation.OutcomeError) // 退回队列，不提交空节点
+			} else {
+				a.rollbackTurnInjects(buf, took)
+				if _, cerr := a.finishTurn(ctx, c, buf, conversation.OutcomeError); cerr != nil {
+					return fmt.Errorf("%s: %w (commit failed: %v)", i18n.T("agent.err_assemble"), err, cerr)
+				}
 			}
 			return fmt.Errorf("%s: %w", i18n.T("agent.err_assemble"), err)
 		}
@@ -492,6 +512,11 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 		sentEstimate, _ := a.est.Estimate(ctx, req)
 		req, marks, sentEstimate, blocked, tried := a.applyManagement(ctx, c, req, marks, sentEstimate, buf, autoTried)
 		if blocked {
+			if buf.onlyInjects() {
+				a.dropInjectsNoCommit(buf)
+			} else {
+				a.rollbackTurnInjects(buf, took)
+			}
 			return ErrContextBudgetBlocked
 		}
 		if tried {
@@ -502,12 +527,18 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 		a.saveLast(a.clock.Now(), c.ID, req, marks)
 		stream, err := a.llm.Generate(ctx, req)
 		if err != nil {
+			// 请求未发出：本轮新增的注入退回队列；段只有注入时不提交空节点。
 			// 发起阶段被取消按取消提交（与断流取消同 §10），其余落 error 节点。
+			if !buf.onlyInjects() {
+				a.rollbackTurnInjects(buf, took)
+			}
 			if ctx.Err() != nil {
 				return a.finishCanceled(ctx, c, buf, "agent.err_commit_cancel")
 			}
 			return a.finishWithError(ctx, c, buf, err, "agent.err_start")
 		}
+		// 请求已发出才铺实时注入块：发起失败会退回队列，不应在转写里留下未落树的块。
+		a.emitTurnInjects(ctx, mid, buf, took)
 		calls, recvErr := a.consume(ctx, stream, buf, mid)
 		calls = a.normalizeCalls(calls)
 		if recvErr == nil && ctx.Err() != nil {
@@ -544,9 +575,18 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 
 // finishTurn 提交 Turn 节点并广播（每 Turn 恰一次，D95）：parent 取提交时的 Head
 // （mid-turn 的 compact 摘要可能已前移 Head，节点挂到最新 Head 之下保持路径线性）。
+// INJECT：段内只有注入分片、没有任何模型产出时不提交空节点，注入退回队列。
 func (a *Agent) finishTurn(ctx context.Context, c *conversation.Conversation, buf *turnBuffer, outcome conversation.Outcome) (conversation.Message, error) {
+	if buf.onlyInjects() {
+		a.dropInjectsNoCommit(buf)
+		return conversation.Message{}, nil
+	}
 	node := buf.commit(c.Head, a.clock.Now(), outcome, a.modelName())
 	if err := c.AppendCommitted(node); err != nil {
+		if a.injects != nil && len(buf.injects) > 0 {
+			a.injects.requeueTurnInjections(buf.injects)
+			buf.injects = nil
+		}
 		return conversation.Message{}, err
 	}
 	// 会话标题（D309）：Turn 收场才交出去——标题跟着一整轮的回答到齐，而写回会话元数据
@@ -555,7 +595,73 @@ func (a *Agent) finishTurn(ctx context.Context, c *conversation.Conversation, bu
 		a.genTitle.Store(buf.title)
 	}
 	_ = a.ui.Emit(ctx, port.CommittedEvent{Message: node})
+	// INJECT：含注入分片的段提交后持久化并确认回执（写盘失败退回队列）。
+	if a.injects != nil && len(buf.injects) > 0 {
+		items := buf.injects
+		buf.injects = nil
+		if err := a.injects.segmentCommitted(ctx, node, items); err != nil {
+			return node, err
+		}
+	}
 	return node, nil
+}
+
+// takeTurnInjects 请求边界取 steer 注入写进缓冲（INJECT）。返回本次新增枚数，供请求
+// 未发出时撤回。Agent 未接会话桥时为空操作。
+func (a *Agent) takeTurnInjects(ctx context.Context, mid conversation.MessageID, buf *turnBuffer) (int, error) {
+	if a.injects == nil {
+		return 0, nil
+	}
+	items, err := a.injects.takeTurnInjections(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if len(items) == 0 {
+		return 0, nil
+	}
+	buf.addInjects(items)
+	return len(items), nil
+}
+
+// emitTurnInjects 向界面广播本批进入缓冲的注入分片（非持久化实时事件）。
+func (a *Agent) emitTurnInjects(ctx context.Context, mid conversation.MessageID, buf *turnBuffer, n int) {
+	if n <= 0 || len(buf.injects) == 0 {
+		return
+	}
+	start := len(buf.injects) - n
+	if start < 0 {
+		start = 0
+	}
+	for _, it := range buf.injects[start:] {
+		_ = a.ui.Emit(ctx, port.InjectPartEvent{
+			MessageID: mid,
+			Part: conversation.InjectPart{
+				Source: it.source,
+				Trust:  it.trust,
+				Parts:  append([]conversation.Part(nil), it.parts...),
+			},
+		})
+	}
+}
+
+// rollbackTurnInjects 撤回本次请求边界新增的 n 枚注入并放回队列（不确认回执）。
+func (a *Agent) rollbackTurnInjects(buf *turnBuffer, n int) {
+	if n <= 0 || a.injects == nil {
+		return
+	}
+	dropped := buf.dropLastInjects(n)
+	a.injects.requeueTurnInjections(dropped)
+}
+
+// dropInjectsNoCommit 把缓冲里的注入分片全部退回队列并清掉（不提交节点）。
+func (a *Agent) dropInjectsNoCommit(buf *turnBuffer) {
+	if len(buf.injects) == 0 {
+		return
+	}
+	dropped := buf.dropLastInjects(len(buf.injects))
+	if a.injects != nil {
+		a.injects.requeueTurnInjections(dropped)
+	}
 }
 
 // TakeTitle 取走本轮服务端生成的会话标题并清空（D309）。没有则返回空串——

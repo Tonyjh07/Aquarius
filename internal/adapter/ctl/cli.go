@@ -244,7 +244,7 @@ func runWatch(ctx context.Context, client *Client, args []string, since uint64, 
 	for {
 		var res EventsResult
 		if err := client.Do(ctx, "events", Args{Since: since, WaitMS: waitMS}, &res); err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
 				return 0
 			}
 			fmt.Fprintln(out, err)

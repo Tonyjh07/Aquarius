@@ -23,6 +23,7 @@ var zhAdapterExchangeTexts = map[string]string{
 	"exchange.io.drop.attach_no_bytes":  "附件（不带字节）",
 	"exchange.io.drop.attach":           "附件",
 	"exchange.io.drop.thinking":         "思考过程",
+	"exchange.io.drop.inject":           "轮内注入分片",
 	"exchange.io.drop.tool":             "工具调用",
 	"exchange.io.drop.unknown_part":     "认不出的分片",
 	"exchange.io.drop.unknown_content":  "认不出的正文",

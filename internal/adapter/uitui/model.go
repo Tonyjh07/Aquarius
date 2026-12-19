@@ -108,6 +108,7 @@ func (m *model) newSink() uicommon.Sink {
 		},
 		Committed: m.commit,
 		History:   m.replay,
+		Inject:    m.addInjectPart,
 		Error:     func(text string) { m.add(blockError, "error: "+text) },
 		Notice: func(text string, attention bool) {
 			// D267：改变了本轮上下文预期的提示占警示位；操作回执按普通行呈现，
@@ -492,6 +493,9 @@ func (m *model) replay(msg conversation.Message) {
 				if strings.TrimSpace(p.Text) != "" {
 					m.add(blockThinking, "[thinking] "+p.Text) // D42：展示规则恒含思考
 				}
+			case conversation.PartInject:
+				flushSeg()
+				m.addInjectPartPart(p.Inject)
 			case conversation.PartTool:
 				flushSeg()
 				tp := p.Tool
@@ -551,6 +555,25 @@ func injectHeader(source string, trigger bool) string {
 		state = i18n.T("tui.state.fired")
 	}
 	return i18n.Tf("tui.status.inject", "source", port.InjectSourceLabel(source), "state", state)
+}
+
+// injectPartHeader 轮内注入块头部：来源明确，不写触发状态（它随本轮请求送出，
+// 不是独立节点，也没有「起不起轮」这回事）。
+func injectPartHeader(source string) string {
+	return i18n.Tf("tui.status.inject_part", "source", port.InjectSourceLabel(source))
+}
+
+// addInjectPart 实时注入分片落块（非持久化事件）；历史回放共用同一渲染规则。
+func (m *model) addInjectPart(part conversation.InjectPart) {
+	m.addInjectPartPart(&part)
+}
+
+func (m *model) addInjectPartPart(part *conversation.InjectPart) {
+	if part == nil {
+		return
+	}
+	text := uicommon.PartsText(part.Parts, uicommon.ImageNamed)
+	m.add(blockInject, injectPartHeader(part.Source)+"\n"+text)
 }
 
 // partsText 节点文本：文本分片直连，其余留占位（§4.2 多模态呈现 MVP）；

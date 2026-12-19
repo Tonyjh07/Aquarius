@@ -93,7 +93,7 @@ func (ov *overlayState) partClicks(gtx layout.Context, u *UI) {
 func partFoldable(p port.PartView) bool {
 	switch {
 	case p.Kind == conversation.PartThinking, p.Kind == conversation.PartTool,
-		p.Kind == conversation.PartServer:
+		p.Kind == conversation.PartServer, p.Kind == conversation.PartInject:
 		return true
 	case p.Att != nil && p.Text != "":
 		return true
@@ -135,6 +135,11 @@ func (ov *overlayState) partItem(gtx layout.Context, th *material.Theme, u *UI, 
 			return layout.Dimensions{}
 		}
 		return ov.serverPart(gtx, th, i, p.Server)
+	case conversation.PartInject:
+		if p.Inject == nil {
+			return layout.Dimensions{}
+		}
+		return ov.injectPart(gtx, th, i, p.Inject)
 	}
 	if p.Att != nil {
 		return ov.attPart(gtx, th, u, i, p)
@@ -245,6 +250,22 @@ func (ov *overlayState) toolPart(gtx layout.Context, th *material.Theme, u *UI, 
 				}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	})
+}
+
+// injectPart 轮内注入分片：标题行与注入卡同款类别文案，展开体铺载荷文本。
+func (ov *overlayState) injectPart(gtx layout.Context, th *material.Theme, i int, ip *port.InjectPartView) layout.Dimensions {
+	arrow := "▸"
+	if ov.folds[i] {
+		arrow = "▾"
+	}
+	return ov.partSection(gtx, th, i, arrow+" "+injectTitle(ip.Source), func(gtx layout.Context) layout.Dimensions {
+		if strings.TrimSpace(ip.Text) == "" {
+			return layout.Dimensions{}
+		}
+		l := material.Body2(th, ip.Text)
+		l.Color = paperOf().text2
+		return l.Layout(gtx)
 	})
 }
 

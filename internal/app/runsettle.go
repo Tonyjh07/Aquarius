@@ -65,6 +65,11 @@ func (a *Agent) settleRound(ctx context.Context, c *conversation.Conversation, m
 		if cut {
 			return true, nil
 		}
+		// 本来要收场：还有待发 steer 注入就续跑同一 Turn（不记 owedTurn、不起新 Turn；
+		// 下一次循环顶部的请求边界会把它们取进缓冲）。
+		if ctx.Err() == nil && a.injects != nil && a.injects.hasSteerInjections() {
+			return true, nil
+		}
 		if _, cerr := a.finishTurn(ctx, c, *buf, conversation.OutcomeDone); cerr != nil {
 			return false, fmt.Errorf("%s: %w", i18n.T("agent.err_commit"), cerr)
 		}

@@ -8,7 +8,7 @@ var enEditTexts = map[string]string{
 	"usage.regen":     "Usage: /regen <id> (id may be a user or assistant message; unique prefixes work)",
 	"usage.character": "Usage: /character list | /character show <character> | /character import <card file> | /character start <character> [greeting index] | /character remove <character>",
 	"usage.skill":     "Usage: /skill list | /skill <name> | /skill install <path or link> | /skill remove <name> | /skill update [name|all]",
-	"usage.inject":    "Usage: /inject [--source <name>] [--no-trigger] <text>",
+	"usage.inject":    "Usage: /inject [--source <name>] [--no-trigger] [--steer] <text>",
 	"usage.respond":   "Usage: /respond <id> (unique prefixes work)",
 
 	// /edit 与 /regen 的回执

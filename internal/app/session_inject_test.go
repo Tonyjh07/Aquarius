@@ -43,8 +43,8 @@ func TestInjectRejectsBadParts(t *testing.T) {
 	if s.Current().NodeCount() != before {
 		t.Fatal("坏包不得改树")
 	}
-	if len(s.injectCh) != 0 {
-		t.Fatalf("坏包不得占队列，len = %d", len(s.injectCh))
+	if s.injectQ.len() != 0 {
+		t.Fatalf("坏包不得占队列，len = %d", s.injectQ.len())
 	}
 }
 
@@ -273,13 +273,13 @@ func TestInjectCommandUsageAndParse(t *testing.T) {
 	if _, err := handleCmd(s, "inject", "--no-trigger"); err == nil || !strings.Contains(err.Error(), i18n.T("usage.inject")) {
 		t.Fatalf("只有选项无文本 err = %v", err)
 	}
-	src, nt, text, err := parseInjectArgs([]string{"前置文本", "--source", "tool:x", "--no-trigger"})
-	if err != nil || src != "tool:x" || !nt || text != "前置文本" {
-		t.Fatalf("parse = %q/%v/%q/%v", src, nt, text, err)
+	src, nt, steer, text, err := parseInjectArgs([]string{"前置文本", "--source", "tool:x", "--no-trigger"})
+	if err != nil || src != "tool:x" || !nt || steer || text != "前置文本" {
+		t.Fatalf("parse = %q/%v/%v/%q/%v", src, nt, steer, text, err)
 	}
-	src, nt, text, err = parseInjectArgs([]string{"--no-trigger", "多", "词", "文本"})
-	if err != nil || src != "user" || !nt || text != "多 词 文本" {
-		t.Fatalf("parse 多词 = %q/%v/%q/%v", src, nt, text, err)
+	src, nt, steer, text, err = parseInjectArgs([]string{"--steer", "--no-trigger", "多", "词", "文本"})
+	if err != nil || src != "user" || !nt || !steer || text != "多 词 文本" {
+		t.Fatalf("parse 多词 = %q/%v/%v/%q/%v", src, nt, steer, text, err)
 	}
 }
 
