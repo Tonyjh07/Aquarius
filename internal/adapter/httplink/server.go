@@ -84,8 +84,6 @@ type StatusView struct {
 	LastOut    int    `json:"last_out,omitempty"`
 }
 
-// HeightView 兼容旧名（内部使用少的别名不需要；保留类型名从简）。
-
 // ClientInfo 一个在线连接的身份与订阅。
 type ClientInfo struct {
 	ConnectionID string    `json:"connection_id,omitempty"`

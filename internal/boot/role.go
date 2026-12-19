@@ -16,7 +16,7 @@ const (
 	RoleFull Role = ""
 	// RoleServer 服务器：Agent 循环、会话树、权限判定，不开窗口。
 	RoleServer Role = "server"
-	// RoleUI 界面端：只呈现与输入，连远程服务器（本版尚未提供）。
+	// RoleUI 界面端：只呈现与输入，经 remoteui 连接远程服务器。
 	RoleUI Role = "ui"
 	// RoleRuntime 运行端：只提供文件、终端、屏幕等运行环境（本版尚未提供）。
 	RoleRuntime Role = "runtime"
