@@ -175,42 +175,54 @@ func (f *settingsForm) presetItemRow(gtx layout.Context, th *material.Theme, v P
 	} else {
 		meta = append(meta, i18n.Tf("ui.page.presets.item_persona", "refs", strings.Join(v.Persona, ", ")))
 	}
+	body := func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return material.Body1(th, title).Layout(gtx)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					l := material.Label(th, paperMicroSp(th), strings.Join(meta, " · "))
+					l.Color = paperOf().text3
+					l.MaxLines = 2
+					return l.Layout(gtx)
+				}),
+			)
+		})
+	}
+	if f.presetConfirm == v.Name {
+		// 行内删除确认另起一行：确认句 + 两枚钮放不进右侧窄槽，硬塞会把标题挤成一列
+		// 一字竖排（离屏实测）。标题与元信息保持整行，确认行在其下。
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(body),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							l := material.Body2(th, i18n.Tf("ui.page.presets.confirm_delete", "name", v.Name))
+							l.Color = paperOf().danger
+							return l.Layout(gtx)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return f.presetActionButton(gtx, th, "canceldel:"+v.Name,
+									i18n.T("ui.page.presets.cancel"), paperBtnSecondary)
+							})
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return f.presetActionButton(gtx, th, "confirm:"+v.Name,
+									i18n.T("ui.page.presets.confirm"), paperBtnDanger)
+							})
+						}),
+					)
+				})
+			}),
+		)
+	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return material.Body1(th, title).Layout(gtx)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(th, paperMicroSp(th), strings.Join(meta, " · "))
-						l.Color = paperOf().text3
-						l.MaxLines = 2
-						return l.Layout(gtx)
-					}),
-				)
-			})
-		}),
+		layout.Flexed(1, body),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if f.presetConfirm == v.Name {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Body2(th, i18n.Tf("ui.page.presets.confirm_delete", "name", v.Name))
-						l.Color = paperOf().danger
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, l.Layout)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return f.presetActionButton(gtx, th, "canceldel:"+v.Name,
-								i18n.T("ui.page.presets.cancel"), paperBtnSecondary)
-						})
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return f.presetActionButton(gtx, th, "confirm:"+v.Name,
-							i18n.T("ui.page.presets.confirm"), paperBtnDanger)
-					}),
-				)
-			}
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
