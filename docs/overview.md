@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
+<!-- docs-sync: 2026-12-19 @ ad6e57e -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -131,25 +131,24 @@ Root(实节点, ID=会话ID, role=root)
 
 ## 目录地图
 
+`internal/` 顶层只有三类：**层**（沿依赖方向：`domain` / `port` / `app` / `plugin` / `adapter` /
+`boot`）、**跨层共用件**（`common`）、**守卫**（`arch`）。加包先按依赖归位，不新增顶层类别——
+顶层白名单由 `internal/arch` 的 `TestTopLevelOnlyLayers` 守着。
+
 | 目录 | 职责 |
 |---|---|
-| `internal/boot` | 装配根包：config 解析、端口注入、权限/密钥、主循环；`cmd/aquarius` 是入口薄壳 |
-| `internal/domain/conversation` | 会话树：Root/persona/Revise/Prune/水位语义 |
-| `internal/domain/tool` | 工具值对象：Spec / Call / Result / Risk |
-| `internal/domain/perm` | 权限等级与免确认矩阵（纯函数，D22） |
-| `internal/port` | 端口契约：llm / tool / store / memory / blob / modality / ingest / job / ui / skill / web / watch / delegate / exchange / character / settings / decide / files |
-| `internal/app` | 应用层：agent（Turn 循环）、prompt（装配/水位）、session（命令） |
-| `internal/i18n` | 界面文案：`zh` / `en` 两张 Go 表 + 一个取词口（叶子包，只 import 标准库，谁都能取词，本包不 import 内部包；D275） |
-| `internal/adapter/llm` | OpenAI 兼容流式适配器（SSE）+ `llm/tokenizer`（HF BPE 精确计数，D26②） |
-| `internal/adapter/repl` | REPL Presenter + Prompter（标准输入输出） |
-| `internal/adapter/storejson` | 一会话一 JSON + 一代 .bak |
-| `internal/adapter/memoryfs` | 记忆存储：全局 memories.md + 会话 `<id>.memory.md`（D23） |
-| `internal/adapter/toolbuiltin` | 内置工具：memory_* / file_* / think / job_run / job_* / web_search / web_fetch / watch_start / screen_capture / window_list / ask_user / delegate / skill（经端口契约接入，D13） |
-| `internal/adapter/toolrun` | ToolRunner 门面：权限判定 → 确认 → 超时 → 裁剪（D25） |
+| `internal/domain` | 领域层：conversation（会话树）、tool（Spec / Call / Result / Risk）、perm（权限矩阵）；不 import 端口、适配器或三方 SDK |
+| `internal/port` | 端口契约（llm / tool / store / memory / blob / modality / ingest / job / ui / skill / web / watch / delegate / exchange / character / settings / decide / files）；`port/uiapi` 界面契约类型、`port/wire` 跨进程事件线格式 |
+| `internal/app` | 应用层：agent（Turn 循环）、prompt（装配/水位）、session（命令）；`app/replay` 会话重放 |
+| `internal/plugin` | 插件宿主：Tier-2 MCP 宿主与 Tier-1 注册表/状态机；与 app 同层依赖 |
+| `internal/adapter` | 端口实现：每个适配器一个子目录（llm、toolbuiltin、toolrun、storejson、jobproc、uigui、uitui 等）；`adapter/inhistory` GUI/TUI 共用输入历史、`adapter/computerqueue` 桌面操作串行槽装饰器 |
+| `internal/boot` | 装配根：config 解析、端口注入与装饰器叠加、权限/密钥、插件宿主接线、主循环；`boot/logging` 运行日志唯一输出口（只有装配根直接使用，其余组件走注入回调） |
+| `internal/common` | 跨层共用件（只依赖标准库与 `common` 自身，谁都能 import）：`i18n` 界面文案、`modeltext` 模型面英文文案、`legal` 法律正文、`releaseasset` 发布附件命名 |
+| `internal/arch` | 架构守卫测试（唯一无生产代码的顶层目录）：分层方向、顶层白名单、聚合根封装等 |
 | `pluginapi/v1` | 对外稳定契约（独立 go.mod，已落位；与 port 类型互不引用） |
 | `docs/` | 文档（本目录）：地图见 [README.md](README.md) |
 
-已落位适配器（M3）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
+已落位适配器示例（M3 起逐版增加，完整清单见 AGENTS.md 目录速查）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
 `ingestfile`/`ingestclip`（摄取管线）/ `notify`（通知输出器）/ `atomicfile`（原子写入原语）；
 （M4）：`decorate`（横切装饰器）/ `mcpgate`（MCP → port 投影）/ `uitui`（bubbletea TUI）+
 `internal/plugin` 宿主（发现/grant/崩溃限次重启）；

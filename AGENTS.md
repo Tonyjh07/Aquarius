@@ -15,7 +15,7 @@
   节号**）；内核契约见 [docs/contracts.md](docs/contracts.md)，暂缓事项见 plan.md 末节。工程经验与边界见
   [docs/development.md](docs/development.md) 的「工程准则与边界」。
   当前开发分支 `main`（`v1.6.0` 已于 2026-12-15 发布）；发版收口后把版本分支并回 `main` 再删。
-- **语言约定**：文档与注释用中文；标识符、commit message 用英文。**进入模型上下文的字符串**（system 提示、工具声明与参数描述、工具回填结果/错误）一律英文；**面向用户的界面与命令文案走 `internal/i18n` 文案表**（`zh` / `en` 两套，代码里不写中文字面量，D275 / contracts §7.8）；**运行日志的文案同走这套表**（五段式、`internal/logging`，event/action 给 key，D276 / contracts §7.9），上下文标识与 key 名用英文；开发者诊断与测试输出用中文。文档文风按 STC 写；项目词表与例外见 [docs/stc/terms.aquarius.yaml](docs/stc/terms.aquarius.yaml)，规则入口见本文末尾的 STC 段。
+- **语言约定**：文档与注释用中文；标识符、commit message 用英文。**进入模型上下文的字符串**（system 提示、工具声明与参数描述、工具回填结果/错误）一律英文；**面向用户的界面与命令文案走 `internal/common/i18n` 文案表**（`zh` / `en` 两套，代码里不写中文字面量，D275 / contracts §7.8）；**运行日志的文案同走这套表**（五段式、`internal/boot/logging`，event/action 给 key，D276 / contracts §7.9），上下文标识与 key 名用英文；开发者诊断与测试输出用中文。文档文风按 STC 写；项目词表与例外见 [docs/stc/terms.aquarius.yaml](docs/stc/terms.aquarius.yaml)，规则入口见本文末尾的 STC 段。
 
 ## 本机环境
 
@@ -220,34 +220,42 @@ cmd/ci/              开发工具：本机门禁编排（fast / default / full �
 cmd/docsync/         开发工具：维护文档头「更新日期 + 代码基线」标记
 assets/              源图标 icon.png 与生成物 icon/（README、Windows 资源嵌入共用）
 pluginapi/v1/        对外稳定契约（Tier-1 插件唯一依赖；独立 go.mod，D29）
+internal/            顶层只有三类：层（domain/port/app/plugin/adapter/boot）、跨层共用件（common）、
+                     守卫（arch）。白名单由 internal/arch 的 TestTopLevelOnlyLayers 守着；新包按
+                     依赖归位，不新增顶层类别
 internal/domain/     conversation（会话树/Part/Revise）、tool（Spec/Call/Result）、perm（权限矩阵）
-internal/port/       全部端口契约（逐个端口的权威说明见 docs/contracts.md §5；此行不逐个罗列，
-                     罗列过的清单已经落后于现实两次）
-internal/uiapi/      界面契约类型的中性包（设置窗快照/补丁、工具页、欢迎页等）；`uigui` 用类型
-                     别名复用同名。带 GUI 与不带 GUI 的构建共用这一份，别往里加渲染实现
-internal/boot/       装配根包（wiring：config → bootstrap → 端口装配含装饰器 → 插件宿主 → UI
-                     启动与主循环；对外只暴露 Run 与 Opts，职责与边界见 development.md）
+internal/port/       全部端口契约（逐个端口的权威说明见 docs/contracts.md §5；这一行不逐个罗列）；
+                     port/uiapi 是界面契约类型的中性包（设置窗快照/补丁、工具页、欢迎页等，uigui 用
+                     类型别名复用同名，别往里加渲染实现）；port/wire 是跨进程事件线格式的唯一真源
 internal/app/        agent（Turn 循环）、prompt（装配/水位）、session（命令/摄取分派）、
-                     est（token 计数链）、plugins/model/compact_prompt（M4 命令面与压缩提示词）
+                     est（token 计数链）、plugins/model/compact_prompt（M4 命令面与压缩提示词）；
+                     app/replay 会话重放
 internal/plugin/     Tier-2 MCP 宿主：config/session（声明与宿主契约）、host（发现合并/grant/
                      生命周期，§6.4）。Tier-1 在 internal/plugin/tierone/（注册表与状态机）与
                      internal/adapter/plugingo/（宿主适配）
-internal/i18n/       界面文案：zh.go / en.go 两张表 + 取词口（叶子包，D275）
-internal/adapter/    llm（含 llm/tokenizer 精确计数）、toolbuiltin（memory_*/file_*/think/sleep/
-                     term_exec/job_*）、toolrun、storejson、memoryfs、repl、blobfs、jobproc、
-                     ingestfile、ingestclip、notify、atomicfile、decorate（横切装饰器）、
+internal/adapter/    每个适配器一个子目录：llm（含 llm/tokenizer 精确计数）、toolbuiltin（memory_*/
+                     file_*/think/sleep/term_exec/job_*）、toolrun、storejson、memoryfs、repl、blobfs、
+                     jobproc、ingestfile、ingestclip、notify、atomicfile、decorate（横切装饰器）、
                      mcpgate（MCP client → port 投影，D30）、acpgate（ACP 外部代理网关，D244）、
-                     plugingo（Tier-1 Go 插件宿主）、uitui（bubbletea TUI，D33）、
-                     uigui（Gio 悬浮球 GUI，D43/§15）、uicommon（多前端共用的输入切分/命令分派）、
-                     screencap、asrchat/asrwhisper/asropenai/asrfunasr/asrdeepseek、
-                     mimotts/vitstts/gptsovitstts/ttsdeepseek、starlarkrun（run_code 脚本解释器，D319）、
-                     zhconv（繁转简，内嵌 OpenCC 词典）、
-                     outputtts、micwin、ingestmic、audioplay、vadsilero（Silero VAD，D295）、
-                     secretbin、probe、skillfs、decide（决策客户端，D281/D290）、
-                     exchange（会话导出/导入，D242/D249）、characterfs（角色卡，D243/D247）、
-                     filesapi（DeepSeek Files API，D315）、pathres（路径真实落点解析，
-                     toolrun 与 acpgate 共用的权限判据）、webbrave/webchain/webdeepseek/webfetchlocal
-internal/inhistory/  GUI/TUI 共用的磁盘输入历史（叶子共用件，只被 adapter 与 cmd 引用）
+                     plugingo（Tier-1 Go 插件宿主）、uitui（bubbletea TUI，D33）、uigui（Gio 悬浮球
+                     GUI，D43/§15）、uicommon（多前端共用的输入切分/命令分派）、screencap、
+                     asrchat/asrwhisper/asropenai/asrfunasr/asrdeepseek、mimotts/vitstts/gptsovitstts/
+                     ttsdeepseek、starlarkrun（run_code 脚本解释器，D319）、zhconv（繁转简，内嵌 OpenCC
+                     词典）、outputtts、micwin、ingestmic、audioplay、vadsilero（Silero VAD，D295）、
+                     secretbin、probe、skillfs、decide（决策客户端，D281/D290）、exchange（会话导出/
+                     导入，D242/D249）、characterfs（角色卡，D243/D247）、filesapi（DeepSeek Files API，
+                     D315）、pathres（路径真实落点解析，toolrun 与 acpgate 共用的权限判据）、
+                     webbrave/webchain/webdeepseek/webfetchlocal；inhistory 是 GUI/TUI 共用的磁盘输入
+                     历史（前端自己的记事本，不进内核事实）；computerqueue 是桌面操作的串行槽装饰器
+internal/boot/       装配根包（wiring：config → bootstrap → 端口装配含装饰器 → 插件宿主 → UI
+                     启动与主循环；对外只暴露 Run 与 Opts，职责与边界见 development.md）；
+                     boot/logging 是运行日志唯一输出口（五段式，只 import common，只有装配根与
+                     cmd 可直接 import——适配器拿的是注入的回调）
+internal/common/     跨层共用件（只依赖标准库与 common 自身，谁都能 import）：i18n 界面文案
+                     （zh.go / en.go 两张表 + 取词口）、modeltext 模型面英文文案、legal 法律正文
+                     （go:embed）、releaseasset 发布附件命名
+internal/arch/       架构守卫测试（唯一无生产代码的顶层目录）：分层方向、顶层白名单、聚合根
+                     map 封装等
 ```
 
 <!-- stc:start -->

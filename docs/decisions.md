@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 65c4516 -->
+<!-- docs-sync: 2026-12-19 @ ad6e57e -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -200,7 +200,7 @@
 | D165 | 关系图节点右键加「生成响应」（任意非根节点，从该节点续写一轮）+ 会话根菜单整份删掉、左键改复制会话 ID；轻提示抽为可复用组件（§7.3/§15.7/§15.9） | 生效 |
 | D166 | 注入节点实现时的取舍：`Injection.Trigger` 改 `*bool`（nil = 按来源取默认）、`Message.Trigger` 记「实际发生」、排空点①②只写入、投影四路与来源友好化（§4.1/§7.1.1/§15.7） | 生效 |
 | D167 | 轮询器实现时的取舍：`JobManager` 装饰器、不设 watcher 超时、会话归属校验与空闲唤醒（§4.1/§7.1.1）；退避轮询部分已被 D189 取代 | 部分取代 |
-| D168 | 模型面文案集中到 `app/model_text.go` + ASCII 门禁（§7.1；实现已迁至 `internal/modeltext` 并接入 `cmd/modelsurface`，D401 扩展） | 生效 |
+| D168 | 模型面文案集中到 `app/model_text.go` + ASCII 门禁（§7.1；实现已迁至 `internal/common/modeltext` 并接入 `cmd/modelsurface`，D401 扩展） | 生效 |
 | D169 | `file_read` 分页与图片内联；视觉能力位 `model.providers[].vision`，不支持时明确报因（§4.2/§4.3/§9） | 生效 |
 | [D170](#d170) | 信任级显式化：`Injection.Trust` 三态、信任位随节点写入会话树、围栏正文中和闭合标签、常驻声明、摘要不洗指令（§4.1/§7.1/§9） | 生效 |
 | D171 | 描述即真相：确认措辞条件化、上限由常量生成、空态收敛到三种、结果文本进门禁（§4.3） | 生效 |
@@ -295,8 +295,8 @@
 | D269、D270 | 转交的收尾两件：一、`jobs/delegates.json` 台账——`Start` 记一条、终态只标状态与停因、报告送达才销账，启动读即清并补「上次退出时中断了 N 笔转交」＋一条事实注入；二、设置窗「外部代理」页——清单 / 可用性 / 缺省 / 命令行编辑，三条动作写 config、重启生效，`delegate*` 纳入工具清单使其在设置页可见也可停用（§5.18） | 生效 |
 | [D274](#d274) | 停止键在有**引导**待发时是「打断这一次 + 拿那句重新请求」，不是纯停手；排队不跟着抢跑（§5.19） | 生效 |
 | D272、D273 | 运行中说的话分**两档**：**排队**（本轮收尾后接着起下一轮）与**引导**（下一次模型请求之前插入本轮、本轮不结束）；待发清单住在**内核**，输入框 / 待发送 / 引导三者可互转；轮内插入用**切段**——「一 Turn 一节点」（D95）改为「一段一节点」，段只由插话产生（§5.19 / §7.1） | 生效 |
-| [D275](#d275) | 界面文案收进 `internal/i18n` 一个取词口，`zh` / `en` 两张 **Go 表**、`{name}` 具名占位符、缺键回落 `zh`；`ui.lang` 三态、**启动定一次**（不做热切）；用户内容、文档正文、模型上下文串、开发者诊断不进表（§7.8） | 生效 |
-| [D276](#d276) | 运行日志五段式：**时间 / 级别 / 上下文 / 事件 / 行动（已做的处置）**；文本默认、`--log-format json` 换形态（JSON 给 key）；全量落 `logs/` 按天切并轮转、stderr 只出 `warn` 以上；级别 `--log-level` > `AQUARIUS_LOG_LEVEL` > `ui.log_level`；`internal/logging` 叶子层，注入出口是结构化回调 `port.Log`；日志文案进文案表（§7.9） | 生效（L2–L4 已完成；stderr 出口与条目形状见 contracts §7.9 的「锁」） |
+| [D275](#d275) | 界面文案收进 `internal/common/i18n` 一个取词口，`zh` / `en` 两张 **Go 表**、`{name}` 具名占位符、缺键回落 `zh`；`ui.lang` 三态、**启动定一次**（不做热切）；用户内容、文档正文、模型上下文串、开发者诊断不进表（§7.8） | 生效 |
+| [D276](#d276) | 运行日志五段式：**时间 / 级别 / 上下文 / 事件 / 行动（已做的处置）**；文本默认、`--log-format json` 换形态（JSON 给 key）；全量落 `logs/` 按天切并轮转、stderr 只出 `warn` 以上；级别 `--log-level` > `AQUARIUS_LOG_LEVEL` > `ui.log_level`；`internal/boot/logging` 叶子层，注入出口是结构化回调 `port.Log`；日志文案进文案表（§7.9） | 生效（L2–L4 已完成；stderr 出口与条目形状见 contracts §7.9 的「锁」） |
 | [D277](#d277) | 首跑模板 provider 换成 **`deepseek`**（`kind` 仍 `openai-chat`、`base_url` 写 `https://api.deepseek.com/v1`），两个模型条目覆盖两条能力解析路径（`deepseek-flash` 显式三条含图像，`deepseek-v4-pro` 省略按协议缺省），默认密钥引用 = 官方的 `secret:DEEPSEEK_API_KEY` 且 `apiKeyGap` 改引用常量；隐私政策按「实际只有一家」改写 | 生效 |
 | [D278](#d278) | 首次运行改为**五页向导**（语言 / 协议 / 模型 / 指引 / 完成）：每帧取词、切语言当场重绘；第 3 页可跳过，`model.providers` 为空从「配置错误」降为**可启动空态**（改判 D141） | **O1–O5 全部完成**（2026-11-04），本节见下 |
 | [D279](#d279) | 输入框占位文字可自定义（`ui.input_placeholder`）：**一条共用**主输入框与确认原因框、**不翻译**（用户内容不进表）、空 = 回落内置、恒写、折单行 + 120 字符上限（保存超限拒写 / 启动截断）、**热生效**（§7.8） | 生效 |
@@ -421,11 +421,12 @@
 | [D398](#d398) | 配置三层与会话级设置（CFGSC）：会话 JSON 顶层加 `settings` 块装七项（模型 / 思考 / 推理档位 / 权限档 / 无人值守 / 上下文上限 / 压缩阈值），**建会话时物化**拷贝部署那一份（稀疏覆盖会静默改动所有在跑的会话），**零值即跟随**、整块 `omitzero`（老会话零迁移、wire 版本不升）。改会话设置只改自己、立即生效、不重启、不写 config；`permissions.max` 是硬天花板，预算与阈值只能收紧不能放宽。热路径走 atomic 快照 + 待写指针（与 MODE-4 同规则），`adopt()` 是切会话的唯一挂点；每次改动按字段各记一条 `kind=session` 审计。命令面新增 `/settings`，`/model` `/think` `/effort` `/permission` `/unattended` 改成本会话优先；设置窗加「本会话」页 | 生效（1.5 开发中） |
 | [D400](#d400) | 多实例宿主与并发：每会话一个执行槽（一条队列 + 一个 goroutine + 一轮一把），焦点只决定「输入投给谁、增量进不进转写区、停止键取消谁」——不决定谁能跑；换会话由槽自己 `adopt` 后重新登记（`/switch` `/fork` `/load` 十几处调用点一处不改）；`/switch` 与 `/new` 在焦点槽忙时走控制通道绕开队列（树编辑未退出时不绕）；每会话一份 Agent 与 `Scoped` presenter，`context_compact` 只注册一份、执行时按 `ctx` 里的会话派发；权限档与无人值守下沉到会话（工具判定、确认链、插件授权按 `ctx` 取，界面按焦点取，`w.lvl` / `w.unattended` 退为兜底）；`active` 计账 + 退出前 `waitIdle`，行式前端轮末才取输入。界面仍只有一份转写区、实例懒建不退 | 生效（1.5 开发中） |
 | [D397](#d397) | 输入草稿（DRAFT）：输入框里还没发出去的那半句话按会话落一份小文件（`<profile>/drafts/<会话 id>.txt`），**不进会话树**（草稿没有角色与父节点，进树等于让「半条消息」成为合法状态）。打字不写盘、停手 600ms 才落一版（原子替换）、退出前强制一次；发送成功即删，删光也删；切会话时框里的字跟着旧会话走（先落旧盘再取新盘），不两边各留；编辑/确认/提问态里的文字不算草稿，进这些态之前先把那半句落盘。归属取自 `Facts().ConvID` 的已发布快照，界面不另记「当前是谁」；启动清掉 30 天没写过与超过 200 份之外最旧的 | 生效（1.5 开发中） |
-| [D401](#d401) | 模型面不披露权限档（MODSURF）：档位只决定要不要弹确认，不是能力边界；工具声明、环境/宿主行与工作档位说明不写档位名和确认策略，只披露「无人值守」这一会话态事实（尾部 system 排在所有缓存前缀之后，`context.disabled` 加 `unattended` 可关，设置窗「对话」页同开关，`/context` 记 `unattended` 段、关掉只进已关闭列表）。人工拒绝与自动拒绝分开（`ConfirmAnswer.AutoDeny`，策略拒回 `refused <tool>`，人工点拒仍 `user denied <tool>`）；相关运行时文案迁入 `internal/modeltext` 并纳入 `modelsurface` 门禁。默认人格改两段式：身份/语言/简洁 + 用户设定角色就照办，第二段以「当用户给出任务时」限域工具、推进到底、先诊断再试替代、区分已核实与未核实；不新增 `@agent` 模块 | 生效（1.7 开发中） |
+| [D401](#d401) | 模型面不披露权限档（MODSURF）：档位只决定要不要弹确认，不是能力边界；工具声明、环境/宿主行与工作档位说明不写档位名和确认策略，只披露「无人值守」这一会话态事实（尾部 system 排在所有缓存前缀之后，`context.disabled` 加 `unattended` 可关，设置窗「对话」页同开关，`/context` 记 `unattended` 段、关掉只进已关闭列表）。人工拒绝与自动拒绝分开（`ConfirmAnswer.AutoDeny`，策略拒回 `refused <tool>`，人工点拒仍 `user denied <tool>`）；相关运行时文案迁入 `internal/common/modeltext` 并纳入 `modelsurface` 门禁。默认人格改两段式：身份/语言/简洁 + 用户设定角色就照办，第二段以「当用户给出任务时」限域工具、推进到底、先诊断再试替代、区分已核实与未核实；不新增 `@agent` 模块 | 生效（1.7 开发中） |
 | [D402](#d402) | 新增最严权限档 `always-ask`（READALL）：读、写、工具逐次确认，读也不免；忽略例外表、确认框不提供「以后都允许」；`Risk=Inert`（`think`/`sleep`/`ask_user`）全档免确认；决策模型在 always-ask 下短路直交人工；与无人值守叠加时弹窗二次确认（命令面 `confirm`、GUI 组合风险卡、启动配置记告警）；模型面沙箱句改为「用户没有指定目录时把产物放这里」，不披露批准与权限档 | 生效（1.7 开发中） |
 | [D403](#d403) | 注入统一（INJECT）：Turn 活跃时在模型请求边界取走的注入写成当前 `assistant` 节点里的 `PartInject` 分片，其余仍落独立 `RoleInject` 节点；每条注入增加投递档位 `Delivery`（`steer` / `queue`），`Trigger` 只决定落节点后是否起轮；`steer` 入队即让本会话阻塞等待的前台任务转后台（不杀进程）；回执随含注入的段落盘才确认，取消或无模型产出时退回队列；投影、界面只读块、编辑/分叉与导出按统一口径处理 | 生效（1.7 开发中） |
 | [D404](#d404) | 任务输出归工具卡（TASKUI）：`job_run` / `job_wait` 的结果与 `PartTool` 落盘 `job_id`，工具卡展开体显示任务状态行 + 实时输出（限高 240dp，超出给「查看全文」）；跟随器每秒读一次尾部、终态再补读一次定稿、失败退避、任务缺失永久停、每任务 64KiB 尾部 / 32 条 LRU，只在工具卡展开或面板选中时轮询；任务记录不再交付即清，终态记录与日志同留到日志滚动淘汰（最近 200 份 / 7 天）时一并移除；`JobManager` 去掉 `JobForgetter`；模型阻塞等待时主窗状态行与输入栏之间出等待条（最多两行 + 更多，转后台 / 不等待 / 停止 / 整行定位，按焦点会话隔离）；面板行加「定位」钮且日志块优先用同一缓存 | 生效（1.7 开发中） |
 | [D405](#d405) | 多界面端平权（SRV3b）：会话焦点归每台界面端，协议按会话订阅与路由；设备身份与会话 `participants[]` 只作归属展示并随磁盘可选键保存（旧文件缺键按空列表读取，不升 wire 版本）；确认广播先答者胜，会话管理独立请求-响应；非回环监听缺令牌需显式 `-allow-no-token`，配令牌时仍强制鉴权；桌面界面端走独立 `remoteui` 适配器与 `aquarius-ui` / `-mode=ui` 启动路径 | 生效（1.7 开发中） |
+| [D406](#d406) | internal 顶层按依赖归位：顶层只有层（domain/port/app/plugin/adapter/boot）、跨层共用件 common（i18n/modeltext/legal/releaseasset，只依赖标准库与 common 自身，谁都能 import）与守卫 arch；uiapi/wire 归 port、replay 归 app、inhistory/computerqueue 归 adapter、logging 归 boot（只由装配根直接使用）；守卫加顶层白名单，boot 成为其他内部层不可 import 的层，port 允许自引用 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -1046,13 +1047,13 @@
 
 - **背景**：界面上的中文今天直接写在调用点上——`uigui` 856 条、`app` 634 条、`cmd` 369 条（去重后约 1900 条）。v0.5.0 要出英文界面，散着写就没法换语言；比这更早的问题是同一句话会被两个前端各写一遍：命令的 `Desc` / `Usage` 由内核产出、`/help` 与浮层却在前端拼词，两边迟早不一致。所以这件事的第一性质不是翻译，是**把说给用户听的话收成一处可换的来源**。
 - **决策**：
-  1. **一个取词口**：`internal/i18n` 收 `zh` / `en` 两张表，其余包按 key 取词，`_test.go` 之外不再出现用户面中文字面量（由扫描测试守，见第 7 条）。key 用点号分层（`settings.audio.title`、`pending.count`），**只增不改语义**——改意思就换 key，否则两份表里总有一份是旧意思。
-  2. 表用 **Go 字面量**（`internal/i18n/zh*.go`、`en*.go`，按区域一个文件、两边一一对应），不用资源文件。三条理由：embed + 解析把「文件坏了」变成 init 时 panic，而这两张表本来就是编译期常量；`go vet` 能查占位符与参数、IDE 跳转改名原生可用；复数、单位、日期这类要分支的文案可以在表里放闭包，资源文件只能放字符串，逻辑得回流到调用点。
+  1. **一个取词口**：`internal/common/i18n` 收 `zh` / `en` 两张表，其余包按 key 取词，`_test.go` 之外不再出现用户面中文字面量（由扫描测试守，见第 7 条）。key 用点号分层（`settings.audio.title`、`pending.count`），**只增不改语义**——改意思就换 key，否则两份表里总有一份是旧意思。
+  2. 表用 **Go 字面量**（`internal/common/i18n/zh*.go`、`en*.go`，按区域一个文件、两边一一对应），不用资源文件。三条理由：embed + 解析把「文件坏了」变成 init 时 panic，而这两张表本来就是编译期常量；`go vet` 能查占位符与参数、IDE 跳转改名原生可用；复数、单位、日期这类要分支的文案可以在表里放闭包，资源文件只能放字符串，逻辑得回流到调用点。
   3. 占位符**具名**（`{name}`，取值按名配对），不用 `%v` 顺序位。英文语序常与中文相反，两个以上参数时顺序写反编译期查不出来；替换器只做 `{name}` 的文本替换，不实现 fmt 的动词集。
   4. **边界写死**。进表：界面控件与提示、命令 `Desc` / `Usage`、`/help` 与命令浮层、设置窗、空态与确认句、进用户视野的报错与 `stderr` 行。不进表：`docs/` 正文（仍是中文单套，另议）、写给模型的字符串（已全英文，另一套规则）、开发者诊断（测试断言、`panic` 里的内部一致性检查）、会话与用户内容（不翻译、不检测语言）。
   5. `ui.lang` = `auto` / `zh` / `en`（键缺失 = `auto`）；`auto` 读系统界面语言，认不出回落 `zh`。**启动时定一次**，设置窗改完提示重启：文案在构造期就散进了各视图与测量，热切换等于重建整个壳，首版不买。
-  6. `internal/i18n` 是**叶子层**，只许 import 标准库与自己，并登记进 `internal/arch` 的分层表——不登记就落进 `layerOther`（源端 skip、目标端放行），等于新开一个没有方向的共享包。
-  7. **上锁**：`_test.go` 之外含 CJK 的字符串字面量只许出现在 `internal/i18n/zh*.go`；另加双向 key 扫描（用了表里没有的 key / 表里有没人用的 key）。
+  6. `internal/common/i18n` 是**跨层共用件**：只许 import 标准库与 `common` 自身，整层由 `internal/arch` 的 `common` 规则统一约束，不用逐包登记（顶层归位见 [D406](#d406)）。
+  7. **上锁**：`_test.go` 之外含 CJK 的字符串字面量只许出现在 `internal/common/i18n/zh*.go`；另加双向 key 扫描（用了表里没有的 key / 表里有没人用的 key）。
 - **备选**（当次比过）：
   1. **资源文件**（`zh.json` + `go:embed`）。理由见决策 2；仓库里 `go:embed` 的先例（zhconv 词典、图标）都是**第三方或生成的**数据，不是手写文案。
   2. **写 JSON 再 `go generate` 出 Go 表**。两处事实来源，违反「一个事实一处权威」；只有开始外包翻译时才划算（那时 `zh.go` 当母版导出成 JSON，反向不成立）。
@@ -1081,8 +1082,8 @@
      对话。`fatal` 与启动期消息框不并入：那是一句话加一个框，不是日志行。
   4. **级别**：`--log-level` > `AQUARIUS_LOG_LEVEL` > `ui.log_level`（模板 `info`）；`--log-format`
      只有 flag，不落配置（排查时才切）。
-  5. **一处实现**：`internal/logging` 是叶子层（只 import 标准库与 `internal/i18n`），登记进
-     `internal/arch` 的 `layerLogging`；适配器不 import `logging`（否则就是反向依赖），由装配根注入回调。
+  5. **一处实现**：运行日志住在 `internal/boot/logging`（只 import `common` 的文案表），其他内部层
+     连 `boot` 都 import 不了；适配器不 import `logging`（否则就是反向依赖），由装配根注入回调。
      注入的形状是**结构化**的 `port.Log(level, ctx, event, act, kv…)`——级别、上下文、两个 key 都
      由调用点给，装配根只做一次类型翻译。原先那个 `Logf(format, args…)` 临时形状（整句已译好，
      事件位只作聚合标识）在 L3 里删掉了：事件位装不下五段里除事件之外的任何一位，留着就会让「级别靠
@@ -1206,7 +1207,7 @@
      文档，不拆两次勾选。用版本号而不是时间戳或哈希——后两者会让「只是改了个错别字」也逼用户
      重看一遍。正文改了就把常量 +1，下次启动**只重过第 2 页**（其余页可跳）。
   5. **正文由用户提供，代码只负责展示与留痕**（2026-11-03 拍板）。四份中英正文落
-     `internal/legal/texts/v1/`，`go:embed` 打进叶子包 `internal/legal`，**不进 i18n 表**：表只有
+     `internal/common/legal/texts/v1/`，`go:embed` 打进叶子包 `internal/common/legal`，**不进 i18n 表**：表只有
      当前值，升版后回看不到用户同意过的那一版；30KB 长正文进 Go 字符串，改一句话的 diff 也没法
      给别人看。页标题、勾选句、按钮仍走表。渲染只管三种标记——`**` 整段加粗、反引号去标记、
      三列表格拆成「首列加粗 + 其余折行」。正文未到位时页 2 只上骨架并显式标「正文待补」，
@@ -1754,7 +1755,7 @@
   2. **中英同文件**，各一章。界面语言是进程级设置，切换界面语言不该让磁盘上的文件跟着变；读者里也包含
      只认英文的 Agent。
   3. **正文走 `go:embed`**（`assets/data-readme/zh.md`、`en.md`），渲染只拼首行标记与标题——
-     照 `internal/legal` 的先例。正文是给人读的 Markdown，改一句要能在 diff 里看见。
+     照 `internal/common/legal` 的先例。正文是给人读的 Markdown，改一句要能在 diff 里看见。
   4. **首行只注入版本号**，不注入时间戳。放了时间戳，「内容没变」永不成立，等于每次启动都写一遍。
   5. **覆盖四态**：不存在就写；逐字节相同不动（不刷 mtime）；首行有生成标记就重写；没有标记
      （用户自己写的）保留原样并记一条 warn——要重写就删掉原样保留的那份。
@@ -2066,8 +2067,9 @@
   4. **读时去相邻重复、留最近 50 条**。去重放读侧，写侧才保持廉价；上限与两份前端原有的内存
      历史一致，不引入第三个数字。
   5. **坏行跳过、不可读写即退化为内存历史**。一条历史不值得让整份作废，更不值得挡住启动。
-  6. **单独成包 `internal/inhistory`**。两份前端各有一套翻历史的状态机，但「怎么存」只有一份；
-     放适配器里会让另一个适配器 import 对方的包（分层上等于把一份实现绑死）。
+  6. **单独成共用件 `internal/adapter/inhistory`**（登记在同层共用件清单里）。两份前端各有一套翻历史的
+     状态机，但「怎么存」只有一份；塞进 uigui 自己的包里会让 uitui import 对方的实现（分层上等于把一份
+     实现绑死）。
 
 - **备选**：
   1. **只落 GUI / 只落 TUI**。谁先落谁就是事实源，另一个前端的输入永远进不来；而用户换前端
@@ -5211,12 +5213,12 @@
   4. **让真执行面自己决定路径**：`file_write` 会按参数写到原路径，那等于给"重放"装了一个
      默认会覆盖事故现场的开关。路径映射只能由调用方给。
 
-- **落点**：`internal/replay/`（`replay.go` 抽取与文件动作、`shadow.go` 影子树与 `applyEdit`
+- **落点**：`internal/app/replay/`（`replay.go` 抽取与文件动作、`shadow.go` 影子树与 `applyEdit`
   语义镜像、`run.go` 两个执行面与 `MapPath`、`report.go` 行渲染），
   `internal/boot/replaycli.go`（子命令解析与参数重排）、`replayout.go`（计划/账本/结果/
   `--json`）、`replayexec.go`（`--live` 的内置工具面），`boot.go` 在 flag 解析前分流，
-  `internal/arch/arch_test.go` 把 `internal/replay` 登记为应用层。文案
-  `zh_replay.go` / `en_replay.go`。测试：`internal/replay/replay_test.go`（顺序与跳过原因、
+  `internal/arch/arch_test.go` 按 `internal/app` 前缀把 `internal/app/replay` 归入应用层。文案
+  `zh_replay.go` / `en_replay.go`。测试：`internal/app/replay/replay_test.go`（顺序与跳过原因、
   影子的写改删、无基线拒写、`TestShadowMatchesFileEdit` 与真工具逐字节对照、落盘与
   `--restore`、`--live` 的路径映射与三种拒绝）、`internal/boot/replaycli_test.go`（参数重排、
   选会话、端到端三条安全规则、JSON 形态）。用法见 `development.md`「重放一个会话」。
@@ -5267,11 +5269,11 @@
   3. **真复现也走权限层确认**：与 D387 同一理由，确认框里没有当时的上下文；`--repro` 的危险
      由显式开关与前置提示承担，不靠逐条确认。
 
-- **落点**：`internal/replay/run.go`（`Options.Repro`、`StepWarn`、`Counts` 第四返回值、
+- **落点**：`internal/app/replay/run.go`（`Options.Repro`、`StepWarn`、`Counts` 第四返回值、
   `execRepro`、Repro 不 dump）、`report.go`（WARN 行标记），`internal/boot/replayexec.go`（接上
   `jobproc.Manager` 与清理函数）、`replaycli.go`（`--repro` 开关、互斥校验、前置提示、执行器
   提前装配、退出码口径）、`replayout.go`（模式名与 warn 计数）。文案 `zh_replay.go` /
-  `en_replay.go`。测试：`internal/replay/replay_test.go`（原路径/全工具/WARN 不中断、影子分歧），
+  `en_replay.go`。测试：`internal/app/replay/replay_test.go`（原路径/全工具/WARN 不中断、影子分歧），
   `internal/boot/replaycli_test.go`（互斥组合、端到端"写脚本→term_exec 真跑"）。用法见
   `development.md`「重放一个会话」。
 
@@ -6051,7 +6053,7 @@
      `labelMode`）。必须可关（硬规则 12）：`context.disabled` 词表加 `unattended`，关掉后既不
      注入也不在 `/context` 留段，只进已关闭列表；设置窗「对话」页配同款开关（不在「常驻说明」
      总开关内，因为只在无人值守时出现）。运行时相关文案（无人值守拒绝原因、风险检查拒绝原因、
-     `ask_user` 关闭/不在/未答/答案回填、拒绝前缀）一并迁入 `internal/modeltext`，登记进
+     `ask_user` 关闭/不在/未答/答案回填、拒绝前缀）一并迁入 `internal/common/modeltext`，登记进
      `Catalog()` 并纳入 `modelsurface` 门禁与旁表。
   3. **人工拒绝与自动拒绝分开**：`port.ConfirmAnswer` 加 `AutoDeny`（自动拒绝 = 非用户点击）；
      人工点拒仍回填 `user denied <tool>: <reason>`，无人值守 / 本机风险检查等策略拒绝回填
@@ -6073,12 +6075,12 @@
   4. **拆一个 `@agent` 人格模块给任务场景**：直接发设定的角色扮演同样会展开到它，届时的工单
      约定还是混进角色扮演；条件限域的第二段才真的只在有任务时生效。
 
-- **落点**：`internal/modeltext`（`prompt.go`、`modules.go`、`unattended.go`、`ask.go`、
+- **落点**：`internal/common/modeltext`（`prompt.go`、`modules.go`、`unattended.go`、`ask.go`、
   `catalog.go`）、`internal/adapter/toolbuiltin`（工具声明与 `askuser.go`）、
   `internal/adapter/toolrun/runner.go`、`internal/adapter/decorate/{unattended,decide}.go`、
   `internal/port/{tool,settings}.go`、`internal/app/{unattended_note,prompt,agent,contextrender,
   contextview,settings}.go`、`internal/boot/{config,settings}.go`、
-  `internal/adapter/uigui/settings_*`、`internal/i18n/{zh,en}_{cmd_config,gui_page_admin,session}.go`。
+  `internal/adapter/uigui/settings_*`、`internal/common/i18n/{zh,en}_{cmd_config,gui_page_admin,session}.go`。
   规格见 [contracts.md](contracts.md) §5.2、§5.13、§7.1、§9；配置见
   [configuration.md](configuration.md) 的 `context.disabled`。
 
@@ -6122,7 +6124,7 @@
   `internal/boot/{assemble_decide,sessionsettings}.go`、
   `internal/app/{session_cmd_misc,combo_test}.go`、
   `internal/adapter/uigui/{riskconfirm,settings_risk,settings_select,settings_page_general,levelpick,model_submit,menu,settings,gui,modepick}.go`、
-  `internal/i18n/*`、`internal/modeltext/modules.go`、`docs/model-surface/annotations.zh.yaml`、
+  `internal/common/i18n/*`、`internal/common/modeltext/modules.go`、`docs/model-surface/annotations.zh.yaml`、
   `docs/model-surface/texts.md`。规格见 [contracts.md](contracts.md) §9，
   配置见 [configuration.md](configuration.md) 的 `permissions`。
 
@@ -6167,7 +6169,7 @@
   4. **多条注入合并成一片**：回执与送达无法一一对应，等待让位与取消退回也失去逐条粒度。
 - **落点**：`internal/domain/conversation/{message,validate}.go`、`internal/port/{inject,ui,tree}.go`、
   `internal/app/{inject_queue,session_inject,session_inject_turn,session_cmd_inject,agent,runsettle,turnbuffer,prompt,watching_jobs,pending,tree}.go`、
-  `internal/adapter/{uicommon,uitui,uigui,repl,ctl,exchange,httplink}`、`internal/wire`、`internal/i18n`。
+  `internal/adapter/{uicommon,uitui,uigui,repl,ctl,exchange,httplink}`、`internal/port/wire`、`internal/common/i18n`。
   规格见 [contracts.md](contracts.md) §4.1、§7.1.1、§7.1.2；磁盘形状见
   [storage.md](storage.md)；用户命令见 [usage.md](usage.md)。
 
@@ -6208,7 +6210,7 @@
      一条空白带。
 - **落点**：`internal/domain/{conversation/message,tool/tool}.go`、`internal/port/job.go`、
   `internal/adapter/{jobproc,toolbuiltin,uigui}/`、`internal/app/{watching_jobs,turnbuffer}.go`、
-  `internal/boot/assemble_ports.go`、`internal/i18n/`。规格见 [contracts.md](contracts.md)
+  `internal/boot/assemble_ports.go`、`internal/common/i18n/`。规格见 [contracts.md](contracts.md)
   §4.1、§4.3、§5.8、§7.1.1；界面说明见 [guide.md](guide.md) §12.1。
 
 <a id="d405"></a>
@@ -6240,8 +6242,37 @@
      只对「没配令牌」生效。
   4. **桌面界面端复用全量端装配**：会读写本地会话库并装载模型与插件，远程态下本地会话
      也会混进列表。
-- **落点**：`internal/adapter/{httplink,remoteui,uiweb}`、`internal/wire`、`internal/domain/conversation`、
+- **落点**：`internal/adapter/{httplink,remoteui,uiweb}`、`internal/port/wire`、`internal/domain/conversation`、
   `internal/adapter/storejson`、`internal/app/{auditview,session_multi,session_cmd_audit}.go`、
-  `internal/boot/{serverbackend,sessionhost_multi,assemble_remoteui,boot}.go`、`internal/i18n`。规格见
+  `internal/boot/{serverbackend,sessionhost_multi,assemble_remoteui,boot}.go`、`internal/common/i18n`。规格见
   [contracts.md](contracts.md) §4.1、§5.10；存储见 [storage.md](storage.md)；用法见 [usage.md](usage.md)
   与 [configuration.md](configuration.md)。
+
+<a id="d406"></a>
+
+### D406 · internal 顶层按依赖归位：层、共用件与守卫三类
+
+- **背景**：`internal/` 顶层一度有 17 个目录，混着依赖方向上的层（domain/port/app/adapter）、
+  关注点包（i18n/logging/legal/replay）、边界契约（uiapi/wire）与测试（arch），连分层守卫也只能
+  逐包登记、新顶层包默认落进无约束的 `layerOther`；看名字判断不出一个包属于哪一类。
+- **决策**：
+  1. **顶层只有三类**：层（`domain` / `port` / `app` / `plugin` / `adapter` / `boot`）、跨层共用件
+     `common`、守卫 `arch`；新增顶层目录先改 `TestTopLevelOnlyLayers` 的白名单，逼着按依赖归位。
+  2. **非层包按依赖形状归位**：`uiapi` / `wire` 归 `port/`（依赖 port/domain，被适配器与装配根
+     引用）；`replay` 归 `app/replay`（应用层独立模块）；`inhistory` / `computerqueue` 归
+     `adapter/`（同层共用件与装饰器；进 `adapter` 后分层规则自动禁止 app 引用 `inhistory`）；
+     `logging` 归 `boot/logging`（只有装配根直接使用，其余组件走注入的 `port.Log` 回调）。
+  3. **`common` 是叶子层**：`i18n` / `modeltext` / `legal` / `releaseasset` 只依赖标准库与
+     `common` 自身，任何层与 `cmd` 都可 import；`port` 允许自引用以容纳 `port/uiapi`、
+     `port/wire`；`boot` 可 import 全部，其他内部层不可 import `boot`（原来它落 `layerOther`，
+     反向无人拦）。
+  4. **守卫升级**：删除 i18n/logging/legal/inhistory/replay 的单点层登记；新增 `layerCommon`、
+     `layerBoot`、顶层白名单，并把 `boot/logging` 先于 `boot` 匹配、只许 import `common`。
+- **否决**：
+  1. **只改文档不改目录**：名字照旧会误导取词与 import，守卫也继续靠逐包手写登记。
+  2. **把 uiapi/wire 也塞进 common**：它们依赖 port/domain，不是无依赖叶子，塞进去会破掉
+     `common` 一句话规则；契约归 `port` 层。
+  3. **把 logging 留在 `common/logging`**：要在 common「谁都能用」的规则里挖一个「只有装配根能用」
+     的例外；放 `boot/logging` 后该例外由「没人能 import boot」自动成立，`common` 规则零例外。
+- **落点**：目录地图见 [overview.md](overview.md)；速查见 AGENTS.md「目录速查」；守卫与顶层白名单在
+  `internal/arch/arch_test.go`。

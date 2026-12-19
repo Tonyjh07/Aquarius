@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 65c4516 -->
+<!-- docs-sync: 2026-12-19 @ ad6e57e -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -316,7 +316,7 @@
   封闭对象会把一条合法调用写成 off-schema。
 - **模型面文案集中 + 门禁**（D168，D401 扩展）：内核自产的固定英文文案（默认人格、注入围栏说明、
   工具回填空/失败态、后台任务报告、记忆块标题、无人值守说明、拒绝前缀与 `ask_user` 结果）集中在
-  `internal/modeltext`（`Catalog()` 登记、调用方引常量或具名构造函数），工具声明留在 `toolbuiltin`
+  `internal/common/modeltext`（`Catalog()` 登记、调用方引常量或具名构造函数），工具声明留在 `toolbuiltin`
   的 `Spec()` 就地声明；两侧都有 ASCII 断言测试，模型面清单与旁表由 `cmd/modelsurface` 生成与校验
   （见 [model-surface.md](model-surface.md)）；`go vet` 的 printf 检查要求**含占位符的格式串留在 Go 里**，
   不抽成资源文件。
@@ -719,7 +719,7 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 - **「自己输入」项由 UI 追加**，不进 `AskQuestion.Options`——模型列的选项里不该再有一个自由项。
 - **无人值守**：`decorate.UnattendedAsker`（D185）在开关打开时立即返回
   `AskAnswer{Away:true}`（而不是 `Dismissed`），不调用内层。
-- **结果文案在 `internal/modeltext`**（D401）：用户忽略/不在场、单题未答与答案对回填由
+- **结果文案在 `internal/common/modeltext`**（D401）：用户忽略/不在场、单题未答与答案对回填由
   `modeltext.AskDismissed` / `AskAway` / `AskUnanswered` / `AskAnswer` 给出，进模型面旁表与门禁
   （§5.2「模型面文案集中」）。
 - **取消**：`ctx` 取消（Esc / 停止键 / Ctrl+C）= `Ask` 返回 `ctx.Err`，`ToolRunner` 按装配级
@@ -1684,7 +1684,7 @@ type ReleaseSource interface {
   缺哈希的条目在实现层就被丢掉——一键更新把哈希当作下载的前提，没有它就没有可校对的东西。
   端口只负责「照清单报」，挑哪一个、要不要挑，是消费方的判据（`internal/adapter/upgrade`
   的 `Pick`）。
-- **附件的角色与平台从名字读**：命名约定是跨层的协议（`internal/releaseasset` 是它唯一的
+- **附件的角色与平台从名字读**：命名约定是跨层的协议（`internal/common/releaseasset` 是它唯一的
   解析实现，发布工具与更新器共用），权威说明在 [releases/README.md](releases/README.md)。
 - 线上形状（API 响应里用到的字段）见 `internal/adapter/releasegh` 文件头；地址可配置
   （`update.repo`），形状改动要发版说明。
@@ -1715,7 +1715,7 @@ type Computer interface {
 - **错误码是协议**：`ErrComputerUnsupported` / `NoDesktop` / `Locked` / `Permission` /
   `StaleSnapshot` / `WindowChanged` / `Self` / `Unresponsive` 八条。平台原生 HRESULT、
   `AXError` 只进日志。
-- **串行槽不在端口里**：进程内只有一条权威队列，由 `internal/computerqueue` 以装饰器形式
+- **串行槽不在端口里**：进程内只有一条权威队列，由 `internal/adapter/computerqueue` 以装饰器形式
   套在实现外面（读写同一队列，排队可被 ctx 取消）。实现不必自己加锁，也拿不到「另一个会话
   正在操作」这件事。
 - **端口不做权限与审计**：`Risk` 由工具声明（读 Safe、写 Confirm），确认与审计仍走
@@ -2580,10 +2580,10 @@ goroutine 跑），UI 事件循环直取既竞态又拖帧。
   的引用算出 `U` → 再展开卡文本 → 再按完整引用组装」，`Tail` 的展开在会话创建时一次做完
   并存进字段（`Tail` 不在人格树里，没有第二次机会）。
 
-### 7.8 界面文案（`internal/i18n`，D275）
+### 7.8 界面文案（`internal/common/i18n`，D275）
 
 内核产出、两个前端消费的那批话——命令的 `Desc` / `Usage`、确认句、结构化回复里的提示——必须只有
-一个来源，否则 `/help`、TUI 与 GUI 早晚各说一套。`internal/i18n` 就是那个来源：**两张表 + 一个取词口**，
+一个来源，否则 `/help`、TUI 与 GUI 早晚各说一套。`internal/common/i18n` 就是那个来源：**两张表 + 一个取词口**，
 `zh` 是母版，`en` 与 `zh` 同 key、同顺序。表按区域拆在 `zh_*.go` / `en_*.go` 里（一个区域一对文件，
 `zh.go` / `en.go` 只做合并并拒绝重复 key）——上千条挤一个文件既读不动，也没法并排校对。
 这个包不在 `domain` / `port` / `app` 任何一层里（`i18n` 是叶子：
@@ -2630,7 +2630,7 @@ goroutine 跑），UI 事件循环直取既竞态又拖帧。
 进界面」，将来做界面文案检索或截图比对要显式绕开。
 
 **表外的第二处：法务正文**（D278 决策 5）。用户协议与隐私政策的**正文**不进表，由
-`internal/legal` 用 `go:embed` 打包 `texts/v<N>/` 下的四份 md（按版本目录保留历史：表只有当前值，
+`internal/common/legal` 用 `go:embed` 打包 `texts/v<N>/` 下的四份 md（按版本目录保留历史：表只有当前值，
 条款升版后回看不到用户当初同意的那一版）。边界划在这里：**只有正文**走 embed——页标题、
 勾选句、按钮、改版提示仍在表里。正文的版本号由代码注入（正文写 `{v}`，目录号 = `legal.Version`），
 `ui.consent_version` 与 `legal.Version` 比对决定是否只重过向导第 2 页。写回时机只有三个：向导末页保存（`Apply`
@@ -2645,7 +2645,7 @@ goroutine 跑），UI 事件循环直取既竞态又拖帧。
 
 **上锁**（都只看 `_test.go` 之外）：
 
-- 含 CJK 的字符串字面量只许出现在 `internal/i18n/zh*.go`，别处出现即失败。「CJK」按**字符区间**
+- 含 CJK 的字符串字面量只许出现在 `internal/common/i18n/zh*.go`，别处出现即失败。「CJK」按**字符区间**
   判，不是只看汉字：CJK 符号与标点（U+3000–303F，含「」『』）与全角 ASCII 变体（U+FF00–FFEF，
   含（），：；）都算；省略号与破折号**不算**，英文排版里同样常用，收进来只会把纯 ASCII 界面
   误判成中文。只认汉字的话，英文界面里会出现 `default · Fix bug（01K…）` 这种半句全角标点，
@@ -2661,7 +2661,7 @@ goroutine 跑），UI 事件循环直取既竞态又拖帧。
 常规页的分组标题 `Profile`。判据取「非空且含拉丁字母」而不是「含空格」：`Reason…` 这类单词
 占位同样要搬，`×`、`· · ·`、`—` 是字形不是文案。产品名（`Aquarius`）按内容片段开口子。
 
-这些锁都在 `internal/i18n/`：`lock_test.go` 里是字面量、缺键、孤儿 key、拼接前缀四把，出口扫描
+这些锁都在 `internal/common/i18n/`：`lock_test.go` 里是字面量、缺键、孤儿 key、拼接前缀四把，出口扫描
 在 `lock_sink_test.go`，各自带一个**只按内容片段开口子**的白名单：按整串相等或前缀匹配，不用
 `Contains`——否则一条「行」会把整份文件里带这个字的文案都放过去。**短片段（2 个字及以内）
 只认整串相等**，3 个字以上才当前缀用：单字当片段是「行高」「一行」这类词的开头，按前缀放行
@@ -2684,11 +2684,11 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 拼接取词（`"ui.settings.page." + Key()`）静态看不进去，所以前缀登记在一处、使用方在另一处逐项
 断言：缺一个页名，`T` 会把 key 原样印在页签上。
 
-**取词方的范围**：`internal/i18n` 是叶子，谁都能 import——包括 `domain` 与 `plugin`。这两层的
+**取词方的范围**：`internal/common/i18n` 是跨层共用件，谁都能 import——包括 `domain` 与 `plugin`。这两层的
 不变量报错与状态文案会原样透到界面（外层只加一句短语前缀），不取词就只能硬编码中文，`en` 界面
-里那半句永远是中文。分层规则登记在 `internal/arch`。
+里那半句永远是中文。`common` 整层只许依赖标准库与自身，由 `internal/arch` 的 `common` 层规则守着。
 
-### 7.9 运行日志（`internal/logging`，D276）
+### 7.9 运行日志（`internal/boot/logging`，D276）
 
 一行五段，顺序固定：**时间 / 级别 / 上下文 / 事件 / 行动**。
 
@@ -2734,8 +2734,8 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 写的原始输出）、REPL/TUI 的回执与状态行（那是界面，已在 §7.8 的表里）、进模型上下文的字符串
 （§5.2）。`fatal` 与启动期消息框也不并入：启动失败要的是一句话加一个框。
 
-**接法**：`internal/logging` 是叶子层（只 import 标准库与 `internal/i18n`），登记在
-`internal/arch` 的 `layerLogging`；适配器不 import 日志包（adapter → port 的方向），装配根注入
+**接法**：运行日志住在装配根下的 `internal/boot/logging`，只 import `common`（文案表）；
+其他内部层连 `boot` 都 import 不了，所以适配器不 import 日志包（adapter → port 的方向），装配根注入
 **结构化回调** `port.Log(level, ctx, event, act, kv…)`（`internal/port/log.go`）：级别与上下文由
 调用点给（`port.LogLevel` / 字符串常量），事件与行动是 i18n key，`kv` 是 `名, 值` 成对。装配根
 （`wiring.logFrom`）只做一次类型翻译——认不出的级别按 `warn`，宁可多报一行也不把错误静默成
@@ -2749,7 +2749,7 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 属于界面文案，放 §7.8 的表、不加时间戳；同一件事要留痕就在日志里另写一条五段式。同一句话不
 两头各抄一份。
 
-**锁**（`internal/logging/lock_test.go`，AST 扫描）：
+**锁**（`internal/boot/logging/lock_test.go`，AST 扫描）：
 
 - `fmt.Fprint*(…stderr…)` 只许出现在三处：本包（`logging` 自己就是 stderr 出口）、`fatal`、向导取消
   报因与 TUI 崩溃兜底（都是「面向用户的最终结论」，同时弹框）；`cmd/linuxgate` / `cmd/iconify`
@@ -2822,7 +2822,7 @@ L3 之后不再吃文案——`port.Log` 的实参是级别、上下文与两个
 
 - **界面不 import 日志包**（与 D276 同一条方向）：读侧经 `port.LogReader` 注入（`Dir` / `List` /
   `Tail`），由装配根注入，适配器只拿文件名与一段文本。
-- **读侧只有两个动作**（`internal/logging/tail.go`）：`List(dir)` 列文件、`Tail(path, n)` 读末尾。
+- **读侧只有两个动作**（`internal/boot/logging/tail.go`）：`List(dir)` 列文件、`Tail(path, n)` 读末尾。
   不解析、不过滤：界面里看到的必须是文件里那几行字。加了筛选就会出现「界面没有、
   文件里有」的分歧，而排查时人信的是文件。
 - **只认 `aquarius-` 前缀**：同目录下还有 `audit.log`（§7.10）、`jobs/<id>.log`、`crash-*.txt`，

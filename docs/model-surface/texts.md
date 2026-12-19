@@ -1,11 +1,11 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-18 @ 85ddb7d -->
+<!-- docs-sync: 2026-12-19 @ ad6e57e -->
 
-> 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/modeltext`
+> 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
 > 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。
 
-- 固定文案：144 条（`internal/modeltext.Catalog()`）
+- 固定文案：144 条（`internal/common/modeltext.Catalog()`）
 - 内置工具声明：37 个（遍历真实注册结果）
 
 固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；

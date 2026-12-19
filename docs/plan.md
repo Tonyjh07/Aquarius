@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-19 @ 65c4516 -->
+<!-- docs-sync: 2026-12-19 @ ad6e57e -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -134,7 +134,7 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
 （账本）随 S3、S4 加进同一个端口。
 
 **桌面串行槽**：进程内只有一个权威槽。两个会话同时要操作时排队，不并发点鼠标；读与写也走同一
-条队列，避免读到的快照在写的间隙里过期。S0 已落（`internal/computerqueue`，排队可被 ctx 取消）。
+条队列，避免读到的快照在写的间隙里过期。S0 已落（`internal/adapter/computerqueue`，排队可被 ctx 取消）。
 
 **能力握手**——同一份工具对两台机器问出不同的可用面：
 
@@ -239,7 +239,7 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
    （`fitPNG`、`cleanWindowTitle`、`maxCaptureEdge` 等）迁入 `computer.go`；`toolbuiltin.go` 删
    `envTools`、`envNames`、`Deps.Capture`；`screen_test.go` 有效用例并入 `computer_test.go`。
 5. 连带：`uigui/settings_page_tools.go:155` 从 `net` 分组删两个旧名（`computer_read` / `computer_act`
-   按 `computerNames` 入清单）；`internal/i18n/{en,zh}_adapter_gate.go` 删 `tool.label.window_list`、
+   按 `computerNames` 入清单）；`internal/common/i18n/{en,zh}_adapter_gate.go` 删 `tool.label.window_list`、
    `tool.label.screen_capture`；`starlarkrun.go:164` 示例、`domain/toolsearch/toolsearch.go:33`、
    `toolbuiltin/file.go:240` 的注释与示例，以及 `app/prompt_test.go`、`uigui/imgthumb_test.go` 的假
    工具名改为 `computer_read`；`docs/overview.md:147` 目录说明同步。
@@ -267,7 +267,7 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
    不要重试被拒调用、完成后列出仍需用户批准的事项。必须可关（硬规则 12）：`context.disabled` 词表
    加 `unattended`，关掉后既不注入，也不在 `/context` 留段；新增 `labelUnattended` 同 `labelMode`
    记法。顺手把相关运行时文案（无人值守原因、拒绝原因、`ask_user` 不在场回执等）迁进
-   `internal/modeltext`，补旁表译文与指纹，纳入 `modelsurface` 门禁。
+   `internal/common/modeltext`，补旁表译文与指纹，纳入 `modelsurface` 门禁。
 3. **默认人格两段式**。第一段保身份、语言、简洁并给「用户在对话里设定角色」留出口；第二段以
    「当用户给出任务时」条件限域，写工具、推进到完成、遇到失败先诊断再报、区分已核实与未核实、
    属于用户的决定才问。不增设独立 `@agent` 模块（直接发设定的 RP 一样会拿到，等于没拆）；角色卡

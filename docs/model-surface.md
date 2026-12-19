@@ -1,5 +1,5 @@
 # 模型面文案披露与防漂移
-<!-- docs-sync: 2026-12-18 @ 2a64414 -->
+<!-- docs-sync: 2026-12-19 @ ad6e57e -->
 
 > 本文管**进入模型上下文的内置英文文案**：范围、权威处、旁表约定与维护流程。
 > 逐条清单在 [model-surface/texts.md](model-surface/texts.md)（生成），中文参考译文与可选说明在
@@ -8,21 +8,21 @@
 
 ## 为什么要这份披露
 
-进入模型上下文的英文不是界面文案，也不走 `internal/i18n`：它们决定模型看到的世界，改一个词就可能改变行为。
+进入模型上下文的英文不是界面文案，也不走 `internal/common/i18n`：它们决定模型看到的世界，改一个词就可能改变行为。
 散落在代码里时，审阅者只能读源码、读者也分不清哪句是出厂固定文案、哪部分是用户数据或模型自己写的。
 这份披露把两类东西摆到明面：
 
 - **原文**：代码里实际拼进请求的英文（提示词片段、注入围栏、状态说明、压缩模板、任务/观察器/转交报告、工具声明）；
 - **译文与说明**（可选）：中文参考译文，以及这段文案在什么情况下写入、为什么存在，供审阅与排障时对照。
 
-防漂移靠生成与门禁，不靠人工同步：固定文案集中在 `internal/modeltext`，工具声明留在各自的真实注册里，
+防漂移靠生成与门禁，不靠人工同步：固定文案集中在 `internal/common/modeltext`，工具声明留在各自的真实注册里，
 文档由 `cmd/modelsurface` 从两边生成；原文变了而旁表没跟上，`-check` 会失败。
 
 ## 范围
 
 **披露**：
 
-- `internal/modeltext.Catalog()` 登记的固定文案：人格与角色卡、`@env`/`@host`/`@mode` 模块、说明与注记、
+- `internal/common/modeltext.Catalog()` 登记的固定文案：人格与角色卡、`@env`/`@host`/`@mode` 模块、说明与注记、
   注入围栏、时钟与截断注记、压缩摘要提示词、技能注入包装、工具空值与失败占位、记忆标题、
   后台任务/观察器/转交的回执与报告、图表修复与手动重画指令、启动对账报告、`context_compact` 文案。
 - 内置工具声明：`toolbuiltin` 注册的全部工具与 `app.CompactTool` 的 `context_compact`，取
@@ -48,7 +48,7 @@
 
 | 事实 | 权威处 | 别处不重复 |
 |---|---|---|
-| 固定英文原文与稳定 key | `internal/modeltext`（`Catalog()` 与具名常量/构造函数） | 旁表只存指纹，不再抄一份原文 |
+| 固定英文原文与稳定 key | `internal/common/modeltext`（`Catalog()` 与具名常量/构造函数） | 旁表只存指纹，不再抄一份原文 |
 | 工具声明原文 | `internal/adapter/toolbuiltin` 与 `app.CompactTool` 的 `Spec()` | 文档从真实注册生成 |
 | 中文参考译文与何时/为何 | `docs/model-surface/annotations.zh.yaml` | 只供人读，不进运行时，Go 代码里不出现中文 |
 | 逐条英文原文 + 译文 + 说明清单 | `docs/model-surface/texts.md`（生成，不要手改） | 其他文档不抄条目内容 |
@@ -91,7 +91,7 @@ go run ./cmd/modelsurface -ack <key>   # 只刷新该 key 的原文指纹（其�
 
 ## 改文案的步骤
 
-1. **改固定文案**：改 `internal/modeltext` 的实现；需要新增一条时同步登记进 `Catalog()`（key 稳定、类别归属清楚）。
+1. **改固定文案**：改 `internal/common/modeltext` 的实现；需要新增一条时同步登记进 `Catalog()`（key 稳定、类别归属清楚）。
 2. **改工具声明**：直接改对应工具 `Spec()`（仍在原包），不用登记进 `modeltext`。
 3. 跑 `go run ./cmd/modelsurface -check`，按报错定位要更新的旁表条目。
 4. 更新 `annotations.zh.yaml` 里该条的 `zh`（以及相关的 `when` / `why`）。
@@ -103,8 +103,8 @@ go run ./cmd/modelsurface -ack <key>   # 只刷新该 key 的原文指纹（其�
 
 ## 边界与约定
 
-- 新增进入模型上下文的固定英文时必须走 `internal/modeltext`（常量或具名构造函数），不在业务代码里另写一份字面量。
-- 模型面文案一律英文；中文译文与说明只写进旁表。面向用户的界面与日志仍走 `internal/i18n`，两套不混。
+- 新增进入模型上下文的固定英文时必须走 `internal/common/modeltext`（常量或具名构造函数），不在业务代码里另写一份字面量。
+- 模型面文案一律英文；中文译文与说明只写进旁表。面向用户的界面与日志仍走 `internal/common/i18n`，两套不混。
 - 权限档位不进模型面：工具声明与固定文案只写工具固有行为与会话态事实（无人值守说明、`refused` /
   `user denied` 拒绝前缀区分），不出现 `strict` / `full-access` 等档位名或「要不要确认」的枚举（D401）。
 - 稳定 key 是旁表的地址：改名等于删一条加一条，需要同时更新旁表并跑一次 `-ack`。

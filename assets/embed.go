@@ -15,7 +15,7 @@ var TrayICO []byte
 var LogoPNG []byte
 
 // DataReadmeZH 数据目录说明的中文正文（D291）。两份 md 由装配根拼成一份文件，
-// 与 internal/legal 同一形态：正文是给人读的 Markdown，改动要能在 diff 里看见，
+// 与 internal/common/legal 同一形态：正文是给人读的 Markdown，改动要能在 diff 里看见，
 // 所以不拼进 Go 字符串字面量、也不进 i18n 表。
 //
 //go:embed data-readme/zh.md
