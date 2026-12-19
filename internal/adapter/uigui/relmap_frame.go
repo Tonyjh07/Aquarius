@@ -32,8 +32,8 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget/material"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // 右图档位（偶然实现，§7 可调；zoom 边界即 A9 的钳制区间）。

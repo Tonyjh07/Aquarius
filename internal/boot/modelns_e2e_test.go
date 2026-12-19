@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestRunModelNamespaceSwitchE2E 两家 provider 各配一个**同名**模型 shared：来回切三轮，

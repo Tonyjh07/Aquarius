@@ -14,7 +14,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/wire"
+	"github.com/Tonyjh07/Aquarius/internal/port/wire"
 )
 
 func TestEnsureIdentity(t *testing.T) {

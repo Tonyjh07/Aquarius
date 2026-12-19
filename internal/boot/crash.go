@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // crash.go 顶层 panic 写入磁盘与「上次崩过」的提示。

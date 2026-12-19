@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // presetsAdmin 把装配根挂在设置窗接口上（方法名比 wiring 内部方法更短，单独一层壳）。

@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )

@@ -17,7 +17,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // aesKeyLen AES-256 密钥长度（字节）；nonceLen GCM 标准 nonce 长度。

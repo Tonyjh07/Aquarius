@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -58,7 +58,7 @@ type Deps struct {
 	// Computer 桌面操作（§5.24）：nil 或能力协商报不可用（开关关、平台没实现、没有交互桌面）
 	// 时 computer_* 两个工具**不注册**——不给必然失败的入口。
 	//
-	// 装配层给它套过桌面串行槽（internal/computerqueue），工具不必知道队列存在。
+	// 装配层给它套过桌面串行槽（internal/adapter/computerqueue），工具不必知道队列存在。
 	Computer port.Computer
 	Asker    port.Asker        // 提问通道（D184；nil = ask_user 明确报「本构建未提供」）
 	Watches  port.WatchManager // 观察器（D190）：watch_* 工具；nil = 明确报「本构建未提供」。

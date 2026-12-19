@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // webCfg 一份带两个对话 provider 的配置（deepseek 供联网借用，mimo 备用）。

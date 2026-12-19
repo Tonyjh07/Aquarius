@@ -10,9 +10,9 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
 )
 
 // errFirstRun 首次运行哨兵：bootstrap 已写好 profile 配置模板并打印指引，

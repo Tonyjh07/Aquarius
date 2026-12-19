@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

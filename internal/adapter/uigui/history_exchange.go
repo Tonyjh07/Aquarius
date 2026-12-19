@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui/platform"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

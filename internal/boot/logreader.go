@@ -2,13 +2,13 @@ package boot
 
 // logreader.go 运行日志读侧的装配实现（D305 / contracts §7.13）。
 //
-// 适配器不许 import `internal/logging`（adapter → port 方向，D276 同一条规则），所以设置窗
+// 适配器不许 import `internal/boot/logging`（adapter → port 方向，D276 同一条规则），所以设置窗
 // 的「日志」页拿到的是 port.LogReader：名字与末尾文本，目录布局留在这一层。
 
 import (
 	"path/filepath"
 
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

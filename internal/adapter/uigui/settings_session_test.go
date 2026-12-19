@@ -12,7 +12,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // fakeSessionAdmin 本会话设置的假数据面：记下每次提交，回放预设的数据面与错误。

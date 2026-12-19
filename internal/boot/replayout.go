@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/app/replay"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/replay"
 )
 
 // headLine 会话头：谁、多大、历史跨多久、多少条调用被跳过。

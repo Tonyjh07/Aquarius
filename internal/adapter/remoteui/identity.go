@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // Identity 桌面界面端的稳定设备身份：client_id 重连沿用，设备名与平台随握手和上行请求上报。

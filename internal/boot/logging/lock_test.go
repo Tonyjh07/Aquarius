@@ -10,7 +10,7 @@ package logging
 //     上下文段与调用点给的 `ctx` 一致。缺行动位的那行等于「只说发生了什么，不说怎么处置」，
 //     隔天回看没人知道当时是跳过还是照常继续。
 //
-// 探的是 AST（同 internal/i18n/lock_test.go 的规则）：注释里的示例不算，整串拼接也算不进来。
+// 探的是 AST（同 internal/common/i18n/lock_test.go 的规则）：注释里的示例不算，整串拼接也算不进来。
 // 白名单按仓库相对路径给，目录以 `/` 结尾表示整棵子树；每一条都要写得出理由。
 
 import (
@@ -27,8 +27,8 @@ import (
 	"testing"
 )
 
-// lockRepoRoot 仓库根（internal/logging → ../..）。
-const lockRepoRoot = "../.."
+// lockRepoRoot 仓库根（internal/boot/logging → ../../..）。
+const lockRepoRoot = "../../.."
 
 // lockTops 参与扫描的顶层目录（与 i18n 的两把锁同一份名单）。
 var lockTops = []string{"cmd", "internal", "pluginapi"}
@@ -49,7 +49,7 @@ type stderrPass struct {
 // 判断规则是「这句话是不是**面向用户的最终结论**、是不是**日志出口本身**」——运行日志不得
 // 从这里走；要留痕就去 `note` / `port.Log`。
 var stderrPasses = []stderrPass{
-	{"internal/logging/", "", "日志包自己：文件开不出时退化成只写 stderr（D276），这里就是那个出口"},
+	{"internal/boot/logging/", "", "日志包自己：文件开不出时退化成只写 stderr（D276），这里就是那个出口"},
 	{"internal/boot/boot.go", "fatal", "fatal 要「一句话 + 消息框」，不是一条日志行（D276 边界）"},
 	{"internal/boot/boot.go", "applyRole", "角色参数写错 / 角色还没提供：启不起来的最终结论，装配未开始、日志句柄还没开"},
 	{"internal/boot/boot.go", "rolePending", "同上：固定角色产物报「这一版还没有这个角色」，是面向用户的退出原因"},
@@ -318,7 +318,7 @@ func parseLockFile(t *testing.T, path string) (*token.FileSet, *ast.File) {
 }
 
 // relLockPath 仓库相对路径（斜杠分隔）。用 filepath.Rel 而不是 TrimPrefix：root 写成
-// "../.." 时前缀里正反斜杠混着，Windows 上匹配不上（同 i18n 那边踩过的坑）。
+// "../../.." 时前缀里正反斜杠混着，Windows 上匹配不上（同 i18n 那边踩过的坑）。
 func relLockPath(t *testing.T, path string) string {
 	t.Helper()
 	rel, err := filepath.Rel(lockRepoRoot, path)

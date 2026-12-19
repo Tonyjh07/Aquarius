@@ -8,7 +8,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // execCode 实现 /code：无参显示最近一次脚本全文（带时刻），没跑过给空态。

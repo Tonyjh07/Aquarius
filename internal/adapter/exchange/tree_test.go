@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // TestMaterializeReassignsIDs 源 ID 只用来建边：两次导入同一份数据得到两棵互不相干的树，

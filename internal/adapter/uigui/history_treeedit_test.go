@@ -14,7 +14,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // histTreeUI 带可改树编辑状态的夹具（指针接收，测试中途可翻状态）。

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // audioConfig 语音配置（D179/D222/D295）：识别与合成各自是一条**完整**的服务配置，

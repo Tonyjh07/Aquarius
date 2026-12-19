@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/wire"
+	"github.com/Tonyjh07/Aquarius/internal/port/wire"
 )
 
 // handleEnvelope 处理一条下行 ev 帧（SSE 已拼好大帧）。

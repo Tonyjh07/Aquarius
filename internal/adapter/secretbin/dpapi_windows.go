@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // platformCipher Windows 默认档 = DPAPI（AES 档仍编译在内，测试可覆盖 cipherFor 跑到）。

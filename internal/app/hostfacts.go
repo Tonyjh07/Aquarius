@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 )
 
 // HostFacts 宿主自述的取值（HOST-1）：装配根填，app 只负责拆成 `@host.*` 内置模块。

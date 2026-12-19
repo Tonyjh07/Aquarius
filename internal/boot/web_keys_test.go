@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // webWiring 搭一个带密钥库的装配根（只填联网保存用得到的字段）。

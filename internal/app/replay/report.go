@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 报告的行宽（字符）：路径与摘要都要截，它们能很长，而终端宽 80–120 都有。

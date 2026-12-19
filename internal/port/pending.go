@@ -12,7 +12,7 @@ package port
 import (
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // localError 文本来自文案表、身份稳定的本地错误（哨兵）：errors.Is 走结构体相等判定。

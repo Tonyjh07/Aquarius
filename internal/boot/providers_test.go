@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // writeProvidersConfig 双 provider 模板（fallback 链 + 无关键探测）。

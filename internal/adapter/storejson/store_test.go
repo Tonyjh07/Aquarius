@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // mustConv 造一棵小会话：u1(user) ← a1(assistant)。

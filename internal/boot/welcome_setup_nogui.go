@@ -8,7 +8,7 @@ package boot
 import (
 	"context"
 
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // setupWindowRunner 无图形构建没有向导窗宿主。保留这个注入点只为让同一批测试编得过：

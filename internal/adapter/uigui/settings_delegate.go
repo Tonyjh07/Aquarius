@@ -25,7 +25,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // delegateBadges 状态徽标：可用/不可用、已停用、缺省。只画需要的那几个。

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // TestSanitizeControlStripsSequences 序列级剥离：CSI、OSC 的两种收尾、其余两字符转义、

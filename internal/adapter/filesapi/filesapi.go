@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 上传超时（DeepSeek 文档：文档类 120 秒；其余类 10 分钟，本适配器只收文档类，统一 120s）。

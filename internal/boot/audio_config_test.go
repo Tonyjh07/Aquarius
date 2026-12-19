@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // audioTestConfig 一份能过 model.normalize 的最小配置 + 可改的语音段。

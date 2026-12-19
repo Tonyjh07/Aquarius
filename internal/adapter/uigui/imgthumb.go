@@ -29,9 +29,9 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // 缩略图格子规则。

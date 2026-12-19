@@ -12,7 +12,7 @@ import (
 	"strconv"
 
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // stopsText 停止串列表 → 表单文本（JSON 数组，如 `["\n"]`）。空列表 = 空串（不发送）。

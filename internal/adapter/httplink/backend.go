@@ -7,7 +7,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/wire"
+	"github.com/Tonyjh07/Aquarius/internal/port/wire"
 )
 
 // 后端返回的哨兵错误：连接层按 HTTP 状态码映射，不关心装配根内部细节。

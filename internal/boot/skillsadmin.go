@@ -21,8 +21,8 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // skillActions 三动作的共用实现（装配根）。

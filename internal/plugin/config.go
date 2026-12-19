@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // 传输方式与风险档的合法取值：只认 stdio 与 streamable-http 两种传输（D30，声明规则见

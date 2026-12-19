@@ -21,7 +21,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // promptModuleForm 单个模块节点的编辑控件（D144；本窗 goroutine 独占）。orig = 快照

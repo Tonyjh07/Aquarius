@@ -11,14 +11,14 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/draftfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/inhistory"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/repl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uitui"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uiweb"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/inhistory"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // voiceInput 界面语音键（D179/D295）：录一段 → 按说话分段逐段转写 → 拼成一段文本回填。

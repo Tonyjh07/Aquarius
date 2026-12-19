@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/storejson"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // buildFakeAgent 现编假 ACP 代理（与 acpgate 包测试用的是同一份源码）。

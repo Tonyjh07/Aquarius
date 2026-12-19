@@ -13,7 +13,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // bootFlags 一次启动的全部参数（§8 / §7.9）。

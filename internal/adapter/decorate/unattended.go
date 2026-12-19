@@ -17,7 +17,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

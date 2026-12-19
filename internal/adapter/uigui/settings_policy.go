@@ -12,7 +12,7 @@ package uigui
 import (
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // policyModeValues 档位键值（顺序 = 从严到宽）；首项 "" = 默认（跟随权限档）。

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 )
 
 var categoryTitle = map[modeltext.Category]string{
@@ -26,10 +26,10 @@ var categoryTitle = map[modeltext.Category]string{
 func render(entries []modeltext.Entry, tools []toolDoc, anns map[string]annotation) string {
 	var b strings.Builder
 	b.WriteString("# 模型面英文文案清单\n\n")
-	b.WriteString("> 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/modeltext`\n")
+	b.WriteString("> 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`\n")
 	b.WriteString("> （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；\n")
 	b.WriteString("> 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。\n\n")
-	fmt.Fprintf(&b, "- 固定文案：%d 条（`internal/modeltext.Catalog()`）\n", len(entries))
+	fmt.Fprintf(&b, "- 固定文案：%d 条（`internal/common/modeltext.Catalog()`）\n", len(entries))
 	fmt.Fprintf(&b, "- 内置工具声明：%d 个（遍历真实注册结果）\n\n", len(tools))
 	b.WriteString("固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；\n")
 	b.WriteString("`格式串` 标出含 `fmt` 占位符的条目。参考译文与「何时写入 / 为何写入」只供人读，不进运行时。\n\n")

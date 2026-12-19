@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // TestPromptsRoundTrip config prompts 段读写往返：空名行跳过、children/persona 清洗去重

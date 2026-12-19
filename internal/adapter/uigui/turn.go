@@ -14,8 +14,8 @@ import (
 
 	"gioui.org/widget"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // turnView 一组被折叠的 Turn 过程块（摘要行的数据面）。

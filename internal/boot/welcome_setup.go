@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/legal"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/legal"
 )
 
 // setupWindowRunner 装配前向导窗宿主：默认 = uigui.RunSetupWindow（真窗）；测试换假实现

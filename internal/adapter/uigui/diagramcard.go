@@ -21,7 +21,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // diagFixInsetDp 按钮离块边角的距离：贴着角，但不压在框线上。

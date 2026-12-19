@@ -29,7 +29,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 确认卡几何（dp）：宽度要容得下分项清单的一行「标签 + 说明」，高度按内容定并在

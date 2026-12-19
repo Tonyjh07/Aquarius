@@ -2,7 +2,7 @@ package boot
 
 import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // startCtlServer 起本地控制台 socket；失败只记日志，不影响会话主流程。

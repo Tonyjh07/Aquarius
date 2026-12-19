@@ -11,7 +11,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/outputtts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/plugingo"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )

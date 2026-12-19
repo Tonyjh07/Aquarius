@@ -1,8 +1,8 @@
 package uigui
 
-// 契约类型已挪到 internal/uiapi：这里保留同名别名，渲染代码与测试不用改名字。
+// 契约类型已挪到 internal/port/uiapi：这里保留同名别名，渲染代码与测试不用改名字。
 
-import "github.com/Tonyjh07/Aquarius/internal/uiapi"
+import "github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 
 type BuiltinModuleView = uiapi.BuiltinModuleView
 type BuiltinToolState = uiapi.BuiltinToolState

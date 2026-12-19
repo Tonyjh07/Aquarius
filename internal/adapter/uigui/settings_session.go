@@ -15,7 +15,7 @@ package uigui
 import (
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // sessionValues 本页四组分段的键值（config 与内核词表里的原文，不随语言变）。

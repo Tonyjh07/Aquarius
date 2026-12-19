@@ -28,7 +28,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // searchHighlightFor 命中行的高亮停留时长。到期由定时唤帧擦除（与 toast 同一套），不再

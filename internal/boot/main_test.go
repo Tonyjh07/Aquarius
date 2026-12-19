@@ -21,8 +21,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // TestMain 把所有测试的界面语言钉成 zh（D275）：`ui.lang` 缺省是 auto，读的是本机系统

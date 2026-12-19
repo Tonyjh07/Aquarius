@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // memConv 取内存库里那份会话副本（保存即深拷贝，读它的字段才是落盘后的真值）。

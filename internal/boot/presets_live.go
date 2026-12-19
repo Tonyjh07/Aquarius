@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // livePresets 并发安全的目录壳：读锁内取目录指针，写侧整份替换。

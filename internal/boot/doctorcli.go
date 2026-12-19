@@ -18,7 +18,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // runDoctorMode 命令行体检：解析目录与 profile，跑七项，把结论写到 stdout。

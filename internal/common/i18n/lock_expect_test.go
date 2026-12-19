@@ -632,9 +632,9 @@ var testDataLiterals = map[string][]string{
 		"后台任务完成", "用户插话", "答复", "改一", "二", "合并",
 	},
 	"internal/domain/conversation/inject_part_test.go": {"原文"},
-	"internal/wire/inject_test.go":                     {"报告", "上下文"},
+	"internal/port/wire/inject_test.go":                {"报告", "上下文"},
 	// fill() 机制测试自备的模板。
-	"internal/i18n/i18n_test.go": {
+	"internal/common/i18n/i18n_test.go": {
 		"原样 {a}",
 	},
 }

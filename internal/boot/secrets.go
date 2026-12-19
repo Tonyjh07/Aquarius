@@ -19,8 +19,8 @@ import (
 	"sync/atomic"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

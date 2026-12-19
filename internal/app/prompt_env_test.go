@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 )
 
 // fixedNow @env.date 断言用固定时刻（会话创建当天）。

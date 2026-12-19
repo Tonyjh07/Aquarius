@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // flagDecl 一个 flag 的声明：name 含前缀（如「--keep」），value 表示是否吃下一个 token 作值。

@@ -3,7 +3,7 @@ package conversation
 import (
 	"fmt"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // reparent.go 改父（D255）：把一棵子树从一个父挪到另一个父。

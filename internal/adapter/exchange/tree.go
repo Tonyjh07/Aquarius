@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // tree.go 外部格式解析出来的一棵「待入库」树，以及把这棵树搬成本程序这棵树的唯一入口。

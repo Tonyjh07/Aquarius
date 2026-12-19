@@ -19,8 +19,8 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/releasegh"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // defaultUpdateRepo 缺省发布源：项目仓库。API 地址由它派生，换镜像/私有仓只改这一处。

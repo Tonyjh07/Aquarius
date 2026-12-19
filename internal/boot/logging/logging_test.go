@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // at 固定时刻（带 +08:00），时间列断言用 at——本地时区在不同机器上不同，测试不能依赖。

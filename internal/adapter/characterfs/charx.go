@@ -10,7 +10,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // `.charx`（ZIP 容器，§5.17）：根目录的 `card.json` 是 V3 对象，图标取 `type=icon`

@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // secretsAdmin uiapi.SecretsAdmin 的装配根实现。

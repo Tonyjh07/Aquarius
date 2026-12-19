@@ -9,7 +9,7 @@ package uigui
 import (
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // dispatchMCPAction MCP 区按钮分发（key = "m:<名字>:<动作>"，新增是 "m::add"）。

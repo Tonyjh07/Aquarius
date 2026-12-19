@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // filesServer 假服务端：记录收到的 multipart 字段序，按 wantStatus / wantBody 应答。

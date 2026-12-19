@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 )
 
 func TestValidateAcceptance(t *testing.T) {

@@ -3,8 +3,8 @@ package port
 import (
 	"context"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // TrustLevel 注入内容的信任级（D170）。

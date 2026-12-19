@@ -8,7 +8,7 @@ package boot
 import (
 	"os"
 
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // dataDirAdmin uiapi.DataDirAdmin 的装配根实现。

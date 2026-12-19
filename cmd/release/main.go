@@ -26,7 +26,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/releaseasset"
+	"github.com/Tonyjh07/Aquarius/internal/common/releaseasset"
 )
 
 // target 一份产物：哪个入口、什么角色、什么平台。

@@ -5,7 +5,7 @@ package uigui
 import (
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TutorialTips 教程页「基本操作」段（只读；文案契约测试锁定）。呼出键单独动态生成

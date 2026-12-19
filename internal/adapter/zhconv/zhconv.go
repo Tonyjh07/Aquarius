@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 转换档位（OpenCC 的转换链名）。

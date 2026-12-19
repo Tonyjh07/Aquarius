@@ -5,7 +5,7 @@ package uicommon
 import (
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestParseBindingsDefaults 三个值都给空 = 缺省 Enter / Shift+Enter / Ctrl+Enter。

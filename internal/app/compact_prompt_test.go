@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // TestCompactPromptInitial 首次压缩提示词：模板 + 规则 + 只总结言行 + 禁续写/工具。

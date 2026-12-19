@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // charactersViewTTL 快照缓存寿命：命令实现到设置窗刷新之间的最大延迟。

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/inhistory"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/inhistory"
 )
 
 // TestHistoryLoadedOnStart 构造界面时从写入磁盘历史载入：重启后 ↑ 能翻到上次输入的句子。

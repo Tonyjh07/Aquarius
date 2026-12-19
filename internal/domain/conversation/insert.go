@@ -20,7 +20,7 @@ package conversation
 import (
 	"fmt"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // insertablePadRole 衬垫节点可用的角色（D152/D150）：衬垫是上下文/水位，不是伪造的发言，

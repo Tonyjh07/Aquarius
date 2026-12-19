@@ -15,7 +15,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // wipeConfirmWord 输入确认词（区分大小写）：输入框内容与它完全一致才执行删除。

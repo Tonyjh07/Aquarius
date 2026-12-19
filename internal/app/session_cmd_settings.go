@@ -17,8 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // settingsFields `/settings reset` 认识的字段名（顺序即报告与报错的列举顺序）。

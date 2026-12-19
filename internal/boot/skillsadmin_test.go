@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // newSkillsWiring 造一份最小 wiring：profileDir + 可写的 config.json + 真实清单/安装器。

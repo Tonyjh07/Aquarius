@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/blobfs"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // asrFixture 附件库 + 假服务端（记录收到的 multipart 字段与文件名）。

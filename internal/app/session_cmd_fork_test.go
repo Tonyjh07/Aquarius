@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // forkFixture 当前会话带一个分叉：root → user「q」 → assistant a1；a2 是 user 的另一个孩子。

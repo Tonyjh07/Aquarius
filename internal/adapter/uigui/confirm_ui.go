@@ -13,8 +13,8 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // factsCard logo 悬停事实卡内容（D82，§15.1）：profile · 会话（标题+ID 前缀）·

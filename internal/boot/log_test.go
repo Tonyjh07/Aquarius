@@ -2,7 +2,7 @@ package boot
 
 // log_test.go 运行日志的开关与落点（D276/§7.9）：级别 `-log-level` > `AQUARIUS_LOG_LEVEL` >
 // `ui.log_level`，形态只认 `--log-format`，全量落 profile 自己的 logs/。日志包本身的渲染、
-// 轮转与降级见 internal/logging。
+// 轮转与降级见 internal/boot/logging。
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // TestLogLevelSetting 三层覆盖顺序：flag 压过环境变量，环境变量压过配置；全空交给解析取 info。

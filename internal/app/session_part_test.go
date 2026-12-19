@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // TestSessionEditPartFlag --part N 只在 flag 位识别（D107②）：与 --keep/--copy 同区、

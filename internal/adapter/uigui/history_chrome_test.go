@@ -14,7 +14,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestHistStatusBarCtlItems 状态栏控件项集契约（D159：删掉「展开全部」）。

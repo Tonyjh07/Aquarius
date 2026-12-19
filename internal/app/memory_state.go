@@ -6,7 +6,7 @@ package app
 import (
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // MemoryState 记忆来源的用户面状态。Source 是用户选的，Active 是实际回答者——选中插件

@@ -24,7 +24,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 面板几何（dp）：卡宽要容下四个英文档名（minimal…high）与右上角当前值。

@@ -23,8 +23,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/legal"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/legal"
 )
 
 // welcomePage 向导页（D278：五页固定顺序，可回退）。

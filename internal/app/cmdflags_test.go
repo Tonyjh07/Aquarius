@@ -7,7 +7,7 @@ package app
 import (
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestScanFlagsLeading 前置规则（/edit、/title）：未声明的 token 即正文起点，其后即使出现

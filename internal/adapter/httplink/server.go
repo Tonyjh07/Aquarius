@@ -23,7 +23,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/wire"
+	"github.com/Tonyjh07/Aquarius/internal/port/wire"
 )
 
 // Options 连接层的装配参数。

@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // TestToolResultTextBranches 工具回填各分支的文案取自 modeltext（防手写漂移）。

@@ -17,7 +17,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"

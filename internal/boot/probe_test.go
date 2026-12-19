@@ -20,9 +20,9 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/llm"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // probeCfg 写一份最小 v2 配置；baseURL 指向假服务。

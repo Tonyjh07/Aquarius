@@ -27,7 +27,7 @@ import (
 
 	"github.com/dlclark/regexp2"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // splitMatchTimeout 预切分正则的单次匹配超时。正则来自 tokenizer.json（文件内容

@@ -21,8 +21,8 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/acpgate"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // delegateAdmin uiapi.DelegateAdmin 的装配根实现。

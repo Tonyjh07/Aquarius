@@ -16,10 +16,10 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/storejson"
+	"github.com/Tonyjh07/Aquarius/internal/app/replay"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/replay"
 )
 
 func TestReplayReorderArgsPutsPositionalLast(t *testing.T) {

@@ -33,7 +33,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // selectField 枚举选择器：按钮上显示当前项，点击弹出**全部选项**的居中模态，点一项即选中。

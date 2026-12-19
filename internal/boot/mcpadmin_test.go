@@ -15,7 +15,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // fakeDialSession 假会话：Tools 回固定清单，Wait 阻塞到 Close。

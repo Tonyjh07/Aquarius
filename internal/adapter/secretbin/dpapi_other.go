@@ -10,7 +10,7 @@ package secretbin
 import (
 	"errors"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // platformCipher 非 Windows 默认档 = AES-GCM。

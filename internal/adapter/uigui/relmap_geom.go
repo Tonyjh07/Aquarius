@@ -11,7 +11,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // relCardHalf 布局输入里的节点半宽/半高（dp）。与布局同源：现在就是徽标半径，

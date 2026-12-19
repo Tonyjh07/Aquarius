@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/wire"
+	"github.com/Tonyjh07/Aquarius/internal/port/wire"
 )
 
 // Front 适配器驱动的界面端面：uigui 实现它（事件、文本、确认、输入、停止键状态）。

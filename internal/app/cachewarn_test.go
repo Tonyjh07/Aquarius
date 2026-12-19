@@ -7,8 +7,8 @@ package app
 import (
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // TestCacheWarnEditCancel 修订中段（--keep）先确认；拒绝 → 输出已取消、树与 Head 不变。

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 单行请求上限与长轮询上限：控制台协议只传短命令，事件列表也不会无限长。

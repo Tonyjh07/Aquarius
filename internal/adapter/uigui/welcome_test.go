@@ -20,8 +20,8 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/legal"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/legal"
 )
 
 // fakeWelcome WelcomeManager 测试替身（记录调用、可注入失败）。

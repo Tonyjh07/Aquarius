@@ -14,8 +14,8 @@ import (
 	whisper "github.com/mpyw/whisper.go"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/blobfs"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // fakeModel 替身：记录收到的样本与选项，返回脚本化的结果（真模型 60MB 不进仓库，

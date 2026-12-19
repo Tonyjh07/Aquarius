@@ -16,7 +16,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // aboutPageUI 关于页测试台：装假平台 + 指定注入版本号的表单。

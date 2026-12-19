@@ -7,7 +7,7 @@ package platform
 
 import (
 	"fmt"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"os/exec"
 	"runtime"
 )

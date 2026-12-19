@@ -7,7 +7,7 @@ package boot
 // 无图形产物（nogui）在 computer_nogui.go 里给 nil——服务器产物不注册这两个工具。
 
 import (
-	"github.com/Tonyjh07/Aquarius/internal/computerqueue"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/computerqueue"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

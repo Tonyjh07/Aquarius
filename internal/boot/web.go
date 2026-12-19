@@ -9,7 +9,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/webchain"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/webdeepseek"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/webfetchlocal"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

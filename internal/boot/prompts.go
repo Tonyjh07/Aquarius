@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // builtinModuleLabels 内置模块说明（展示用；名集以 app.BuiltinModuleNames 为准——契约，

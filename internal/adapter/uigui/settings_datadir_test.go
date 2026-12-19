@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // fakeDataDirAdmin DataDirAdmin 测试替身：动作计数 + 可注入失败。

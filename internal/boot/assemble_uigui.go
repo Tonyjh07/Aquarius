@@ -12,7 +12,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // newGUIUI 造 Gio 悬浮窗前端（设置窗数据面在这里一次性接齐）。

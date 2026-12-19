@@ -15,8 +15,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // PromptPresets 提示词预设目录（PRESET）。装配根按内置五个预设 + config `prompts.presets`

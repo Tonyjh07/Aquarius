@@ -8,7 +8,7 @@ package boot
 
 import (
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // personaSetup 本段产物：两个组合器（Agent 兜底提示 / 会话 persona）与工作档位两值。

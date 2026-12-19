@@ -9,9 +9,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // finishWithError 落 error 节点后把错误带标签上抛；提交也失败时两个原因都保留。

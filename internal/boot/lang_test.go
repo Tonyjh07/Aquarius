@@ -1,15 +1,15 @@
 package boot
 
 // lang_test.go 界面语言的选择与生效（D275/§7.8）：`AQUARIUS_UI_LANG` 环境变量 > `ui.lang`
-// > auto，非法值启动即报。取词口本身的语义见 internal/i18n。
+// > auto，非法值启动即报。取词口本身的语义见 internal/common/i18n。
 
 import (
 	"bytes"
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // TestUiLangSetting 覆盖顺序：环境变量非空（去空白后）压过配置；空则回落到配置原样

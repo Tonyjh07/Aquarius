@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // probeTimeout 连通测试拉一次工具面的上限（拨号本身另有 dialTimeout）。

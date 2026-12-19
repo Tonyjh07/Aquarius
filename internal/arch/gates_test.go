@@ -18,7 +18,7 @@ import (
 // 正是硬性规则 1 要挡的头号入口（三方 SDK 自带的类型会顺着 import 渗进领域签名）。
 //
 // 口径：stdlib 的 import 路径首段不含点号；本模块的 import 以模块路径开头。
-// domain 现在引用的 i18n 是叶子文案包，属于「本模块内」，不在禁止之列。
+// domain 现在引用的 common/i18n 是叶子共用件，属于「本模块内」，不在禁止之列。
 func TestDomainPortImportStdlibOnly(t *testing.T) {
 	root, modPath := moduleRoot(t)
 
@@ -221,6 +221,7 @@ func TestAdapterPeersAreSharedInfra(t *testing.T) {
 		"textmask":   "矢量轮廓光栅层（sfnt 字形轮廓 + 路径 → alpha 掩码 → 按色出图），公式与图表渲染共用",
 		"imagefit":   "图片收边共用件（长边/像素/字节上限 + 按源格式重缩 + 内容哈希缓存），llm 三条 wire 发请求前与 mcpgate 落库共用",
 		"httplink":   "服务器与界面端之间的协议连接层（HTTP/SSE 客户端 + 多端服务端 + 线上 DTO），remoteui 桌面适配器复用同一份客户端",
+		"inhistory":  "GUI/TUI 共用的磁盘输入历史（前端自己的记事本，不进内核事实）",
 	}
 
 	var bad []string

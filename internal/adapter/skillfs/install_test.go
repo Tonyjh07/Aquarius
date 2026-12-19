@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // newTestInstaller 建一个装在临时目录里的安装器（catalog 可空）。

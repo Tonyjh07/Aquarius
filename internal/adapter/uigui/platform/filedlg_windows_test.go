@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // unsupportedDocExts 选择框不该主推的扩展名：摄取端没有解析器，只能回落二进制占位。

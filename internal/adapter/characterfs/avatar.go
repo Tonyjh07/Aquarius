@@ -11,7 +11,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // encodeAvatar 把头像来源重编码为只含像素的 PNG（§5.17）。

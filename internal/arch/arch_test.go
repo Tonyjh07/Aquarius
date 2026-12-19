@@ -25,14 +25,14 @@ const (
 	layerPlugin    layer = "plugin"
 	layerCmd       layer = "cmd"
 	layerPluginAPI layer = "pluginapi"
-	layerI18n      layer = "i18n"    // 界面文案表：叶子层，只进不出（D275）
-	layerLogging   layer = "logging" // 运行日志：叶子层，只 import i18n（D276）
-	layerLegal     layer = "legal"   // 法律正文：叶子层，只 import i18n（D278）
-	// 输入历史共用件：GUI 与 TUI 共享的磁盘输入历史。只允许 adapter 与 cmd 引用——
-	// app 若拿它当存储用，历史文件就从「前端自己的记事本」变成了内核事实，两条前端
-	// 各自的退化行为（文件不可读写即退化为内存）会反过来影响领域状态。
-	layerInHistory layer = "inhistory"
-	layerOther     layer = "other" // assets 等非分层包
+	// common 是跨层共用件（i18n / legal / modeltext / releaseasset）：只依赖标准库与
+	// common 自身，任何层都能取用。i18n 收在这里之后，取词不再是一层特例。
+	layerCommon layer = "common"
+	// boot 是装配根；boot/logging 住它下面，只允许 import common，且其他层不可 import boot
+	// （日志交给注入的回调，不是这个包，D276）。
+	layerBoot    layer = "boot"
+	layerLogging layer = "logging"
+	layerOther   layer = "other" // assets 等非分层包
 )
 
 // allowedTargets 每一层允许 import 的**内部**层。
@@ -43,26 +43,24 @@ const (
 // 下层件本来就是被同层复用的（抽共用件正是消除重复的手段）。真正要禁的是
 // **反向依赖**（uigui 被别人依赖）与**跨层**（app 摸 adapter），见 TestNoReverseDependency。
 //
-// i18n 必须单独登记成一层，不能靠 layerOther 兜：other 是「源端 skip、目标端放行」，
-// 那样新包就没有任何约束——今天新包只 import 标准库，是因为没人拦而不是因为规矩这么定。
+// 顶层只有三类：层（domain / port / app / plugin / adapter / boot）、跨层共用件
+// （common）、守卫自己（arch）。新包按依赖形状归位，不新增顶层类别——顶层白名单由
+// TestTopLevelOnlyLayers 守着。
 var allowedTargets = map[layer][]layer{
 	// domain 与 plugin 也取词：这两个包的不变量报错与状态文案会原样冒到界面（app 只加一层
-	// 短语前缀），不取词就只能硬编码中文，英文界面里那半句永远是中文。
-	layerDomain:    {layerDomain, layerI18n},
-	layerPort:      {layerDomain, layerI18n},
-	layerApp:       {layerDomain, layerPort, layerI18n},
-	layerAdapter:   {layerDomain, layerPort, layerAdapter, layerPlugin, layerPluginAPI, layerI18n, layerLegal, layerInHistory},
-	layerPlugin:    {layerDomain, layerPort, layerPluginAPI, layerI18n},
+	// 短语前缀），不取词就只能硬编码中文，英文界面里那半句永远是中文。common 里的叶子
+	// 只依赖标准库与 common 自身，所以整层开放不破坏方向。
+	layerDomain:    {layerDomain, layerCommon},
+	layerPort:      {layerPort, layerDomain, layerCommon}, // port/uiapi、port/wire 依赖 port 本体
+	layerApp:       {layerDomain, layerPort, layerApp, layerCommon},
+	layerAdapter:   {layerDomain, layerPort, layerAdapter, layerPlugin, layerPluginAPI, layerCommon},
+	layerPlugin:    {layerDomain, layerPort, layerPluginAPI, layerCommon},
 	layerPluginAPI: {layerPluginAPI},
-	layerI18n:      {}, // 文案包谁都不 import：i18n 是叶子
-	// 日志包只 import 文案包（日志正文在 log.* 段）；反过来谁都不许 import 日志包——
-	// 适配器拿的是装配根注入的 Logf 回调，不是这个包（D276）。
-	layerLogging: {layerI18n},
-	// 法务正文包同理：四份 md 由 go:embed 打进二进制，读取方是界面适配器；
-	// 法务正文包自己只认 i18n.Lang（D278 决策 5）。
-	layerLegal: {layerI18n},
-	// 输入历史共用件是叶子：只认标准库，连 i18n 都不取词（历史条目不进界面文案）。
-	layerInHistory: {},
+	// 共用件是叶子：只许 import 标准库与 common/*，不摸任何层。
+	layerCommon: {layerCommon},
+	// 装配根可 import 全部层；反过来没有任何层登记它，所以谁都不许 import boot。
+	layerBoot:    {layerDomain, layerPort, layerApp, layerAdapter, layerPlugin, layerPluginAPI, layerCommon, layerBoot, layerLogging},
+	layerLogging: {layerCommon}, // boot/logging 只取文案（日志正文在 log.* 段）
 }
 
 // skippedDirNames 不参与扫描的目录：本地脚手架（不入库）、工具目录、独立子模块。
@@ -162,8 +160,11 @@ func TestGuardCatchesViolation(t *testing.T) {
 		{layerApp, layerAdapter, false},
 		{layerApp, layerPort, true},
 		{layerApp, layerDomain, true},
+		{layerApp, layerApp, true},
 		{layerPort, layerApp, false},
 		{layerPort, layerAdapter, false},
+		{layerPort, layerPort, true},
+		{layerPort, layerCommon, true},
 		{layerDomain, layerPort, false},
 		{layerDomain, layerAdapter, false},
 		{layerDomain, layerDomain, true},
@@ -174,27 +175,50 @@ func TestGuardCatchesViolation(t *testing.T) {
 		{layerPlugin, layerDomain, true},
 		{layerCmd, layerAdapter, true},
 		{layerCmd, layerApp, true},
-		{layerApp, layerI18n, true},
-		{layerAdapter, layerI18n, true},
-		{layerI18n, layerApp, false},
-		{layerI18n, layerDomain, false},
+		{layerApp, layerCommon, true},
+		{layerAdapter, layerCommon, true},
+		{layerCommon, layerCommon, true},
+		{layerCommon, layerDomain, false},
+		{layerCommon, layerApp, false},
+		{layerCommon, layerAdapter, false},
 		{layerCmd, layerLogging, true},
 		{layerAdapter, layerLogging, false},
 		{layerApp, layerLogging, false},
-		{layerLogging, layerI18n, true},
+		{layerLogging, layerCommon, true},
 		{layerLogging, layerApp, false},
-		{layerLegal, layerI18n, true},
-		{layerLegal, layerAdapter, false},
-		{layerAdapter, layerLegal, true},
-		{layerAdapter, layerInHistory, true},
-		{layerApp, layerInHistory, false},
-		{layerInHistory, layerAdapter, false},
-		{layerInHistory, layerI18n, false},
+		{layerLogging, layerBoot, false},
+		{layerBoot, layerAdapter, true},
+		{layerBoot, layerCommon, true},
+		{layerBoot, layerLogging, true},
+		{layerBoot, layerBoot, true},
+		{layerAdapter, layerBoot, false},
+		{layerApp, layerBoot, false},
 	}
 	for _, c := range cases {
 		if got := allows(c.src, c.dst); got != c.want {
 			t.Errorf("allows(%s, %s) = %v, want %v", c.src, c.dst, got, c.want)
 		}
+	}
+}
+
+// TestTopLevelOnlyLayers internal/ 顶层目录就是这套分类本身：层（domain / port / app /
+// plugin / adapter / boot）、跨层共用件（common）与守卫（arch）。加一类新目录前先改这里，
+// 让分类成为一次有意识的决定，而不是下一个恰好放不下的包顺手占一个顶层。
+func TestTopLevelOnlyLayers(t *testing.T) {
+	root, _ := moduleRoot(t)
+	allowed := map[string]bool{
+		"domain": true, "port": true, "app": true, "plugin": true,
+		"adapter": true, "boot": true, "common": true, "arch": true,
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "internal"))
+	if err != nil {
+		t.Fatalf("读 internal/ 失败: %v", err)
+	}
+	for _, e := range entries {
+		if !e.IsDir() || allowed[e.Name()] {
+			continue
+		}
+		t.Errorf("internal/%s 不在顶层白名单内：层或跨层共用件请按依赖归位，见 docs/overview.md 目录", e.Name())
 	}
 }
 
@@ -273,15 +297,13 @@ func classify(modPath, importPath string) layer {
 		{modPath + "/internal/domain", layerDomain},
 		{modPath + "/internal/port", layerPort},
 		{modPath + "/internal/app", layerApp},
-		// replay 是应用层的独立模块（会话重放），与 app 同一套依赖方向：
-		// 只碰 domain / port / i18n，工具实例由装配根注入（不 import adapter）。
-		{modPath + "/internal/replay", layerApp},
 		{modPath + "/internal/adapter", layerAdapter},
 		{modPath + "/internal/plugin", layerPlugin},
-		{modPath + "/internal/i18n", layerI18n},
-		{modPath + "/internal/logging", layerLogging},
-		{modPath + "/internal/legal", layerLegal},
-		{modPath + "/internal/inhistory", layerInHistory},
+		// boot/logging 在 boot 前缀之内，必须先匹配：它是叶子（只 import common），
+		// 不是装配根（装配根可 import 全部层）。
+		{modPath + "/internal/boot/logging", layerLogging},
+		{modPath + "/internal/boot", layerBoot},
+		{modPath + "/internal/common", layerCommon},
 		{modPath + "/cmd", layerCmd},
 		{modPath + "/pluginapi", layerPluginAPI},
 	}

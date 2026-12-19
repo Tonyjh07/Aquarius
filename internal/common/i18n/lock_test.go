@@ -27,8 +27,8 @@ import (
 	"unicode"
 )
 
-// i18nRepoRoot 仓库根（internal/i18n → ../..）。
-const i18nRepoRoot = "../.."
+// i18nRepoRoot 仓库根（internal/common/i18n → ../../..）。
+const i18nRepoRoot = "../../.."
 
 // i18nScannedTops 参与扫描的顶层目录。新增顶层包时要加进来，否则锁管不到该包。
 var i18nScannedTops = []string{"cmd", "internal", "pluginapi"}
@@ -55,8 +55,8 @@ var i18nSkippedDirs = map[string]bool{
 var cjkAllowed = map[string][]string{
 	// 选语言 / 选日志级别之前就要报的错：这两个包不能依赖文案表（鸡生蛋），而且这两句
 	// 只在配置写错时出现一次，读者是改配置的人。
-	"internal/i18n/i18n.go":       {"ui.lang=%q 仅支持 auto | zh | en"},
-	"internal/logging/logging.go": {"日志级别 %q 仅支持", "日志形态 %q 仅支持"},
+	"internal/common/i18n/i18n.go":     {"ui.lang=%q 仅支持 auto | zh | en"},
+	"internal/boot/logging/logging.go": {"日志级别 %q 仅支持", "日志形态 %q 仅支持"},
 
 	// `/model probe` 的关键词表：匹配对象是**服务端报错原文与模型回复**，与界面语言无关。
 	// 搬进表后，界面切 en 时这些词不再参与匹配，探测结论会变差——这些词是数据，不是文案。
@@ -76,7 +76,7 @@ var cjkAllowed = map[string][]string{
 	},
 
 	// 法务正文的解析规则：顿号是条款号的合法分隔符（数据，不是给人看的文案）。
-	"internal/legal/parse.go": {"^[0-9]+(\\.[0-9]+)*\\.?[\\s、]"},
+	"internal/common/legal/parse.go": {"^[0-9]+(\\.[0-9]+)*\\.?[\\s、]"},
 
 	// 表单清单解析用的中文逗号：该逗号是**输入数据的分隔符**，与界面语言无关（用户可能粘贴
 	// 任何一种逗号），不是给人看的一句话。
@@ -143,7 +143,7 @@ func TestNoCJKLiterals(t *testing.T) {
 	}
 	if len(bad) > 0 {
 		sort.Strings(bad)
-		t.Fatalf("非测试源码里仍有中文 %d 处（D275/contracts §7.8：文案只许在 internal/i18n/zh*.go）：\n"+
+		t.Fatalf("非测试源码里仍有中文 %d 处（D275/contracts §7.8：文案只许在 internal/common/i18n/zh*.go）：\n"+
 			"  %s\n\n"+
 			"改法：把这句话搬进对应的区域表，代码里留 i18n.T/Tf 取词。\n"+
 			"确实不该进表的（诊断、内部断言、选语言之前就要报的错）才进 lock_test.go 的 cjkAllowed，并写理由。",
@@ -261,7 +261,7 @@ func TestEnExpansionReport(t *testing.T) {
 
 // isMasterTable 界面语言表本身：中文的落点。
 func isMasterTable(rel string) bool {
-	if !strings.HasPrefix(rel, "internal/i18n/") {
+	if !strings.HasPrefix(rel, "internal/common/i18n/") {
 		return false
 	}
 	base := filepath.Base(rel)
@@ -392,9 +392,9 @@ func referencedKeys(t *testing.T) (map[string]string, error) {
 	return out, nil
 }
 
-// isTableFile 该文件是不是文案表的定义（internal/i18n 下的 zh_*.go / en_*.go）。
+// isTableFile 该文件是不是文案表的定义（internal/common/i18n 下的 zh_*.go / en_*.go）。
 func isTableFile(rel string) bool {
-	if !strings.HasPrefix(rel, "internal/i18n/") {
+	if !strings.HasPrefix(rel, "internal/common/i18n/") {
 		return false
 	}
 	name := path.Base(rel)
@@ -533,7 +533,7 @@ func truncate(s string, n int) string {
 
 // relPath 仓库相对路径（斜杠分隔）。
 //
-// 不用 TrimPrefix(root + separator)：root 写成 "../.."，拼接后前缀里正反斜杠混着，
+// 不用 TrimPrefix(root + separator)：root 写成 "../../.."，拼接后前缀里正反斜杠混着，
 // 在 Windows 上匹配不上，rel 就会带着 "../../" 一路传下去——母版表因此被当成普通文件扫，
 // 白白报出上千条。
 func relPath(t *testing.T, root, path string) string {

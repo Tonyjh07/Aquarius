@@ -16,7 +16,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // syncSecretsSnapshot 密钥库快照同步（Revision 变了才重建行/按钮；同工具页规则）。

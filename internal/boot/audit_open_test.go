@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // TestOpenAuditDegradesWhenFileUnwritable 用一个同名目录占住 audit.log，让开文件必然失败。

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // Level 日志级别（D276）：四档，没有别的。

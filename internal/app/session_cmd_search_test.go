@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // searchSeed 两会话夹具：甲（标题含「工作」、正文提到「咖啡」）、乙（标题「闲聊」、

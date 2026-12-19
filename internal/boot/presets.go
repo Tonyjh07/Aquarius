@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // presetCatalog 由启动期配置快照构造；Compose 每次现建一个组合器（@env.date 取当天）。

@@ -12,8 +12,8 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/pointer"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui/platform"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // relFixtureBody 夹具节点的正文全文（D132）：刻意长得跟 40 字摘要（"s-<id>"）不同，

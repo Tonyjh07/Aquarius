@@ -23,7 +23,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // cmdEntry 命令折叠条里的一条：命令行原文（"" = 只有输出，历史装配的兜底）与其返回文本。

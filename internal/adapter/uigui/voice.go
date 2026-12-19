@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // micButton 右钮此刻是否作语音键（D179）：空输入、无暂存附件、非编辑/确认态，

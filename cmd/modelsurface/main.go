@@ -1,6 +1,6 @@
 // Command modelsurface 生成并校验模型面文案披露文档。
 //
-// 进入模型上下文的内置英文文案登记在 internal/modeltext；它给出稳定 key 与原文，
+// 进入模型上下文的内置英文文案登记在 internal/common/modeltext；它给出稳定 key 与原文，
 // 中文参考译文与可选说明（何时写入、为何写入）维护在
 // docs/model-surface/annotations.zh.yaml。本命令把两者与内置工具声明合成
 // docs/model-surface/texts.md，并在 -check 下拦住漂移：
@@ -33,7 +33,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolbuiltin"
 	"github.com/Tonyjh07/Aquarius/internal/app"
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

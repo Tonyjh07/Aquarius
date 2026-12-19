@@ -20,7 +20,7 @@ import (
 
 	"github.com/luo-studio/go-mermaid"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // mdParser CommonMark 解析器 + GFM Table 单项扩展（D325：表格网格渲染；D65 对 GFM

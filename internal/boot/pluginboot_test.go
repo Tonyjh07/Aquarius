@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/toolrun"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/plugin/tierone"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )

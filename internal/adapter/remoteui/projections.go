@@ -6,7 +6,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // Status 状态行/概览的只读投影（远程快照里的状态 + 本轮状态栏所需字段）。

@@ -12,8 +12,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // fileServerMIMES 上传候选的 MIME 集合（D315 否决 1）：本地走「结构化文档解析」的文档类，

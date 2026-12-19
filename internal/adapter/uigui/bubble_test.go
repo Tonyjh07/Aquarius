@@ -10,8 +10,8 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/pointer"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // rectCenterF 矩形中心的指针坐标（气泡命中测试用）。

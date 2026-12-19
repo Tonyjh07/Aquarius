@@ -13,8 +13,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // Level 权限等级（config permissions.level 的合法取值）。

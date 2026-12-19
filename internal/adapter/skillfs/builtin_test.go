@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestBuiltinsListedFirst 内置技能排在清单最前且标了 Builtin：工具清单与 /skill list 都靠

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/wire"
+	"github.com/Tonyjh07/Aquarius/internal/port/wire"
 )
 
 // ClientOptions 连接层客户端参数（桌面界面端 remoteui 复用同一套协议）。

@@ -56,7 +56,7 @@ const (
 
 // Computer 桌面操作端口（§5.24）：列应用与窗口、读元素树、发动作、截图。
 //
-// 一台机器一份实现，进程内只有一个实例（桌面串行槽在装配处叠加，见 internal/computerqueue）。
+// 一台机器一份实现，进程内只有一个实例（桌面串行槽在装配处叠加，见 internal/adapter/computerqueue）。
 // 实现只做「这台机器能做什么」，不判定权限档、不做确认、不落审计——那些在工具层与 runner。
 type Computer interface {
 	// Capabilities 能力协商：平台、桌面状态、两项权限、可用路由与键盘作用域。

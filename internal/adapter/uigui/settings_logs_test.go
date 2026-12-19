@@ -1,14 +1,14 @@
 package uigui
 
 // 「日志」页测试（D305）：列文件 → 点一行看末尾 → 打开目录。数据面是 port.LogReader，
-// 排序与「只读末尾」的规则在 internal/logging 的测试里（那一层才碰真文件）。
+// 排序与「只读末尾」的规则在 internal/boot/logging 的测试里（那一层才碰真文件）。
 
 import (
 	"errors"
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 

@@ -5,7 +5,7 @@ import (
 
 	"gioui.org/widget"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // thinkClick 思考块折叠行的点击控件 get-or-create（D182）：与 chipClick 同规则——按

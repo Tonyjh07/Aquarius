@@ -20,7 +20,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // 开关档位（§5.6.1）：轨道 44×24dp、圆钮 20dp、两端各留 2dp 内边距，钮位移 160ms

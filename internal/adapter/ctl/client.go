@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // CallTimeout 单次控制台调用的默认超时（长轮询在调用里另加 wait）。

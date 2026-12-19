@@ -16,10 +16,10 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/upgrade"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/releaseasset"
 	"github.com/Tonyjh07/Aquarius/internal/port"
-	"github.com/Tonyjh07/Aquarius/internal/releaseasset"
-	"github.com/Tonyjh07/Aquarius/internal/uiapi"
+	"github.com/Tonyjh07/Aquarius/internal/port/uiapi"
 )
 
 // updateAdmin 关于页的数据面：把检查器与下载器的结果翻成界面契约类型。

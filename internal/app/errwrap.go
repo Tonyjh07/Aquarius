@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // wrapSession 给错误加模块包装：`session: <短语>: <原因>`。

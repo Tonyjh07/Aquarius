@@ -9,9 +9,9 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
-	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 )
 
 // ResetPresetConversation 把一份已载入会话的人格换成给定的全局文本与尾段，并清掉

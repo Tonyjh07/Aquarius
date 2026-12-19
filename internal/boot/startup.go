@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // startT0 进程内可测的最早时刻（本包初始化）。所有阶段时间都相对它。

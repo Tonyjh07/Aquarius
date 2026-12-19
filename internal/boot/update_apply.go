@@ -13,7 +13,7 @@ import (
 	"os"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/upgrade"
-	"github.com/Tonyjh07/Aquarius/internal/logging"
+	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 )
 
 // applyPendingUpdate 有待换文件就换上并留痕；没有就什么都不做。

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestMain 选定本包测试的界面语言：`AQUARIUS_UI_LANG` 说了算，缺省 zh。

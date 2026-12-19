@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // TestSplitCommandLine 命令行拆解：空白切分、双引号成组、反斜杠只在引号内对 `"`/`\` 生效。

@@ -3,8 +3,8 @@ package perm
 import (
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
-	"github.com/Tonyjh07/Aquarius/internal/i18n"
 )
 
 // TestFileMatrix 用户矩阵（§9 / D22）全表覆盖：四档 × {特权, 其他} × {读, 写}。
