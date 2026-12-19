@@ -128,6 +128,16 @@ func (a *uiaAutomation2) vtbl() *uiaAutomation2Vtbl {
 	return (*uiaAutomation2Vtbl)(unsafe.Pointer(a.RawVTable))
 }
 
+// putAutoSetFocus 关闭 UIA 在动作后的自动聚焦：调用方不要求把目标窗口提到前台。
+func (a *uiaAutomation2) putAutoSetFocus(on bool) error {
+	v := uintptr(0)
+	if on {
+		v = ^uintptr(0) // VARIANT_TRUE = -1（VARIANT_BOOL 为 16 位有符号）
+	}
+	hr, _, _ := syscall.SyscallN(a.vtbl().Put_AutoSetFocus, uintptr(unsafe.Pointer(a)), v)
+	return hrErr(hr)
+}
+
 func (a *uiaAutomation2) putConnectionTimeout(ms int32) error {
 	hr, _, _ := syscall.SyscallN(a.vtbl().Put_ConnectionTimeout,
 		uintptr(unsafe.Pointer(a)), uintptr(uint32(ms)))
@@ -596,13 +606,17 @@ func comErrorCode(err error) (uint32, bool) {
 }
 
 // newUIAClient 只在工作线程上调用：创建一次 CUIAutomation8 的 IUIAutomation2，
-// 设置连接/事务超时与快照缓存请求。
+// 关闭自动聚焦（动作不把目标窗口提到前台），设置连接/事务超时与快照缓存请求。
 func newUIAClient() (*uiaClient, error) {
 	unk, err := ole.CreateInstance(clsidCUIAutomation8, iidIUIAutomation2)
 	if err != nil {
 		return nil, err
 	}
 	auto := (*uiaAutomation2)(unsafe.Pointer(unk))
+	if err := auto.putAutoSetFocus(false); err != nil {
+		auto.Release()
+		return nil, err
+	}
 	if err := auto.putConnectionTimeout(uiaConnectionTimeoutMS); err != nil {
 		auto.Release()
 		return nil, err

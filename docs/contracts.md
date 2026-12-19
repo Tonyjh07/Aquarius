@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 4ba653a -->
+<!-- docs-sync: 2026-12-19 @ 241bcaa -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1745,6 +1745,8 @@ type Computer interface {
   卡在 COM 调用里的那一次无法中断，已发出的动作可能仍会兑现，`computer_act` 超时回报提示重读。
   快照用一份 `IUIAutomationCacheRequest`（`TreeScope=Element|Children`）
   一次带回直接子节点，只缓存 `ControlType` 与 `Name`；动作可用性与值对需要判断的节点现读。
+  客户端关闭 `IUIAutomation::AutoSetFocus`：`invoke`/`setValue` 只触发控件动作，不把目标窗口
+  提到前台；若前台仍因外部原因变化，`ActResult.ForegroundChanged` 如实回报。
   叶类型与容器类型跳过不必要的动作查询；连续两次 `Snapshot` 复用同一工作线程与 UIA 对象。
 - 开关 `computer.enabled` 键缺失 = 关；`nogui` 产物恒给 nil（服务器产物没有桌面可操作）。
 

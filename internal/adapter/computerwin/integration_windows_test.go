@@ -140,7 +140,8 @@ func itRegisterClass() error {
 }
 
 // createTestWindow 建一个固定尺寸的顶层窗口；nodes > 0 时在客户区铺 nodes 个静态子控件，
-// 用来模拟节点数较多的窗口。调用进程负责跑消息循环或销毁窗口。
+// 用来模拟节点数较多的窗口。窗口以不抢前台的方式显示（SW_SHOWNOACTIVATE），
+// 测试不改变当前前台窗口。调用进程负责跑消息循环或销毁窗口。
 func createTestWindow(title string, nodes int) (uintptr, error) {
 	if err := itRegisterClass(); err != nil {
 		return 0, err
@@ -153,13 +154,15 @@ func createTestWindow(title string, nodes int) (uintptr, error) {
 	hinst, _, _ := itGetModuleHandleW.Call(0)
 	hwnd, _, callErr := itCreateWindowExW.Call(
 		0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(ttl)),
-		itWSOverlappedWindow|itWSVisible,
+		itWSOverlappedWindow,
 		120, 120, 520, 360,
 		0, 0, hinst, 0,
 	)
 	if hwnd == 0 {
 		return 0, fmt.Errorf("CreateWindowExW: %w", callErr)
 	}
+	itShowWindow.Call(hwnd, 4) // SW_SHOWNOACTIVATE：可见但不抢前台
+	itUpdateWindow.Call(hwnd)
 	if nodes > 0 {
 		// 一个分组容器挂全部静态文本：仍走 Window → Group → Text 的层级，
 		// 又不会因为大量并列分组把窗口根节点的跨进程读取撑得过大。
