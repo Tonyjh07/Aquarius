@@ -139,6 +139,31 @@ func TestWithExistingMarkerPreserved(t *testing.T) {
 	}
 }
 
+func TestHardWrapLines(t *testing.T) {
+	bad := []string{
+		"First line\nsecond line starts on the next line",
+		"First line,\nsecond line starts on the next line",
+		"First line without stop\nnext line",
+	}
+	for _, text := range bad {
+		if got := hardWrapLines(text); len(got) != 1 || got[0] != 1 {
+			t.Errorf("hardWrapLines(%q) = %v, want [1]", text, got)
+		}
+	}
+	good := []string{
+		"First sentence.\nSecond sentence.",
+		"- first item\n- second item",
+		"A heading:\nsecond line starts with a word",
+		"Parenthetical (done)\nnext line",
+		"Line one\n\n-line",
+	}
+	for _, text := range good {
+		if got := hardWrapLines(text); len(got) != 0 {
+			t.Errorf("hardWrapLines(%q) = %v, want none", text, got)
+		}
+	}
+}
+
 func TestCollectToolsCoversRegistry(t *testing.T) {
 	got := make(map[string]bool)
 	for _, td := range collectTools() {

@@ -248,6 +248,9 @@ func validate(entries []modeltext.Entry, tools []toolDoc, anns map[string]annota
 				errs = append(errs, fmt.Sprintf("%s：zh 占位符与原文不一致（原文 [%s]，译文 [%s]）", e.Key, strings.Join(wantPH, ", "), strings.Join(gotPH, ", ")))
 			}
 		}
+		for _, ln := range hardWrapLines(e.Text) {
+			errs = append(errs, fmt.Sprintf("%s：第 %d 行句中断行（上一行未以句末标点、冒号、分号或右括号收尾，下一行以小写字母开头；把整句并成一行）", e.Key, ln))
+		}
 	}
 	for _, t := range tools {
 		k := toolKey(t.Name)
@@ -263,6 +266,9 @@ func validate(entries []modeltext.Entry, tools []toolDoc, anns map[string]annota
 		if a.Source != sourceHash(t.Desc) {
 			errs = append(errs, fmt.Sprintf("%s：原文指纹不符；先更新 zh，再运行 go run ./cmd/modelsurface -ack %s", k, k))
 		}
+		for _, ln := range hardWrapLines(t.Desc) {
+			errs = append(errs, fmt.Sprintf("%s：第 %d 行句中断行（上一行未以句末标点、冒号、分号或右括号收尾，下一行以小写字母开头；把整句并成一行）", k, ln))
+		}
 	}
 	orphans := make([]string, 0)
 	for k := range anns {
@@ -275,6 +281,37 @@ func validate(entries []modeltext.Entry, tools []toolDoc, anns map[string]annota
 		errs = append(errs, fmt.Sprintf("%s：旁表里的键不在 catalog 或工具清单里", k))
 	}
 	return errs
+}
+
+// hardWrapLines 找出模型面文本里的句中断行：上一行不以句末标点、冒号、分号或右括号收尾，
+// 下一行又从小写字母开头。源码里为了行宽把英文句子用换行拆开会把半句喂给模型，
+// 这种折行由本检查拦住；列表项、小节与结果字段的换行不在此列。
+func hardWrapLines(text string) []int {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	var bad []int
+	for i := 0; i+1 < len(lines); i++ {
+		cur := strings.TrimRight(lines[i], " \t\r")
+		next := strings.TrimLeft(lines[i+1], " \t")
+		if cur == "" || next == "" {
+			continue
+		}
+		// 句末引号不改变上一行已经收句的事实。
+		cur = strings.TrimRight(cur, "\"'”’")
+		curRunes := []rune(cur)
+		nextRunes := []rune(next)
+		if len(curRunes) == 0 || len(nextRunes) == 0 {
+			continue
+		}
+		last := curRunes[len(curRunes)-1]
+		if strings.ContainsRune(".!?:;)]}", last) {
+			continue
+		}
+		first := nextRunes[0]
+		if first >= 'a' && first <= 'z' {
+			bad = append(bad, i+1)
+		}
+	}
+	return bad
 }
 
 // placeholders 抽取一条格式串里的占位符，按「实参序号:格式」，排序后便于比较。
