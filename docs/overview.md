@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-19 @ ad6e57e -->
+<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -27,7 +27,7 @@ Go 单二进制交付，数据全在 `~/.aquarius/`。不是编码工作流产�
 架构原则：
 
 1. 六边形架构：`domain` 纯 Go、零依赖；外部世界全部是端口（`port`）的适配器。
-2. **两个稳定级**：`pluginapi/v1` 对外严格 semver；`internal/port` 是内核内部的缝、自由演进。
+2. **两个稳定级**：`pluginapi/v1` 对外严格 semver（版本号独立于宿主，只随契约变化递增）；`internal/port` 是内核内部的缝、自由演进。
    二者类型独立。
 3. 横切能力（重试/退避、审计日志、截断）用**端口装饰器**叠加，不进插件 API（限流由重试退避承担，
    暂无独立限流装饰器）。
@@ -145,7 +145,7 @@ Root(实节点, ID=会话ID, role=root)
 | `internal/boot` | 装配根：config 解析、端口注入与装饰器叠加、权限/密钥、插件宿主接线、主循环；`boot/logging` 运行日志唯一输出口（只有装配根直接使用，其余组件走注入回调） |
 | `internal/common` | 跨层共用件（只依赖标准库与 `common` 自身，谁都能 import）：`i18n` 界面文案、`modeltext` 模型面英文文案、`legal` 法律正文、`releaseasset` 发布附件命名 |
 | `internal/arch` | 架构守卫测试（唯一无生产代码的顶层目录）：分层方向、顶层白名单、聚合根封装等 |
-| `pluginapi/v1` | 对外稳定契约（独立 go.mod，已落位；与 port 类型互不引用） |
+| `pluginapi/v1` | 对外稳定契约（独立 go.mod，版本号独立于宿主；与 port 类型互不引用） |
 | `docs/` | 文档（本目录）：地图见 [README.md](README.md) |
 
 已落位适配器示例（M3 起逐版增加，完整清单见 AGENTS.md 目录速查）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
@@ -180,7 +180,7 @@ Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源�
 ## 两个稳定级
 
 - **`internal/port`**：内核内部的缝，可随内核自由重构；
-- **`pluginapi/v1`**（D29 后移出 M4，见 [plan.md](plan.md) 的 Tier-1 条目）：对外严格 semver，只增不改，breaking 走 v2；
+- **`pluginapi/v1`**（D29 后移出 M4，见 [plan.md](plan.md) 的 Tier-1 条目）：对外严格 semver，只增不改（版本独立于宿主，D407），breaking 走 v2；
 - **Tier-3 无独立 ABI**（D357，规格见 [dynamic-plugin-design.md](design/dynamic-plugin-design.md)）：
   Tier-1 编译期插件与 Tier-3 动态插件共用同一份 `pluginapi/v1`，只增不改。
 

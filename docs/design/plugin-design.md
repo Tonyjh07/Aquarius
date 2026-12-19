@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -16,21 +16,25 @@
 `pluginapi` 是独立模块（仓库 `pluginapi/` 目录），module path
 `github.com/Tonyjh07/Aquarius/pluginapi`，包名 `pluginapi`，零依赖、只许标准库。
 module path **不带** `/v1` 后缀——Go 的规则是 v1 隐式、v2 起才要后缀，`…/v1` 是非法
-module path；「v1」由包文档与 `APIVersion` 常量承载，将来的破坏性变更开 `pluginapi/v2`
-独立模块并存。根 go.mod 以 `require` + `replace`（指向 `./pluginapi`）引入——同仓多模块，
-不设 go.work；外部插件仓库按 `pluginapi/vX.Y.Z` tag 依赖同一路径（子模块 tag 与宿主
-release 同步打，`v1.0.0` 对应 `pluginapi/v1.0.0`）；该 tag 之后的增量在下一个 release 前
-用 `replace` 指到本地仓库。
+module path；「v1」由包文档与 `APIVersion` 常量承载。根 go.mod 以 `require` + `replace`
+（指向 `./pluginapi`）引入——同仓多模块，不设 go.work；外部插件仓库按 `pluginapi/v1.x.y`
+tag 依赖同一路径。
 
-**冻结状态**：本版（v1.0.0）P3 收尾起，本模块按「只增不改」冻结——不改已有字段的语义与
-类型、新字段只加末尾并注释零值语义、新方法只加新接口、签名冻结；破坏性变更开 v2 并存。
+**版本独立于宿主**（D407）：本模块按自己的 semver 线发 tag，不随宿主版本递增。契约只增
+不改的新增 → 随宿主发版打 `pluginapi/v1.<minor+1>.0`；导出面不变、只改实现的兼容修正 →
+补丁号 `pluginapi/v1.<N>.<M+1>`；契约无变化（只改注释、测试、`go.mod`）→ 不打 tag。发版
+预检（`cmd/release`）用最新 `pluginapi/v1.x.y` tag 对比工作区导出面：删改已有导出符号 /
+字段 / 接口方法直接拒发版；有新增时打印该打的 tag 命令；无变化时明示不打。当前契约 tag 是
+`pluginapi/v1.0.0`（初版冻结）与 `pluginapi/v1.1.0`（补入 Tier-3 入口）；此前随宿主同号
+打出的空 tag 已清理。将来真正的契约破坏性变更开 `pluginapi/v2/` 独立目录模块（module path
+`github.com/Tonyjh07/Aquarius/pluginapi/v2`，tag 前缀 `pluginapi/v2/v2.x.y`）与 v1 并存，
+与宿主是否到 2.0 无关；该 tag 之后的增量在下一个 release 前用 `replace` 指到本地仓库。
+
+**冻结状态**：v1.0.0 起，本模块按「只增不改」冻结——不改已有字段的语义与类型、新字段只加
+末尾并注释零值语义、新方法只加新接口、签名冻结；破坏性变更开 v2 并存。v1.0.0 冻结范围是
+Tier-1 用到的契约（`Host` 在其内，Tier-1 插件同样拿 `Host` 句柄）；Tier-3 的入口形态
+（`faces.go` 的 `FaceSet`、`New(*Host) (FaceSet, error)`）随后作为 v1.1.0 的只增项补入。
 冻结前的两个缺口（D345 的工具面信号、D355 的迁移快照带名）已补齐，见 decisions.md。
-
-**冻结范围要看清**：`pluginapi/v1.0.0` 这个 tag 冻结的是 Tier-1 用到的契约——`Host` 在其内
-（Tier-1 插件同样拿 `Host` 句柄）。Tier-3 的入口形态（`faces.go` 的 `FaceSet`、
-`New(*Host) (FaceSet, error)`）是 tag **之后**新增的，首个带 `FaceSet` 的发版是 v1.1.0，
-此前没有对外承诺。所以 Tier-3 这条线的接口形态还能整体换掉而不算破坏兼容；`pluginapi/v2` 的并存机制只
-为 Tier-1 契约准备。
 
 方向规则只有一条：接口里的每个类型都是 v1 自己定义的。v1 不 import `internal/port`，
 `internal/port` 也不 import v1。内核侧的依赖规则由 arch 测试守着（`layerPluginAPI`

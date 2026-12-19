@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-19 @ ad6e57e -->
+<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -497,7 +497,7 @@ go run ./cmd/release -tag v1.6.0
 - **工具做什么**：按矩阵构建（`-trimpath -buildvcs=false`，`-ldflags "-s -w -X main.version=<tag>"`；
   服务器三个加 `-tags nogui` 与 `CGO_ENABLED=0`），按约定改名，打 zip（内含主文件 +
   `SHA256SUMS.txt` + 三个文本），对本机平台的产物跑一次 `-version` **自检**（版本号与角色必须
-  对得上），最后打印 `git tag` / `gh release create` 两条命令。
+  对得上），最后打印 `git tag` / `gh release create` 命令与 pluginapi 契约 tag 判定。
 - **工具不做什么**：不建 tag、不推送、不上传。那些动作要凭据、会对外产生事实，网络不好时
   还得能分步重试——留给人。
 - **前置**：`docs/releases/<tag>.md` 必须已写好（缺了工具直接报错，避免发出一个空说明的版本）。
@@ -516,11 +516,15 @@ go run ./cmd/release -tag v1.6.0
   用 `gh release edit <tag> --notes-file docs/releases/<tag>.md` 覆盖。发布说明的骨架与
   书写规则见 [releases/README.md](releases/README.md)。
 - 发布说明放 `docs/releases/<tag>.md`，与 tag 一起提交；内容面向用户，不写内部决策编号。
-- **子模块 tag 同步打**：`pluginapi` 是独立 module，发版时另打一个 `pluginapi/vX.Y.Z`（与
-  宿主版本同号），指向同一个 release 提交——插件作者 `go get …/pluginapi@vX.Y.Z` 拿到的
-  就是这一版发布时的契约面。tag 之后只增不改的新增（新接口、新字段）留到下一次发版，
-  过渡期插件仓库用 `replace` 指到本地。忘了打的补救：`git tag -a pluginapi/vX.Y.Z <release 提交>`
-  补上即可，别指向之后的提交。
+- **契约 tag 独立于宿主版本**：`pluginapi` 是独立 module，版本只描述契约本身（D407）——
+  契约只增不改的新增（新接口、结构体末尾新字段、新常量）→ 下一次发版随 release 提交打
+  `pluginapi/v1.<N+1>.0`；导出面不变、只改实现的兼容修正 → 补丁号 `pluginapi/v1.<N>.<M+1>`；
+  没有契约变化（注释、测试、`go.mod`、宿主内部代码）→ **不打 tag**，不随宿主版本递增。
+  发版预检（`cmd/release` 构建前自动跑；`go run ./cmd/release -check-pluginapi` 可单跑）用
+  最新 `pluginapi/v1.x.y` tag 对比工作区导出面与函数体：删改已有导出符号 / 字段 / 接口方法
+  → 直接拒发版（必须开 `pluginapi/v2` 独立目录模块，module path `…/pluginapi/v2`、tag 前缀
+  `pluginapi/v2/v2.x.y`）；有新增或仅实现变更 → 下一步打印该打的 tag 命令；无变化 → 明示
+  不打 tag。当前契约 tag 是 `pluginapi/v1.0.0`、`pluginapi/v1.1.0`。
 
 ## 文档头部标记（代码基线）
 

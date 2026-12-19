@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ ad6e57e -->
+<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -427,6 +427,7 @@
 | [D404](#d404) | 任务输出归工具卡（TASKUI）：`job_run` / `job_wait` 的结果与 `PartTool` 落盘 `job_id`，工具卡展开体显示任务状态行 + 实时输出（限高 240dp，超出给「查看全文」）；跟随器每秒读一次尾部、终态再补读一次定稿、失败退避、任务缺失永久停、每任务 64KiB 尾部 / 32 条 LRU，只在工具卡展开或面板选中时轮询；任务记录不再交付即清，终态记录与日志同留到日志滚动淘汰（最近 200 份 / 7 天）时一并移除；`JobManager` 去掉 `JobForgetter`；模型阻塞等待时主窗状态行与输入栏之间出等待条（最多两行 + 更多，转后台 / 不等待 / 停止 / 整行定位，按焦点会话隔离）；面板行加「定位」钮且日志块优先用同一缓存 | 生效（1.7 开发中） |
 | [D405](#d405) | 多界面端平权（SRV3b）：会话焦点归每台界面端，协议按会话订阅与路由；设备身份与会话 `participants[]` 只作归属展示并随磁盘可选键保存（旧文件缺键按空列表读取，不升 wire 版本）；确认广播先答者胜，会话管理独立请求-响应；非回环监听缺令牌需显式 `-allow-no-token`，配令牌时仍强制鉴权；桌面界面端走独立 `remoteui` 适配器与 `aquarius-ui` / `-mode=ui` 启动路径 | 生效（1.7 开发中） |
 | [D406](#d406) | internal 顶层按依赖归位：顶层只有层（domain/port/app/plugin/adapter/boot）、跨层共用件 common（i18n/modeltext/legal/releaseasset，只依赖标准库与 common 自身，谁都能 import）与守卫 arch；uiapi/wire 归 port、replay 归 app、inhistory/computerqueue 归 adapter、logging 归 boot（只由装配根直接使用）；守卫加顶层白名单，boot 成为其他内部层不可 import 的层，port 允许自引用 | 生效（1.7 开发中） |
+| [D407](#d407) | pluginapi 契约版本独立于宿主：契约 tag 只按契约自身变化打（只增 → minor、仅实现变更 → patch、无变化不打），宿主版本与契约大版本互不触发；`cmd/release` 发版前对比最新 `pluginapi/v1.x.y` tag 与工作区导出面，删改已有导出面拒发版并要求开 `pluginapi/v2/` 独立目录模块（tag 前缀 `pluginapi/v2/v2.x.y`）；清理随宿主同号打出的空 tag（保留 v1.0.0、v1.1.0） | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6276,3 +6277,42 @@
      的例外；放 `boot/logging` 后该例外由「没人能 import boot」自动成立，`common` 规则零例外。
 - **落点**：目录地图见 [overview.md](overview.md)；速查见 AGENTS.md「目录速查」；守卫与顶层白名单在
   `internal/arch/arch_test.go`。
+
+<a id="d407"></a>
+
+### D407 · pluginapi 契约版本独立于宿主并按导出面变化发 tag
+
+- **背景**：`pluginapi` 是独立 module 且写着「严格 semver」，但发版规则是随宿主同步打同号 tag
+  `pluginapi/vX.Y.Z`：v1.0.0 冻结后只有 v1.1.0（补 Tier-3 的 `FaceSet`、`Exports` 与 yaegi
+  符号表）有真实契约变化，v1.2.0–v1.6.0 的导出面与 v1.1.0 完全相同（v1.4.0 仅改 `go.mod`
+  的 Go 下限）；v1.5.0 又漏打，规则已经漂移。宿主到 2.0 后同号更难：`pluginapi` 的 module
+  path 不带 `/v2`，`pluginapi/v2.0.0` 对 Go 模块非法，且宿主主版本升级并不代表插件契约破坏。
+- **决策**：
+  1. **版本线独立**：契约 tag 只由 `pluginapi` 导出面变化驱动，与宿主版本无关。只增不改的
+     新增 → minor `pluginapi/v1.<N+1>.0`；导出面不变、仅实现修正 → patch
+     `pluginapi/v1.<N>.<M+1>`；注释、测试、`go.mod` 与宿主内部改动不构成契约变化 → 不打 tag。
+     随宿主发版时只在需要时打一个，指向 release 提交。
+  2. **一次清理旧 tag**：当前无实质插件生态，删掉随宿主同号打出的四个空 tag（v1.2.0、v1.3.0、
+     v1.4.0、v1.6.0），保留 `pluginapi/v1.0.0`（冻结）与 `pluginapi/v1.1.0`（FaceSet）；
+     当前契约版本即 v1.1.0，下一项契约新增发 v1.2.0。
+  3. **发版预检机械兜底**：`cmd/release` 在构建前用标准库 `go/types` 对比最新
+     `pluginapi/v1.x.y` tag 与工作区的导出面（忽略测试、注释、`go.mod`）及函数体：删除或
+     改动已有导出符号 / 字段 / 接口方法 → 直接失败并指向 `pluginapi/v2`；有新增 → 下一步打印
+     `git tag -a pluginapi/v1.<N+1>.0`；仅实现变更 → 打印 patch tag 命令；无变化 → 明确提示
+     不打 tag。`go run ./cmd/release -check-pluginapi` 可单独跑这一步。语义级偷改不在 AST
+     校验范围，靠评审。
+  4. **v2 形态写明**：契约破坏才开 `pluginapi/v2/` 独立目录模块（module path
+     `…/pluginapi/v2`、tag 前缀 `pluginapi/v2/v2.x.y`），与 v1 并存；宿主 2.0 不触发插件契约
+     大版本。`APIVersion` 仍只作 major 加载门，minor/patch 只存在于 tag 与 `go.mod` 的
+     `require`。
+- **否决**：
+  1. **继续同号同步打**：无变化也递增使版本号失去信息，且宿主 2.0 后与 Go 模块主版本规则冲突。
+  2. **整体重置为单一 v1.0.0**：会抹掉 v1.0.0 冻结时尚无 `FaceSet` 的真实演进，还要改设计说明
+     中的冻结范围；只删空 tag 已能得到干净且真实的版本线。
+  3. **在 `Manifest` 加 minor 字段**：v1 只增特性对旧宿主缺符号时在编译或解释装载即报因，
+     再加一个常量只会引入第二份需要人工同步的版本号。
+- **落点**：`cmd/release/pluginapi.go`（surface 解析、差异分类与预检）、`cmd/release/main.go`、
+  `cmd/release/pluginapi_test.go`；发版约定见 [development.md](development.md)「发版」一节；
+  内核侧见 [design/plugin-design.md](design/plugin-design.md) §1；作者面见
+  [plugin-guide.md](plugin-guide.md) §2.1、§8；摘要见 [contracts.md](contracts.md) §6.2、
+  [stability.md](stability.md)。

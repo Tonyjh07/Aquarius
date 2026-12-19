@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -50,16 +50,15 @@ module github.com/you/myplug
 
 go 1.27.5
 
-require github.com/Tonyjh07/Aquarius/pluginapi v0.0.0
-
-replace github.com/Tonyjh07/Aquarius/pluginapi => ../Aquarius/pluginapi
+require github.com/Tonyjh07/Aquarius/pluginapi v1.1.0
 ```
 
 `pluginapi` 是唯一的依赖入口，零传递依赖（只用标准库）。这个包单独一个 go.mod，
-将来破坏性变更会开 `pluginapi/v2` 与 v1 并存——你的插件继续编 v1 就行。
+版本号只随契约变化递增、与宿主版本无关（当前契约 `v1.1.0`）；将来破坏性变更会开
+`pluginapi/v2` 与 v1 并存——你的插件继续编 v1 就行。
 
-`replace` 是因为契约包还没有独立的版本 tag：指到你本地的宿主仓库即可。宿主发布
-带 tag 的契约包之后，去掉 `replace`、`require` 写具体版本。
+`go get github.com/Tonyjh07/Aquarius/pluginapi@v1.1.0` 就能取到；本地同时改宿主与契约时
+才加 `replace github.com/Tonyjh07/Aquarius/pluginapi => ../Aquarius/pluginapi`。
 
 ### 2.2 接入口 `pluginext.go`
 
@@ -564,6 +563,8 @@ Registered → Validated → Stopped ──启用──> Active ──禁用─�
 3. 新方法只加在新的独立接口上（断言探测），不扩已发布的接口。
 4. 接口签名冻结；要改就开 v2 包并存，宿主按 major 各自转换，v1 插件不必动。
 5. 每个类型注释带一句兼容承诺：改这个类型会破坏谁的二进制。
+6. 契约版本独立于宿主版本：当前是 `v1.1.0`，`require` 写你用到的最低 `pluginapi/v1.x.y`；
+   宿主升级不改契约版本，宿主 `2.0` 也不会让契约变成 v2。
 
 你也可以自己留余地：`Manifest.API` 是硬断言，宿主升级到 `api: 2` 时你保持 `API: 1`
 会拒载——那时按 v2 的说明改。
