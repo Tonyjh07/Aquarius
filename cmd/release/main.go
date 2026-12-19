@@ -60,7 +60,16 @@ func main() {
 	only := flag.String("only", "", "build a single platform (GOOS/GOARCH, e.g. linux/amd64)")
 	skipSelfTest := flag.Bool("skip-selftest", false, "skip the -version self-test (cross builds cannot run here anyway)")
 	verify := flag.String("verify", "", "check that the published release body equals docs/releases/<tag>.md")
+	checkAPI := flag.Bool("check-pluginapi", false, "compare the pluginapi export surface with its latest tag and exit")
 	flag.Parse()
+
+	if *checkAPI {
+		if err := runPluginAPICheck(); err != nil {
+			fmt.Fprintln(os.Stderr, "release:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *verify != "" {
 		if err := verifyNotes(*verify); err != nil {
@@ -131,6 +140,13 @@ func run(tag, out, only string, selfTest bool) error {
 	if _, err := os.Stat(notes); err != nil {
 		return fmt.Errorf("%s is missing: write the release notes first", filepath.ToSlash(notes))
 	}
+	pluginapi, err := checkPluginAPI()
+	if err != nil {
+		return err
+	}
+	if len(pluginapi.breaking) > 0 {
+		return pluginAPIBreakingError(pluginapi)
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
@@ -145,7 +161,7 @@ func run(tag, out, only string, selfTest bool) error {
 		}
 	}
 
-	printNextSteps(out, tag, notes)
+	printNextSteps(out, tag, notes, pluginapi)
 	return nil
 }
 
@@ -304,8 +320,9 @@ func goBin() string {
 	return "go"
 }
 
-// printNextSteps 打印发版的后半段：建 tag、建 Release、核对。
-func printNextSteps(out, tag, notes string) {
+// printNextSteps 打印发版的后半段：建 tag、建 Release、核对，以及 pluginapi 契约 tag
+// （只有契约面有变化时才打，版本号与宿主版本无关）。
+func printNextSteps(out, tag, notes string, pluginapi pluginapiCheck) {
 	fmt.Println()
 	fmt.Println("artifacts are in", filepath.ToSlash(out))
 	fmt.Println()
@@ -313,6 +330,7 @@ func printNextSteps(out, tag, notes string) {
 	fmt.Printf("  git tag -a %s -m \"Aquarius %s\"\n", tag, tag)
 	fmt.Printf("  git push origin %s\n", tag)
 	fmt.Printf("  gh release create %s %s/* --title \"Aquarius %s\" --notes-file %s\n", tag, filepath.ToSlash(out), tag, filepath.ToSlash(notes))
+	printPluginAPINextSteps(pluginapi)
 	fmt.Println()
 	fmt.Println("then check what the update checker will see:")
 	fmt.Println("  gh api repos/<owner>/<repo>/releases/latest --jq '.tag_name, (.assets[] | \"\\(.name) \\(.digest)\")'")
