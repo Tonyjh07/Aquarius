@@ -1,8 +1,9 @@
-// Package httplink 服务器角色的界面端：HTTP + SSE（协议 v1）。
+// Package httplink 通用 HTTP + SSE 连接层（协议 v1）。
 //
 // 它实现前端那几个端口（Presenter / Prompter / Confirmer），把内核的事件投影成线格式
-// 广播给所有连着的客户端，把客户端的上行请求排进同一个输入队列。浏览器只是这套端点上的
-// 一个渲染器；第三方用任何栈接这几个端点也是一等客户端。
+// 广播给所有连着的客户端，把客户端的上行请求排进同一个输入队列。界面页面与静态资源
+// 由装配根注入的 http.Handler（Web 界面端 uiweb）提供，连接层不认识页面内容；第三方用
+// 任何栈接这几个端点也是一等客户端。
 //
 // 第一版的范围（docs/aquarius-next-stage.md §9.16 第 1、2、4 步）：开会话、发话、看流式、
 // 答确认。会话切换与树管理仍走命令通道（`/switch`、`/new` 等照旧是键入的文本）。
@@ -30,14 +31,15 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/wire"
 )
 
-// Options 服务器的装配参数。
+// Options 连接层的装配参数。
 type Options struct {
 	// Addr 监听地址（`127.0.0.1:8765`）。缺省只用回环。
 	Addr string
 	// Token 共享口令。非回环监听时必须给（这台机器能跑工具）。
 	Token string
-	// Page 首页 HTML（由调用方嵌入二进制）。
-	Page []byte
+	// UI 界面端处理器（由装配根注入，例如 uiweb.Handler()）：GET / 提供首页，
+	// /assets/ 下的静态资源公开访问（不含用户数据），其余路径仍受 Token 保护。
+	UI http.Handler
 	// Log 诊断出口（可为 nil）。只给装配根记「监听在哪」这类事实，不是运行日志。
 	Log func(format string, args ...any)
 	// Session 当前会话 ID（快照里带给客户端；可为 nil）。
@@ -158,6 +160,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if !loopback && opts.Token == "" {
 		return nil, fmt.Errorf("httplink: listening on %s needs a token; set -token or bind 127.0.0.1", addr)
+	}
+	if opts.UI == nil {
+		return nil, errors.New("httplink: UI handler is required")
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -766,7 +771,7 @@ func (s *Server) tree() treeView {
 
 func (s *Server) routes() http.Handler {
 	api := http.NewServeMux()
-	api.HandleFunc("GET /", s.handlePage)
+	api.Handle("GET /{$}", s.opts.UI)
 	api.HandleFunc("GET /events", s.handleEvents)
 	api.HandleFunc("GET /snapshot", s.handleSnapshot)
 	api.HandleFunc("GET /sessions", s.handleSessions)
@@ -778,9 +783,9 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("POST /confirm", s.handleConfirm)
 	api.HandleFunc("POST /cancel", s.handleCancel)
 
-	// ECharts 是公开的第三方运行时，不含用户数据；单独放行，脚本标签才能直接引用。
+	// 界面静态资源公开访问（不含用户数据），页面与 API 仍走令牌校验。
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /assets/echarts.min.js", s.handleECharts)
+	mux.Handle("GET /assets/", s.opts.UI)
 	mux.Handle("/", s.withToken(api))
 	return mux
 }
@@ -804,16 +809,6 @@ func (s *Server) authorized(r *http.Request) bool {
 		got = r.URL.Query().Get("token") // EventSource 不能设请求头
 	}
 	return got != "" && got == s.token
-}
-
-func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(s.opts.Page)
 }
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
@@ -845,12 +840,6 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": id, "text": text})
-}
-
-func (s *Server) handleECharts(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	_, _ = w.Write(ECharts())
 }
 
 // handleLog 日志尾，最近 20 行（日志面板只读）。

@@ -1,12 +1,12 @@
 # 工作台设计规格（Web 全量 · Gio 最小）
-<!-- docs-sync: 2026-12-18 @ a19fe40 -->
+<!-- docs-sync: 2026-12-19 @ af582a9 -->
 
 > MA3a 设计定稿：**Web 端做成完整工作台，Gio 端只补最小状态提示**。
 > 本文是 MA3b（Web 多会话工作台）与 MA3c（Gio 三态标示）的直接输入，
 > 界面形状按本文执行，不再另改布局方向。
 >
 > 边界依据：[aquarius-next-stage.md](../aquarius-next-stage.md) §9.12「Web 只做用与看，不做管」与
-> 平台矩阵；当前代码基线：`internal/adapter/httplink/page.html`（内嵌单页 Web）与
+> 平台矩阵；当前代码基线：`internal/adapter/uiweb/page.html`（内嵌单页 Web）与
 > `internal/adapter/uigui/history*.go`（Gio 会话历史次窗）。本文只定界面形态、状态语义与交互规则，
 > 传输协议与内核字段以 [contracts.md](../contracts.md) 为准。
 
@@ -18,7 +18,7 @@
 |---|---|
 | 批次 | MA3a（1.7）；下游 MA3b（1.8 Web 多会话）、MA3c（1.7 Gio 三态） |
 | 交付物 | 本规格；原型 HTML 不入库，由本规格替代 |
-| 适用范围 | `httplink` 内嵌 Web 页面（桌面与移动宽度共用一份代码）、`uigui` 会话历史次窗与悬浮球 |
+| 适用范围 | `uiweb` 内嵌 Web 页面（桌面与移动宽度共用一份代码）、`uigui` 会话历史次窗与悬浮球 |
 | 不改动范围 | 内核领域模型、会话文件、提示词、配置格式、Web 协议边界、`port` 既有契约 |
 
 **约束**：Web 继续使用当前随二进制内嵌的单页结构与原生 HTML/CSS/JS，

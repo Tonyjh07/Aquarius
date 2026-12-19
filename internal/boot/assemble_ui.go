@@ -13,6 +13,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/httplink"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/repl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uitui"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/uiweb"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/inhistory"
@@ -225,7 +226,7 @@ func (w *wiring) newServerUI() error {
 	srv, err := httplink.New(httplink.Options{
 		Addr:  w.listenAddr,
 		Token: w.token,
-		Page:  httplink.Page(),
+		UI:    uiweb.Handler(),
 		Session: func() conversation.ID {
 			if s := w.sessPtr.Load(); s != nil {
 				return s.LiveID()

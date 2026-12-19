@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-18 @ 55381ea -->
+<!-- docs-sync: 2026-12-19 @ af582a9 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -141,9 +141,14 @@ go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含
 
 - `internal/wire`：线格式的唯一真源。信封 `{seq, session, type, payload}`，`ErrorEvent` 投影成
   `{code, message, transient}`，大帧按 `wire.Split` 切成 base64 块（单块 32 KiB 上限）。改字段只增不改。
-- `internal/adapter/httplink`：把内核的 Presenter / Prompter / Confirmer 接到 HTTP 上，页面是
-  `page.html`（`go:embed`）。确认广播给所有在线客户端，先答者生效，后到者收 409；
-  挂起中的确认随 `/events` 握手补发。
+- `internal/adapter/httplink`：通用 HTTP + SSE 连接层，把内核的 Presenter / Prompter /
+  Confirmer 接到 HTTP 上；令牌、订阅广播、确认仲裁、输入/命令队列、快照与会话/树/状态投影
+  都在这里。确认广播给所有在线客户端，先答者生效，后到者收 409；挂起中的确认随 `/events`
+  握手补发。页面本身不认识，由装配根注入界面端处理器（`Options.UI`）。
+- `internal/adapter/uiweb`：Web 界面端，内嵌 `page.html` 与 `assets/echarts.min.js`
+  （`go:embed`），`Handler()` 返回首页与 `/assets/` 静态资源处理器；`httplink` 把 `/assets/`
+  作为无用户数据的公开资源放行，其余页面与 API 走令牌校验。Web 端只依赖嵌入资源，不依赖
+  `httplink`。
 - 监听参数走命令行（`-listen` / `-token`），不进配置：非回环缺令牌在 `New` 就拒绝启动。
 - 下行断了不补播：客户端重连后拉 `/snapshot`（最近 40 条节点 + 待答确认 + 会话 ID + 会话级设置投影 `settings`）。
 - 多会话工作台：`GET /sessions` 返回 `{version, available, current, sessions:[{id, title, updated_at, messages, current, busy, pending}]}`；

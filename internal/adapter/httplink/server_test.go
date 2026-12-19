@@ -19,8 +19,15 @@ import (
 func newTestServer(t *testing.T, opts Options) *Server {
 	t.Helper()
 	opts.Addr = "127.0.0.1:0"
-	if opts.Page == nil {
-		opts.Page = []byte("<!doctype html><title>t</title>")
+	if opts.UI == nil {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte("<!doctype html><title>t</title>"))
+		})
+		mux.HandleFunc("GET /assets/", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte("/* asset */"))
+		})
+		opts.UI = mux
 	}
 	s, err := New(opts)
 	if err != nil {
@@ -229,6 +236,44 @@ func TestLoopbackTokenPolicy(t *testing.T) {
 	_ = ok.Body.Close()
 	if ok.StatusCode != http.StatusOK {
 		t.Fatalf("带令牌应当 200，得到 %d", ok.StatusCode)
+	}
+}
+
+// TestUIHandlerMountAndAuth UI handler is injected into the link layer: the page
+// sits behind the token, static assets under /assets/ stay public, and a missing
+// handler fails fast.
+func TestUIHandlerMountAndAuth(t *testing.T) {
+	if _, err := New(Options{Addr: "127.0.0.1:0"}); err == nil {
+		t.Fatal("missing UI handler should be rejected")
+	}
+	s := newTestServer(t, Options{Token: "s3cret"})
+
+	res, err := http.Get("http://" + s.Addr() + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("GET / without token = %d, want 401", res.StatusCode)
+	}
+	req, _ := http.NewRequest(http.MethodGet, "http://"+s.Addr()+"/", nil)
+	req.Header.Set("Authorization", "Bearer s3cret")
+	ok, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = ok.Body.Close()
+	if ok.StatusCode != http.StatusOK || !strings.HasPrefix(ok.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("GET / with token = %d %q", ok.StatusCode, ok.Header.Get("Content-Type"))
+	}
+
+	asset, err := http.Get("http://" + s.Addr() + "/assets/echarts.min.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = asset.Body.Close()
+	if asset.StatusCode != http.StatusOK {
+		t.Fatalf("GET /assets/... without token = %d, want 200", asset.StatusCode)
 	}
 }
 
