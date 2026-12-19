@@ -193,7 +193,10 @@ func (c *computer) Snapshot(ctx context.Context, req port.ComputerSnapshotReques
 	var out port.ComputerSnapshot
 	var newSnap *snapshotState
 	worker := c.workerLocked()
-	err = worker.do(ctx, func(cl *uiaClient) error {
+	err = worker.do(ctx, func(cl *uiaClient, abandoned func() bool) error {
+		if abandoned() {
+			return errRequestAbandoned
+		}
 		src := &comSnapshotSource{client: cl, elems: make(map[port.ComputerElementID]snapshotElement)}
 		keep := true
 		defer func() {
@@ -213,6 +216,10 @@ func (c *computer) Snapshot(ctx context.Context, req port.ComputerSnapshotReques
 		proj, err := projectSnapshot[*comNode](src, root, req.MaxNodes, req.MaxChars)
 		if err != nil {
 			return err
+		}
+		// 超时/取消后迟到的请求不提交：既不换掉调用方手里仍有效的那份快照，也不改 ID 状态。
+		if abandoned() {
+			return errRequestAbandoned
 		}
 		newSnap = &snapshotState{
 			ID:     snapID,
@@ -417,7 +424,10 @@ func (c *computer) Act(ctx context.Context, id port.ComputerSnapshotID, el port.
 	}
 	var result port.ComputerActResult
 	worker := c.workerLocked()
-	err := worker.do(ctx, func(*uiaClient) error {
+	err := worker.do(ctx, func(_ *uiaClient, abandoned func() bool) error {
+		if abandoned() {
+			return errRequestAbandoned
+		}
 		if c.snap == nil || c.snap.ID != id {
 			return port.ErrComputerStaleSnapshot
 		}
@@ -444,6 +454,10 @@ func (c *computer) Act(ctx context.Context, id port.ComputerSnapshotID, el port.
 			}
 			if p == nil {
 				return fmt.Errorf("element %s does not support invoke", el)
+			}
+			if abandoned() {
+				p.release()
+				return errRequestAbandoned
 			}
 			err = p.invoke()
 			p.release()
@@ -476,6 +490,10 @@ func (c *computer) Act(ctx context.Context, id port.ComputerSnapshotID, el port.
 			if readOnly {
 				p.release()
 				return fmt.Errorf("element %s is read-only and cannot be set", el)
+			}
+			if abandoned() {
+				p.release()
+				return errRequestAbandoned
 			}
 			err = p.setValue(value)
 			p.release()

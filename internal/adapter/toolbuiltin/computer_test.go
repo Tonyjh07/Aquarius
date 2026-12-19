@@ -495,6 +495,19 @@ func TestComputerActStaleSnapshot(t *testing.T) {
 	}
 }
 
+// 动作超时：提醒模型动作可能仍会兑现，重读树确认后再决定是否重试。
+func TestComputerActTimeoutWarnsActionMayHappen(t *testing.T) {
+	c := usableFake()
+	c.actErr = port.ErrComputerUnresponsive
+	act := toolNames(New(Deps{Computer: c}))["computer_act"]
+	_, err := act.Execute(context.Background(), cargs(t,
+		map[string]any{"snapshot": "s1", "element": "e1", "action": "invoke"}))
+	if err == nil || !strings.Contains(err.Error(), "may still be carried out") ||
+		!strings.Contains(err.Error(), "read the tree again") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestComputerErrorMapping(t *testing.T) {
 	cases := map[error]string{
 		port.ErrComputerNoDesktop:     "no interactive desktop",

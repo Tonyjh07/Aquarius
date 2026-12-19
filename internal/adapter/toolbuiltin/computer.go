@@ -421,6 +421,10 @@ func (t *computerAct) Execute(ctx context.Context, call tool.Call) (tool.Result,
 	}
 	res, err := t.computer.Act(ctx, port.ComputerSnapshotID(a.Snapshot), port.ComputerElementID(a.Element), a.Action, arg)
 	if err != nil {
+		if errors.Is(err, port.ErrComputerUnresponsive) {
+			// 看门狗只让调用方止损，已经发出的 COM 调用无法收回：动作可能仍会兑现。
+			return tool.Result{}, errors.New("computer_act: the target did not respond in time; the action may still be carried out later — read the tree again before retrying")
+		}
 		return tool.Result{}, computerError("computer_act", err)
 	}
 	out := fmt.Sprintf("%s on element %s (snapshot %s)", a.Action, a.Element, a.Snapshot)

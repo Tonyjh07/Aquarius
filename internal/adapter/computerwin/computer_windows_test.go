@@ -221,12 +221,55 @@ func TestWorkerWatchdog(t *testing.T) {
 		<-release
 	}()
 	start := time.Now()
-	err := w.do(context.Background(), func(*uiaClient) error { return nil })
+	err := w.do(context.Background(), func(*uiaClient, func() bool) error { return nil })
 	if !errors.Is(err, port.ErrComputerUnresponsive) {
 		t.Fatalf("err = %v, want ErrComputerUnresponsive", err)
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("watchdog returned after %v", elapsed)
+	}
+}
+
+// 看门狗返回后请求标成已放弃：排队中的请求不再执行，迟到的闭包也能看到放弃标记。
+func TestWorkerMarksTimedOutRequestAbandoned(t *testing.T) {
+	w := &uiaWorker{ch: make(chan *uiaRequest), watchdog: 30 * time.Millisecond}
+	seen := make(chan *uiaRequest, 1)
+	release := make(chan struct{})
+	defer close(release)
+	ran := make(chan bool, 1)
+	fn := func(_ *uiaClient, abandoned func() bool) error {
+		ran <- abandoned()
+		return nil
+	}
+	go func() {
+		req := <-w.ch
+		seen <- req
+		<-release // 不关闭 done：模拟卡在 COM 调用里
+	}()
+	if err := w.do(context.Background(), fn); !errors.Is(err, port.ErrComputerUnresponsive) {
+		t.Fatalf("err = %v, want ErrComputerUnresponsive", err)
+	}
+	req := <-seen
+	if req == nil || !req.abandoned.Load() {
+		t.Fatal("watchdog 返回后请求应标成已放弃")
+	}
+	// 迟到的执行拿到的 abandoned() 必须为 true，闭包据此在提交状态/发动作前退出。
+	req.fn(nil, func() bool { return req.abandoned.Load() })
+	if !<-ran {
+		t.Fatal("迟到的闭包应看到放弃标记")
+	}
+}
+
+// 排队等待也受看门狗约束：线程被占着或卡死时不必等到 ctx 取消。
+func TestWorkerQueueWaitWatchdog(t *testing.T) {
+	w := &uiaWorker{ch: make(chan *uiaRequest), watchdog: 30 * time.Millisecond}
+	start := time.Now()
+	err := w.do(context.Background(), func(*uiaClient, func() bool) error { return nil })
+	if !errors.Is(err, port.ErrComputerUnresponsive) {
+		t.Fatalf("err = %v, want ErrComputerUnresponsive", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("queue watchdog returned after %v", elapsed)
 	}
 }
 
@@ -245,7 +288,7 @@ func TestWorkerContextCancel(t *testing.T) {
 		cancel()
 	}()
 	start := time.Now()
-	err := w.do(ctx, func(*uiaClient) error { return nil })
+	err := w.do(ctx, func(*uiaClient, func() bool) error { return nil })
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -265,12 +308,12 @@ func TestWorkerContextDeadline(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
 	defer cancel()
-	if err := w.do(ctx, func(*uiaClient) error { return nil }); !errors.Is(err, port.ErrComputerUnresponsive) {
+	if err := w.do(ctx, func(*uiaClient, func() bool) error { return nil }); !errors.Is(err, port.ErrComputerUnresponsive) {
 		t.Fatalf("deadline err = %v, want ErrComputerUnresponsive", err)
 	}
 	canceled, cancelNow := context.WithCancel(context.Background())
 	cancelNow()
-	if err := w.do(canceled, func(*uiaClient) error { return nil }); !errors.Is(err, context.Canceled) {
+	if err := w.do(canceled, func(*uiaClient, func() bool) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Fatalf("pre-canceled err = %v, want context.Canceled", err)
 	}
 }

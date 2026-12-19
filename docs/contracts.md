@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 3bed7e6 -->
+<!-- docs-sync: 2026-12-19 @ 87492c5 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1736,8 +1736,11 @@ type Computer interface {
   截屏复用 `screencap`），其他平台 `internal/adapter/computerstub` 报 `unavailable`。macOS 只做
   预留：端口形状已定，补一个同签名构造即可。
 - **Windows 读树策略（S1）**：COM 原语由 `go-ole` 承担，`IUIAutomation*` 接口在 `computerwin`
-  自写 vtable（D408）；所有 COM 调用进一条 `LockOSThread` + MTA 的工作线程，外层看门狗超时返回
-  `ErrComputerUnresponsive`。快照用一份 `IUIAutomationCacheRequest`（`TreeScope=Element|Children`）
+  自写 vtable（D408）；所有 COM 调用进一条 `LockOSThread` + MTA 的工作线程，外层看门狗覆盖
+  排队与执行，超时返回 `ErrComputerUnresponsive`，并把请求标成已放弃：仍在排队的请求不再执行，
+  已进入闭包的实现会在提交快照或发动作前再查一次放弃标记（迟到的快照不替换当前有效快照）；
+  卡在 COM 调用里的那一次无法中断，已发出的动作可能仍会兑现，`computer_act` 超时回报提示重读。
+  快照用一份 `IUIAutomationCacheRequest`（`TreeScope=Element|Children`）
   一次带回直接子节点，只缓存 `ControlType` 与 `Name`；动作可用性与值对需要判断的节点现读。
   叶类型与容器类型跳过不必要的动作查询；连续两次 `Snapshot` 复用同一工作线程与 UIA 对象。
 - 开关 `computer.enabled` 键缺失 = 关；`nogui` 产物恒给 nil（服务器产物没有桌面可操作）。

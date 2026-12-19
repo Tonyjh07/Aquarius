@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 3bed7e6 -->
+<!-- docs-sync: 2026-12-19 @ 87492c5 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -6341,6 +6341,9 @@
   4. **超时用 `IUIAutomation2`**：`ConnectionTimeout` 与 `TransactionTimeout` 属于
      `IUIAutomation2`（Windows 8+），通过 `CUIAutomation8` 或 QueryInterface 获取；外层仍保留
      看门狗，把卡住的调用映射为 `ErrComputerUnresponsive`，不假设取消能中断阻塞的 COM 调用。
+     看门狗覆盖排队与执行，到点把请求标成已放弃：排队中的不再执行，已进入闭包的实现提交快照
+     或发动作前再查一次标记；卡在 COM 里的那次无法中断，已发出的动作可能仍会兑现，工具回报
+     提示重读树确认。
 - **否决**：
   1. **纯手写全部 COM/UIA**：省一个依赖，但 COM 运行时与 BSTR/VARIANT/SAFEARRAY 的 ABI 与
      内存细节要自己重写；未来加 pattern 的成本不受 `go-ole` 影响，反而缺少成熟底层兜底。
