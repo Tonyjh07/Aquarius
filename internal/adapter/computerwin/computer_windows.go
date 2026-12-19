@@ -527,6 +527,8 @@ func parseSetValueArg(arg json.RawMessage) (string, error) {
 	return s, nil
 }
 
+// Screenshot 抓一个窗口的图像（含被遮挡与最小化）。走 GDI/PrintWindow，不经 UIA，
+// 所以本进程自己的窗口也允许截（读树与动作仍由 Snapshot/Act 拒绝本进程）。
 func (c *computer) Screenshot(ctx context.Context, win port.ComputerWindowID) (port.Image, error) {
 	if err := c.checkDesktop(); err != nil {
 		return port.Image{}, err
@@ -537,9 +539,6 @@ func (c *computer) Screenshot(ctx context.Context, win port.ComputerWindowID) (p
 	target, err := resolveTargetWindow(ctx, win)
 	if err != nil {
 		return port.Image{}, err
-	}
-	if target.PID == os.Getpid() {
-		return port.Image{}, port.ErrComputerSelf
 	}
 	img, err := screencap.Window(ctx, target.Handle)
 	if err != nil {

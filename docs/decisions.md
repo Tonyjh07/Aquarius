@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 87492c5 -->
+<!-- docs-sync: 2026-12-19 @ 4ba653a -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -429,7 +429,7 @@
 | [D406](#d406) | internal 顶层按依赖归位：顶层只有层（domain/port/app/plugin/adapter/boot）、跨层共用件 common（i18n/modeltext/legal/releaseasset，只依赖标准库与 common 自身，谁都能 import）与守卫 arch；uiapi/wire 归 port、replay 归 app、inhistory/computerqueue 归 adapter、logging 归 boot（只由装配根直接使用）；守卫加顶层白名单，boot 成为其他内部层不可 import 的层，port 允许自引用 | 生效（1.7 开发中） |
 | [D407](#d407) | pluginapi 契约版本独立于宿主：契约 tag 只按契约自身变化打（只增 → minor、仅实现变更 → patch、无变化不打），宿主版本与契约大版本互不触发；`cmd/release` 发版前对比最新 `pluginapi/v1.x.y` tag 与工作区导出面，删改已有导出面拒发版并要求开 `pluginapi/v2/` 独立目录模块（tag 前缀 `pluginapi/v2/v2.x.y`）；清理随宿主同号打出的空 tag（保留 v1.0.0、v1.1.0） | 生效（1.7 开发中） |
 | [D408](#d408) | CU 的 Windows COM 绑定：`go-ole v1.3.0` 只做 COM 底层原语（初始化、对象创建、GUID/BSTR/VARIANT/SAFEARRAY），UIA 接口在 `computerwin` 内自写 vtable 薄封装，不直接依赖第三方 Go UIA 库；`go-ole` 不越出 `computerwin` 的 COM 文件；超时走 `IUIAutomation2`（`CUIAutomation8` 或 QueryInterface），外层保留看门狗 | 生效（1.7 开发中） |
-| [D409](#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认抓前台窗口 + 整桌面须显式 `window="screen"`；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
+| [D409](#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认整个虚拟桌面（可传 `window=<id>` 抓单窗）；本进程窗口可列出可截图，读树与动作仍拒；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
 | [D410](#d410) | 用户协议与隐私政策各自记版本：正文落 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，只改一份不牵动另一份；隐私政策 v2（2026-12-19 生效）写入版本检查默认开启与一键更新默认关闭、`update.json` 与更新暂存文件、版本查询/下载两行接收方与境外说明；同意记录拆为 `ui.consent_terms` / `ui.consent_privacy`，旧 `ui.consent_version` 兼容读取并在写回时删除 | 生效（1.7 开发中） |
 
 ## 记录
@@ -6364,16 +6364,21 @@
 - **决策**：
   1. **收编为两件工具**：`computer_read`（`Safe`，含整桌面截图）与 `computer_act`（`Confirm`）。
      `view=windows` 已含原 `window_list` 全部信息，窗口 id 直接跨 `view` 传递，不再有句柄概念。
-  2. **隐私边界改由显式开关与显式目标承担**：`computer.enabled` 默认关且须显式打开；截图省略
-     `window` 时只抓前台窗口，抓整个虚拟桌面必须显式传 `window="screen"`；本进程窗口不出现在
-     `windows` 清单里；截屏只在工具调用发生时才做，不后台自动抓取。
+  2. **隐私边界改由显式开关承担**：`computer.enabled` 默认关且须显式打开；截图省略 `window`
+     或传 `"screen"` 抓整个虚拟桌面（所有显示器），要细节时传 `view=windows` 的窗口 id 只抓该
+     窗口；截屏只在工具调用发生时才做，不后台自动抓取。本进程自己的窗口可列出、可截图（截屏
+     走 GDI/PrintWindow，不经 UIA），读树（`Snapshot`）与动作（`Act`）仍拒绝本进程（同进程 UIA
+     在本进程 UI 线程上互等）。**同日调整**：原定默认只抓前台窗口、整桌面须显式
+     `window="screen"`；改为默认整桌面、截图不再拒本进程——截图本身是 `Safe` 且整屏本就包含
+     本进程窗口，单独把自窗口从截图里拒掉会让「本程序在前台」时无从截图，默认前台也与「先看
+     全屏、需细节再截单窗」的桌面观察方式不符。
   3. **模型面不写权限档与确认承诺**：工具描述不出现 `Safe`/`Confirm`/确认之类的措辞（同 D401）。
   4. **原 `port.Capture` 退场**：`screencap` 保留为 Windows 私有截屏原语目录并由 `computerwin`
      复用，`Rect` 与 `Image` 迁入 `port/computer.go`；非 Windows 由 `computerstub` 报
      `unavailable`，不注册桌面工具。
 - **否决**：
   1. **继续让 `screen_capture` 逐次确认**：读任务被确认框切成碎片，模型倾向少看图；隐私敏感面已由
-     `computer.enabled` 与显式 `window="screen"` 约束。
+     `computer.enabled` 显式开启与「只在调用时截图」约束。
   2. **整个 `computer_read` 也改成 `Confirm`**：读窗口清单与元素树没有副作用，确认只会训练用户
      盲点通过。
   3. **保留 `port.Capture` 双端口并存**：同一份 `screencap` 实现被两个端口投影，工具收编后旧端口

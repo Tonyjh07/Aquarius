@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 87492c5 -->
+<!-- docs-sync: 2026-12-19 @ 4ba653a -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -268,7 +268,7 @@
 | `watch_start` | 声明观察器（D190）：`kind`=command/file/http；`match` 省略 = 按输出变化判定。**命中才注入**，未命中不打扰；`kind=command` 的命令行里可写 `@@secret:NAME@@`；会结束的任务不用 `watch_start`（用 `job_wait`） | Confirm |
 | `watch_list` / `watch_stop` | 观察器列表 / 停止 | Safe |
 | `context_compact` | 触发上下文压缩（等价 `/compact`，模型自我管理上下文） | Safe |
-| `computer_read` | 读本机桌面（CU S1，仅 Windows）：`view` = `apps`（运行中应用与窗口数）、`windows`（顶层窗口：id、应用、标题、屏幕矩形、前台与最小化）、`tree`（一个窗口的元素树缩进文本，含快照 id 与元素 id）、`screenshot`（抓前台窗口、指定窗口 id 或 `window="screen"` 整个虚拟桌面，PNG 进附件库并随结果内联）。不含权限档与确认措辞 | Safe |
+| `computer_read` | 读本机桌面（CU S1，仅 Windows）：`view` = `apps`（运行中应用与窗口数）、`windows`（顶层窗口：id、应用、标题、屏幕矩形、前台与最小化，含本进程窗口）、`tree`（一个窗口的元素树缩进文本，含快照 id 与元素 id；本进程窗口拒读）、`screenshot`（默认抓整个虚拟桌面；可传 `view=windows` 的窗口 id 抓单窗，`window="screen"` 同义；本进程窗口也可截；PNG 进附件库并随结果内联）。不含权限档与确认措辞 | Safe |
 | `computer_act` | 对 `computer_read` 快照里的元素发 `invoke` 或 `setValue`（D409，仅 Windows）：元素 id 只对发它的快照有效，目标 window 变了报错要求重读；不移动指针、不抢焦点 | Confirm |
 | `ask_user` | 向用户提问（D184）：1–4 题、每题 0–9 选项；答案随工具结果回填。**不吃默认工具超时**；无人值守立即回填「用户不在」 | Inert |
 | `web_search` | 联网搜索（D197）：按配置顺序换家，回填里注明实际应答者与降级痕迹 | Safe |
@@ -328,11 +328,12 @@
   末段全集合唯一时模型侧用短名，撞名用全名清洗形，一工具一名，不再静默丢弃。
 - **桌面操作 `computer_read` / `computer_act`（D409）**：旧 `window_list` / `screen_capture` 收编进
   `computer_read` 的 `view`，整个工具（含整桌面截图）为 `Safe`；`computer_act` 仍为 `Confirm`。
-  取代 D178 的「截屏逐次确认」——隐私边界改为 `computer.enabled` 显式开启、截图默认只抓前台窗口、
-  整桌面必须显式传 `window="screen"`。`view=screenshot` 的 `window` 省略抓前台窗口，`"screen"`
-  抓整个虚拟桌面（所有显示器），其他值必须是 `view=windows` 给的窗口 id；`"screen"` 是保留字，
-  先于 id 解析。抓不到时**明确报因、不静默回黑图**；最小化窗口经桌面合成器的预览取整窗（源窗口
-  不动、不还原、不抢焦点）；本进程自己的窗口不出现在 `windows` 清单里，但整桌面截图仍会包含它。
+  取代 D178 的「截屏逐次确认」——隐私边界由 `computer.enabled` 显式开启承担（截屏只在工具调用时
+  发生，不后台抓取）。`view=screenshot` 的 `window` 省略或 `"screen"` 抓整个虚拟桌面（所有显示器），
+  其他值必须是 `view=windows` 给的窗口 id；`"screen"` 是保留字，先于 id 解析。抓不到时**明确报因、
+  不静默回黑图**；最小化窗口经桌面合成器的预览取整窗（源窗口不动、不还原、不抢焦点）。本进程
+  自己的窗口也出现在 `windows` 清单里、也允许截图（截屏走 GDI/PrintWindow，不经 UIA），但
+  `view=tree`（`Snapshot`）与 `computer_act`（`Act`）拒绝本进程（同进程 UIA 在本进程 UI 线程上互等）。
   - 图片降采样规则同 `file_read`（长边超 `maxCaptureEdge` 按比例缩小再编 PNG），避免截图撑爆上下文。
   - 需要 `Deps.Vision`：链上没有视觉能力时**照常注册**（工具清单稳定），执行时明确报因。
   - 模型面只留 `computer_read` 与 `computer_act`；`view=windows` 已含原 `window_list` 全部信息，
@@ -711,6 +712,8 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 - 不再是独立端口：`port.Capture` 已删除，`screencap` 只作为 Windows 私有原语目录由
   `computerwin` 复用，并登记在 `internal/arch` 的共用层白名单里；其他平台不编译这些文件。
 - 不做 DPI 缩放：调用方按物理像素拿图，需要缩小时在工具层按 `maxCaptureEdge` 缩放。
+- 窗口清单含本进程自己的窗口（无标题辅助窗口仍过滤）；是否拒读树/动作由 `computerwin` 判定，
+  截屏原语不拦本进程。
 - 非 Windows 由 `computerwin` 的桩实现报 `unavailable`，`computer_read` 因此不注册。
 
 ### 5.13 `ask.go` —— 提问端口（D184）

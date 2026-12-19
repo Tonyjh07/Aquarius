@@ -44,7 +44,7 @@ func computerReadDescription(caps port.ComputerCapabilities) string {
 	}
 	if caps.ScreenRecording {
 		lines = append(lines,
-			`- "screenshot": capture and attach an image for you to look at; it captures the foreground window by default, a window id from view=windows, or the whole desktop when window is "screen".`,
+			`- "screenshot": capture and attach an image for you to look at; it captures the whole virtual desktop (all monitors) by default, or one window when given a window id from view=windows.`,
 		)
 	}
 	lines = append(lines, "")
@@ -55,7 +55,7 @@ func computerReadDescription(caps port.ComputerCapabilities) string {
 	}
 	if caps.ScreenRecording {
 		lines = append(lines,
-			`For "screenshot", long edges are scaled down to 1600 pixels; prefer capturing a single window and keep it where it is.`,
+			`For "screenshot", long edges are scaled down to 1600 pixels; pass a window id when you need a closer look at one window.`,
 		)
 	}
 	return strings.Join(lines, "\n")
@@ -76,11 +76,11 @@ func computerReadSchema(caps port.ComputerCapabilities) json.RawMessage {
 	windowDesc := "window id from view=windows"
 	switch {
 	case caps.Accessibility && caps.ScreenRecording:
-		windowDesc += `; for view=tree or view=screenshot omit it for the foreground window, or pass "screen" for view=screenshot to capture the whole desktop`
+		windowDesc += `; for view=tree omit it for the foreground window; for view=screenshot omit it or pass "screen" to capture the whole desktop, or pass a window id for that window`
 	case caps.Accessibility:
 		windowDesc += "; for view=tree omit it for the foreground window"
 	case caps.ScreenRecording:
-		windowDesc += `; for view=screenshot omit it for the foreground window, or pass "screen" to capture the whole desktop`
+		windowDesc += `; for view=screenshot omit it or pass "screen" to capture the whole desktop, or pass a window id for that window`
 	}
 	return jsonSchema(fmt.Sprintf(`{
 		"type": "object",
@@ -198,7 +198,7 @@ func (t *computerRead) Execute(ctx context.Context, call tool.Call) (tool.Result
 	return tool.Result{}, fmt.Errorf(`view must be one of "apps", "windows", "tree", "screenshot", got %q`, a.View)
 }
 
-// screenshot 抓前台窗口、整桌面或指定窗口，并按附件通道回给模型。
+// screenshot 抓整桌面（省略 window 或 "screen"）或指定窗口，并按附件通道回给模型。
 func (t *computerRead) screenshot(ctx context.Context, window string) (tool.Result, error) {
 	if !t.vision {
 		return tool.Result{}, errors.New("computer_read: the current model does not accept image input")
@@ -213,24 +213,7 @@ func (t *computerRead) screenshot(ctx context.Context, window string) (tool.Resu
 		err  error
 	)
 	switch {
-	case window == "":
-		wins, werr := t.computer.Windows(ctx, "")
-		if werr != nil {
-			return tool.Result{}, computerError("computer_read", werr)
-		}
-		var fg *port.ComputerWindow
-		for i := range wins {
-			if wins[i].Foreground {
-				fg = &wins[i]
-				break
-			}
-		}
-		if fg == nil {
-			return tool.Result{}, errors.New(`computer_read: no foreground window; pass a window id or "screen"`)
-		}
-		img, err = t.computer.Screenshot(ctx, fg.ID)
-		what, name = "the foreground window", "window.png"
-	case strings.EqualFold(window, "screen"):
+	case window == "" || strings.EqualFold(window, "screen"):
 		img, err = t.computer.Screen(ctx)
 		what, name = "the whole desktop", "screen.png"
 	default:

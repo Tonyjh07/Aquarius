@@ -44,6 +44,7 @@ var (
 	itSetWindowTextW      = itUser32.NewProc("SetWindowTextW")
 	itGetCursorPos        = itUser32.NewProc("GetCursorPos")
 	itSetForegroundWindow = itUser32.NewProc("SetForegroundWindow")
+	itPostMessageW        = itUser32.NewProc("PostMessageW")
 	itGetModuleHandleW    = itKernel32.NewProc("GetModuleHandleW")
 	itTestWndProcCallback = syscall.NewCallback(testWindowProc)
 	itGetSystemTimes      = itKernel32.NewProc("GetSystemTimes")
@@ -52,6 +53,7 @@ var (
 	itClassErr            error
 	itHelperClickCount    uintptr
 	itWMCommand           = uintptr(0x0111)
+	itWMClose             = uintptr(0x0010)
 	itWMDestroy           = uintptr(0x0002)
 	itWSOverlappedWindow  = uintptr(0x00CF0000)
 	itWSVisible           = uintptr(0x10000000)
@@ -245,6 +247,58 @@ func pumpTestMessages() {
 		itTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		itDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
+}
+
+// selfWindow 测试进程内建的带消息泵顶层窗口：窗口与消息循环钉在同一条 OS 线程上，
+// 这样跨线程枚举标题与截图不会卡在无泵的窗口上。
+type selfWindow struct {
+	hwnd uintptr
+	done chan struct{}
+}
+
+func startSelfWindow(t *testing.T, title string) *selfWindow {
+	t.Helper()
+	if err := itRegisterClass(); err != nil {
+		t.Fatalf("register test window class: %v", err)
+	}
+	type created struct {
+		hwnd uintptr
+		err  error
+	}
+	ch := make(chan created, 1)
+	sw := &selfWindow{done: make(chan struct{})}
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		hwnd, err := createTestWindow(title, 0)
+		ch <- created{hwnd: hwnd, err: err}
+		if err != nil {
+			close(sw.done)
+			return
+		}
+		pumpTestMessages()
+		close(sw.done)
+	}()
+	c := <-ch
+	if c.err != nil {
+		t.Fatalf("create own window: %v", c.err)
+	}
+	sw.hwnd = c.hwnd
+	t.Cleanup(sw.close)
+	return sw
+}
+
+// close 发 WM_CLOSE 让窗口在自己的线程上销毁并退出消息循环。
+func (s *selfWindow) close() {
+	if s == nil || s.hwnd == 0 {
+		return
+	}
+	itPostMessageW.Call(s.hwnd, itWMClose, 0, 0)
+	select {
+	case <-s.done:
+	case <-time.After(5 * time.Second):
+	}
+	s.hwnd = 0
 }
 
 // TestComputerWinHelperProcess 仅作为子进程窗口宿主；正常测试运行下立即返回。
@@ -488,17 +542,33 @@ func TestComputerWinIntegration(t *testing.T) {
 		t.Fatalf("Windows(invalid) = %v, %v; want empty", ws, err)
 	}
 
-	// 目标本进程：显式 id 直接拒，不依赖窗口出现在清单里。
-	selfHwnd, err := createTestWindow("AQ ComputerWin Self", 0)
-	if err != nil {
-		t.Fatalf("create self window: %v", err)
+	// 本进程窗口：能列出、能截图（截屏不经 UIA，不走同进程互等那条路），但读树仍拒。
+	self := startSelfWindow(t, "AQ ComputerWin Self")
+	selfID := windowIDFromHandle(os.Getpid(), self.hwnd)
+	selfDeadline := time.Now().Add(5 * time.Second)
+	for {
+		ws, err := c.Windows(ctx, appIDFromPID(os.Getpid()))
+		if err != nil {
+			t.Fatalf("Windows(self app): %v", err)
+		}
+		if _, ok := findWindow(ws, selfID); ok {
+			break
+		}
+		if time.Now().After(selfDeadline) {
+			t.Fatalf("own window %s missing from windows: %+v", selfID, ws)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	selfID := windowIDFromHandle(os.Getpid(), selfHwnd)
 	_, selfErr := c.Snapshot(ctx, port.ComputerSnapshotRequest{Window: selfID})
-	// 本进程窗口没有消息泵，留着会让后续窗口枚举卡在跨线程取标题；验证完立即销毁。
-	itDestroyWindow.Call(selfHwnd)
 	if !errors.Is(selfErr, port.ErrComputerSelf) {
 		t.Fatalf("Snapshot(self) = %v, want ErrComputerSelf", selfErr)
+	}
+	selfShot, err := c.Screenshot(ctx, selfID)
+	if err != nil {
+		t.Fatalf("Screenshot(self): %v", err)
+	}
+	if selfShot.Width <= 0 || selfShot.Height <= 0 || !itHasPNG(selfShot.Data) {
+		t.Fatalf("self screenshot = %dx%d, %d bytes", selfShot.Width, selfShot.Height, len(selfShot.Data))
 	}
 
 	// 第一次快照：标准控件应出现且带动作标记。

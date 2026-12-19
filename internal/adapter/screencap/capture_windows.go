@@ -50,7 +50,6 @@ var (
 	procDeleteDC               = gdi32.NewProc("DeleteDC")
 	procBitBlt                 = gdi32.NewProc("BitBlt")
 	procCreateSolidBrush       = gdi32.NewProc("CreateSolidBrush")
-	procGetCurrentProcessID    = kernel32.NewProc("GetCurrentProcessId")
 	procOpenProcess            = kernel32.NewProc("OpenProcess")
 	procQueryFullProcessImage  = kernel32.NewProc("QueryFullProcessImageNameW")
 	procCloseHandle            = kernel32.NewProc("CloseHandle")
@@ -212,7 +211,8 @@ type bitmapInfoHeader struct {
 }
 
 // Windows 顶层可见窗口，z 序自顶向下（EnumWindows 的枚举序）。
-// 过滤：不可见、被 DWM 隐藏（cloaked）、无标题、零面积、本进程自己的窗口（D178 规则四）。
+// 过滤：不可见、被 DWM 隐藏（cloaked）、无标题、零面积。本进程自己的窗口也列出——
+// 截屏允许截本进程，是否拒读树/动作由上层决定；无标题的辅助窗口仍由标题条件挡掉。
 func Windows(ctx context.Context) ([]WindowInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -220,9 +220,8 @@ func Windows(ctx context.Context) ([]WindowInfo, error) {
 	ensureDPIAware()
 	enumMu.Lock()
 	defer enumMu.Unlock()
-	selfPID, _, _ := procGetCurrentProcessID.Call()
 	fg, _, _ := procGetForegroundWindow.Call()
-	st := &enumState{ctx: ctx, self: uint32(selfPID), fg: fg}
+	st := &enumState{ctx: ctx, fg: fg}
 	enumActive = st
 	r, _, err := procEnumWindows.Call(enumWindowsCallback, 0)
 	enumActive = nil
@@ -238,10 +237,9 @@ func Windows(ctx context.Context) ([]WindowInfo, error) {
 // enumState 一次 EnumWindows 枚举的收集状态：回调必须是全局唯一的一个（syscall.NewCallback
 // 的槽位永不回收），当前调用状态放在这里，由 enumMu 串行保护。
 type enumState struct {
-	ctx  context.Context
-	self uint32
-	fg   uintptr
-	out  []WindowInfo
+	ctx context.Context
+	fg  uintptr
+	out []WindowInfo
 }
 
 var (
@@ -264,9 +262,6 @@ var (
 		}
 		var pid uint32
 		procGetWindowThreadProcess.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		if pid == st.self {
-			return 1
-		}
 		r := windowRect(hwnd)
 		if r.right <= r.left || r.bottom <= r.top {
 			return 1
@@ -361,7 +356,7 @@ func Window(ctx context.Context, h uintptr) (port.Image, error) {
 		return port.Image{}, fmt.Errorf("window capture: %w", err)
 	}
 	if blank(pix, w, ht) {
-		return port.Image{}, fmt.Errorf("window capture: the window did not render anything (it may be GPU-composited); capture the whole desktop with window=\"screen\" instead")
+		return port.Image{}, fmt.Errorf("window capture: the window did not render anything (it may be GPU-composited); capture the whole desktop instead")
 	}
 	return encode(pix, w, ht)
 }

@@ -337,31 +337,28 @@ func TestComputerReadScreenshotScreenScalesAndAttaches(t *testing.T) {
 	}
 }
 
-// 省略 window 抓前台窗口；指定 id 抓该窗口；"screen" 先按保留字解析。
+// 省略 window 与 "screen" 都抓整个虚拟桌面；窗口 id 抓该窗口。
 func TestComputerReadScreenshotTargets(t *testing.T) {
 	c := usableFake()
-	c.wins = []port.ComputerWindow{
-		{ID: "w1", Title: "a", App: "a.exe"},
-		{ID: "w-fg", Title: "fg", App: "fg.exe", Foreground: true},
-	}
+	c.wins = []port.ComputerWindow{{ID: "w1", Title: "a", App: "a.exe"}}
 	c.windowImages = map[port.ComputerWindowID]port.Image{
-		"w-fg": {Data: makePNG(t, 320, 200), Width: 320, Height: 200},
-		"w42":  {Data: makePNG(t, 100, 80), Width: 100, Height: 80},
+		"w42": {Data: makePNG(t, 100, 80), Width: 100, Height: 80},
 	}
-	c.screen = port.Image{Data: makePNG(t, 100, 80), Width: 100, Height: 80}
+	c.screen = port.Image{Data: makePNG(t, 320, 200), Width: 320, Height: 200}
 
 	blobs := &shotBlobs{}
 	read := toolNames(New(Deps{Computer: c, Blobs: blobs, Vision: true}))["computer_read"]
 
+	// 默认（省略 window）：整桌面，不去枚举窗口找前台。
 	res, err := read.Execute(context.Background(), cargs(t, map[string]any{"view": "screenshot"}))
 	if err != nil || !res.OK {
-		t.Fatalf("foreground: res = %+v, err = %v", res, err)
+		t.Fatalf("default: res = %+v, err = %v", res, err)
 	}
-	if c.lastScreenshotWin != "w-fg" || c.screenCalls != 0 {
-		t.Fatalf("screenshot win = %q, screen calls = %d", c.lastScreenshotWin, c.screenCalls)
+	if c.screenCalls != 1 || c.screenshotCalls != 0 || c.lastApp != "" {
+		t.Fatalf("default: screen=%d screenshot=%d app=%q", c.screenCalls, c.screenshotCalls, c.lastApp)
 	}
-	if !strings.Contains(res.Output, "the foreground window (320x200)") || blobs.name != "window.png" || strings.Contains(res.Output, "scaled") {
-		t.Fatalf("foreground output = %q, blob = %q", res.Output, blobs.name)
+	if !strings.Contains(res.Output, "the whole desktop (320x200)") || blobs.name != "screen.png" {
+		t.Fatalf("default output = %q, blob = %q", res.Output, blobs.name)
 	}
 
 	res, err = read.Execute(context.Background(), cargs(t, map[string]any{"view": "screenshot", "window": "w42"}))
@@ -373,10 +370,10 @@ func TestComputerReadScreenshotTargets(t *testing.T) {
 	}
 
 	res, err = read.Execute(context.Background(), cargs(t, map[string]any{"view": "screenshot", "window": "SCREEN"}))
-	if err != nil || c.screenCalls != 1 {
+	if err != nil || c.screenCalls != 2 {
 		t.Fatalf("screen: res = %+v, err = %v, screenCalls = %d", res, err, c.screenCalls)
 	}
-	if !strings.Contains(res.Output, "the whole desktop (100x80)") || blobs.name != "screen.png" {
+	if !strings.Contains(res.Output, "the whole desktop (320x200)") || blobs.name != "screen.png" {
 		t.Fatalf("screen output = %q, blob = %q", res.Output, blobs.name)
 	}
 }
@@ -399,13 +396,9 @@ func TestComputerReadScreenshotErrors(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"no vision", newTool(usableFake(), okBlobs(), false), map[string]any{"view": "screenshot", "window": "screen"}, "does not accept image input"},
-		{"no blobs", newTool(usableFake(), nil, true), map[string]any{"view": "screenshot", "window": "screen"}, "not available in this build"},
-		{"no foreground", newTool(usableFake(), okBlobs(), true), map[string]any{"view": "screenshot"}, `no foreground window; pass a window id or "screen"`},
+		{"no vision", newTool(usableFake(), okBlobs(), false), map[string]any{"view": "screenshot"}, "does not accept image input"},
+		{"no blobs", newTool(usableFake(), nil, true), map[string]any{"view": "screenshot"}, "not available in this build"},
 	}
-	noFg := usableFake()
-	noFg.wins = []port.ComputerWindow{{ID: "w1", Title: "bg", App: "a.exe"}}
-	cases[2].tool = newTool(noFg, okBlobs(), true)
 
 	for _, tc := range cases {
 		_, err := tc.tool.Execute(context.Background(), cargs(t, tc.args))

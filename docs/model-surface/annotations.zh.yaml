@@ -972,7 +972,7 @@ entries:
     when: "本构建启用该工具且本轮发送工具面时，随工具声明进入每轮请求；技能清单段按已安装技能动态生成。"
     why: "第一级渐进披露：只列技能名与摘要，模型按需载入正文。"
   tool_spec.computer_read.description:
-    source: "sha256:6911c63a85066926c0dab3bf3ada9dd1cd633b620c32c8b8baa588d188c34437"
+    source: "sha256:3e142aaa20a5a53bab6c5476e18f69e426c1e54ef5605afb0558d6867781d27c"
     zh: |-
       查看本机桌面，不改变任何东西。
 
@@ -980,10 +980,10 @@ entries:
       - \"apps\"：有可见窗口的运行中应用（id、pid、窗口数）。
       - \"windows\"：可见顶层窗口（id、应用、标题、物理像素屏幕矩形、前台与最小化标记）；传 \"app\" 可把清单限定到一个应用。
       - \"tree\"：一个窗口的元素树，按缩进文本行输出，形如 \"- [e1] Button \"OK\" actions=invoke\"；id 是不透明的，只在打印它的那份快照里有效。
-      - \"screenshot\"：截取并附加图片供你查看；默认抓前台窗口，也可传 view=windows 的窗口 id，或传 window=\"screen\" 抓整个桌面。
+      - \"screenshot\"：截取并附加图片供你查看；默认抓整个虚拟桌面（所有显示器），也可传 view=windows 的窗口 id 只抓该窗口。
 
       对 \"tree\"，省略 \"window\" 读前台窗口；窗口变化或调用报快照过期时，重新读树，不要依赖旧 id。
-      对 \"screenshot\"，长边会缩到 1600 像素；优先截取单个窗口，并让窗口留在原位。
+      对 \"screenshot\"，长边会缩到 1600 像素；需要看清某个窗口时传它的窗口 id。
     when: "本构建启用该工具且本轮发送工具面时，随工具声明进入每轮请求。"
     why: "说明桌面读取的四种视图、元素 id 有效期与低干扰原则。"
   tool_spec.computer_act.description:

@@ -1,10 +1,11 @@
 //go:build windows
 
-// Package computerwin Windows 上的桌面操作实现（§5.24）。
+// Package computerwin Windows 上的桌面操作实现（§5.24）：能力协商、窗口清单、
+// UIA 读树与动作、窗口与整桌面截图（截屏复用 screencap，D408/D409）。
 //
-// S0 只落桌面可用性探测：UIA 绑窗口读树在 S1（1.7）。在此之前能力协商里
-// Accessibility 如实报 false，两个工具因此不注册——桩和「半接」用同一条判据，
-// 不必让工具层知道哪一步接了、哪一步没接。
+// 本进程自己的窗口可以列出与截图（截图走 GDI/PrintWindow，不经 UIA），但 Snapshot 与 Act
+// 一律拒绝：同进程的 UIA 调用会在本进程 UI 线程上同步互等。DesktopState 判定当前会话
+// 有没有可用的交互桌面。
 package computerwin
 
 import (

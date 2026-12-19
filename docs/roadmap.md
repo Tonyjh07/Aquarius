@@ -1,5 +1,5 @@
 # Aquarius 进度档案
-<!-- docs-sync: 2026-12-19 @ 3bed7e6 -->
+<!-- docs-sync: 2026-12-19 @ 4ba653a -->
 
 > **定位**：只记已经做完并发布的事，一版一行索引、每版一节细目。
 > 为什么这么定 → [decisions.md](decisions.md)；现在为真的规格 → [contracts.md](contracts.md)；
@@ -43,7 +43,7 @@
 - MA3a 工作台设计稿；MA3b Web 多会话工作台；MA3c Gio 三态标示
 - SRV3b 多界面端平权：本端会话焦点、设备身份与 `participants[]` 归属、审计归属过滤、Web 多端订阅，以及桌面界面端 `aquarius-ui` / `-mode=ui` 与 `remoteui` 适配器（D405）
 - 目录归位：`internal/` 顶层按依赖分三层（层 / `common` 共用件 / `arch` 守卫），守卫加顶层白名单（D406）
-- CU S1：Windows UIA 读树与 `invoke`/`setValue`（`go-ole v1.3.0` 只做 COM 原语，UIA vtable 在 `computerwin` 自写，D408）；`window_list` / `screen_capture` 收编为 `computer_read`（整工具 `Safe`，截图默认前台、整桌面须显式 `window="screen"`）与 `computer_act`（`Confirm`），`port.Capture` 退场、`screencap` 降为 `computerwin` 私有截屏原语（D409）
+- CU S1：Windows UIA 读树与 `invoke`/`setValue`（`go-ole v1.3.0` 只做 COM 原语，UIA vtable 在 `computerwin` 自写，D408）；`window_list` / `screen_capture` 收编为 `computer_read`（整工具 `Safe`，截图默认整桌面、可传窗口 id 抓单窗；本进程窗口可列出可截图，读树与动作仍拒）与 `computer_act`（`Confirm`），`port.Capture` 退场、`screencap` 降为 `computerwin` 私有截屏原语（D409）
 - 法务分版与隐私政策 v2：用户协议 v1 不动，隐私政策 v2 写入版本检查与一键更新、本机更新文件与境外说明（D410）
 
 ### v1.6.0（2026-12-15）

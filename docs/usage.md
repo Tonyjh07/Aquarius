@@ -1,5 +1,5 @@
 # 参考手册
-<!-- docs-sync: 2026-12-19 @ 186061a -->
+<!-- docs-sync: 2026-12-19 @ 4ba653a -->
 
 > **第一次使用请先看[用户手册](guide.md)**——那本按「怎么用起来」写，不要求懂编程；
 > 本文是逐条命令与参数的速查，写给要抠细节的人。
@@ -186,7 +186,7 @@ MCP 工具默认被折叠出工具声明（`tools.defer`，见 [configuration.md
 | `secret_list` | 列出**模型可以用**的密钥名（只有名字，永不回值） | Safe |
 | `secret_put` | 把模型给出的值存进本机密钥库，名字必须以 `m/` 开头；同名拒、最多 32 条、默认对模型可用。**值随这次调用留在会话记录与导出里**（见下） | Confirm |
 | `secret_forget` | 删掉一条模型自建的 `m/` 密钥；你自己存的删不了 | Confirm |
-| `computer_read` | 读本机桌面（仅 **Windows** 且配置打开 `computer.enabled`）：`view` = `apps`（运行中应用与窗口数）、`windows`（顶层窗口：id、应用、标题、屏幕矩形、是否前台与是否最小化）、`tree`（一个窗口的元素树缩进文本，id 只在该快照有效）、`screenshot`（截屏给模型看：省略 `window` 抓前台窗口，`window="screen"` 抓整个虚拟桌面，也可传 `view=windows` 给的窗口 id；被遮挡或后台窗口也抓得到，最小化窗口经系统合成器预览取整窗，不还原、不抢焦点；PNG 进附件库并随结果内联，长边超 1600 会缩小；当前链上的模型未声明图片能力时调用即报因） | Safe |
+| `computer_read` | 读本机桌面（仅 **Windows** 且配置打开 `computer.enabled`）：`view` = `apps`（运行中应用与窗口数）、`windows`（顶层窗口：id、应用、标题、屏幕矩形、是否前台与是否最小化，含本程序自己的窗口）、`tree`（一个窗口的元素树缩进文本，id 只在该快照有效；本程序自己的窗口拒读）、`screenshot`（截屏给模型看：默认抓整个虚拟桌面，也可传 `view=windows` 给的窗口 id 只抓单窗，`window="screen"` 同义；本程序自己的窗口也可截；被遮挡或后台窗口也抓得到，最小化窗口经系统合成器预览取整窗，不还原、不抢焦点；PNG 进附件库并随结果内联，长边超 1600 会缩小；当前链上的模型未声明图片能力时调用即报因） | Safe |
 | `computer_act` | 对 `computer_read` 的 `view=tree` 快照里的元素发动作（仅 **Windows** 且配置打开 `computer.enabled`）：`invoke` 按下或 `setValue` 赋值，元素 id 只对发它的快照有效；不移动指针、不抢焦点，每次调用都要确认 | Confirm |
 | `ask_user` | 向你提问（一次 1–4 题，每题最多 9 个选项，可多选，也可以自己输入）。GUI 在输入栏原地展开问答面板，命令行前端逐题打印编号选单。**不吃默认工具超时**——想多久都行；无人值守时立即回「用户不在」，不阻塞轮次 | Safe |
 | `web_search` | 联网搜索：`query`（1–128 字符，支持 `site:` / `"短语"` / `-词` / `lang:zh,en` / `after:2025-01-01` 等算符）+ `count`（1–20）+ `freshness`（day/week/month/year）。按 `web.search.providers` 的顺序换家，回填里注明这次实际用了哪家、之前哪家失败了 | Safe |

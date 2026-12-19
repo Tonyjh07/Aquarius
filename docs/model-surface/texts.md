@@ -1,5 +1,5 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-19 @ 186061a -->
+<!-- docs-sync: 2026-12-19 @ 4ba653a -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
@@ -3864,10 +3864,10 @@ Views:
 - "apps": running applications with visible windows (id, pid, window count).
 - "windows": visible top-level windows (id, app, title, screen rectangle in physical pixels, foreground and minimized flags); pass "app" to limit the list to one application.
 - "tree": the element tree of one window as indented text lines like "- [e1] Button \"OK\" actions=invoke"; ids are opaque and valid only in the snapshot that printed them.
-- "screenshot": capture and attach an image for you to look at; it captures the foreground window by default, a window id from view=windows, or the whole desktop when window is "screen".
+- "screenshot": capture and attach an image for you to look at; it captures the whole virtual desktop (all monitors) by default, or one window when given a window id from view=windows.
 
 For "tree", omit "window" to read the foreground window; when a window changes or a call reports a stale snapshot, read the tree again instead of relying on old ids.
-For "screenshot", long edges are scaled down to 1600 pixels; prefer capturing a single window and keep it where it is.
+For "screenshot", long edges are scaled down to 1600 pixels; pass a window id when you need a closer look at one window.
 ```
 
 - **参考译文**：
@@ -3879,10 +3879,10 @@ For "screenshot", long edges are scaled down to 1600 pixels; prefer capturing a 
 - \"apps\"：有可见窗口的运行中应用（id、pid、窗口数）。
 - \"windows\"：可见顶层窗口（id、应用、标题、物理像素屏幕矩形、前台与最小化标记）；传 \"app\" 可把清单限定到一个应用。
 - \"tree\"：一个窗口的元素树，按缩进文本行输出，形如 \"- [e1] Button \"OK\" actions=invoke\"；id 是不透明的，只在打印它的那份快照里有效。
-- \"screenshot\"：截取并附加图片供你查看；默认抓前台窗口，也可传 view=windows 的窗口 id，或传 window=\"screen\" 抓整个桌面。
+- \"screenshot\"：截取并附加图片供你查看；默认抓整个虚拟桌面（所有显示器），也可传 view=windows 的窗口 id 只抓该窗口。
 
 对 \"tree\"，省略 \"window\" 读前台窗口；窗口变化或调用报快照过期时，重新读树，不要依赖旧 id。
-对 \"screenshot\"，长边会缩到 1600 像素；优先截取单个窗口，并让窗口留在原位。
+对 \"screenshot\"，长边会缩到 1600 像素；需要看清某个窗口时传它的窗口 id。
 ```
 
 - **何时写入**：本构建启用该工具且本轮发送工具面时，随工具声明进入每轮请求。
@@ -3896,7 +3896,7 @@ For "screenshot", long edges are scaled down to 1600 pixels; prefer capturing a 
 			"view": {"type": "string", "enum": ["apps", "windows", "tree", "screenshot"],
 				"description": "what to read; defaults to \"apps\""},
 			"app": {"type": "string", "description": "app id from view=apps, to limit view=windows to one app"},
-			"window": {"type": "string", "description": "window id from view=windows; for view=tree or view=screenshot omit it for the foreground window, or pass \"screen\" for view=screenshot to capture the whole desktop"},
+			"window": {"type": "string", "description": "window id from view=windows; for view=tree omit it for the foreground window; for view=screenshot omit it or pass \"screen\" to capture the whole desktop, or pass a window id for that window"},
 			"max_nodes": {"type": "integer", "description": "element limit for view=tree"},
 			"max_chars": {"type": "integer", "description": "text limit in characters for view=tree"}
 		}
