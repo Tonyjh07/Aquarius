@@ -1,5 +1,5 @@
 # 发布产物
-<!-- docs-sync: 2026-12-16 @ 215c8e7 -->
+<!-- docs-sync: 2026-12-19 @ c700454 -->
 
 一次发布产出一组附件，命名与包内结构是**约定**：更新器与发布工具都按它判断
 「哪个文件是给谁的」。改命名等于改协议，要先改这里。
@@ -19,10 +19,10 @@ Aquarius[-<role>]-v<ver>-<os>-<arch>[.zip|.exe]
 
 | 附件 | 谁用 |
 |---|---|
-| `Aquarius-v1.6.0-windows-amd64.exe` | 人工下载：双击即用 |
-| `Aquarius-v1.6.0-windows-amd64.zip` | 一键更新：体积约小 60% |
-| `Aquarius-server-v1.6.0-linux-amd64` | 人工下载：`chmod +x` 后运行 |
-| `Aquarius-server-v1.6.0-linux-amd64.zip` | 一键更新 |
+| `Aquarius-v1.7.0-windows-amd64.exe` | 人工下载：双击即用 |
+| `Aquarius-v1.7.0-windows-amd64.zip` | 一键更新：体积约小 60% |
+| `Aquarius-server-v1.7.0-linux-amd64` | 人工下载：`chmod +x` 后运行 |
+| `Aquarius-server-v1.7.0-linux-amd64.zip` | 一键更新 |
 
 每个角色发**两件**：裸可执行文件给人，压缩包给程序（也给人选，省流量）。两份来自同一次
 构建，压缩包内的 `SHA256SUMS.txt` 记录裸文件的哈希——「哪一份是准的」有可查的答案。
@@ -30,7 +30,7 @@ Aquarius[-<role>]-v<ver>-<os>-<arch>[.zip|.exe]
 ## 压缩包结构
 
 ```
-Aquarius-v1.6.0-windows-amd64.zip
+Aquarius-v1.7.0-windows-amd64.zip
 ├── aquarius.exe            主文件（与产物同名，Windows 带 .exe）
 ├── SHA256SUMS.txt          <sha256>  aquarius.exe
 ├── README.md
@@ -74,9 +74,9 @@ Aquarius-v1.6.0-windows-amd64.zip
 ## 怎么发
 
 ```bash
-go run ./cmd/release -tag v1.6.0        # 产物落在 dist/，并打印下面两条命令
-git tag -a v1.6.0 -m "Aquarius v1.6.0"
-gh release create v1.6.0 dist/* --title "Aquarius v1.6.0" --notes-file docs/releases/v1.6.0.md
+go run ./cmd/release -tag v1.7.0        # 产物落在 dist/，并打印下面两条命令
+git tag -a v1.7.0 -m "Aquarius v1.7.0"
+gh release create v1.7.0 dist/* --title "Aquarius v1.7.0" --notes-file docs/releases/v1.7.0.md
 ```
 
 `cmd/release` 只碰本地：构建、命名、打包、**跑一次 `-version` 自检**、算哈希、打印命令。

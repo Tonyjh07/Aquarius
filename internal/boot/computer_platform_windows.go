@@ -7,5 +7,5 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// platformComputer Windows 实现：S0 只接了桌面可用性探测，读树在 1.7（S1）。
+// platformComputer Windows 实现：接入 computerwin（桌面可用性探测、UIA 读树与动作、截屏）。
 func platformComputer() port.Computer { return computerwin.New() }

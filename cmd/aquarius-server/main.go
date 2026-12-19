@@ -10,7 +10,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/boot"
 )
 
-// version 构建版本号：发布构建用 `-ldflags "-X main.version=v1.6.0"` 注入。
+// version 构建版本号：发布构建用 `-ldflags "-X main.version=v1.7.0"` 注入。
 var version = "dev"
 
 func main() {

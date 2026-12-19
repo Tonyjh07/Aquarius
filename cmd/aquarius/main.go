@@ -8,7 +8,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/boot"
 )
 
-// version 构建版本号：发布构建用 `-ldflags "-X main.version=v1.0.0"` 注入，开发构建
+// version 构建版本号：发布构建用 `-ldflags "-X main.version=v1.7.0"` 注入，开发构建
 // 保持 dev。只进 `-version` 输出与欢迎信息，不参与任何行为分支。
 var version = "dev"
 

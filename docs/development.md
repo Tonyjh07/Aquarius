@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-19 @ 186061a -->
+<!-- docs-sync: 2026-12-19 @ c700454 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -489,7 +489,7 @@ aquarius replay <ID> --run --repro       # 真复现：原参数、原路径重�
 一条命令出全部产物：
 
 ```bash
-go run ./cmd/release -tag v1.6.0
+go run ./cmd/release -tag v1.7.0
 ```
 
 - **产物与命名**在 [releases/README.md](releases/README.md)（附件格式的唯一说明处）。名字不是
