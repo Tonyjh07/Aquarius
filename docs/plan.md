@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-19 @ ad6e57e -->
+<!-- docs-sync: 2026-12-19 @ 064bad2 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -308,13 +308,19 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
 能验收的东西。S0 的桩已经把平台差异收在能力握手一处，等有机器时按同一份端口补实现即可；
 在那之前 macOS 上两个工具不注册，工具描述也不必写「本机暂不支持」——它们根本不出现。
 
-**第一批开工前必须先落两条实测结论**（无代码）：
+**第一批开工前必须先落两条实测结论**：
 
 1. **无交互桌面的会话里能不能用。** server 角色常跑在服务或断开的 RDP/SSH 会话中；结论进
    `desktopAvailable` 三态（ok / no-desktop / locked）。**探测已随 S0 落地**（
-   `internal/adapter/computerwin` 的 `DesktopState`，本机桌面实测 `ok`），但「服务会话」与
-   「断开的 RDP」这两种形态还没真跑过——S1 接 UIA 之前要在一台服务形态的实例上验一次，
-   确认它报的是 `no-desktop` 而不是误报 `ok` 然后读到一堆空窗口。
+   `internal/adapter/computerwin` 的 `DesktopState`），2026-12-19 实测如下：
+   - 本机交互桌面报 `ok`（session 1）；VM 上的活跃 RDP 会话也报 `ok`（session 3）。
+   - 同一 RDP 会话用 `tsdiscon` 断开后，探针进程继续采样，输出变为 `no-desktop`
+     （`this session is disconnected`）。
+   - SYSTEM 计划任务与 SSH 进程在 session 0 均报 `no-desktop`
+     （`this process runs outside an interactive session`）。
+   判据定为：session 0 直接拒绝；WTS 连接状态不是 active 时拒绝；active 时打开输入桌面并读名称
+   （`Default` 为 `ok`，`Winlogon` 为 `locked`）。不能拿进程会话号与控制台会话号比较，
+   活跃 RDP 会话会被误判为没有桌面；`TestClassifyDesktop` 锁定各分支。
 2. **macOS 的 TCC 授权落在谁身上。** TCC 按「负责进程」授权：从终端起的裸二进制，权限记在终端
    头上，换个终端或重编一次就再问一遍。要实测三种形态——终端里直跑、`.app` 包装、launchd 常驻——
    哪种能稳定拿到并保住辅助功能与屏幕录制。这条决定 macOS 的交付形态（可能要多一个 `.app` 壳，
