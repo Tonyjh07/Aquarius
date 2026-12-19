@@ -404,7 +404,7 @@ func (u *UI) rowStyle(gtx layout.Context, it blockView, rs *rowSel) (layout.Widg
 					state := injectBlockState(it)
 					body.add(func(gtx layout.Context) layout.Dimensions {
 						s := material.Caption(u.th, state)
-						s.Color = tok().textDim
+						s.Color = injectStateColor()
 						return s.Layout(gtx)
 					})
 					body.gap(mdBlockGapDp)

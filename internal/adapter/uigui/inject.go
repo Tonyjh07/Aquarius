@@ -10,6 +10,7 @@ package uigui
 // 顶头一行先交代注入的身份），第二段说来自哪儿。点开才铺触发状态与正文全文。
 
 import (
+	"image/color"
 	"strings"
 
 	"gioui.org/widget"
@@ -20,6 +21,14 @@ import (
 
 // injectSep 头部两段的连接符（中英同形：窄间隔点，比「·」两侧留白更紧）。
 const injectSep = " · "
+
+// injectStateColor 注入块展开后的状态行色：卡片是深底白字，浅色主题的 textDim 灰
+// 落在深底上读不出（离屏实测），随正文改用注入白并略降透明度分出主次。
+func injectStateColor() color.NRGBA {
+	c := tok().textInject
+	c.A = 0xC0
+	return c
+}
 
 // injectClick 折叠行的点击控件 get-or-create（与 chipClick 同规则：按块序缓存，
 // m.blocks 只增不减，块序变化只发生在清屏后）。
