@@ -714,8 +714,9 @@ func TestDetachMarksJob(t *testing.T) {
 	}
 }
 
-// TestForgetCleansPureForeground 纯前台任务交付后 Forget：记录、日志与台账条目一起清理。
-func TestForgetCleansPureForeground(t *testing.T) {
+// TestTerminalTaskRetained 纯前台任务终态后记录与日志仍保留（工具卡要读最终输出），
+// 台账条目等报告/结果交付后由 Settle 抹掉。
+func TestTerminalTaskRetained(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	m, err := New(dir, Options{})
@@ -730,91 +731,80 @@ func TestForgetCleansPureForeground(t *testing.T) {
 	if _, err := m.Wait(context.Background(), job.ID); err != nil {
 		t.Fatalf("wait: %v", err)
 	}
-	if err := m.Forget(context.Background(), job.ID); err != nil {
-		t.Fatalf("forget: %v", err)
-	}
-	if list, _ := m.List(context.Background()); len(list) != 0 {
-		t.Fatalf("清理后 list = %+v, want 空", list)
-	}
-	if _, err := m.Status(context.Background(), job.ID); err == nil {
-		t.Fatal("清理后任务记录仍在")
-	}
-	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); !os.IsNotExist(err) {
-		t.Fatalf("清理后日志仍在: %v", err)
-	}
-	if d := readLedgerFile(t, dir); len(d.Entries) != 0 {
-		t.Fatalf("清理后台账 = %+v, want 空", d.Entries)
-	}
-}
-
-// TestForgetRunningCleansAfterExit 仍在跑时 Forget 记下待清，收割进终态后清掉
-// （必须等退出行/日志句柄/台账收尾完，否则删不干净）。
-func TestForgetRunningCleansAfterExit(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	m, err := New(dir, Options{})
-	if err != nil {
-		t.Fatalf("new: %v", err)
-	}
-	t.Cleanup(func() { m.Close() })
-	job, err := m.Start(context.Background(), helperSpec(t, dir, "sleep"))
-	if err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	if err := m.Forget(context.Background(), job.ID); err != nil {
-		t.Fatalf("forget: %v", err)
+	if list, _ := m.List(context.Background()); len(list) != 1 {
+		t.Fatalf("终态后 list = %+v, want 一条历史", list)
 	}
 	if _, err := m.Status(context.Background(), job.ID); err != nil {
-		t.Fatalf("待清期间记录不该提前删: %v", err)
+		t.Fatalf("终态记录不该被清: %v", err)
 	}
-	if err := m.Kill(context.Background(), job.ID); err != nil {
-		t.Fatalf("kill: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); err != nil {
+		t.Fatalf("终态日志不该被删: %v", err)
 	}
-	waitFor(t, "收割后清理", func() bool {
-		list, _ := m.List(context.Background())
-		return len(list) == 0
-	})
-	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); !os.IsNotExist(err) {
-		t.Fatalf("清理后日志仍在: %v", err)
+	if d := readLedgerFile(t, dir); len(d.Entries) != 1 {
+		t.Fatalf("交付前台账 = %+v, want 仍保留一条", d.Entries)
+	}
+	if err := m.Settle(context.Background(), job.ID); err != nil {
+		t.Fatalf("settle: %v", err)
 	}
 	if d := readLedgerFile(t, dir); len(d.Entries) != 0 {
-		t.Fatalf("清理后台账 = %+v, want 空", d.Entries)
+		t.Fatalf("交付后台账 = %+v, want 空", d.Entries)
 	}
 }
 
-// TestForgetKeepsDetached 曾脱附的任务交付后保留（面板与 job_logs 还要查）；
-// 未知任务静默。
-func TestForgetKeepsDetached(t *testing.T) {
+// TestPruneEvictsTerminalRecord 日志滚动淘汰已终态任务的日志时，同时移除其记录并通知
+// 任务表变更；运行中任务的日志即使很旧也不淘汰。
+func TestPruneEvictsTerminalRecord(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	m, err := New(dir, Options{})
+	m, err := New(dir, Options{LogMaxFiles: 10, LogMaxAge: 24 * time.Hour})
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
-	spec := helperSpec(t, dir, "echo", "bg")
-	spec.Detached = true
-	job, err := m.Start(context.Background(), spec)
+	done, err := m.Start(context.Background(), helperSpec(t, dir, "echo", "old"))
 	if err != nil {
-		t.Fatalf("start: %v", err)
+		t.Fatalf("start done: %v", err)
 	}
-	if _, err := m.Wait(context.Background(), job.ID); err != nil {
-		t.Fatalf("wait: %v", err)
+	if _, err := m.Wait(context.Background(), done.ID); err != nil {
+		t.Fatalf("wait done: %v", err)
 	}
-	if err := m.Forget(context.Background(), job.ID); err != nil {
-		t.Fatalf("forget: %v", err)
+	if err := m.Settle(context.Background(), done.ID); err != nil {
+		t.Fatalf("settle: %v", err)
 	}
-	if list, _ := m.List(context.Background()); len(list) != 1 {
-		t.Fatalf("曾脱附任务被清了: %+v", list)
+	running, err := m.Start(context.Background(), helperSpec(t, dir, "sleep"))
+	if err != nil {
+		t.Fatalf("start running: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, string(job.ID)+".log")); err != nil {
-		t.Fatalf("曾脱附任务日志被删了: %v", err)
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	for _, id := range []port.JobID{done.ID, running.ID} {
+		p := filepath.Join(dir, string(id)+".log")
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatalf("chtimes %s: %v", id, err)
+		}
 	}
-	if d := readLedgerFile(t, dir); len(d.Entries) != 1 {
-		t.Fatalf("曾脱附任务台账被抹了: %+v", d.Entries)
+	ch := make(chan struct{}, 1)
+	cancel := m.Watch(ch)
+	defer cancel()
+	m.pruneLogs()
+	if _, err := m.Status(context.Background(), done.ID); err == nil {
+		t.Fatal("终态记录应随日志淘汰一起移除")
 	}
-	if err := m.Forget(context.Background(), "j999"); err != nil {
-		t.Fatalf("未知任务 forget 应静默: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, string(done.ID)+".log")); !os.IsNotExist(err) {
+		t.Fatalf("过期终态日志应被删: %v", err)
+	}
+	if _, err := m.Status(context.Background(), running.ID); err != nil {
+		t.Fatalf("运行中记录不应被移除: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, string(running.ID)+".log")); err != nil {
+		t.Fatalf("运行中日志不应被删: %v", err)
+	}
+	select {
+	case <-ch:
+	default:
+		t.Fatal("淘汰终态记录后应通知任务表变更")
+	}
+	if err := m.Kill(context.Background(), running.ID); err != nil {
+		t.Fatalf("kill running: %v", err)
 	}
 }
 

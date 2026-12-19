@@ -28,7 +28,6 @@ type waitJobs struct {
 	waitErr      error
 	killed       []port.JobID
 	detached     []port.JobID
-	forgot       []port.JobID
 	// entered 每次有调用方进到 Wait 的阻塞点就发一个信号：测试靠它判断
 	// 「还有谁在等」，否则「谁先拿到终态」只能靠调度，断言会时对时错。
 	entered chan struct{}
@@ -93,17 +92,6 @@ func (m *waitJobs) Detach(_ context.Context, id port.JobID) error {
 	j.Detached = true
 	m.jobs[id] = j
 	m.detached = append(m.detached, id)
-	return nil
-}
-
-func (m *waitJobs) Forget(_ context.Context, id port.JobID) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.forgot = append(m.forgot, id)
-	if j, ok := m.jobs[id]; ok && !j.Detached && j.Status != port.JobRunning {
-		delete(m.jobs, id)
-		delete(m.logs, id)
-	}
 	return nil
 }
 
@@ -539,12 +527,12 @@ func TestWatchingJobsWaitClaims(t *testing.T) {
 	if res.job.Status != port.JobDone {
 		t.Fatalf("status = %v", res.job.Status)
 	}
-	// 纯前台痕迹由消费结果的一方读完日志后经 Forget 清理，挂接层不提前删。
+	// 终态记录与日志保留（供工具卡/面板继续查看），挂接层不提前清理。
 	jobs.mu.Lock()
-	forgot := append([]port.JobID(nil), jobs.forgot...)
+	_, kept := jobs.jobs[job.ID]
 	jobs.mu.Unlock()
-	if len(forgot) != 0 {
-		t.Fatalf("挂接层不该提前清理任务痕迹: forgot = %v", forgot)
+	if !kept {
+		t.Fatal("挂接层不该提前清理任务记录")
 	}
 	select {
 	case in := <-inj.ch:
@@ -688,13 +676,16 @@ func TestWatchingJobsWaitCancelKillsAttached(t *testing.T) {
 	}
 	jobs.mu.Lock()
 	killed := append([]port.JobID(nil), jobs.killed...)
-	forgot := append([]port.JobID(nil), jobs.forgot...)
 	jobs.mu.Unlock()
 	if len(killed) != 1 || killed[0] != job.ID {
 		t.Fatalf("取消应终止仍附着的前台任务: killed = %v", killed)
 	}
-	if len(forgot) != 1 || forgot[0] != job.ID {
-		t.Fatalf("取消终止后应清理纯前台痕迹: forgot = %v", forgot)
+	// 被杀任务的终态记录与日志保留（供工具卡/面板继续查看）。
+	jobs.mu.Lock()
+	_, kept := jobs.jobs[job.ID]
+	jobs.mu.Unlock()
+	if !kept {
+		t.Fatal("取消终止后任务记录应保留")
 	}
 	// 杀掉收尾后也不该再注入报告。
 	jobs.finish(port.Job{ID: job.ID, Status: port.JobKilled, StartedAt: time.Now(), EndedAt: time.Now()})

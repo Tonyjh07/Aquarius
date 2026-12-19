@@ -14,8 +14,8 @@ import (
 // 就不重复回填）；等待到上限或界面解除挂接只解除挂接、不杀进程，任务标为曾脱附后由
 // watcher 接手；父 ctx 取消（本轮被中止）才终止仍附着的前台任务，已脱附的不受影响。
 //
-// 终态被等待方当场领走即销账；纯前台任务（从未脱附）交付后清理记录、日志与台账，
-// 曾脱附的任务保留。Kill 成功后同样撤销 watcher 并销账。
+// 终态被等待方当场领走即销账；终态记录与日志保留供工具卡/面板继续查看，清理交给
+// 任务管理器的日志滚动。Kill 成功后同样撤销 watcher 并销账。
 type watchingJobs struct {
 	port.JobManager
 	watcher *JobWatcher
@@ -76,9 +76,6 @@ func (w *watchingJobs) Kill(ctx context.Context, id port.JobID) error {
 	}
 	w.watcher.Unwatch(id)
 	w.watcher.settle(id) // 结果已经回填给调用方，台账不必再提（D264）
-	// 曾脱附的任务保留日志与记录（面板与 job_logs 还要查）；纯前台任务被终止后
-	// 清理痕迹（Forget 按曾脱附与否自行判断，任务尚在收尾时记下待清）。
-	_ = w.JobManager.Forget(context.WithoutCancel(ctx), id)
 	return nil
 }
 
@@ -133,8 +130,8 @@ func (w *watchingJobs) Wait(ctx context.Context, id port.JobID) (port.Job, error
 	}
 }
 
-// deliverTerminal 终态已交付：销账并撤销 watcher（纯前台任务的日志/记录/台账由
-// 消费结果的一方在读完日志后经 Forget 清理——此时日志还在，不能提前删）。
+// deliverTerminal 终态已交付：销账并撤销 watcher（终态记录与日志保留，清理交给
+// 任务管理器的日志滚动）。
 func (w *watchingJobs) deliverTerminal(j port.Job, id port.JobID, claimed bool) (port.Job, error) {
 	// 预领成立表示这次终态不再由 watcher 汇报：结果已经在前台交给模型，销账。
 	// 预领没成立（watcher 早一步报过）时那条路径已经自己销过账。
@@ -259,10 +256,9 @@ func (w *watchingJobs) cancelWait(ctx context.Context, id port.JobID, release fu
 		release()
 		return port.Job{}, ctx.Err()
 	}
-	// 随本轮终止的任务：结果不回填也不再注入；纯前台痕迹随即清理。
+	// 随本轮终止的任务：结果不回填也不再注入，记录留给日志滚动清理。
 	w.watcher.Unwatch(id)
 	w.watcher.settle(id)
-	_ = w.JobManager.Forget(bg, id)
 	release()
 	return port.Job{}, ctx.Err()
 }

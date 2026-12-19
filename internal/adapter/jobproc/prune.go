@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 const (
@@ -27,14 +29,16 @@ type logPruneCandidate struct {
 }
 
 // pruneLogs 清理超过份数上限或天数上限的旧任务日志；保护运行中任务与台账条目的
-// 日志，也保护当前进程任务表里仍保留的记录。失败静默（清理是维护动作，不该影响任务）。
+// 日志（那些还要给对账报告与实时输出读）。已终态任务的日志不保护——过旧或超份数
+// 即删，并同步移除其任务记录、通知任务表变更（历史保留到此为止）。
+// 失败静默（清理是维护动作，不该影响任务）。
 func (m *Manager) pruneLogs() {
 	m.pruneMu.Lock()
 	defer m.pruneMu.Unlock()
 	protected := map[string]bool{}
 	m.mu.Lock()
 	for _, r := range m.byID {
-		if r.logPath != "" {
+		if r.logPath != "" && r.job.Status == port.JobRunning {
 			protected[filepath.Clean(r.logPath)] = true
 		}
 	}
@@ -81,6 +85,7 @@ func (m *Manager) pruneLogs() {
 		maxAge = defaultLogMaxAge
 	}
 	now := time.Now()
+	var removed []string
 	for i, c := range list {
 		if c.protected {
 			continue
@@ -90,7 +95,37 @@ func (m *Manager) pruneLogs() {
 		if !tooOld && !tooMany {
 			continue
 		}
-		_ = os.Remove(c.path)
+		if os.Remove(c.path) == nil {
+			removed = append(removed, filepath.Clean(c.path))
+		}
+	}
+	m.dropPrunedRecords(removed)
+}
+
+// dropPrunedRecords 日志被滚动清理后，一并移除对应已终态任务的内存记录并通知
+// 任务表变更：记录指向一份已删的日志，留着只会让界面读到失败。运行中任务不在此列。
+func (m *Manager) dropPrunedRecords(paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	gone := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		gone[p] = true
+	}
+	changed := false
+	m.mu.Lock()
+	for id, r := range m.byID {
+		if r.job.Status == port.JobRunning {
+			continue
+		}
+		if r.logPath != "" && gone[filepath.Clean(r.logPath)] {
+			delete(m.byID, id)
+			changed = true
+		}
+	}
+	m.mu.Unlock()
+	if changed {
+		m.notify()
 	}
 }
 

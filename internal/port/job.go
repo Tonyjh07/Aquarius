@@ -44,8 +44,8 @@ type Job struct {
 	ExitCode  int       `json:"exit_code"`
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at"`
-	// Detached 曾脱附：启动即后台，或前台等待期满/被解除挂接后转为后台。纯前台任务
-	// （从未脱附）的结果交付后即清理；脱附过的保留日志、记录与面板条目。
+	// Detached 曾脱附：启动即后台，或前台等待期满/被解除挂接后转为后台。终态记录与
+	// 日志一律保留供工具卡与面板查看，直到日志滚动清理按份数/天数淘汰时一起移除。
 	Detached bool `json:"detached,omitempty"`
 }
 
@@ -60,7 +60,6 @@ type JobManager interface {
 	JobReader
 	JobKiller
 	JobDetacher
-	JobForgetter
 	JobReconciler
 }
 
@@ -107,13 +106,6 @@ var ErrJobDetached = errors.New("job detached; still running in background")
 // 阻塞中的 Wait 立即以运行快照与 ErrJobDetached 返回。已终态或未知任务报错。
 type JobDetacher interface {
 	Detach(ctx context.Context, id JobID) error
-}
-
-// JobForgetter 清理纯前台任务的痕迹（终态结果已交付后）：删记录、日志文件与台账条目。
-// 曾脱附的任务保留（供面板与 job_logs 查）；任务仍在跑时记下待清，进入终态时由收割者清；
-// 未知任务静默。只给「自己等完结果」的工具用。
-type JobForgetter interface {
-	Forget(ctx context.Context, id JobID) error
 }
 
 // JobReader 只读查询：列表、状态、日志、等终态。四个工具与收尾观察者都只该拿这个。

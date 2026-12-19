@@ -285,7 +285,6 @@ type fakeJobs struct {
 	logs     map[port.JobID]string
 	killed   []port.JobID
 	detached []port.JobID
-	forgot   []port.JobID
 	lastTail int
 	err      error
 }
@@ -320,11 +319,6 @@ func (f *fakeJobs) Kill(_ context.Context, id port.JobID) error {
 
 func (f *fakeJobs) Detach(_ context.Context, id port.JobID) error {
 	f.detached = append(f.detached, id)
-	return nil
-}
-
-func (f *fakeJobs) Forget(_ context.Context, id port.JobID) error {
-	f.forgot = append(f.forgot, id)
 	return nil
 }
 

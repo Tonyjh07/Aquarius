@@ -6,8 +6,8 @@
 //
 // 所有命令都走 Start（日志、台账、密钥解析、进程属性只有这一条路）；前台还是后台不是
 // 进程属性，而是有没有等待方在等同一任务：Start 可带 Detached 直接落后台，前台等待方
-// 解除挂接后由 Detach 标记曾脱附。终态结果只交付一次，纯前台任务交付后可用 Forget 清掉
-// 记录、日志与台账。
+// 解除挂接后由 Detach 标记曾脱附。终态结果只交付一次；终态记录与日志保留供工具卡
+// 与面板继续查看，直到日志滚动清理按份数/天数淘汰时一起移除。
 package jobproc
 
 import (
@@ -77,8 +77,6 @@ type jobRec struct {
 	logFile  *os.File
 	killed   bool // 显式 Kill（区分自然退出）
 	timedOut bool // Timeout 到点终止
-	// forget 纯前台任务已交付、却仍在跑时记下的待清标记：收割者写完终态后清掉记录与日志。
-	forget bool
 	// timer Timeout 的定时器（无超时任务为 nil）。由收割者 Stop：任务早退之后
 	// 该定时器已经没有意义，留着只是白占一个 timer。
 	timer *time.Timer
@@ -202,67 +200,6 @@ func (m *Manager) Detach(ctx context.Context, id port.JobID) error {
 	r.job.Detached = true
 	m.mu.Unlock()
 	m.notify()
-	return nil
-}
-
-// Forget 清理纯前台任务的痕迹：终态后删记录、日志文件与台账条目；曾脱附的任务保留；
-// 仍在跑时记下待清标记，由收割者进终态后清；未知任务静默。
-func (m *Manager) Forget(ctx context.Context, id port.JobID) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	r, ok := m.byID[id]
-	if !ok {
-		m.mu.Unlock()
-		return nil
-	}
-	if r.job.Detached {
-		m.mu.Unlock()
-		return nil
-	}
-	if r.job.Status == port.JobRunning {
-		r.forget = true
-		m.mu.Unlock()
-		return nil
-	}
-	done := r.done
-	m.mu.Unlock()
-	// 等收割者写完退出行、关掉日志句柄、标完台账再删：Windows 上句柄未关删不掉，
-	// 台账也还在写最后一行。
-	select {
-	case <-done:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	m.mu.Lock()
-	r, ok = m.byID[id]
-	if !ok {
-		m.mu.Unlock()
-		return nil
-	}
-	if r.job.Detached {
-		m.mu.Unlock()
-		return nil
-	}
-	logPath := r.logPath
-	m.mu.Unlock()
-	// 先清日志与台账，最后再删记录：记录消失即代表痕迹已清干净，外部以 List/Status
-	// 判定清理完成不会再撞上「记录没了、文件还在」的中间态。
-	if logPath != "" {
-		_ = os.Remove(logPath)
-	}
-	m.dropLedger(id)
-	m.mu.Lock()
-	removed := false
-	if cur, ok := m.byID[id]; ok && cur == r {
-		delete(m.byID, id)
-		removed = true
-	}
-	m.mu.Unlock()
-	if removed {
-		m.notify()
-	}
 	return nil
 }
 
@@ -513,7 +450,6 @@ func (m *Manager) wait(r *jobRec) {
 	r.job.EndedAt = time.Now()
 	done := r.done
 	timer := r.timer
-	discard := r.forget
 	m.mu.Unlock()
 	// 进程已经退出：超时定时器不必再触发（触发后被 Status 守卫吃掉，纯属空转）。
 	if timer != nil {
@@ -527,10 +463,6 @@ func (m *Manager) wait(r *jobRec) {
 	// 醒来后取快照必然看得到终态）。
 	close(done)
 	m.notify() // 状态变了：面板按事件刷新，任务表本身仍是唯一事实源
-	if discard {
-		// 纯前台任务在进终态前已交付并记下待清：日志/台账收尾完再删，免得删早。
-		_ = m.Forget(context.Background(), r.job.ID)
-	}
 	m.pruneLogs()
 }
 
