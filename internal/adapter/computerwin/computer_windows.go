@@ -359,6 +359,8 @@ func (s *comSnapshotSource) children(ref *comNode) ([]*comNode, error) {
 
 // leafControlType 这些控件类型在 ControlView 里没有子节点，省掉一次跨进程的缓存补齐。
 // 只收确定是叶子的类型；可能带子节点的容器、按钮、列表项等一律走正常取子节点路径。
+// 这是性能启发式而非契约：若某个 provider 给这些类型挂上子节点或额外 pattern，这里会
+// 静默漏掉——遇到漏读/漏动作时先回退这一层（去掉对应类型或改全量现读）。
 func leafControlType(ct int32) bool {
 	switch ct {
 	case 50004, // Edit

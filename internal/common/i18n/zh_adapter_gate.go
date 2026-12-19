@@ -79,6 +79,9 @@ var zhAdapterGateTexts = map[string]string{
 	"tool.secret.describe_forget":          "删除模型自建密钥 {name}",
 	"tool.watch.describe.line":             "观察：{kind} {target}",
 	"tool.watch.describe.with_refs":        "观察：{kind} {target}；每次取样将注入 {count} 个密钥：{names}",
+	"tool.computer.describe.invoke":        "按下 {element}",
+	"tool.computer.describe.set_value":     "把 {element} 设为 {value}",
+	"tool.computer.describe.other":         "{action} {element}",
 
 	// ---- decorate：审计文件与计数转发的内部哨兵（只有测试与诊断看，仍收进表以清干净字面量）。 ----
 	"tool.err.audit_closed": "audit: 文件已关闭",

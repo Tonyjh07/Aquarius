@@ -13,6 +13,7 @@ import (
 
 	xdraw "golang.org/x/image/draw"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
@@ -195,7 +196,7 @@ func (t *computerRead) Execute(ctx context.Context, call tool.Call) (tool.Result
 		}
 		return t.screenshot(ctx, strings.TrimSpace(a.Window))
 	}
-	return tool.Result{}, fmt.Errorf(`view must be one of "apps", "windows", "tree", "screenshot", got %q`, a.View)
+	return tool.Result{}, fmt.Errorf(`computer_read: view must be one of "apps", "windows", "tree", "screenshot", got %q`, a.View)
 }
 
 // screenshot 抓整桌面（省略 window 或 "screen"）或指定窗口，并按附件通道回给模型。
@@ -346,7 +347,7 @@ func (t *computerAct) Spec() tool.Spec {
 	}
 }
 
-// describeComputerAct 确认摘要：让用户看清要按的是哪个元素（不是一串裸参数）。
+// describeComputerAct 确认摘要（界面文案走 i18n）：让用户看清要按的是哪个元素（不是一串裸参数）。
 func describeComputerAct(args json.RawMessage) string {
 	var a struct {
 		Element string `json:"element"`
@@ -358,11 +359,12 @@ func describeComputerAct(args json.RawMessage) string {
 	}
 	switch a.Action {
 	case port.ActSetValue:
-		return fmt.Sprintf("set %s to %q", a.Element, truncateForPrompt(a.Value))
+		return i18n.Tf("tool.computer.describe.set_value", "element", a.Element,
+			"value", strconv.Quote(truncateForPrompt(a.Value)))
 	case port.ActInvoke:
-		return fmt.Sprintf("invoke %s", a.Element)
+		return i18n.Tf("tool.computer.describe.invoke", "element", a.Element)
 	}
-	return fmt.Sprintf("%s %s", a.Action, a.Element)
+	return i18n.Tf("tool.computer.describe.other", "action", a.Action, "element", a.Element)
 }
 
 func (t *computerAct) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
@@ -382,17 +384,17 @@ func (t *computerAct) Execute(ctx context.Context, call tool.Call) (tool.Result,
 		return tool.Result{}, errors.New("computer_act: desktop control is not available in this build")
 	}
 	if strings.TrimSpace(a.Snapshot) == "" || strings.TrimSpace(a.Element) == "" {
-		return tool.Result{}, errors.New("computer_act needs both a snapshot id and an element id from computer_read")
+		return tool.Result{}, errors.New("computer_act: needs both a snapshot id and an element id from computer_read")
 	}
 	var arg json.RawMessage
 	switch a.Action {
 	case port.ActInvoke:
 		if a.Value != nil {
-			return tool.Result{}, errors.New(`action "invoke" takes no value`)
+			return tool.Result{}, errors.New(`computer_act: action "invoke" takes no value`)
 		}
 	case port.ActSetValue:
 		if a.Value == nil {
-			return tool.Result{}, errors.New(`action "setValue" needs a value`)
+			return tool.Result{}, errors.New(`computer_act: action "setValue" needs a value`)
 		}
 		raw, err := json.Marshal(*a.Value)
 		if err != nil {
@@ -400,7 +402,7 @@ func (t *computerAct) Execute(ctx context.Context, call tool.Call) (tool.Result,
 		}
 		arg = raw
 	default:
-		return tool.Result{}, fmt.Errorf(`action must be "invoke" or "setValue", got %q`, a.Action)
+		return tool.Result{}, fmt.Errorf(`computer_act: action must be "invoke" or "setValue", got %q`, a.Action)
 	}
 	res, err := t.computer.Act(ctx, port.ComputerSnapshotID(a.Snapshot), port.ComputerElementID(a.Element), a.Action, arg)
 	if err != nil {
@@ -448,7 +450,7 @@ func computerError(toolName string, err error) error {
 	case errors.Is(err, port.ErrComputerWindowChanged):
 		return fmt.Errorf("%s: the window changed or closed; read the tree again", toolName)
 	case errors.Is(err, port.ErrComputerSelf):
-		return fmt.Errorf("%s: the target is this process itself; pick another window", toolName)
+		return fmt.Errorf("%s: the target is this process itself; its window can be captured but not read or operated — pick another window", toolName)
 	case errors.Is(err, port.ErrComputerUnresponsive):
 		return fmt.Errorf("%s: the target did not respond in time; it may be busy or hung", toolName)
 	}

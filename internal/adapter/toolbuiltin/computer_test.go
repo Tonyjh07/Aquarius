@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -262,8 +263,9 @@ func TestComputerReadEmptyLists(t *testing.T) {
 
 func TestComputerReadBadView(t *testing.T) {
 	read := toolNames(New(Deps{Computer: usableFake()}))["computer_read"]
-	if _, err := read.Execute(context.Background(), cargs(t, map[string]any{"view": "everything"})); err == nil {
-		t.Fatal("unknown view should fail")
+	if _, err := read.Execute(context.Background(), cargs(t, map[string]any{"view": "everything"})); err == nil ||
+		!strings.HasPrefix(err.Error(), "computer_read:") {
+		t.Fatalf("unknown view err = %v, want computer_read: prefix", err)
 	}
 }
 
@@ -447,8 +449,8 @@ func TestComputerActValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		_, err := act.Execute(context.Background(), cargs(t, tc.args))
-		if err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Fatalf("%s: err = %v, want %q", tc.name, err, tc.want)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasPrefix(err.Error(), "computer_act:") {
+			t.Fatalf("%s: err = %v, want computer_act: prefix and %q", tc.name, err, tc.want)
 		}
 	}
 	if c.lastAction != "" {
@@ -535,11 +537,12 @@ func TestCleanWindowTitle(t *testing.T) {
 	}
 }
 
-// describeComputerAct 给确认框一句话：用户要能看出这是在按什么、写什么。
+// describeComputerAct 给确认框一句话（走 i18n）：用户要能看出这是在按什么、写什么。
 func TestDescribeComputerAct(t *testing.T) {
 	cases := map[string]string{
-		`{"element":"e1","action":"invoke"}`:                   "invoke e1",
-		`{"element":"e7","action":"setValue","value":"hello"}`: `set e7 to "hello"`,
+		`{"element":"e1","action":"invoke"}`:                   i18n.Tf("tool.computer.describe.invoke", "element", "e1"),
+		`{"element":"e7","action":"setValue","value":"hello"}`: i18n.Tf("tool.computer.describe.set_value", "element", "e7", "value", `"hello"`),
+		`{"element":"e2","action":"click"}`:                    i18n.Tf("tool.computer.describe.other", "action", "click", "element", "e2"),
 	}
 	for args, want := range cases {
 		if got := describeComputerAct(json.RawMessage(args)); got != want {

@@ -75,6 +75,9 @@ var enAdapterGateTexts = map[string]string{
 	"tool.secret.describe_forget":          "Delete the model-created secret {name}",
 	"tool.watch.describe.line":             "Observation: {kind} {target}",
 	"tool.watch.describe.with_refs":        "Observation: {kind} {target}; every probe will inject {count} secret(s): {names}",
+	"tool.computer.describe.invoke":        "invoke {element}",
+	"tool.computer.describe.set_value":     "set {element} to {value}",
+	"tool.computer.describe.other":         "{action} {element}",
 
 	// ---- decorate：审计文件与计数转发的内部哨兵（只有测试与诊断看，仍收进表以清干净字面量）。 ----
 	"tool.err.audit_closed": "audit: the file is closed",

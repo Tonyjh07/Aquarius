@@ -133,8 +133,8 @@ func TestNewRegistersAllTools(t *testing.T) {
 }
 
 // TestNamesAndDisplayNames D143：Names() 的前段与 New() 的 Spec 名一一对应（词表对照
-// 的单一事实源不漂移），其后是恒在名单里的几组工具——桌面操作、host_help 与 delegate*
-// （各自缺依赖时不注册，但管理页要看见），且中文词表覆盖全部内置工具。
+// 的单一事实源不漂移）；桌面操作随可用端口进入前段，尾部恒在名单里的是 host_help 与
+// delegate*（缺依赖时不注册，但管理页要看见）。中文词表覆盖全部内置工具。
 func TestNamesAndDisplayNames(t *testing.T) {
 	names := Names()
 	// 桌面操作给一份可用实现，否则那两名只在清单里、不在工具表里。
