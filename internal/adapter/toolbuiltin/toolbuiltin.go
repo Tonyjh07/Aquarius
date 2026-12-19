@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/modeltext"
@@ -37,6 +38,10 @@ type Deps struct {
 	// OnJobCall 前台 job_run / job_wait 绑定到任务时的通知（界面把聊天工具卡关联到任务）；
 	// nil = 不通知（无界面/测试）。
 	OnJobCall func(tool.CallID, port.Job)
+	// OnJobWait 等待开始/结束通知（TASK）：waiting=true 表示这次调用正阻塞在任务上
+	// （带会话 ID 与任务快照），false 表示等待结束（只看调用 ID 与任务 ID）。
+	// 界面据此在输入栏上方铺等待条；nil = 不通知。
+	OnJobWait func(session conversation.ID, callID tool.CallID, j port.Job, waiting bool)
 	// Secrets 模型侧的密钥读写面（SEC-3）：命令里的 @@secret:NAME@@ 与 env 的
 	// secret:NAME 都经它取值。nil = 引用一律报「用不了」，工具本身照常可用。
 	Secrets port.ModelSecrets
@@ -99,11 +104,11 @@ func allTools(d Deps) []port.Tool {
 		&thinkTool{},
 		&sleepTool{},
 		&jobRun{jobs: d.Jobs, secrets: d.Secrets, waitLimit: d.ToolTimeout,
-			autoBackground: d.AutoBackground, onCall: d.OnJobCall},
+			autoBackground: d.AutoBackground, onCall: d.OnJobCall, onWait: d.OnJobWait},
 		&secretPut{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretForget{admin: d.SecretAdmin, audit: d.SecretAudit},
 		&secretList{secrets: d.Secrets},
-		&jobWait{jobs: d.Jobs, onCall: d.OnJobCall},
+		&jobWait{jobs: d.Jobs, onCall: d.OnJobCall, onWait: d.OnJobWait},
 		&jobList{jobs: d.Jobs},
 		&jobLogs{jobs: d.Jobs},
 		&jobKill{jobs: d.Jobs},

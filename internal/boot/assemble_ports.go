@@ -824,6 +824,13 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 				h.NoteJobCall(callID, j.ID)
 			}
 		},
+		OnJobWait: func(sid conversation.ID, callID tool.CallID, j port.Job, waiting bool) {
+			if h, ok := w.ui.(interface {
+				NoteJobWait(conversation.ID, tool.CallID, port.Job, bool)
+			}); ok {
+				h.NoteJobWait(sid, callID, j, waiting)
+			}
+		},
 		Secrets:        w.modelSecrets(),
 		SecretAdmin:    w.modelSecretAdmin(),
 		SecretAudit:    w.audit,

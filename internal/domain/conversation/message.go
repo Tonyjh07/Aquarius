@@ -58,6 +58,9 @@ type ToolPart struct {
 	Args     json.RawMessage `json:"args,omitempty"` // 与 tool.Call.Args 同一套规则：写入磁盘为 JSON 对象而非 base64
 	Result   *tool.Result    `json:"result,omitempty"`
 	Approval ApprovalState   `json:"approval,omitempty"` // 预留：M5 工具确认
+	// JobID 关联任务 ID（TASK）：由 job_run / job_wait 的结果带出并随分片落盘。
+	// 回放时工具卡据此认回对应任务（实时/最终输出），不必解析回执文本；不进模型上下文。
+	JobID string `json:"job_id,omitempty"`
 }
 
 // ServerPart 服务端工具块的原文（D310）：属性全是展示用，回传一律用 Raw。

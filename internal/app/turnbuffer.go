@@ -139,7 +139,16 @@ func (b *turnBuffer) addToolPart(call tool.Call, res *tool.Result) {
 		Name:   call.Name,
 		Args:   call.Args,
 		Result: res,
+		JobID:  jobIDOf(res),
 	}})
+}
+
+// jobIDOf 结果携带的任务 ID（没有则空串）。
+func jobIDOf(res *tool.Result) string {
+	if res == nil {
+		return ""
+	}
+	return res.JobID
 }
 
 // addInjects 在请求边界把取到的 steer 注入追加进当前缓冲（INJECT）：每个 pendingInjection

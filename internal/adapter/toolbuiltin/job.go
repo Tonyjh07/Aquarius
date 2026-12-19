@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/modeltext"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -207,12 +208,11 @@ func (t *jobKill) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	return okResult("killed " + string(id)), nil
 }
 
-// jobWaiter job_wait 的端口面：等终态、读日志、超时解除挂接，并在交付后清理
-// 纯前台任务的痕迹（曾脱附的由实现自行保留）。
+// jobWaiter job_wait 的端口面：等终态、读日志、超时解除挂接（终态记录与日志保留，
+// 由任务管理器随日志滚动清理淘汰）。
 type jobWaiter interface {
 	port.JobReader
 	port.JobDetacher
-	port.JobForgetter
 }
 
 // jobWait 重新挂接任务并等待结果（Safe）：跑编译/测试这类确定会结束的任务时，直接
@@ -221,6 +221,7 @@ type jobWaiter interface {
 type jobWait struct {
 	jobs   jobWaiter
 	onCall func(tool.CallID, port.Job)
+	onWait func(conversation.ID, tool.CallID, port.Job, bool)
 }
 
 func (t *jobWait) Spec() tool.Spec {
@@ -275,10 +276,21 @@ func (t *jobWait) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	if err != nil {
 		return tool.Result{}, err
 	}
-	if t.onCall != nil {
-		if cur, serr := mgr.Status(ctx, id); serr == nil && cur.Status == port.JobRunning {
-			t.onCall(call.ID, cur)
+	var waiting bool
+	if t.onCall != nil || t.onWait != nil {
+		if cur, serr := mgr.Status(ctx, id); serr == nil {
+			if t.onCall != nil {
+				t.onCall(call.ID, cur)
+			}
+			if cur.Status == port.JobRunning && t.onWait != nil {
+				sid, _ := port.SessionIDFrom(ctx)
+				t.onWait(sid, call.ID, cur, true)
+				waiting = true
+			}
 		}
+	}
+	if waiting {
+		defer func() { t.onWait("", call.ID, port.Job{ID: id}, false) }()
 	}
 	wctx := ctx
 	limit := time.Duration(a.WaitSec) * time.Second
@@ -305,9 +317,7 @@ func (t *jobWait) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 			_ = mgr.Detach(bg, id)
 			snap, serr := mgr.Status(bg, id)
 			if serr == nil && snap.Status != port.JobRunning {
-				res := jobTerminalResult(ctx, mgr, snap, call.ID)
-				_ = mgr.Forget(bg, id)
-				return res, nil
+				return jobTerminalResult(ctx, mgr, snap, call.ID), nil
 			}
 			if serr != nil {
 				snap = port.Job{ID: id, Status: port.JobRunning}
@@ -316,10 +326,8 @@ func (t *jobWait) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 		}
 		return tool.Result{}, fmt.Errorf("wait for task: %w", err)
 	}
-	res := jobTerminalResult(ctx, mgr, j, call.ID)
-	// 结果已拼好（日志已读完）：纯前台任务痕迹此时清理；曾脱附的由任务管理器保留。
-	_ = mgr.Forget(context.Background(), id)
-	return res, nil
+	// 结果已拼好（日志已读完）：终态记录与日志留作历史，由任务管理器按保留规则淘汰。
+	return jobTerminalResult(ctx, mgr, j, call.ID), nil
 }
 
 // jobStatusLine 任务状态行：所有执行回执共用（运行中只有状态，终态附退出码与耗时）。
@@ -352,12 +360,12 @@ func jobRunningResult(callID tool.CallID, j port.Job, detail string) tool.Result
 	if detail != "" {
 		out += "\n" + detail
 	}
-	return tool.Result{CallID: callID, OK: true, Output: out}
+	return tool.Result{CallID: callID, OK: true, Output: out, JobID: string(j.ID)}
 }
 
 // jobTerminalResult 终态回执：统一状态行 + 日志尾 + 不可信声明；失败带退出码。
 func jobTerminalResult(ctx context.Context, mgr port.JobReader, j port.Job, callID tool.CallID) tool.Result {
-	res := tool.Result{CallID: callID, Output: jobReceiptText(ctx, mgr, j)}
+	res := tool.Result{CallID: callID, Output: jobReceiptText(ctx, mgr, j), JobID: string(j.ID)}
 	switch {
 	case j.Status == port.JobDone:
 		res.OK = true

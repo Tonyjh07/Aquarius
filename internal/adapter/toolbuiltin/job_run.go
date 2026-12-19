@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/secretref"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/i18n"
@@ -32,6 +33,7 @@ type jobRun struct {
 	waitLimit      time.Duration
 	autoBackground *bool
 	onCall         func(tool.CallID, port.Job)
+	onWait         func(conversation.ID, tool.CallID, port.Job, bool)
 }
 
 // autoBackgroundOn tasks.auto_background（nil = 开）。
@@ -194,11 +196,12 @@ func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 		}
 		return tool.Result{}, fmt.Errorf("start: %w", err) // 启动失败/引用用不了：模型可纠正或点名的错误
 	}
-	if p.background {
-		return jobRunningResult(call.ID, job, modeltext.JobStarted(job.PID)), nil
-	}
+	// 绑定先于任何提前返回：background=true 也要让工具卡认到这个任务。
 	if t.onCall != nil {
 		t.onCall(call.ID, job)
+	}
+	if p.background {
+		return jobRunningResult(call.ID, job, modeltext.JobStarted(job.PID)), nil
 	}
 	limit := t.waitLimit
 	if limit <= 0 {
@@ -209,8 +212,14 @@ func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 	}
 	autoBackground := t.autoBackgroundOn()
 	// 显式 wait_sec:0 是调用方明确要求立即脱附（任务留后台），不受 auto_background=false 影响。
-	if p.waitSec != nil && *p.waitSec == 0 {
+	immediate := p.waitSec != nil && *p.waitSec == 0
+	if immediate {
 		autoBackground = true
+	}
+	if t.onWait != nil && !immediate {
+		sid, _ := port.SessionIDFrom(ctx)
+		t.onWait(sid, call.ID, job, true)
+		defer t.onWait(sid, call.ID, job, false)
 	}
 	return waitRunJob(ctx, jobs, call.ID, job.ID, limit, autoBackground)
 }
@@ -235,10 +244,8 @@ func waitRunJob(ctx context.Context, jobs port.JobManager, callID tool.CallID, i
 			return tool.Result{}, fmt.Errorf("wait for task: %w", err)
 		}
 	}
-	res := jobTerminalResult(ctx, jobs, j, callID)
-	// 输出已从日志读出（结果交付）：纯前台任务痕迹此时清理；曾脱附的由任务管理器保留。
-	_ = jobs.Forget(context.Background(), id)
-	return res, nil
+	// 输出已从日志读出：终态记录与日志留作历史（按保留规则淘汰），不再立即清理。
+	return jobTerminalResult(ctx, jobs, j, callID), nil
 }
 
 // detachAfterWait 未套挂接装饰器（测试/重放）时自管等待上限：默认标曾脱附、不杀进程；
@@ -262,9 +269,7 @@ func detachAfterWait(ctx context.Context, jobs port.JobManager, callID tool.Call
 				snap = done
 			}
 		}
-		res := jobTerminalResult(ctx, jobs, snap, callID)
-		_ = jobs.Forget(bg, id)
-		return res, nil
+		return jobTerminalResult(ctx, jobs, snap, callID), nil
 	}
 	_ = jobs.Detach(bg, id)
 	snap, err := jobs.Status(bg, id)

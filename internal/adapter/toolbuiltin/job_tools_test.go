@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
+	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -24,7 +26,6 @@ type fakeJobs struct {
 	runTails []int
 	killed   []port.JobID
 	detached []port.JobID
-	forgot   []port.JobID
 	startErr error
 	waitErr  error
 	waitJob  *port.Job // 非 nil：Wait 固定返回它（ID 取请求的 id）
@@ -75,11 +76,6 @@ func (f *fakeJobs) Kill(_ context.Context, id port.JobID) error {
 
 func (f *fakeJobs) Detach(_ context.Context, id port.JobID) error {
 	f.detached = append(f.detached, id)
-	return nil
-}
-
-func (f *fakeJobs) Forget(_ context.Context, id port.JobID) error {
-	f.forgot = append(f.forgot, id)
 	return nil
 }
 
@@ -249,9 +245,8 @@ func TestJobRunFailureResult(t *testing.T) {
 	if strings.Contains(res.Output, "[exit code=3") {
 		t.Fatalf("日志记账行不该当命令输出回填: %q", res.Output)
 	}
-	// 输出已从日志读出，纯前台任务痕迹随即清理。
-	if len(jobs.forgot) != 1 || jobs.forgot[0] != "j001" {
-		t.Fatalf("交付后应清理纯前台任务痕迹: forgot = %v", jobs.forgot)
+	if res.JobID != "j001" {
+		t.Fatalf("JobID = %q, want j001（回执随工具结果落盘供工具卡认回任务）", res.JobID)
 	}
 }
 
@@ -274,8 +269,8 @@ func TestJobRunBackground(t *testing.T) {
 	if !spec.Detached || spec.WorkDir != "/tmp" || spec.Timeout != 5*time.Second {
 		t.Fatalf("spec = %+v", spec)
 	}
-	if len(jobs.forgot) != 0 {
-		t.Fatalf("后台任务不该清理: forgot = %v", jobs.forgot)
+	if res.JobID != "j001" {
+		t.Fatalf("JobID = %q, want j001", res.JobID)
 	}
 }
 
@@ -305,9 +300,6 @@ func TestJobRunWaitLimitDetaches(t *testing.T) {
 	}
 	if len(jobs.detached) != 1 || jobs.detached[0] != "j001" {
 		t.Fatalf("等待上限到点应标曾脱附: detached = %v", jobs.detached)
-	}
-	if len(jobs.forgot) != 0 {
-		t.Fatalf("仍在跑的任务不该清理: forgot = %v", jobs.forgot)
 	}
 }
 
@@ -373,9 +365,6 @@ func TestJobRunWaitLimitKillsWhenAutoBackgroundOff(t *testing.T) {
 	}
 	if len(jobs.detached) != 0 {
 		t.Fatalf("auto_background=false 不该转后台: detached = %v", jobs.detached)
-	}
-	if len(jobs.forgot) != 1 {
-		t.Fatalf("纯前台任务终止后应清理痕迹: forgot = %v", jobs.forgot)
 	}
 }
 
@@ -500,8 +489,8 @@ func TestJobWaitReturnsResult(t *testing.T) {
 	if len(jobs.runTails) != 1 || jobs.runTails[0] != 0 {
 		t.Fatalf("tails = %v, want [0] 全窗口", jobs.runTails)
 	}
-	if len(jobs.forgot) != 1 || jobs.forgot[0] != "j001" {
-		t.Fatalf("交付后应清理纯前台任务痕迹: forgot = %v", jobs.forgot)
+	if res.JobID != "j001" {
+		t.Fatalf("JobID = %q, want j001", res.JobID)
 	}
 	// 参数校验：缺 id / 负数 / 超上限。
 	if _, err := jw.Execute(context.Background(), call(`{}`)); err == nil {
@@ -582,6 +571,108 @@ func TestJobWaitNotInteractiveChain(t *testing.T) {
 	var it port.Interactive = &jobWait{}
 	if !it.Interactive() {
 		t.Fatal("job_wait 应申报 Interactive")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 界面通知：onCall 绑定任务、onWait 报等待开始/结束
+// ---------------------------------------------------------------------------
+
+// waitEvent 一次 onWait 上报的快照。
+type waitEvent struct {
+	session conversation.ID
+	callID  tool.CallID
+	jobID   port.JobID
+	waiting bool
+}
+
+// TestJobRunNotifiesCallAndWait background=true 也先绑定任务（调用返回不回填
+// job_id 之外的东西）；前台等待开始/结束各报一次 onWait，带会话与调用 ID；
+// wait_sec:0 立即返回，不上报等待。
+func TestJobRunNotifiesCallAndWait(t *testing.T) {
+	var calls []port.JobID
+	var waits []waitEvent
+	rec := func(callID tool.CallID, j port.Job) {
+		if callID != "c1" {
+			t.Fatalf("onCall callID = %q, want c1", callID)
+		}
+		calls = append(calls, j.ID)
+	}
+	jr := &jobRun{
+		jobs:   &fakeJobs{},
+		onCall: rec,
+		onWait: func(sid conversation.ID, callID tool.CallID, j port.Job, waiting bool) {
+			waits = append(waits, waitEvent{sid, callID, j.ID, waiting})
+		},
+	}
+
+	// background=true：绑定即可，不上报等待。
+	res, err := jr.Execute(sessCtx("s1"), call(`{"command":"srv","background":true}`))
+	if err != nil || !res.OK || res.JobID != "j001" {
+		t.Fatalf("background res = %+v, err = %v", res, err)
+	}
+	if len(calls) != 1 || calls[0] != "j001" {
+		t.Fatalf("background onCall = %v", calls)
+	}
+	if len(waits) != 0 {
+		t.Fatalf("background 不该上报等待: %+v", waits)
+	}
+
+	// wait_sec:0：立即脱附返回，也不上报等待。
+	calls, waits = nil, nil
+	res, err = jr.Execute(sessCtx("s1"), call(`{"command":"srv","wait_sec":0}`))
+	if err != nil || !res.OK || res.JobID != "j002" {
+		t.Fatalf("wait_sec:0 res = %+v, err = %v", res, err)
+	}
+	if len(calls) != 1 || calls[0] != "j002" || len(waits) != 0 {
+		t.Fatalf("wait_sec:0 calls = %v, waits = %+v", calls, waits)
+	}
+
+	// 前台等待：onCall 后 true→false 各一次，带会话与任务 ID。
+	calls, waits = nil, nil
+	res, err = jr.Execute(sessCtx("s1"), call(`{"command":"echo hi"}`))
+	if err != nil || !res.OK || res.JobID != "j003" {
+		t.Fatalf("foreground res = %+v, err = %v", res, err)
+	}
+	if len(calls) != 1 || calls[0] != "j003" {
+		t.Fatalf("foreground onCall = %v", calls)
+	}
+	if len(waits) != 2 || waits[0].session != "s1" || !waits[0].waiting || waits[0].jobID != "j003" ||
+		waits[1].waiting || waits[1].callID != "c1" {
+		t.Fatalf("foreground waits = %+v", waits)
+	}
+}
+
+// TestJobWaitNotifiesWaiting job_wait 只在任务仍在运行时上报等待（开始/结束各一次）；
+// 任务已是终态时不报等待，仍绑定任务。
+func TestJobWaitNotifiesWaiting(t *testing.T) {
+	var calls int
+	var waits []waitEvent
+	onCall := func(tool.CallID, port.Job) { calls++ }
+	onWait := func(sid conversation.ID, callID tool.CallID, j port.Job, waiting bool) {
+		waits = append(waits, waitEvent{sid, callID, j.ID, waiting})
+	}
+	jobs := &blockingJobs{fakeJobs: fakeJobs{jobs: []port.Job{{ID: "j001", Status: port.JobRunning}}}}
+	jw := &jobWait{jobs: jobs, onCall: onCall, onWait: onWait}
+	res, err := jw.Execute(sessCtx("s2"), call(`{"id":"j001","wait_sec":1}`))
+	if err != nil || !res.OK || res.JobID != "j001" {
+		t.Fatalf("running res = %+v, err = %v", res, err)
+	}
+	if calls != 1 || len(waits) != 2 || waits[0].session != "s2" || !waits[0].waiting ||
+		waits[1].waiting || waits[1].jobID != "j001" {
+		t.Fatalf("running calls = %d, waits = %+v", calls, waits)
+	}
+
+	// 终态任务：只绑定，不上报等待。
+	calls, waits = 0, nil
+	done := &fakeJobs{jobs: []port.Job{{ID: "j002", Status: port.JobDone}}}
+	jw = &jobWait{jobs: done, onCall: onCall, onWait: onWait}
+	res, err = jw.Execute(sessCtx("s2"), call(`{"id":"j002"}`))
+	if err != nil || !res.OK || res.JobID != "j002" {
+		t.Fatalf("done res = %+v, err = %v", res, err)
+	}
+	if calls != 1 || len(waits) != 0 {
+		t.Fatalf("done calls = %d, waits = %+v", calls, waits)
 	}
 }
 

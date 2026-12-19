@@ -84,6 +84,9 @@ type Result struct {
 	// 由工具自己声明而不是让装配层解析结果文本：工具知道为什么没抓到，解析文案只会
 	// 把一句提示语的措辞变成契约。
 	Fallback string `json:"fallback,omitempty"`
+	// JobID 关联任务 ID：job_run / job_wait 在回执里带出，随工具分片落盘（ToolPart.JobID）。
+	// 只是宿主侧的关联键，不进入模型可见的输出文本。
+	JobID string `json:"job_id,omitempty"`
 }
 
 // ImageRef 工具产出的图片引用（内容寻址，D169）：装配时经 AttachmentStore 取字节，
