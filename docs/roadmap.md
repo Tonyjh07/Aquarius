@@ -1,5 +1,5 @@
 # Aquarius 里程碑进度（完成记录）
-<!-- docs-sync: 2026-12-19 @ 45b230b -->
+<!-- docs-sync: 2026-12-19 @ 4c9326f -->
 
 > **定位**：本文件是**进度档案**——只记「已经完成了什么、对应哪条决策」，以及里程碑基线。
 > 只记过去，不写未来：**要做什么、按什么顺序**看 [plan.md](plan.md)。
@@ -194,8 +194,9 @@ v0.7.0 2026-11-12、v0.8.0 2026-11-17、v0.9.0 2026-11-22。每版交付了什�
   API）、发布格式定稿与发版工具（RELPACK，`cmd/release` 按角色命名、裸文件 + 压缩包）、桌面
   操作骨架（CU-S0：`port.Computer`、能力协商与串行槽，暂无工具面）。
 - **v1.7（进行中）· CACHEWARN**：掉缓存提示。`/edit --keep` / `--copy` 修订前段或中段并保留后段历史、已有历史会话切换预设（含 `/settings reset preset` 与 `reset all`）执行前经 `port.Confirmer` 告知前缀缓存将失效并允许取消；取消后树、绑定与下一次请求前缀不变，Fresh 编辑、末尾节点与不进 prompt 的会话设置不提示。
-- **v1.7（进行中）· TASK**：命令任务统一前后台（完成）。单一 `Job` 实体、启动即写日志与台账、等待附着与 `Detach`、纯前台任务交付后清理（`202132ea`）；模型面收敛为 `job_run` / `job_wait` / `job_list` / `job_logs` / `job_kill` 与旧配置名映射写回（`1068a8c6`）。收尾补完：`tasks.notify`（关 = 后台完成不注入，任务记录与日志保留供查询，台账仍按收尾销账）与 `tasks.auto_background`（关 = 前台等待到 `wait_sec` 上限终止任务并回终态；显式 `wait_sec:0` 仍立即脱附），`limits.tool_timeout_sec` 语义为前台默认等待上限；任务日志按最近 200 份 / 7 天滚动清理；运行中前台任务进入任务面板与 `/jobs`，面板行与运行中聊天工具卡提供「转后台 / 停止」；`uiapi.JobsPanel` 补 `Detach`，工具侧经 `OnJobCall` 把任务 ID 关联到聊天工具卡。
-- **v1.7（进行中）· TASK 模型面**：命令与任务入口收敛为五个 `job_*` 工具。新增 `job_run`（唯一 shell 行运行入口，支持 `workdir`、`env`、`background`、`timeout_sec` 任务时限、`wait_sec` 本次等待上限；等待到上限解除挂接转后台、不杀进程），`job_wait` 改用 `wait_sec` 并在终态交付后清理纯前台痕迹，`job_list` 增加可选 `id` 吸收旧 `job_status`；`term_exec`、`job_start`、`job_status` 从模型面与权限执行类名单移除。执行回执统一由同一拼装函数产出（状态行 + 日志尾 + 不可信声明，失败带退出码），`job_run` 与 `job_wait` 同形。配置加载时把 `permissions.overrides`、`tools.disabled`、`tools.defer` 中的旧工具名映射为 `job_run` / `job_list` 并写回。设置窗、技能与脚本提示、重放与测试同步改用新名。
+- **v1.7（进行中）· TASK**：命令任务统一前后台（完成）。单一 `Job` 实体、启动即写日志与台账、等待附着与 `Detach`、纯前台任务交付后清理（`202132ea`；后由 D404 改为记录与日志同留，见 TASKUI）；模型面收敛为 `job_run` / `job_wait` / `job_list` / `job_logs` / `job_kill` 与旧配置名映射写回（`1068a8c6`）。收尾补完：`tasks.notify`（关 = 后台完成不注入，任务记录与日志保留供查询，台账仍按收尾销账）与 `tasks.auto_background`（关 = 前台等待到 `wait_sec` 上限终止任务并回终态；显式 `wait_sec:0` 仍立即脱附），`limits.tool_timeout_sec` 语义为前台默认等待上限；任务日志按最近 200 份 / 7 天滚动清理；运行中前台任务进入任务面板与 `/jobs`，面板行与运行中聊天工具卡提供「转后台 / 停止」；`uiapi.JobsPanel` 补 `Detach`，工具侧经 `OnJobCall` 把任务 ID 关联到聊天工具卡。
+- **v1.7（进行中）· TASK 模型面**：命令与任务入口收敛为五个 `job_*` 工具。新增 `job_run`（唯一 shell 行运行入口，支持 `workdir`、`env`、`background`、`timeout_sec` 任务时限、`wait_sec` 本次等待上限；等待到上限解除挂接转后台、不杀进程），`job_wait` 改用 `wait_sec`，`job_list` 增加可选 `id` 吸收旧 `job_status`；`term_exec`、`job_start`、`job_status` 从模型面与权限执行类名单移除。执行回执统一由同一拼装函数产出（状态行 + 日志尾 + 不可信声明，失败带退出码），`job_run` 与 `job_wait` 同形。配置加载时把 `permissions.overrides`、`tools.disabled`、`tools.defer` 中的旧工具名映射为 `job_run` / `job_list` 并写回。设置窗、技能与脚本提示、重放与测试同步改用新名。
+- **v1.7（进行中）· TASKUI**：任务输出归工具卡（D404）：`tool.Result.JobID` 与 `PartTool.JobID` 持久化，`background=true` 也经 `OnJobCall` 绑定，`job_run` / `job_wait` 阻塞等待经 `OnJobWait` 上报；工具卡展开体显示任务状态行 + 限高实时输出（「查看全文」开只读次窗），跟随器每秒读尾部、终态补读一次定稿、失败退避 1s→16s、终态补读最多 3 次、任务缺失永久停、64KiB 尾部 / 32 条 LRU、只在展开或面板选中时轮询，日志缺失按完成报告 > 工具结果 > 明说回退；`jobproc` 不再交付即清记录，终态记录随日志滚动清理（200 份 / 7 天）一并淘汰，`JobManager` 去掉 `JobForgetter`；主窗新增等待带（最多两行 + 更多、转后台/不等待/停止/整行定位、按焦点会话隔离）；面板行加「定位」钮且日志块优先用同一缓存。
 - **v1.7（进行中）· PRESET**：提示词预设补完。设置窗新增「提示词预设」页（预设表、内置只读与同名覆盖、新建/编辑称呼与 persona 引用、删除二次确认、从当前会话存为预设）；「本会话」页增加预设绑定入口，经 `/preset` 命令切换。新增 `/preset save <名字>`：当前人格首段 + `[[tail]]` 尾段写进 `prompts.modules["preset.<名字>"]` 并登记预设。预设目录改为活壳，配置保存后从磁盘重建并整份换新，所有会话立即看到新预设。删除仍被引用的预设时活会话与离线会话回落「跟随全局」并列出受影响标题；删除覆盖内置项恢复内置。
 - **v1.7（进行中）· CTL**：终端控制台。`internal/adapter/ctl` 提供本地 AF_UNIX 单线 JSON 协议
   （事件环形流水、长轮询游标、确认转发）、客户端与 REPL / `-c` / `watch` 三种入口；装配根把
