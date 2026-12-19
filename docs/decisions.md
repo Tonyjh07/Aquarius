@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
+<!-- docs-sync: 2026-12-19 @ 65c4516 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -425,6 +425,7 @@
 | [D402](#d402) | 新增最严权限档 `always-ask`（READALL）：读、写、工具逐次确认，读也不免；忽略例外表、确认框不提供「以后都允许」；`Risk=Inert`（`think`/`sleep`/`ask_user`）全档免确认；决策模型在 always-ask 下短路直交人工；与无人值守叠加时弹窗二次确认（命令面 `confirm`、GUI 组合风险卡、启动配置记告警）；模型面沙箱句改为「用户没有指定目录时把产物放这里」，不披露批准与权限档 | 生效（1.7 开发中） |
 | [D403](#d403) | 注入统一（INJECT）：Turn 活跃时在模型请求边界取走的注入写成当前 `assistant` 节点里的 `PartInject` 分片，其余仍落独立 `RoleInject` 节点；每条注入增加投递档位 `Delivery`（`steer` / `queue`），`Trigger` 只决定落节点后是否起轮；`steer` 入队即让本会话阻塞等待的前台任务转后台（不杀进程）；回执随含注入的段落盘才确认，取消或无模型产出时退回队列；投影、界面只读块、编辑/分叉与导出按统一口径处理 | 生效（1.7 开发中） |
 | [D404](#d404) | 任务输出归工具卡（TASKUI）：`job_run` / `job_wait` 的结果与 `PartTool` 落盘 `job_id`，工具卡展开体显示任务状态行 + 实时输出（限高 240dp，超出给「查看全文」）；跟随器每秒读一次尾部、终态再补读一次定稿、失败退避、任务缺失永久停、每任务 64KiB 尾部 / 32 条 LRU，只在工具卡展开或面板选中时轮询；任务记录不再交付即清，终态记录与日志同留到日志滚动淘汰（最近 200 份 / 7 天）时一并移除；`JobManager` 去掉 `JobForgetter`；模型阻塞等待时主窗状态行与输入栏之间出等待条（最多两行 + 更多，转后台 / 不等待 / 停止 / 整行定位，按焦点会话隔离）；面板行加「定位」钮且日志块优先用同一缓存 | 生效（1.7 开发中） |
+| [D405](#d405) | 多界面端平权（SRV3b）：会话焦点归每台界面端，协议按会话订阅与路由；设备身份与会话 `participants[]` 只作归属展示并随磁盘可选键保存（旧文件缺键按空列表读取，不升 wire 版本）；确认广播先答者胜，会话管理独立请求-响应；非回环监听缺令牌需显式 `-allow-no-token`，配令牌时仍强制鉴权；桌面界面端走独立 `remoteui` 适配器与 `aquarius-ui` / `-mode=ui` 启动路径 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6209,3 +6210,38 @@
   `internal/adapter/{jobproc,toolbuiltin,uigui}/`、`internal/app/{watching_jobs,turnbuffer}.go`、
   `internal/boot/assemble_ports.go`、`internal/i18n/`。规格见 [contracts.md](contracts.md)
   §4.1、§4.3、§5.8、§7.1.1；界面说明见 [guide.md](guide.md) §12.1。
+
+<a id="d405"></a>
+
+### D405 · 多界面端平权（SRV3b）：本端焦点、参与者归属与远程界面端
+
+- **背景**：服务器原先只有一个全局焦点，多个浏览器同时打开只能看同一会话，切换会话还会互相
+  抢；输入、停止与确认没有归属，事后查不到是哪台设备做的；界面端只能靠浏览器，桌面端没有
+  连远程服务器的入口。
+- **决策**：
+  1. **焦点归界面端**：`GET /events?session=` 带初始订阅，`POST /view` 切订阅；带会话的事件
+     只发订阅者，全局事件广播。上行请求都带 `session` 与 `client_id`；会话管理走独立
+     `/sessions/new|rename|delete`，不改变其他端订阅。协议只追加字段、事件与端点。
+  2. **归属只记元信息**：设备身份由浏览器 `localStorage` 或桌面 profile 的
+     `ui_identity.json` 提供；会话 `participants[]` 记设备 ID、名字快照、首次与末次出现，
+     随会话 JSON 可选键保存，旧文件缺键按空列表读取，不升 wire 版本，会话树节点不加字段。
+     审计行补 `actor` / `client` / `turn` 与 `/audit --actor --turn` 过滤。
+  3. **确认与一次性动作**：确认请求广播所有在线端，先答者生效，其余端关窗并提示赢家；
+     停止与删除同样按状态已达成返回成功。
+  4. **远程界面端独立路径**：`aquarius-ui`（或 `aquarius -mode=ui`）用 `-connect` 接服务器，
+     `-token` 只做请求鉴权，`-name` 覆盖设备名；启动只装配 `remoteui` 与界面，不装配会话
+     存储、LLM、插件、任务与本地审计，本地会话文件不生成也不被写入。
+  5. **监听安全**：非回环监听缺令牌默认拒绝启动；显式传入 `-allow-no-token` 才放行并记一条
+     警告日志；同时配置 `-token` 时仍强制令牌校验，`/assets/` 公开资源除外。
+- **否决**：
+  1. **服务器保留输入主或会话主**：与「任何配对的界面端平权」冲突，切换会话也要互相礼让。
+  2. **把参与者写进会话树节点**：树节点不可变且会随分支复制，归属是会话级事实，放元信息即可。
+  3. **`-allow-no-token` 覆盖已配置的令牌**：会让人以为配了令牌就受保护，实际裸奔；放行
+     只对「没配令牌」生效。
+  4. **桌面界面端复用全量端装配**：会读写本地会话库并装载模型与插件，远程态下本地会话
+     也会混进列表。
+- **落点**：`internal/adapter/{httplink,remoteui,uiweb}`、`internal/wire`、`internal/domain/conversation`、
+  `internal/adapter/storejson`、`internal/app/{auditview,session_multi,session_cmd_audit}.go`、
+  `internal/boot/{serverbackend,sessionhost_multi,assemble_remoteui,boot}.go`、`internal/i18n`。规格见
+  [contracts.md](contracts.md) §4.1、§5.10；存储见 [storage.md](storage.md)；用法见 [usage.md](usage.md)
+  与 [configuration.md](configuration.md)。

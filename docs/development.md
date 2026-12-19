@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-19 @ 27b0e57 -->
+<!-- docs-sync: 2026-12-19 @ 65c4516 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -141,16 +141,33 @@ go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含
 
 - `internal/wire`：线格式的唯一真源。信封 `{seq, session, type, payload}`，`ErrorEvent` 投影成
   `{code, message, transient}`，大帧按 `wire.Split` 切成 base64 块（单块 32 KiB 上限）。改字段只增不改。
-- `internal/adapter/httplink`：通用 HTTP + SSE 连接层，把内核的 Presenter / Prompter /
-  Confirmer 接到 HTTP 上；令牌、订阅广播、确认仲裁、输入/命令队列、快照与会话/树/状态投影
-  都在这里。确认广播给所有在线客户端，先答者生效，后到者收 409；挂起中的确认随 `/events`
-  握手补发。页面本身不认识，由装配根注入界面端处理器（`Options.UI`）。
+  多界面端协议（SRV3b/D405）：`GET /events?session=&client_id=&name=&platform=&token=` 带初始订阅，
+  `POST /view {connection_id, session}` 切订阅；带会话的事件只发订阅者，`sessions`、`confirm.request`、
+  `confirm.resolved`、`session.deleted` 广播所有连接。上行 `/input`、`/command`、`/cancel`、`/confirm`
+  全部带 `session` 与 `client_id`；会话管理用独立请求-响应 `POST /sessions/new|rename|delete`
+  （删除幂等，首删返回 `deleted:true` 并广播 `session.deleted`，再删返回 `deleted:false, gone:true`）。
+  握手 `Hello` 带 `DeviceID`、`Name`、`Seq`；确认先答者胜，后到者收 409（带赢家 `by/by_id/allow`）。
+  `GET /snapshot?session=` 带 `seq` 水位与参与者、在线客户端列表；客户端先接 SSE 再取快照，丢弃
+  `seq <= snapshot.seq` 的缓冲事件。`/tree`、`/node`、`/messages` 接受 `session` 参数。
+- `internal/adapter/httplink`：通用 HTTP + SSE 连接层与服务端实现，把内核能力按会话接到 HTTP 上；
+  鉴权、按会话订阅广播、确认仲裁、输入/命令队列、快照与会话/树/状态投影都在这里。`Options.Backend`
+  由消费方定义（按会话列快照、读树与节点、取消息分页、投递输入与命令、取消该会话当前轮、新建/
+  重命名/删除会话），装配根在 `internal/boot/serverbackend.go` 提供服务器实现。`client.go` 是对外的
+  JSON/SSE 客户端，`remoteui` 复用。页面本身不认识，由装配根注入界面端处理器（`Options.UI`）。
+- `internal/adapter/remoteui`：桌面界面端适配器，复用 `httplink` 客户端。维护每会话快照缓存与订阅
+  状态，把服务器事件解回前端事件喂给 `uigui`，把输入、停止、确认与会话操作发回服务器；设备身份存
+  本端 profile 的 `ui_identity.json`。`aquarius-ui` 与 `aquarius -mode=ui` 走 `internal/boot/assemble_remoteui.go`
+  的独立装配路径：不装配本地会话存储、LLM、插件、任务与审计，只读窗口位置与主题偏好，写本端日志。
 - `internal/adapter/uiweb`：Web 界面端，内嵌 `page.html` 与 `assets/echarts.min.js`
   （`go:embed`），`Handler()` 返回首页与 `/assets/` 静态资源处理器；`httplink` 把 `/assets/`
   作为无用户数据的公开资源放行，其余页面与 API 走令牌校验。Web 端只依赖嵌入资源，不依赖
-  `httplink`。
-- 监听参数走命令行（`-listen` / `-token`），不进配置：非回环缺令牌在 `New` 就拒绝启动。
-- 下行断了不补播：客户端重连后拉 `/snapshot`（最近 40 条节点 + 待答确认 + 会话 ID + 会话级设置投影 `settings`）。
+  `httplink`。当前会话由页面自己记住，请求带 `session` 与 `client_id`；点击左栏只在本地切订阅
+  并拉快照，不把 `/switch` 发给服务器。
+- 监听参数走命令行（`-listen` / `-token` / `-allow-no-token` / `-connect` / `-name`），不进配置：
+  非回环缺令牌默认拒绝启动，显式 `-allow-no-token` 才允许启动并记一条警告；配置了 `-token` 时
+  未授权请求一律 401。
+- 下行断了不补播：客户端重连后重新接 SSE 并拉 `/snapshot?session=`（会话尾部、进行中草稿、
+  待答确认、会话级设置投影、参与者、状态与忙碌标记、`seq` 水位），丢弃旧事件再按序应用增量。
 - 多会话工作台：`GET /sessions` 返回 `{version, available, current, sessions:[{id, title, updated_at, messages, current, busy, pending}]}`；
   未接会话列表时 `available=false`。`watchSessions` 每 250ms 比较一次投影，变化时推
   `type:"sessions"` 事件，客户端据此同步列表、忙碌与待确认计数；确认请求、裁决与握手补发都带
