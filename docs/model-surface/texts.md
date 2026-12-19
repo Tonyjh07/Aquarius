@@ -1,12 +1,12 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-19 @ ad6e57e -->
+<!-- docs-sync: 2026-12-19 @ 186061a -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
 > 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。
 
 - 固定文案：144 条（`internal/common/modeltext.Catalog()`）
-- 内置工具声明：37 个（遍历真实注册结果）
+- 内置工具声明：35 个（遍历真实注册结果）
 
 固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；
 `格式串` 标出含 `fmt` 占位符的条目。参考译文与「何时写入 / 为何写入」只供人读，不进运行时。
@@ -3852,89 +3852,37 @@ Load the full instructions of an installed skill by name. Each skill is a folder
 ```
 
 
-### `window_list`
-
-- **风险档（Risk）**：`safe`
-- **描述原文**：
-
-```text
-List the visible top-level windows on this computer, topmost first: handle, program, screen rectangle (physical pixels, left,top,right,bottom) and whether the window is in the foreground. Pass a handle to screen_capture to capture that window.
-```
-
-- **参考译文**：
-
-```text
-列出本机可见的顶层窗口，最上层在前：句柄、程序、屏幕矩形（物理像素，left,top,right,bottom）以及窗口是否在前台。把一个句柄传给 screen_capture 可截取该窗口。
-```
-
-- **何时写入**：本构建启用该工具且本轮发送工具面时，随工具声明进入每轮请求。
-- **为何写入**：让模型发现可截取的窗口及其句柄。
-- **参数 Schema**：
-
-```json
-{"type":"object","properties":{}}
-```
-
-
-### `screen_capture`
-
-- **风险档（Risk）**：`confirm`
-- **描述原文**：
-
-```text
-Capture the screen and attach the image to the conversation for you to look at. target "screen" captures the whole desktop (all monitors); a handle from window_list captures that window's client area, including when it is covered or in the background, plus any open menu or dropdown owned by it. A minimized window is captured through the desktop compositor's own preview, so it comes back as the whole window including its title bar; the window is not restored and does not take focus. Some GPU-only windows cannot be rendered and report an error instead. Long edges are scaled down to 1600 pixels.
-```
-
-- **参考译文**：
-
-```text
-截取屏幕并把图片附加到对话中供你查看。target 为 \"screen\" 时截取整个桌面（所有显示器）；传入 window_list 给的句柄则截取该窗口的客户区，包括它被遮挡或在后台时，以及它拥有的任何打开菜单或下拉框。最小化窗口通过桌面合成器自己的预览截取，因此返回的是含标题栏的整窗；窗口不会被还原，也不会抢焦点。部分仅 GPU 窗口无法渲染，会返回错误。长边会缩到 1600 像素。
-```
-
-- **何时写入**：本构建启用该工具且本轮发送工具面时，随工具声明进入每轮请求。
-- **为何写入**：说明两种截取目标与窗口状态限制。
-- **参数 Schema**：
-
-```json
-{
-			"type": "object",
-			"properties": {
-				"target": {"type": "string", "description": "\"screen\" for the whole desktop, or a window handle from window_list"}
-			},
-			"required": ["target"]
-		}
-```
-
-
 ### `computer_read`
 
 - **风险档（Risk）**：`safe`
 - **描述原文**：
 
 ```text
-Inspect the desktop of this computer and, when the target is a tree, read its elements.
+Inspect the desktop of this computer without changing anything.
 
 Views:
-- "apps": running applications that have visible windows (id, pid, window count).
-- "windows": top-level windows, optionally limited to one app (id, title, screen rectangle in physical pixels, foreground/minimized flags).
-- "tree": the element tree of one window as indented text lines. Each line is "- [id] role "name" value=… actions=…". Use the ids only with the snapshot id printed on the first line, and only until you read the tree again.
-- "screenshot": capture the window and attach the image for you to look at.
+- "apps": running applications with visible windows (id, pid, window count).
+- "windows": visible top-level windows (id, app, title, screen rectangle in physical pixels, foreground and minimized flags); pass "app" to limit the list to one application.
+- "tree": the element tree of one window as indented text lines like "- [e1] Button \"OK\" actions=invoke"; ids are opaque and valid only in the snapshot that printed them.
+- "screenshot": capture and attach an image for you to look at; it captures the foreground window by default, a window id from view=windows, or the whole desktop when window is "screen".
 
-Reading never changes anything. Element ids are opaque and expire: after any action that changes the window, read the tree again instead of reusing an id. Prefer the least disruptive action: invoke an element directly instead of clicking coordinates, and keep the window where it is.
+For "tree", omit "window" to read the foreground window; when a window changes or a call reports a stale snapshot, read the tree again instead of relying on old ids.
+For "screenshot", long edges are scaled down to 1600 pixels; prefer capturing a single window and keep it where it is.
 ```
 
 - **参考译文**：
 
 ```text
-查看本机桌面；当目标是树时读取其元素。
+查看本机桌面，不改变任何东西。
 
 视图：
 - \"apps\"：有可见窗口的运行中应用（id、pid、窗口数）。
-- \"windows\"：顶层窗口，可限定到一个应用（id、标题、物理像素屏幕矩形、前台/最小化标记）。
-- \"tree\"：一个窗口的元素树，按缩进文本行输出。每行形如 \"- [id] role \"name\" value=… actions=…\"。这些 id 只能配合第一行打印的 snapshot id 使用，且仅在下一次读树之前有效。
-- \"screenshot\"：截取该窗口并把图片附加到对话中供你查看。
+- \"windows\"：可见顶层窗口（id、应用、标题、物理像素屏幕矩形、前台与最小化标记）；传 \"app\" 可把清单限定到一个应用。
+- \"tree\"：一个窗口的元素树，按缩进文本行输出，形如 \"- [e1] Button \"OK\" actions=invoke\"；id 是不透明的，只在打印它的那份快照里有效。
+- \"screenshot\"：截取并附加图片供你查看；默认抓前台窗口，也可传 view=windows 的窗口 id，或传 window=\"screen\" 抓整个桌面。
 
-读取不改变任何东西。元素 id 是不透明的且会过期：任何会改变窗口的动作之后，重新读树，而不是复用 id。优先用干扰最小的动作：直接调用元素而不是点击坐标，并让窗口留在原位。
+对 \"tree\"，省略 \"window\" 读前台窗口；窗口变化或调用报快照过期时，重新读树，不要依赖旧 id。
+对 \"screenshot\"，长边会缩到 1600 像素；优先截取单个窗口，并让窗口留在原位。
 ```
 
 - **何时写入**：本构建启用该工具且本轮发送工具面时，随工具声明进入每轮请求。
@@ -3943,16 +3891,16 @@ Reading never changes anything. Element ids are opaque and expire: after any act
 
 ```json
 {
-			"type": "object",
-			"properties": {
-				"view": {"type": "string", "enum": ["apps", "windows", "tree", "screenshot"],
-					"description": "what to read; defaults to \"apps\""},
-				"app": {"type": "string", "description": "app id from view=apps, to limit view=windows to one app"},
-				"window": {"type": "string", "description": "window id from view=windows; for view=tree it defaults to the foreground window"},
-				"max_nodes": {"type": "integer", "description": "element limit for view=tree"},
-				"max_chars": {"type": "integer", "description": "text limit in characters for view=tree"}
-			}
+		"type": "object",
+		"properties": {
+			"view": {"type": "string", "enum": ["apps", "windows", "tree", "screenshot"],
+				"description": "what to read; defaults to \"apps\""},
+			"app": {"type": "string", "description": "app id from view=apps, to limit view=windows to one app"},
+			"window": {"type": "string", "description": "window id from view=windows; for view=tree or view=screenshot omit it for the foreground window, or pass \"screen\" for view=screenshot to capture the whole desktop"},
+			"max_nodes": {"type": "integer", "description": "element limit for view=tree"},
+			"max_chars": {"type": "integer", "description": "text limit in characters for view=tree"}
 		}
+	}
 ```
 
 

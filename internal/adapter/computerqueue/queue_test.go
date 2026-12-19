@@ -69,6 +69,12 @@ func (f *fake) Screenshot(ctx context.Context, win port.ComputerWindowID) (port.
 	return port.Image{}, nil
 }
 
+func (f *fake) Screen(ctx context.Context) (port.Image, error) {
+	f.enter()
+	defer f.leave()
+	return port.Image{}, nil
+}
+
 // 两个会话同时要操作：串行执行（并发峰值恒为 1），且都能跑完。
 func TestWrapSerializes(t *testing.T) {
 	f := &fake{}

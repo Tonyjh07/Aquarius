@@ -156,12 +156,11 @@ func repoRoot() (string, error) {
 
 // collectTools 从真实注册入口取全部内置工具声明。
 //
-// 装配条件（捕获、桌面、宿主事实、转交）用最小桩全部打开，使按配置才注册的
+// 装配条件（桌面、宿主事实、转交）用最小桩全部打开，使按配置才注册的
 // 工具也进入披露；其中 delegate 的 Available agents 段由运行期配置决定，
 // 这里以一个占位代理让该段形状可见。
 func collectTools() []toolDoc {
 	deps := toolbuiltin.Deps{
-		Capture:   docCapture{},
 		Computer:  docComputer{},
 		Host:      toolbuiltin.HostFacts{DataDir: "/data"},
 		Delegates: docDelegate{},

@@ -842,7 +842,6 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 		Sandbox:        w.sandboxDir,
 		Blobs:          w.blobs,
 		Vision:         w.cfg.Model.chainCaps().Vision,
-		Capture:        captureAdapter(),
 		Computer:       computerAdapter(w.cfg.computerEnabled()),
 		Asker:          asker,
 		Watches:        w.watcher,

@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
+<!-- docs-sync: 2026-12-19 @ 186061a -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -130,8 +130,8 @@ go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含
 - 界面契约类型（设置窗快照、补丁、补丁项等）住在中性的 `internal/port/uiapi`；`uigui` 用
   `type X = uiapi.X` 保名，两边的渲染与测试都不用改名。**新增跨端类型加在 `uiapi`**，
   只属于 GUI 的实现（`uigui.New`、`Options`、`UI`、`RunSetupWindow`）才留在 `uigui`。
-- 无图形产物里没有截屏端口，工具面因此不出现 `window_list` / `screen_capture`（`envTools`
-  按 `Deps.Capture == nil` 不注册）；这两个名字仍在 `Names()` 里，管理页可见。
+- 无图形产物里没有桌面操作端口，工具面因此不出现 `computer_read` / `computer_act`（端口恒为 nil，
+  注册门直接跳过）；这两个名字仍在 `Names()` 里，管理页可见。
 - 忘了加 `-tags nogui` 会得到一份仍链 Gio 的产物：`-version` 第二行报 `build: gui`，
   用它区分。
 

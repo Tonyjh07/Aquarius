@@ -8,14 +8,8 @@ import (
 )
 
 // 本文件的桩只用于生成文档：让 toolbuiltin.New 把按装配条件才注册的工具
-// （窗口/桌面/宿主说明/转交）也一起构建出来，从而遍历到它们的 Spec()。
+// （桌面/宿主说明/转交）也一起构建出来，从而遍历到它们的 Spec()。
 // 所有方法都不会被调用——生成器只问 Spec()。
-
-type docCapture struct{}
-
-func (docCapture) Windows(context.Context) ([]port.WindowInfo, error)  { return nil, nil }
-func (docCapture) Screen(context.Context) (port.Image, error)          { return port.Image{}, nil }
-func (docCapture) Window(context.Context, uintptr) (port.Image, error) { return port.Image{}, nil }
 
 type docComputer struct{}
 
@@ -42,6 +36,10 @@ func (docComputer) Act(context.Context, port.ComputerSnapshotID, port.ComputerEl
 }
 
 func (docComputer) Screenshot(context.Context, port.ComputerWindowID) (port.Image, error) {
+	return port.Image{}, nil
+}
+
+func (docComputer) Screen(context.Context) (port.Image, error) {
 	return port.Image{}, nil
 }
 

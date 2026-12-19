@@ -197,7 +197,7 @@ func minimizeTestWindow(t *testing.T, hwnd uintptr) [6]int32 {
 // grabMinimizedWindow 走生产的 Window() 路径抓一个最小化窗口并解码。
 func grabMinimizedWindow(t *testing.T, hwnd uintptr) image.Image {
 	t.Helper()
-	img, err := (capture{}).Window(context.Background(), hwnd)
+	img, err := Window(context.Background(), hwnd)
 	if err != nil {
 		t.Skipf("the desktop compositor does not provide window previews in this session: %v", err)
 	}
@@ -343,7 +343,7 @@ func TestCaptureMinimizedHonoursContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	start := time.Now()
-	img, err := (capture{}).Window(ctx, 0x1234)
+	img, err := Window(ctx, 0x1234)
 	if err == nil {
 		t.Fatalf("cancelled context returned an image: %dx%d", img.Width, img.Height)
 	}
@@ -406,7 +406,7 @@ func TestMinimizedServiceIsReusable(t *testing.T) {
 
 	var sizes [][2]int
 	for i := 0; i < 3; i++ {
-		img, err := (capture{}).Window(context.Background(), hwnd)
+		img, err := Window(context.Background(), hwnd)
 		if err != nil {
 			t.Skipf("the desktop compositor does not provide window previews in this session: %v", err)
 		}

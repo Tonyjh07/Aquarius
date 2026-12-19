@@ -127,7 +127,7 @@ func (s *thumbService) run() {
 }
 
 // newThumbWindow 建立离屏辅助窗口：无边框（整窗即客户区，读到什么就是什么）、
-// 无标题（不进 window_list 的清单，那份清单只为用户可见窗口服务）、工具窗口
+// 无标题（不进 computer_read 窗口清单，那份清单只为用户可见窗口服务）、工具窗口
 // （不进任务栏与 Alt+Tab）、不激活。位置在虚拟桌面最右侧之外，用户看不见。
 //
 // 背景取**哨兵色**（洋红）而不是黑或系统窗口色：合成器还没把缩略图放上来时，读到的就是
@@ -155,7 +155,7 @@ func newThumbWindow() (hwnd uintptr, anchorX int32, err error) {
 	anchorX = offscreenAnchorX(int32(vx), int32(vw))
 	hwnd, _, callErr := procCreateWindowExW.Call(
 		wsExToolWindow|wsExNoActivate,
-		uintptr(unsafe.Pointer(name)), 0, // 无标题：不进 window_list
+		uintptr(unsafe.Pointer(name)), 0, // 无标题：不进 computer_read 窗口清单
 		wsPopup, uintptr(anchorX), 0, thumbIdleSize, thumbIdleSize,
 		0, 0, hInst, 0)
 	if hwnd == 0 {

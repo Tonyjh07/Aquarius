@@ -322,7 +322,7 @@ func TestAssemblePathToolImageProjectsUserMessage(t *testing.T) {
 
 // TestAssembleAssistantNodeAllToolRepliesBeforeImages 一轮多调用各自带图：全部 tool
 // 应答必须排在任何 user（图片）消息之前，否则 OpenAI 兼容端点判
-// "insufficient tool messages following tool calls"（实测 two screen_capture 400）。
+// "insufficient tool messages following tool calls"（实测 two computer_read 400）。
 func TestAssembleAssistantNodeAllToolRepliesBeforeImages(t *testing.T) {
 	blobs := &fakeBlobs{data: map[string][]byte{"H1": []byte("\x89PNG"), "H2": []byte("\x89PNG")}}
 	c := convWithUser(t)
@@ -331,12 +331,12 @@ func TestAssembleAssistantNodeAllToolRepliesBeforeImages(t *testing.T) {
 		ID: "A1", Parent: user1.ID, Role: conversation.RoleAssistant,
 		Content: []conversation.Part{
 			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
-				CallID: "c1", Name: "screen_capture",
+				CallID: "c1", Name: "computer_read",
 				Result: &tool.Result{CallID: "c1", OK: true, Output: "shot 1",
 					Images: []tool.ImageRef{{Hash: "H1", MIME: "image/png", Name: "1.png", Size: 4}}},
 			}},
 			{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
-				CallID: "c2", Name: "screen_capture",
+				CallID: "c2", Name: "computer_read",
 				Result: &tool.Result{CallID: "c2", OK: true, Output: "shot 2",
 					Images: []tool.ImageRef{{Hash: "H2", MIME: "image/png", Name: "2.png", Size: 4}}},
 			}},

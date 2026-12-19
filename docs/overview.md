@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
+<!-- docs-sync: 2026-12-19 @ 186061a -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -141,7 +141,7 @@ Root(实节点, ID=会话ID, role=root)
 | `internal/port` | 端口契约（llm / tool / store / memory / blob / modality / ingest / job / ui / skill / web / watch / delegate / exchange / character / settings / decide / files）；`port/uiapi` 界面契约类型、`port/wire` 跨进程事件线格式 |
 | `internal/app` | 应用层：agent（Turn 循环）、prompt（装配/水位）、session（命令）；`app/replay` 会话重放 |
 | `internal/plugin` | 插件宿主：Tier-2 MCP 宿主与 Tier-1 注册表/状态机；与 app 同层依赖 |
-| `internal/adapter` | 端口实现：每个适配器一个子目录（llm、toolbuiltin、toolrun、storejson、jobproc、uigui、uitui 等）；`adapter/inhistory` GUI/TUI 共用输入历史、`adapter/computerqueue` 桌面操作串行槽装饰器 |
+| `internal/adapter` | 端口实现：每个适配器一个子目录（llm、toolbuiltin、toolrun、storejson、jobproc、uigui、uitui 等）；`adapter/inhistory` GUI/TUI 共用输入历史、`adapter/computerwin` Windows 桌面读与动作、`adapter/computerqueue` 桌面操作串行槽装饰器 |
 | `internal/boot` | 装配根：config 解析、端口注入与装饰器叠加、权限/密钥、插件宿主接线、主循环；`boot/logging` 运行日志唯一输出口（只有装配根直接使用，其余组件走注入回调） |
 | `internal/common` | 跨层共用件（只依赖标准库与 `common` 自身，谁都能 import）：`i18n` 界面文案、`modeltext` 模型面英文文案、`legal` 法律正文、`releaseasset` 发布附件命名 |
 | `internal/arch` | 架构守卫测试（唯一无生产代码的顶层目录）：分层方向、顶层白名单、聚合根封装等 |
@@ -156,8 +156,8 @@ Root(实节点, ID=会话ID, role=root)
 界面增强均已完成，后续计划见 [plan.md](plan.md)）；
 Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源码）随 v1.1.0 落位；`plugingo` 与
 `pluginapi/v1` 也已落位。语音侧适配器（`asrchat`/`asrwhisper`/`asropenai`/
-`asrfunasr`/`mimotts`/`vitstts`/`gptsovitstts`/`zhconv`/`micwin`/`vadsilero`/`audioplay`/`outputtts`）与屏幕
-捕获（`screencap`）已随 M11 与 v0.8.0 落位。
+`asrfunasr`/`mimotts`/`vitstts`/`gptsovitstts`/`zhconv`/`micwin`/`vadsilero`/`audioplay`/`outputtts`）随
+M11 与 v0.8.0 落位；屏幕捕获原语 `screencap` 由 Windows 适配器 `computerwin`（D408/D409）复用。
 
 ## 端口 × 内置适配器（里程碑进度）
 

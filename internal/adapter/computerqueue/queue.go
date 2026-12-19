@@ -87,4 +87,9 @@ func (s *serial) Screenshot(ctx context.Context, win port.ComputerWindowID) (img
 	return img, err
 }
 
+func (s *serial) Screen(ctx context.Context) (img port.Image, err error) {
+	err = s.q.Do(ctx, func() { img, err = s.next.Screen(ctx) })
+	return img, err
+}
+
 var _ port.Computer = (*serial)(nil)

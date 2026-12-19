@@ -151,8 +151,7 @@ func builtinGroups(builtins []BuiltinToolState) []builtinGroup {
 			return "jobs"
 		case name == "think", name == "sleep":
 			return "cmds"
-		case name == "web_search", name == "web_fetch",
-			name == "window_list", name == "screen_capture":
+		case name == "web_search", name == "web_fetch":
 			return "net"
 		}
 		return "misc" // ask_user / delegate* / skill / context_compact / 未来新增

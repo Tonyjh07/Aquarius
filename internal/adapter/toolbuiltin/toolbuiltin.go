@@ -54,9 +54,8 @@ type Deps struct {
 	Sandbox     string               // 特权沙盒目录（相对路径报错时给可行动的替代提示）
 	Blobs       port.AttachmentStore // 附件库：file_read 读图片时写入磁盘（nil = 图片不可用）
 	Vision      bool                 // 当前模型是否接受图片输入（D169/D173：装配根按整链 caps 取与；false 必须明确报因）
-	Capture     port.Capture         // 屏幕捕获（D178；nil = 截图工具明确报「本构建未提供」）
-	// Computer 桌面操作（§5.24）：nil 或能力协商报不可用（开关关、平台没实现、没有交互桌面）
-	// 时 computer_* 两个工具**不注册**——不给必然失败的入口。
+	// Computer 桌面操作（§5.24）：nil 或能力协商报不可读/不可动作（开关关、平台没实现、没有交互桌面）
+	// 时对应工具**不注册**——不给必然失败的入口。
 	//
 	// 装配层给它套过桌面串行槽（internal/adapter/computerqueue），工具不必知道队列存在。
 	Computer port.Computer
@@ -120,38 +119,30 @@ func allTools(d Deps) []port.Tool {
 		&webFetchTool{fetch: d.WebFetch, maxChars: d.WebMaxChars},
 		&skillTool{skills: d.Skills},
 	}
-	base = append(base, envTools(d)...)
 	base = append(base, computerTools(d)...)
 	return append(append(base, hostTools(d)...), delegateTools(d)...)
 }
 
-// envTools 环境工具（窗口清单、截屏）：要「这台机器有屏幕」才谈得上，没有截屏端口
-// （无图形产物的构建）就一个都不注册——不给必然失败的入口。
-func envTools(d Deps) []port.Tool {
-	if d.Capture == nil {
-		return nil
-	}
-	return []port.Tool{
-		&windowList{capture: d.Capture},
-		&screenCapture{capture: d.Capture, blobs: d.Blobs, vision: d.Vision},
-	}
-}
-
 // computerTools 桌面操作（§5.24）：读（Safe）与写（Confirm）分两个工具。
 //
-// 只有「这台机器今天真能操作」时才注册：端口缺失、开关关、平台没实现、没有交互桌面、
-// 读树没接——任一条成立就一个都不给。区别只在报因，模型面看到的结果一样：这两个工具有没有。
+// 按能力协商裁剪：可读（有交互桌面且能读树或截图）注册 computer_read；可动作（有交互桌面且
+// 能读树发动作）注册 computer_act。!vision 与 Blobs==nil 不挡注册，执行截图时再明确报因。
 func computerTools(d Deps) []port.Tool {
-	if d.Computer == nil || !d.Computer.Capabilities().Usable() {
+	if d.Computer == nil {
 		return nil
 	}
-	return []port.Tool{
-		&computerRead{computer: d.Computer, blobs: d.Blobs, vision: d.Vision},
-		&computerAct{computer: d.Computer},
+	caps := d.Computer.Capabilities()
+	var tools []port.Tool
+	if caps.Readable() {
+		tools = append(tools, &computerRead{computer: d.Computer, blobs: d.Blobs, vision: d.Vision, caps: caps})
 	}
+	if caps.Actable() {
+		tools = append(tools, &computerAct{computer: d.Computer})
+	}
+	return tools
 }
 
-// computerNames 桌面操作工具名：与 envNames 同规则——管理页恒可见，不可用时模型面不出现。
+// computerNames 桌面操作工具名：管理页恒可见，不可用时模型面不出现。
 var computerNames = []string{"computer_read", "computer_act"}
 
 // hostTools host_help（HOST-2）：没有数据目录就没有可说的，连入口都不出现。
@@ -186,24 +177,18 @@ var delegateNames = []string{"delegate", "delegate_wait", "delegate_kill"}
 // 与 delegateNames 同构：管理页要能看见并停用它，模型面则在没有事实可讲时不出现。
 var hostNames = []string{"host_help"}
 
-// envNames 环境工具名（窗口清单、截屏）：同上——管理页恒可见，无截屏端口的构建（无图形
-// 产物）里不注册。
-var envNames = []string{"window_list", "screen_capture"}
-
 // Names 内置工具名清单（装配序；D143 工具管理页清单的事实源）。
 //
 // 尾部 host_help 与三个 delegate* 恒在名单里，但不一定在工具表里（没有数据目录/零可用代理
-// 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。环境工具同理
-// （envNames，没有屏幕的构建不注册），桌面操作同此（computerNames，开关关或平台没实现时
-// 不注册）。测试锁定「前段 = 有屏幕时 New(Deps{}) 的名、其后 = envNames、computerNames、
-// hostNames、末三个 = delegateNames」。
+// 时不注册）：管理页要能看见并停用它们，模型面则不该出现一个必然失败的入口。桌面操作同此
+// （computerNames，开关关或平台没实现时不注册）。测试锁定「前段 = New(Deps{}) 的名、其后 =
+// computerNames、hostNames、末三个 = delegateNames」。
 func Names() []string {
 	all := allTools(Deps{})
-	out := make([]string, 0, len(all)+len(envNames)+len(computerNames)+len(hostNames)+len(delegateNames))
+	out := make([]string, 0, len(all)+len(computerNames)+len(hostNames)+len(delegateNames))
 	for _, t := range all {
 		out = append(out, t.Spec().Name)
 	}
-	out = append(out, envNames...)
 	out = append(out, computerNames...)
 	out = append(out, hostNames...)
 	return append(out, delegateNames...)
@@ -214,42 +199,40 @@ func Names() []string {
 // 词表里存 key 而不是句子：语言在 main 才定，包级字面量会在 init 期就钉死在本机
 // locale（§7.1 的同一类毛病）。取词放在 DisplayName 里按调用时的语言来。
 var displayNameKeys = map[string]string{
-	"memory_list":    "tool.label.memory_list",
-	"memory_read":    "tool.label.memory_read",
-	"memory_search":  "tool.label.memory_search",
-	"memory_write":   "tool.label.memory_write",
-	"file_read":      "tool.label.file_read",
-	"file_list":      "tool.label.file_list",
-	"file_search":    "tool.label.file_search",
-	"file_grep":      "tool.label.file_grep",
-	"file_edit":      "tool.label.file_edit",
-	"file_write":     "tool.label.file_write",
-	"file_delete":    "tool.label.file_delete",
-	"think":          "tool.label.think",
-	"sleep":          "tool.label.sleep",
-	"secret_put":     "tool.label.secret_put",
-	"secret_forget":  "tool.label.secret_forget",
-	"secret_list":    "tool.label.secret_list",
-	"job_run":        "tool.label.job_run",
-	"job_wait":       "tool.label.job_wait",
-	"job_list":       "tool.label.job_list",
-	"job_logs":       "tool.label.job_logs",
-	"job_kill":       "tool.label.job_kill",
-	"window_list":    "tool.label.window_list",
-	"screen_capture": "tool.label.screen_capture",
-	"computer_read":  "tool.label.computer_read",
-	"computer_act":   "tool.label.computer_act",
-	"watch_start":    "tool.label.watch_start",
-	"watch_list":     "tool.label.watch_list",
-	"watch_stop":     "tool.label.watch_stop",
-	"ask_user":       "tool.label.ask_user",
-	"web_search":     "tool.label.web_search",
-	"web_fetch":      "tool.label.web_fetch",
-	"skill":          "tool.label.skill",
-	"host_help":      "tool.label.host_help",
-	"delegate":       "tool.label.delegate",
-	"delegate_wait":  "tool.label.delegate_wait",
-	"delegate_kill":  "tool.label.delegate_kill",
+	"memory_list":   "tool.label.memory_list",
+	"memory_read":   "tool.label.memory_read",
+	"memory_search": "tool.label.memory_search",
+	"memory_write":  "tool.label.memory_write",
+	"file_read":     "tool.label.file_read",
+	"file_list":     "tool.label.file_list",
+	"file_search":   "tool.label.file_search",
+	"file_grep":     "tool.label.file_grep",
+	"file_edit":     "tool.label.file_edit",
+	"file_write":    "tool.label.file_write",
+	"file_delete":   "tool.label.file_delete",
+	"think":         "tool.label.think",
+	"sleep":         "tool.label.sleep",
+	"secret_put":    "tool.label.secret_put",
+	"secret_forget": "tool.label.secret_forget",
+	"secret_list":   "tool.label.secret_list",
+	"job_run":       "tool.label.job_run",
+	"job_wait":      "tool.label.job_wait",
+	"job_list":      "tool.label.job_list",
+	"job_logs":      "tool.label.job_logs",
+	"job_kill":      "tool.label.job_kill",
+	"computer_read": "tool.label.computer_read",
+	"computer_act":  "tool.label.computer_act",
+	"watch_start":   "tool.label.watch_start",
+	"watch_list":    "tool.label.watch_list",
+	"watch_stop":    "tool.label.watch_stop",
+	"ask_user":      "tool.label.ask_user",
+	"web_search":    "tool.label.web_search",
+	"web_fetch":     "tool.label.web_fetch",
+	"skill":         "tool.label.skill",
+	"host_help":     "tool.label.host_help",
+	"delegate":      "tool.label.delegate",
+	"delegate_wait": "tool.label.delegate_wait",
+	"delegate_kill": "tool.label.delegate_kill",
 }
 
 // DisplayName 内置工具词表查询（未收录 = 原名字面）。
@@ -347,8 +330,6 @@ var (
 	_ port.Tool        = (*jobList)(nil)
 	_ port.Tool        = (*jobLogs)(nil)
 	_ port.Tool        = (*jobKill)(nil)
-	_ port.Tool        = (*windowList)(nil)
-	_ port.Tool        = (*screenCapture)(nil)
 	_ port.Tool        = (*askUser)(nil)
 	_ port.Interactive = (*askUser)(nil)
 	_ port.Tool        = (*webSearchTool)(nil)

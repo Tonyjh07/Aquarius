@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
+<!-- docs-sync: 2026-12-19 @ 186061a -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -210,7 +210,7 @@
 | [D175](#d175) | 多协议适配器：`openai-responses` / `anthropic`，思考块签名以协议前缀随节点写入磁盘（§5.1/§8） | 生效 |
 | D176 | 设置窗拆出「模型服务」页：provider 折叠卡片、密钥池与模型能力表；「模型」页只管路由（§15.7） | 生效 |
 | D177 | 模型条目声明 `context_window`；装配预算 = min(模型窗口, 全局预算)，不参与整链取与（§8） | 生效 |
-| D178 | 屏幕捕获：`port.Capture` + `screencap` 适配器；`window_list`（Safe）/`screen_capture`（Confirm）两件工具，抓图走附件库与 `tool.Result.Images`（§4.3/§5.12/§10） | 生效 |
+| D178 | 屏幕捕获：`port.Capture` + `screencap` 适配器；`window_list`（Safe）/`screen_capture`（Confirm）两件工具，抓图走附件库与 `tool.Result.Images`（§4.3/§5.12/§10） | 被 D409 取代 |
 | [D179](#d179) | 语音：ASR/TTS 走厂商 chat-completions 音频形状；配置 `audio.asr`/`audio.tts` 引用 provider；转写回填不直发；播报整段合成后播放（§5.6/§7.2/§8） | 生效 |
 | D180 | 模型启用位：`models[].enabled`（键缺失 = 启用；未启用保留声明但不参与选型）；每家至少一个启用（§8/§15.7） | 生效 |
 | D181 | 「模型服务」页：模型列表 + 切页自动登记服务端清单（新增行默认未启用）+ 分页；探测以编辑区现值为准（未写入磁盘也能探）（§8/§15.7） | 生效 |
@@ -428,6 +428,8 @@
 | [D405](#d405) | 多界面端平权（SRV3b）：会话焦点归每台界面端，协议按会话订阅与路由；设备身份与会话 `participants[]` 只作归属展示并随磁盘可选键保存（旧文件缺键按空列表读取，不升 wire 版本）；确认广播先答者胜，会话管理独立请求-响应；非回环监听缺令牌需显式 `-allow-no-token`，配令牌时仍强制鉴权；桌面界面端走独立 `remoteui` 适配器与 `aquarius-ui` / `-mode=ui` 启动路径 | 生效（1.7 开发中） |
 | [D406](#d406) | internal 顶层按依赖归位：顶层只有层（domain/port/app/plugin/adapter/boot）、跨层共用件 common（i18n/modeltext/legal/releaseasset，只依赖标准库与 common 自身，谁都能 import）与守卫 arch；uiapi/wire 归 port、replay 归 app、inhistory/computerqueue 归 adapter、logging 归 boot（只由装配根直接使用）；守卫加顶层白名单，boot 成为其他内部层不可 import 的层，port 允许自引用 | 生效（1.7 开发中） |
 | [D407](#d407) | pluginapi 契约版本独立于宿主：契约 tag 只按契约自身变化打（只增 → minor、仅实现变更 → patch、无变化不打），宿主版本与契约大版本互不触发；`cmd/release` 发版前对比最新 `pluginapi/v1.x.y` tag 与工作区导出面，删改已有导出面拒发版并要求开 `pluginapi/v2/` 独立目录模块（tag 前缀 `pluginapi/v2/v2.x.y`）；清理随宿主同号打出的空 tag（保留 v1.0.0、v1.1.0） | 生效（1.7 开发中） |
+| [D408](#d408) | CU 的 Windows COM 绑定：`go-ole v1.3.0` 只做 COM 底层原语（初始化、对象创建、GUID/BSTR/VARIANT/SAFEARRAY），UIA 接口在 `computerwin` 内自写 vtable 薄封装，不直接依赖第三方 Go UIA 库；`go-ole` 不越出 `computerwin` 的 COM 文件；超时走 `IUIAutomation2`（`CUIAutomation8` 或 QueryInterface），外层保留看门狗 | 生效（1.7 开发中） |
+| [D409](#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认抓前台窗口 + 整桌面须显式 `window="screen"`；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
 
 ## 记录
 
@@ -6316,3 +6318,63 @@
   内核侧见 [design/plugin-design.md](design/plugin-design.md) §1；作者面见
   [plugin-guide.md](plugin-guide.md) §2.1、§8；摘要见 [contracts.md](contracts.md) §6.2、
   [stability.md](stability.md)。
+
+<a id="d408"></a>
+
+### D408 · CU 的 Windows COM 绑定：go-ole 做底层，UIA 薄封装自写
+
+- **背景**：内置 Computer Use 的 Windows 实现要走 UI Automation。UIA 是 COM 接口，Go 标准库
+  没有 COM 运行时绑定；`go-ole` 只提供 COM 胶水，不封装任何 `IUIAutomation*` 接口。现有 Go UIA
+  绑定体量都小：`uandersonricardo/uiautomation` 约 12 star、无正式 tag、未封装连接/事务超时；
+  `auuunya/go-element` 约 39 star、只有几个常用 pattern，2026 年还在修 `LockOSThread` 与 COM
+  `Release` 崩溃；`kerojiang/w32uiautomation` 2023 年后未维护。原型的 C# 实现依赖
+  `System.Windows.Automation` 托管层，Go 侧没有等价物，UIA 接口必须自己承担。
+- **决策**：
+  1. **底层用 `go-ole v1.3.0`**：承担 `CoInitializeEx`、`CoCreateInstance`、`IUnknown`、GUID、
+     BSTR、VARIANT、SAFEARRAY 等 COM 原语。它是纯 Go、MIT，只依赖 `x/sys`，而本仓已直接依赖
+     `x/sys v0.49.0`，不新增传递模块。
+  2. **UIA 接口自写 vtable 薄封装**：只封装 S1 用到的接口，槽位按 Windows SDK 头文件校对；
+     UIA 对象、缓存、pattern 与超时语义由 `computerwin` 自己控制，后续按 pattern 增量扩展。
+  3. **边界隔离**：`go-ole` 只允许出现在 `computerwin` 的 COM 文件；上层只看到 `port` 与
+     `computerwin` 自己的类型。以后换回手写 COM 或更换底层库，只替换这层文件。
+  4. **超时用 `IUIAutomation2`**：`ConnectionTimeout` 与 `TransactionTimeout` 属于
+     `IUIAutomation2`（Windows 8+），通过 `CUIAutomation8` 或 QueryInterface 获取；外层仍保留
+     看门狗，把卡住的调用映射为 `ErrComputerUnresponsive`，不假设取消能中断阻塞的 COM 调用。
+- **否决**：
+  1. **纯手写全部 COM/UIA**：省一个依赖，但 COM 运行时与 BSTR/VARIANT/SAFEARRAY 的 ABI 与
+     内存细节要自己重写；未来加 pattern 的成本不受 `go-ole` 影响，反而缺少成熟底层兜底。
+  2. **直接依赖第三方 Go UIA 库**：社区体量小、缺超时封装、pattern 覆盖不一；追平原型的
+     pattern 范围时要 fork 或补丁，且其类型容易渗进上层，迁移面更大。
+- **落点**：`internal/adapter/computerwin`（COM 原语与 UIA 封装）；`docs/plan.md`（CU S1
+  实现策略）；`go.mod` / `go.sum` 与 `THIRD-PARTY-NOTICES.md`。
+
+<a id="d409"></a>
+
+### D409 · CU S1 收编桌面读取：`computer_read` 整工具 Safe，取代 D178 的截屏逐次确认
+
+- **背景**：D178 把桌面捕获拆成 `window_list`（`Safe`）与 `screen_capture`（`Confirm`），理由是
+  截屏隐私敏感、`strict` 下默认逐次确认。CU S1 加入元素树快照与桌面动作后，模型需要频繁
+  `apps` / `windows` / `tree` / `screenshot` 交替读取才能决定下一步；每张截图弹一次确认会把一次
+  普通读任务切成十几次询问。同时两套桌面工具名并存，模型面还要处理窗口句柄与 `ComputerWindowID`
+  两种 id。
+- **决策**：
+  1. **收编为两件工具**：`computer_read`（`Safe`，含整桌面截图）与 `computer_act`（`Confirm`）。
+     `view=windows` 已含原 `window_list` 全部信息，窗口 id 直接跨 `view` 传递，不再有句柄概念。
+  2. **隐私边界改由显式开关与显式目标承担**：`computer.enabled` 默认关且须显式打开；截图省略
+     `window` 时只抓前台窗口，抓整个虚拟桌面必须显式传 `window="screen"`；本进程窗口不出现在
+     `windows` 清单里；截屏只在工具调用发生时才做，不后台自动抓取。
+  3. **模型面不写权限档与确认承诺**：工具描述不出现 `Safe`/`Confirm`/确认之类的措辞（同 D401）。
+  4. **原 `port.Capture` 退场**：`screencap` 保留为 Windows 私有截屏原语目录并由 `computerwin`
+     复用，`Rect` 与 `Image` 迁入 `port/computer.go`；非 Windows 由 `computerstub` 报
+     `unavailable`，不注册桌面工具。
+- **否决**：
+  1. **继续让 `screen_capture` 逐次确认**：读任务被确认框切成碎片，模型倾向少看图；隐私敏感面已由
+     `computer.enabled` 与显式 `window="screen"` 约束。
+  2. **整个 `computer_read` 也改成 `Confirm`**：读窗口清单与元素树没有副作用，确认只会训练用户
+     盲点通过。
+  3. **保留 `port.Capture` 双端口并存**：同一份 `screencap` 实现被两个端口投影，工具收编后旧端口
+     没有独立消费者。
+- **落点**：`internal/adapter/toolbuiltin/computer.go`、`toolbuiltin.go`、注册与能力裁剪；
+  `internal/port/computer.go`、`internal/adapter/computerwin`、`computerqueue`、`computerstub`、
+  `internal/adapter/screencap`；`docs/contracts.md` §4.3、§5.12、§5.24；`docs/usage.md`；
+  `docs/configuration.md`；`docs/model-surface` 与 `cmd/modelsurface`。

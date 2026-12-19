@@ -347,7 +347,7 @@ func TestTranscriptImageRows(t *testing.T) {
 		{kind: blockUser, imgs: []imgRef{{blob: &conversation.BlobRef{Hash: "h1", Name: "a.png"}, name: "a.png"}}},
 		{kind: blockAssistant, id: "a1", imgs: []imgRef{{blob: &conversation.BlobRef{Hash: "h2", Name: "b.png"}, name: "b.png"}}},
 		{kind: blockTool, chip: &toolChip{
-			name: "screen_capture", done: true, ok: true, result: "ok",
+			name: "computer_read", done: true, ok: true, result: "ok",
 			images: []tool.ImageRef{{Hash: "h3", MIME: "image/png", Name: "c.png"}},
 		}},
 	}
@@ -396,7 +396,7 @@ func TestTranscriptImageRows(t *testing.T) {
 // TestChipHeaderShowsImageCount 折叠态也要看出这次调用带了图（否则图等于被藏起来）。
 func TestChipHeaderShowsImageCount(t *testing.T) {
 	t.Parallel()
-	c := &toolChip{name: "screen_capture", done: true, ok: true,
+	c := &toolChip{name: "computer_read", done: true, ok: true,
 		images: []tool.ImageRef{{Hash: "h1"}, {Hash: "h2"}}}
 	if got := chipHeaderText(c, false); !strings.Contains(got, "🖼2") {
 		t.Fatalf("chip 头部 = %q, want 含图片数记号", got)
@@ -410,7 +410,7 @@ func TestChipHeaderShowsImageCount(t *testing.T) {
 func TestAttachToolResultKeepsImages(t *testing.T) {
 	t.Parallel()
 	m, _ := newTestModel(t)
-	m.handleEvent(port.ToolCallEvent{Call: tool.Call{ID: "c1", Name: "screen_capture"}})
+	m.handleEvent(port.ToolCallEvent{Call: tool.Call{ID: "c1", Name: "computer_read"}})
 	m.handleEvent(port.ToolResultEvent{Result: tool.Result{
 		CallID: "c1", OK: true, Output: "captured",
 		Images: []tool.ImageRef{{Hash: "h1", MIME: "image/png", Name: "shot.png"}},
@@ -460,7 +460,7 @@ func TestImageClickOpensPreview(t *testing.T) {
 
 	// chip 折叠时格子没铺开：即便点击件残留点击也不该响应。
 	u.m.blocks = append(u.m.blocks, block{kind: blockTool, chip: &toolChip{
-		name: "screen_capture", done: true, ok: true,
+		name: "computer_read", done: true, ok: true,
 		images: []tool.ImageRef{{Hash: "h3", MIME: "image/png", Name: "c.png"}},
 	}})
 	u.imageView.Store(nil)

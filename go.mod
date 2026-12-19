@@ -13,6 +13,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/coder/acp-go-sdk v0.13.5
 	github.com/dlclark/regexp2 v1.12.0
+	github.com/go-ole/go-ole v1.3.0
 	github.com/gomutex/godocx v0.1.5
 	github.com/google/uuid v1.6.0
 	github.com/ledongthuc/pdf v0.0.0-20260907135840-6c8c28e0e8a0

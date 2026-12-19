@@ -141,7 +141,7 @@ func TestPortInterfacesStaySmall(t *testing.T) {
 		"ConversationStore": "会话持久化：存/取/列/删四面，cmd 与 app 各取所需",
 		"AttachmentStore":   "附件存储：取引用/读流/写/删，摄取与 blob 两方消费",
 		"JobReader":         "任务日志读取：状态、日志、剩余量、等待，job_* 工具整面消费",
-		"Computer":          "桌面操作：能力协商、列应用、列窗口、读树、动作、截图六件事共用一份快照状态（元素 id 只在一份快照里有效），切开会让「哪份快照」在两处各存一份；读与写已按工具分成两个消费方，端口本身不再细分",
+		"Computer":          "桌面操作：能力协商、列应用、列窗口、读树、动作、截图与整桌面截图七件事共用一份快照状态（元素 id 只在一份快照里有效），切开会让「哪份快照」在两处各存一份；读与写已按工具分成两个消费方，端口本身不再细分",
 	}
 
 	entries, err := filepath.Glob(filepath.Join(dir, "*.go"))
@@ -222,6 +222,7 @@ func TestAdapterPeersAreSharedInfra(t *testing.T) {
 		"imagefit":   "图片收边共用件（长边/像素/字节上限 + 按源格式重缩 + 内容哈希缓存），llm 三条 wire 发请求前与 mcpgate 落库共用",
 		"httplink":   "服务器与界面端之间的协议连接层（HTTP/SSE 客户端 + 多端服务端 + 线上 DTO），remoteui 桌面适配器复用同一份客户端",
 		"inhistory":  "GUI/TUI 共用的磁盘输入历史（前端自己的记事本，不进内核事实）",
+		"screencap":  "Windows 私有截屏原语（窗口清单、窗口/整屏抓图），computerwin 复用同一份 GDI/DWM 抓法",
 	}
 
 	var bad []string

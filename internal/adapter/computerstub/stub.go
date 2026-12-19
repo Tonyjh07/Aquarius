@@ -46,4 +46,8 @@ func (s stub) Screenshot(ctx context.Context, win port.ComputerWindowID) (port.I
 	return port.Image{}, port.ErrComputerUnsupported
 }
 
+func (s stub) Screen(ctx context.Context) (port.Image, error) {
+	return port.Image{}, port.ErrComputerUnsupported
+}
+
 var _ port.Computer = stub{}

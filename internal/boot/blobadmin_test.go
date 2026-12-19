@@ -151,7 +151,7 @@ func TestBlobUsageCountsToolImages(t *testing.T) {
 	if err := c.AppendCommitted(conversation.Message{
 		ID: "a1", Parent: "conv-a", Role: conversation.RoleAssistant,
 		Content: []conversation.Part{{Kind: conversation.PartTool, Tool: &conversation.ToolPart{
-			CallID: "c1", Name: "screen_capture",
+			CallID: "c1", Name: "computer_read",
 			Result: &tool.Result{CallID: "c1", OK: true, Output: "shot",
 				Images: []tool.ImageRef{{Hash: shot.Hash, MIME: shot.MIME, Name: shot.Name, Size: shot.Size}}},
 		}}},

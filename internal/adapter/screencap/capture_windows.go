@@ -211,25 +211,48 @@ type bitmapInfoHeader struct {
 	biClrImportant  uint32
 }
 
-// New 返回 Windows 屏幕捕获端口。
-func New() port.Capture { return capture{} }
-
-type capture struct{}
-
 // Windows 顶层可见窗口，z 序自顶向下（EnumWindows 的枚举序）。
 // 过滤：不可见、被 DWM 隐藏（cloaked）、无标题、零面积、本进程自己的窗口（D178 规则四）。
-func (capture) Windows(ctx context.Context) ([]port.WindowInfo, error) {
+func Windows(ctx context.Context) ([]WindowInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ensureDPIAware()
+	enumMu.Lock()
+	defer enumMu.Unlock()
 	selfPID, _, _ := procGetCurrentProcessID.Call()
-	self := uint32(selfPID)
 	fg, _, _ := procGetForegroundWindow.Call()
+	st := &enumState{ctx: ctx, self: uint32(selfPID), fg: fg}
+	enumActive = st
+	r, _, err := procEnumWindows.Call(enumWindowsCallback, 0)
+	enumActive = nil
+	if r == 0 {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, fmt.Errorf("enumerate windows: %w", err)
+	}
+	return st.out, nil
+}
 
-	var out []port.WindowInfo
-	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-		if ctx.Err() != nil {
+// enumState 一次 EnumWindows 枚举的收集状态：回调必须是全局唯一的一个（syscall.NewCallback
+// 的槽位永不回收），当前调用状态放在这里，由 enumMu 串行保护。
+type enumState struct {
+	ctx  context.Context
+	self uint32
+	fg   uintptr
+	out  []WindowInfo
+}
+
+var (
+	enumMu              sync.Mutex
+	enumActive          *enumState
+	enumWindowsCallback = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		st := enumActive
+		if st == nil {
+			return 0
+		}
+		if st.ctx.Err() != nil {
 			return 0 // 停止枚举
 		}
 		if !visible(hwnd) || cloaked(hwnd) {
@@ -241,33 +264,28 @@ func (capture) Windows(ctx context.Context) ([]port.WindowInfo, error) {
 		}
 		var pid uint32
 		procGetWindowThreadProcess.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		if pid == self {
+		if pid == st.self {
 			return 1
 		}
 		r := windowRect(hwnd)
 		if r.right <= r.left || r.bottom <= r.top {
 			return 1
 		}
-		out = append(out, port.WindowInfo{
+		st.out = append(st.out, WindowInfo{
 			Handle:     hwnd,
+			PID:        int(pid),
 			Title:      title,
 			App:        processName(pid),
 			Rect:       port.Rect{Left: int(r.left), Top: int(r.top), Right: int(r.right), Bottom: int(r.bottom)},
-			Foreground: hwnd == fg,
+			Foreground: hwnd == st.fg,
+			Minimized:  iconic(hwnd),
 		})
 		return 1
 	})
-	if r, _, err := procEnumWindows.Call(cb, 0); r == 0 {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
-		}
-		return nil, fmt.Errorf("enumerate windows: %w", err)
-	}
-	return out, nil
-}
+)
 
 // Screen 整个虚拟桌面（多显示器合成），物理像素。
-func (capture) Screen(ctx context.Context) (port.Image, error) {
+func Screen(ctx context.Context) (port.Image, error) {
 	if err := ctx.Err(); err != nil {
 		return port.Image{}, err
 	}
@@ -298,16 +316,16 @@ func (capture) Screen(ctx context.Context) (port.Image, error) {
 // Window 抓指定窗口：最小化窗口经桌面合成器的预览取整窗；其余走 PrintWindow 抓客户区
 // （被遮挡/非顶层也抓得到），失败时回退到屏幕上的客户区 BitBlt；都拿不到就明确报因（D178 规则二）。
 // 活动弹窗（菜单/下拉/owned 对话框）是独立顶层窗口，按屏幕偏移合成进主图。
-func (capture) Window(ctx context.Context, h uintptr) (port.Image, error) {
+func Window(ctx context.Context, h uintptr) (port.Image, error) {
 	if err := ctx.Err(); err != nil {
 		return port.Image{}, err
 	}
 	ensureDPIAware()
 	if h == 0 {
-		return port.Image{}, fmt.Errorf("window capture: missing window handle; get one from window_list")
+		return port.Image{}, fmt.Errorf("window capture: missing window handle; get one from computer_read view=windows")
 	}
 	if ok, _, _ := procIsWindow.Call(h); ok == 0 {
-		return port.Image{}, fmt.Errorf("window capture: %#x is not a window; get a current handle from window_list", h)
+		return port.Image{}, fmt.Errorf("window capture: %#x is not a window; get a current handle from computer_read view=windows", h)
 	}
 	// 最小化窗口必须在任何 PrintWindow 之前分流：该窗口的客户区已被系统压成占位矩形
 	// （159x27 一类），PrintWindow 会在那块占位画布上留下标题栏残留并返回成功，
@@ -343,7 +361,7 @@ func (capture) Window(ctx context.Context, h uintptr) (port.Image, error) {
 		return port.Image{}, fmt.Errorf("window capture: %w", err)
 	}
 	if blank(pix, w, ht) {
-		return port.Image{}, fmt.Errorf("window capture: the window did not render anything (it may be GPU-composited); try target \"screen\" instead")
+		return port.Image{}, fmt.Errorf("window capture: the window did not render anything (it may be GPU-composited); capture the whole desktop with window=\"screen\" instead")
 	}
 	return encode(pix, w, ht)
 }

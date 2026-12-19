@@ -171,7 +171,7 @@ func TestCollectToolsCoversRegistry(t *testing.T) {
 	}
 	for _, name := range []string{
 		"memory_list", "job_run", "watch_start", "ask_user", "web_search", "skill",
-		"window_list", "computer_read", "host_help", "delegate", "context_compact",
+		"computer_read", "computer_act", "host_help", "delegate", "context_compact",
 	} {
 		if !got[name] {
 			t.Errorf("披露清单缺工具 %s", name)

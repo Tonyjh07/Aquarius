@@ -71,8 +71,19 @@ type Computer interface {
 	// Act 对快照里的元素发一个动作（S0 只有 invoke 与 setValue）。
 	// arg 是该动作的参数（setValue 是字符串值），无参动作为 nil。
 	Act(ctx context.Context, snap ComputerSnapshotID, el ComputerElementID, action string, arg json.RawMessage) (ComputerActResult, error)
-	// Screenshot 抓一个窗口（含被遮挡与最小化：同 port.Capture 的取法）。
+	// Screenshot 抓一个窗口（含被遮挡与最小化：复用原 Capture 的取法）。
 	Screenshot(ctx context.Context, win ComputerWindowID) (Image, error)
+	// Screen 抓整个虚拟桌面（多显示器合成）。
+	Screen(ctx context.Context) (Image, error)
+}
+
+// Rect 屏幕矩形（物理 px，语义同 image.Rectangle：含 Left/Top、不含 Right/Bottom）。
+type Rect struct{ Left, Top, Right, Bottom int }
+
+// Image 已编码的图片字节（PNG）与像素尺寸。
+type Image struct {
+	Data          []byte
+	Width, Height int
 }
 
 // 动作名（S1 定 invoke 与 setValue；坐标类动作随 S3 追加）。
@@ -105,8 +116,13 @@ type ComputerCapabilities struct {
 	Reason string
 }
 
-// Usable 这台机器今天能不能操作桌面：有交互桌面且能读树。两项缺一，工具就不该出现。
-func (c ComputerCapabilities) Usable() bool {
+// Readable 这台机器今天能不能读桌面：有交互桌面，且能读树或能截图。
+func (c ComputerCapabilities) Readable() bool {
+	return c.Desktop == DesktopOK && (c.Accessibility || c.ScreenRecording)
+}
+
+// Actable 这台机器今天能不能发动作：有交互桌面且能读树发动作。
+func (c ComputerCapabilities) Actable() bool {
 	return c.Desktop == DesktopOK && c.Accessibility
 }
 

@@ -6,61 +6,109 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"strconv"
 	"strings"
+
+	xdraw "golang.org/x/image/draw"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // 桌面操作的两个工具（§5.24）：读（Safe）与写（Confirm）分成两个工具，不是一个。
-//
 // 分开的理由是 Spec.Risk 是静态的：读树、截图不该被确认打断，点按钮必须确认。按工具拆，
 // 第一版就不需要「按调用申报风险」这种新能力，授权粒度也就是工具本身。
 
-// computerReadSpec 读工具的描述文本（工具描述进模型上下文，一律英文）。
-const computerReadDescription = `Inspect the desktop of this computer and, when the target is a tree, read its elements.
+// maxCaptureEdge 截图长边上限：超过就按比例缩小再编码，
+// 避免一张 4K 截图把上下文吃掉小半（规则同 file_read 的图片上限）。
+const maxCaptureEdge = 1600
 
-Views:
-- "apps": running applications that have visible windows (id, pid, window count).
-- "windows": top-level windows, optionally limited to one app (id, title, screen rectangle in physical pixels, foreground/minimized flags).
-- "tree": the element tree of one window as indented text lines. Each line is "- [id] role "name" value=… actions=…". Use the ids only with the snapshot id printed on the first line, and only until you read the tree again.
-- "screenshot": capture the window and attach the image for you to look at.
+// windowTitleChars 窗口标题在清单里的字符上限：标题是用户数据，可能很长，
+// 清单只用于「认出是哪个窗口」，不需要全文。
+const windowTitleChars = 120
 
-Reading never changes anything. Element ids are opaque and expire: after any action that changes the window, read the tree again instead of reusing an id. Prefer the least disruptive action: invoke an element directly instead of clicking coordinates, and keep the window where it is.`
+func computerReadDescription(caps port.ComputerCapabilities) string {
+	lines := []string{
+		"Inspect the desktop of this computer without changing anything.",
+		"",
+		"Views:",
+		`- "apps": running applications with visible windows (id, pid, window count).`,
+		`- "windows": visible top-level windows (id, app, title, screen rectangle in physical pixels, foreground and minimized flags); pass "app" to limit the list to one application.`,
+	}
+	if caps.Accessibility {
+		lines = append(lines,
+			`- "tree": the element tree of one window as indented text lines like "- [e1] Button \"OK\" actions=invoke"; ids are opaque and valid only in the snapshot that printed them.`,
+		)
+	}
+	if caps.ScreenRecording {
+		lines = append(lines,
+			`- "screenshot": capture and attach an image for you to look at; it captures the foreground window by default, a window id from view=windows, or the whole desktop when window is "screen".`,
+		)
+	}
+	lines = append(lines, "")
+	if caps.Accessibility {
+		lines = append(lines,
+			`For "tree", omit "window" to read the foreground window; when a window changes or a call reports a stale snapshot, read the tree again instead of relying on old ids.`,
+		)
+	}
+	if caps.ScreenRecording {
+		lines = append(lines,
+			`For "screenshot", long edges are scaled down to 1600 pixels; prefer capturing a single window and keep it where it is.`,
+		)
+	}
+	return strings.Join(lines, "\n")
+}
 
-// computerActDescription 写工具的描述文本。
-const computerActDescription = `Act on an element of a snapshot taken by computer_read.
-
-Pass the snapshot id and element id exactly as printed by computer_read. Supported actions:
-- "invoke": press a button, menu item or link.
-- "setValue": replace the text of an input field (pass "value").
-
-An id is only valid for the snapshot that printed it. If the window changed, the call fails with a stale-snapshot error — read the tree again rather than guessing coordinates.`
+func computerReadSchema(caps port.ComputerCapabilities) json.RawMessage {
+	views := []string{"apps", "windows"}
+	if caps.Accessibility {
+		views = append(views, "tree")
+	}
+	if caps.ScreenRecording {
+		views = append(views, "screenshot")
+	}
+	enumParts := make([]string, len(views))
+	for i, v := range views {
+		enumParts[i] = strconv.Quote(v)
+	}
+	windowDesc := "window id from view=windows"
+	switch {
+	case caps.Accessibility && caps.ScreenRecording:
+		windowDesc += `; for view=tree or view=screenshot omit it for the foreground window, or pass "screen" for view=screenshot to capture the whole desktop`
+	case caps.Accessibility:
+		windowDesc += "; for view=tree omit it for the foreground window"
+	case caps.ScreenRecording:
+		windowDesc += `; for view=screenshot omit it for the foreground window, or pass "screen" to capture the whole desktop`
+	}
+	return jsonSchema(fmt.Sprintf(`{
+		"type": "object",
+		"properties": {
+			"view": {"type": "string", "enum": [%s],
+				"description": "what to read; defaults to \"apps\""},
+			"app": {"type": "string", "description": "app id from view=apps, to limit view=windows to one app"},
+			"window": {"type": "string", "description": %s},
+			"max_nodes": {"type": "integer", "description": "element limit for view=tree"},
+			"max_chars": {"type": "integer", "description": "text limit in characters for view=tree"}
+		}
+	}`, strings.Join(enumParts, ", "), strconv.Quote(windowDesc)))
+}
 
 // computerRead 读桌面（Safe）：列应用、列窗口、读树、截图。
 type computerRead struct {
 	computer port.Computer
 	blobs    port.AttachmentStore
 	vision   bool
+	caps     port.ComputerCapabilities
 }
 
 func (t *computerRead) Spec() tool.Spec {
 	return tool.Spec{
 		Name:        "computer_read",
-		Description: computerReadDescription,
-		Schema: jsonSchema(`{
-			"type": "object",
-			"properties": {
-				"view": {"type": "string", "enum": ["apps", "windows", "tree", "screenshot"],
-					"description": "what to read; defaults to \"apps\""},
-				"app": {"type": "string", "description": "app id from view=apps, to limit view=windows to one app"},
-				"window": {"type": "string", "description": "window id from view=windows; for view=tree it defaults to the foreground window"},
-				"max_nodes": {"type": "integer", "description": "element limit for view=tree"},
-				"max_chars": {"type": "integer", "description": "text limit in characters for view=tree"}
-			}
-		}`),
-		Risk: tool.Safe,
+		Description: computerReadDescription(t.caps),
+		Schema:      computerReadSchema(t.caps),
+		Risk:        tool.Safe,
 	}
 }
 
@@ -122,6 +170,9 @@ func (t *computerRead) Execute(ctx context.Context, call tool.Call) (tool.Result
 		}
 		return okResult(b.String()), nil
 	case "tree":
+		if !t.caps.Accessibility {
+			return tool.Result{}, errors.New("computer_read: reading the element tree is not available on this computer")
+		}
 		snap, err := t.computer.Snapshot(ctx, port.ComputerSnapshotRequest{
 			Window:   port.ComputerWindowID(strings.TrimSpace(a.Window)),
 			MaxNodes: a.MaxNodes,
@@ -139,23 +190,53 @@ func (t *computerRead) Execute(ctx context.Context, call tool.Call) (tool.Result
 		}
 		return okResult(head + "\n" + snap.Text), nil
 	case "screenshot":
+		if !t.caps.ScreenRecording {
+			return tool.Result{}, errors.New("computer_read: screen capture is not available on this computer")
+		}
 		return t.screenshot(ctx, strings.TrimSpace(a.Window))
 	}
 	return tool.Result{}, fmt.Errorf(`view must be one of "apps", "windows", "tree", "screenshot", got %q`, a.View)
 }
 
-// screenshot 抓一个窗口并按附件通道回给模型（与 screen_capture 同一条路）。
+// screenshot 抓前台窗口、整桌面或指定窗口，并按附件通道回给模型。
 func (t *computerRead) screenshot(ctx context.Context, window string) (tool.Result, error) {
-	if window == "" {
-		return tool.Result{}, errors.New("view=screenshot needs a window id from view=windows")
-	}
 	if !t.vision {
 		return tool.Result{}, errors.New("computer_read: the current model does not accept image input")
 	}
 	if t.blobs == nil {
 		return tool.Result{}, errors.New("computer_read: image input is not available in this build")
 	}
-	img, err := t.computer.Screenshot(ctx, port.ComputerWindowID(window))
+	var (
+		img  port.Image
+		what string
+		name string
+		err  error
+	)
+	switch {
+	case window == "":
+		wins, werr := t.computer.Windows(ctx, "")
+		if werr != nil {
+			return tool.Result{}, computerError("computer_read", werr)
+		}
+		var fg *port.ComputerWindow
+		for i := range wins {
+			if wins[i].Foreground {
+				fg = &wins[i]
+				break
+			}
+		}
+		if fg == nil {
+			return tool.Result{}, errors.New(`computer_read: no foreground window; pass a window id or "screen"`)
+		}
+		img, err = t.computer.Screenshot(ctx, fg.ID)
+		what, name = "the foreground window", "window.png"
+	case strings.EqualFold(window, "screen"):
+		img, err = t.computer.Screen(ctx)
+		what, name = "the whole desktop", "screen.png"
+	default:
+		img, err = t.computer.Screenshot(ctx, port.ComputerWindowID(window))
+		what, name = "window "+window, "window.png"
+	}
 	if err != nil {
 		return tool.Result{}, computerError("computer_read", err)
 	}
@@ -163,11 +244,11 @@ func (t *computerRead) screenshot(ctx context.Context, window string) (tool.Resu
 	if err != nil {
 		return tool.Result{}, err
 	}
-	ref, err := t.blobs.Put(ctx, bytes.NewReader(data), "image/png", "window.png")
+	ref, err := t.blobs.Put(ctx, bytes.NewReader(data), "image/png", name)
 	if err != nil {
-		return tool.Result{}, fmt.Errorf("store screenshot: %w", err)
+		return tool.Result{}, fmt.Errorf("computer_read: store screenshot: %w", err)
 	}
-	out := fmt.Sprintf("captured window %s (%dx%d", window, w, h)
+	out := fmt.Sprintf("captured %s (%dx%d", what, w, h)
 	if scaled {
 		out += fmt.Sprintf(", scaled down from %dx%d", img.Width, img.Height)
 	}
@@ -178,6 +259,87 @@ func (t *computerRead) screenshot(ctx context.Context, window string) (tool.Resu
 		Images: []tool.ImageRef{{Hash: ref.Hash, MIME: ref.MIME, Name: ref.Name, Size: ref.Size}},
 	}, nil
 }
+
+// fitPNG 解码抓屏结果，长边超过 maxCaptureEdge 时按比例缩小，再编码 PNG。
+// 返回值里的 w/h 是最终尺寸，scaled 表示是否缩过（回填里说明原始尺寸）。
+func fitPNG(img port.Image) (data []byte, w, h int, scaled bool, err error) {
+	src, err := png.Decode(bytes.NewReader(img.Data))
+	if err != nil {
+		return nil, 0, 0, false, fmt.Errorf("computer_read: decode capture: %w", err)
+	}
+	b := src.Bounds()
+	w, h = b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return nil, 0, 0, false, fmt.Errorf("computer_read: the capture is empty (%dx%d)", w, h)
+	}
+	if longest := max(w, h); longest > maxCaptureEdge {
+		scale := float64(maxCaptureEdge) / float64(longest)
+		nw := max(1, int(float64(w)*scale+0.5))
+		nh := max(1, int(float64(h)*scale+0.5))
+		dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
+		xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, b, xdraw.Src, nil)
+		src, w, h, scaled = dst, nw, nh, true
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		return nil, 0, 0, false, fmt.Errorf("computer_read: encode png: %w", err)
+	}
+	return buf.Bytes(), w, h, scaled, nil
+}
+
+func foregroundTag(fg bool) string {
+	if fg {
+		return " foreground"
+	}
+	return ""
+}
+
+// minimizedTag 清单里的最小化标记。
+func minimizedTag(min bool) string {
+	if min {
+		return " minimized"
+	}
+	return ""
+}
+
+// cleanWindowTitle 把标题里的换行/控制字符压成空格，并按字符数截断
+// （窗口标题是用户数据，可能带引号与换行，不能直接拼进清单）。
+func cleanWindowTitle(s string) string {
+	var b strings.Builder
+	n := 0
+	prevSpace := false
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			r = ' '
+		} else if r == '"' {
+			r = '\'' // 清单里用双引号包标题，标题自己的双引号换成单引号
+		}
+		if r == ' ' {
+			if prevSpace {
+				continue
+			}
+			prevSpace = true
+		} else {
+			prevSpace = false
+		}
+		if n >= windowTitleChars {
+			b.WriteString("...")
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return b.String()
+}
+
+// computerActDescription 写工具的描述文本。
+const computerActDescription = `Act on an element of a snapshot taken by computer_read.
+
+Pass the snapshot id and element id exactly as printed by computer_read. Supported actions:
+- "invoke": press a button, menu item or link.
+- "setValue": replace the text of an input field (pass "value").
+
+An id is only valid for the snapshot that printed it. If the window changed, the call fails with a stale-snapshot error — read the tree again rather than guessing coordinates.`
 
 // computerAct 对快照里的元素发动作（Confirm）。
 type computerAct struct{ computer port.Computer }
@@ -269,14 +431,6 @@ func (t *computerAct) Execute(ctx context.Context, call tool.Call) (tool.Result,
 		out += "; " + res.Note
 	}
 	return okResult(out), nil
-}
-
-// minimizedTag 清单里的最小化标记。
-func minimizedTag(min bool) string {
-	if min {
-		return " minimized"
-	}
-	return ""
 }
 
 // truncateForPrompt 确认摘要里的长文本：只留能认出「要写什么」的前若干字符。

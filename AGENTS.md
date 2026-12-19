@@ -234,11 +234,13 @@ internal/plugin/     Tier-2 MCP 宿主：config/session（声明与宿主契约�
                      生命周期，§6.4）。Tier-1 在 internal/plugin/tierone/（注册表与状态机）与
                      internal/adapter/plugingo/（宿主适配）
 internal/adapter/    每个适配器一个子目录：llm（含 llm/tokenizer 精确计数）、toolbuiltin（memory_*/
-                     file_*/think/sleep/term_exec/job_*）、toolrun、storejson、memoryfs、repl、blobfs、
+                     file_*/think/sleep/computer_*/job_*）、toolrun、storejson、memoryfs、repl、blobfs、
                      jobproc、ingestfile、ingestclip、notify、atomicfile、decorate（横切装饰器）、
                      mcpgate（MCP client → port 投影，D30）、acpgate（ACP 外部代理网关，D244）、
                      plugingo（Tier-1 Go 插件宿主）、uitui（bubbletea TUI，D33）、uigui（Gio 悬浮球
-                     GUI，D43/§15）、uicommon（多前端共用的输入切分/命令分派）、screencap、
+                     GUI，D43/§15）、uicommon（多前端共用的输入切分/命令分派）、computerwin（Windows
+                     桌面 UIA 读与动作，D408）、computerstub（非 Windows 桩）、screencap（Windows
+                     私有截屏原语，只供 computerwin 复用）、
                      asrchat/asrwhisper/asropenai/asrfunasr/asrdeepseek、mimotts/vitstts/gptsovitstts/
                      ttsdeepseek、starlarkrun（run_code 脚本解释器，D319）、zhconv（繁转简，内嵌 OpenCC
                      词典）、outputtts、micwin、ingestmic、audioplay、vadsilero（Silero VAD，D295）、

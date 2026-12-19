@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
+<!-- docs-sync: 2026-12-19 @ 186061a -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -268,8 +268,8 @@
 | `watch_start` | 声明观察器（D190）：`kind`=command/file/http；`match` 省略 = 按输出变化判定。**命中才注入**，未命中不打扰；`kind=command` 的命令行里可写 `@@secret:NAME@@`；会结束的任务不用 `watch_start`（用 `job_wait`） | Confirm |
 | `watch_list` / `watch_stop` | 观察器列表 / 停止 | Safe |
 | `context_compact` | 触发上下文压缩（等价 `/compact`，模型自我管理上下文） | Safe |
-| `window_list` | 列出可抓取的顶层窗口（标题、程序名、矩形、是否前台）；句柄作 `screen_capture` 入参 | Safe |
-| `screen_capture` | 截屏给模型看（D178）：整个虚拟桌面或 `window_list` 给的句柄（含被遮挡、最小化）。链上无 `vision` 时执行报因 | Confirm |
+| `computer_read` | 读本机桌面（CU S1，仅 Windows）：`view` = `apps`（运行中应用与窗口数）、`windows`（顶层窗口：id、应用、标题、屏幕矩形、前台与最小化）、`tree`（一个窗口的元素树缩进文本，含快照 id 与元素 id）、`screenshot`（抓前台窗口、指定窗口 id 或 `window="screen"` 整个虚拟桌面，PNG 进附件库并随结果内联）。不含权限档与确认措辞 | Safe |
+| `computer_act` | 对 `computer_read` 快照里的元素发 `invoke` 或 `setValue`（D409，仅 Windows）：元素 id 只对发它的快照有效，目标 window 变了报错要求重读；不移动指针、不抢焦点 | Confirm |
 | `ask_user` | 向用户提问（D184）：1–4 题、每题 0–9 选项；答案随工具结果回填。**不吃默认工具超时**；无人值守立即回填「用户不在」 | Inert |
 | `web_search` | 联网搜索（D197）：按配置顺序换家，回填里注明实际应答者与降级痕迹 | Safe |
 | `web_fetch` | 抓取网页转 Markdown（D197）：本地实现遵守 `robots.txt` 并拒绝内网目标 | Safe |
@@ -326,13 +326,19 @@
   端点安全别名，见 §6.3）。
 - 插件工具命名空间化（D358）：`plugin:<插件名>:<tool>`（宿主装配处拼接，作者声明裸名）；
   末段全集合唯一时模型侧用短名，撞名用全名清洗形，一工具一名，不再静默丢弃。
-- **屏幕捕获（D178）**：拆成 `window_list`（纯元数据，Safe）与 `screen_capture`（产图，Confirm）——
-  截屏是隐私敏感动作，逐次确认在 strict 下是默认；列清单没有副作用，不该被确认打断。
-  - 抓不到时**明确报因、不静默回黑图**；最小化窗口经桌面合成器的预览取整窗（源窗口不动、不还原、
-    不抢焦点）；本进程自己的窗口不出现在 `window_list` 里，但仍会出现在全屏截图里。
+- **桌面操作 `computer_read` / `computer_act`（D409）**：旧 `window_list` / `screen_capture` 收编进
+  `computer_read` 的 `view`，整个工具（含整桌面截图）为 `Safe`；`computer_act` 仍为 `Confirm`。
+  取代 D178 的「截屏逐次确认」——隐私边界改为 `computer.enabled` 显式开启、截图默认只抓前台窗口、
+  整桌面必须显式传 `window="screen"`。`view=screenshot` 的 `window` 省略抓前台窗口，`"screen"`
+  抓整个虚拟桌面（所有显示器），其他值必须是 `view=windows` 给的窗口 id；`"screen"` 是保留字，
+  先于 id 解析。抓不到时**明确报因、不静默回黑图**；最小化窗口经桌面合成器的预览取整窗（源窗口
+  不动、不还原、不抢焦点）；本进程自己的窗口不出现在 `windows` 清单里，但整桌面截图仍会包含它。
   - 图片降采样规则同 `file_read`（长边超 `maxCaptureEdge` 按比例缩小再编 PNG），避免截图撑爆上下文。
   - 需要 `Deps.Vision`：链上没有视觉能力时**照常注册**（工具清单稳定），执行时明确报因。
-  - 非 Windows 适配器返回「本平台不支持」的明确错误。实现细节在 `internal/adapter/screencap`。
+  - 模型面只留 `computer_read` 与 `computer_act`；`view=windows` 已含原 `window_list` 全部信息，
+    句柄不再跨工具传递。描述按能力裁剪：`Accessibility=false` 不列 `tree`，`ScreenRecording=false`
+    不提 `screenshot`；报因前缀统一为 `computer_read:` / `computer_act:`。
+  - 旧桌面截屏原语留在 `internal/adapter/screencap`，由 `computerwin` 复用（§5.12）。
 - **提问工具（D184）**：`ask_user` 走 `port.Asker`，与 `Confirmer` 并列——两者都是「内核反向问人」，
   但确认面答的是「准不准做」（布尔 + 原因），提问面答的是「选哪个」（多题 × 多选 × 自由文本），
   语义不重叠，故不合并成一个端口。问答落**工具分片**（调用与结果同片，D95），不新开节点。
@@ -344,7 +350,8 @@
   不受 `tools.disabled` 约束——关掉 ptc 的正确方式是不开 mode），其余工具声明不发但**执行面照常可达**：
   脚本绑定 `tools.<name>(args)` 直接回到同一个 tool runtime，权限矩阵、确认、`tool_output_chars` 裁剪、
   超时与 native 档同一条链。绑定结果形状固定 `{"ok": bool, "output"|"error": string}`；
-  产出图片的工具（如 `screen_capture`）在脚本内调用时，绑定值多带一个 `images` 引用列表，
+  产出图片的工具（如 `computer_read` 的 `screenshot`）在脚本内调用时，绑定值多带一个
+  `images` 引用列表，
   图片字节照常进附件库，脚本结束时统一挂到 `run_code` 自己的结果上、投影为脚本应答之后的
   图片消息（同 D169 口径）——脚本内只有引用可读，读不到像素。
   `tools.parallel([{tool, args}, ...])` 由 Go 宿主并发执行、按序返回。限额（步数、单脚本调用配额、
@@ -681,7 +688,7 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 | `ConversationStore` | storejson（一树一 JSON + N 代 `.bak`） | — | in-memory |
 | `MemoryStore` | memoryfs（markdown） | MCP resources / Tier-1 | in-memory |
 | `AttachmentStore` | blobfs（内容寻址） | — | in-memory |
-| `Capture` | screencap（Windows `PrintWindow`/`BitBlt`；非 Windows 报不支持） | — | 假抓屏（固定 PNG） |
+| `Computer` | computerwin（Windows UIA 读与动作 + `screencap` 截屏原语，D408/D409）/ computerstub（非 Windows 报 `unavailable`）；computerqueue 装饰器串行化 | — | 脚本假 Computer |
 | `WebSearch` / `WebFetch` | webdeepseek（Search + Fetch，D197）/ webbrave（Search）/ webfetchlocal（HTTP + readability + html-to-markdown）；webchain 串成有序降级链 | — | 脚本化提供商 |
 | `Transcriber` / `Synthesizer` | asrchat（chat-completions 音频形状，D179）/ asrwhisper（进程内 whisper.cpp，无 cgo）/ asropenai（`/audio/transcriptions`）/ asrfunasr（`/recognition`）/ mimotts（MiMo TTS 三种模型）/ vitstts（`/voice/vits`）/ gptsovitstts（`/tts`）/ micwin（`waveIn` 采集）/ audioplay（`PlaySound` 播放）；按 `audio.*.kind` 分派 | Tier-1 Go 插件 | 假转写 / 假合成 |
 | `Ingestor` / `OutputAdapter` | 文本/文件/剪贴板/麦克风；通知/TTS/逐条镜像到文件 | Tier-1 Go 插件 | 脚本 |
@@ -694,15 +701,17 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 | `Clock` / `IDGen` / `Secrets` | 系统时钟 / ULID / env | Tier-1（keychain） | 固定 / map |
 | `DraftStore` | draftfs（`<profile>/drafts/<会话 ID>.txt`，原子写、空即删、启动清理；D397） | — | 内存 map |
 
-### 5.12 `capture.go` —— 屏幕捕获端口（D178）
+### 5.12 `screencap` —— Windows 截屏原语（D178，S1 收编）
 
-**三项能力**：列顶层可见窗口（z 序自顶向下）、抓整个虚拟桌面、按句柄抓单个窗口（含被遮挡与
-最小化——后者经合成器预览取整窗，不还原窗口、不抢焦点）。图像是**已编码的 PNG 字节 + 像素
-尺寸**；句柄是不透明值，只回传给同一个端口。
+**三项原语**：列顶层可见窗口（z 序自顶向下、带 PID / 矩形 / 前台 / 最小化标记）、抓整个虚拟桌面、
+按句柄抓单个窗口（含被遮挡与最小化——后者经合成器预览取整窗，不还原窗口、不抢焦点）。图像是
+**已编码的 PNG 字节 + 像素尺寸**，类型为 `port.Image`；`port.Rect` 与 `port.Image` 定义在
+`port/computer.go`。
 
-- `Rect` 复用平台无关的屏幕矩形（`Left, Top, Right, Bottom`，物理 px，含 Min 不含 Max）。
-- 不做 DPI 缩放：调用方按物理像素拿图，需要缩小时自己缩（`Capture` 只负责「抓得到」）。
-- 非 Windows 实现三个方法都返回 `ErrCaptureUnsupported`，由工具层翻成给模型的可行动提示。
+- 不再是独立端口：`port.Capture` 已删除，`screencap` 只作为 Windows 私有原语目录由
+  `computerwin` 复用，并登记在 `internal/arch` 的共用层白名单里；其他平台不编译这些文件。
+- 不做 DPI 缩放：调用方按物理像素拿图，需要缩小时在工具层按 `maxCaptureEdge` 缩放。
+- 非 Windows 由 `computerwin` 的桩实现报 `unavailable`，`computer_read` 因此不注册。
 
 ### 5.13 `ask.go` —— 提问端口（D184）
 
@@ -1691,7 +1700,7 @@ type ReleaseSource interface {
 
 ### 5.24 `computer.go` —— 桌面操作端口（CU）
 
-一句话：**这台机器上的窗口、元素树与动作**。六条方法，一份实现，一台机器一个实例。
+一句话：**这台机器上的窗口、元素树与动作**。七条方法，一份实现，一台机器一个实例。
 
 ```go
 type Computer interface {
@@ -1701,14 +1710,17 @@ type Computer interface {
     Snapshot(ctx context.Context, req ComputerSnapshotRequest) (ComputerSnapshot, error)
     Act(ctx context.Context, snap ComputerSnapshotID, el ComputerElementID, action string, arg json.RawMessage) (ComputerActResult, error)
     Screenshot(ctx context.Context, win ComputerWindowID) (Image, error)
+    Screen(ctx context.Context) (Image, error)
 }
 ```
 
 - **差异做申报，不做抹平**：`Capabilities` 报平台、桌面状态（`ok` / `no-desktop` /
   `locked` / `unavailable`）、两项权限（辅助功能、屏幕录制）、可用路由与键盘作用域。
   工具层按这些字段裁剪描述与报因，实现内部不按平台判断「要不要告诉模型」。
-- **`Usable()` 是两个工具注册的唯一判据**：有交互桌面且能读树才算可用。不可用时
-  `computer_read` / `computer_act` 一个都不注册——不给必然失败的入口。
+- **注册判据是两个方法**：`computer.enabled` 打开且 `Readable()`（有交互桌面，且
+  `Accessibility` 或 `ScreenRecording` 任一为真）才注册 `computer_read`；`Actable()`（有交互桌面且
+  `Accessibility=true`）才注册 `computer_act`。两者不可用时不给必然失败的入口；`computer_read`
+  在未授辅助功能时仍可截图，`computer_act` 则缺席。
 - **元素 id 与快照绑定**：`Snapshot` 发放的 id 只在那份快照里有效，换窗口或重读即作废。
   旧 id 一律报 `ErrComputerStaleSnapshot`，**不回退成坐标点击**——id 复用是这类系统最常见的
   误操作来源。
@@ -1720,9 +1732,14 @@ type Computer interface {
   正在操作」这件事。
 - **端口不做权限与审计**：`Risk` 由工具声明（读 Safe、写 Confirm），确认与审计仍走
   `ToolRunner`；端口只回答「这台机器能不能做、做了什么」。
-- **谁实现**：Windows 在 `internal/adapter/computerwin`（S0 只接桌面可用性探测，读树随
-  S1），其他平台 `internal/adapter/computerstub` 报 `unavailable`。macOS 只做预留：端口
-  形状已定，补一个同签名构造即可。
+- **谁实现**：Windows 在 `internal/adapter/computerwin`（S1：UIA 读树与 `invoke`/`setValue`，
+  截屏复用 `screencap`），其他平台 `internal/adapter/computerstub` 报 `unavailable`。macOS 只做
+  预留：端口形状已定，补一个同签名构造即可。
+- **Windows 读树策略（S1）**：COM 原语由 `go-ole` 承担，`IUIAutomation*` 接口在 `computerwin`
+  自写 vtable（D408）；所有 COM 调用进一条 `LockOSThread` + MTA 的工作线程，外层看门狗超时返回
+  `ErrComputerUnresponsive`。快照用一份 `IUIAutomationCacheRequest`（`TreeScope=Element|Children`）
+  一次带回直接子节点，只缓存 `ControlType` 与 `Name`；动作可用性与值对需要判断的节点现读。
+  叶类型与容器类型跳过不必要的动作查询；连续两次 `Snapshot` 复用同一工作线程与 UIA 对象。
 - 开关 `computer.enabled` 键缺失 = 关；`nogui` 产物恒给 nil（服务器产物没有桌面可操作）。
 
 
@@ -2329,7 +2346,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
   见 [gui-design.md](design/gui-design.md)；`/mic`（repl/tui）无输入框可回填，走「录 → 转写 → 作为一条
   用户输入提交」，并在转写区标注来源。多段时回填的文本按段序用换行拼接，用户改完再发。
 - **采集串行**：同一时刻只允许一个录音，重复触发提示「正在录音」而不是开第二路。
-- **非 Windows**：采集器报不支持（`ErrCaptureUnsupported` 同族），命令与按钮照常存在但明确告知。
+- **非 Windows**：采集器报「本平台不支持」，命令与按钮照常存在但明确告知。
 
 **语音播报（D179）**：`output.tts` = 总开关（缺省关，键缺失也关）。开启后 `CommittedEvent` 的 assistant
 正文经 `Synthesizer` 合成 → 附件库 → 播放器异步播放；**只播正文**（思考与工具分片不进播报，同 notify 筛选规则）。

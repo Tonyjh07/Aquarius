@@ -4,7 +4,7 @@
 
 ## 一、范围与维护
 
-- **范围**：`go.mod` 中全部 `require`（直接 + 间接），与 `go list -deps ./cmd/aquarius` 的模块集合一致，共 69 个模块。
+- **范围**：`go.mod` 中全部 `require`（直接 + 间接），与 `go list -deps ./cmd/aquarius` 的模块集合一致，共 70 个模块。
   - `spike/` 下各目录是独立 `go.mod` 的试验工程，不属于交付物，不在本清单内。
   - `assets/` 下图标为本项目自制素材，不含第三方组件。
   - 随源码内嵌、但不是 Go 模块的数据（繁简转换词典）单列在 §二末尾。
@@ -42,6 +42,7 @@
 | `github.com/coder/acp-go-sdk` | `v0.13.5` | Apache-2.0（见 §3.5） | `Copyright 2025 Coder Technologies, Inc.` |
 | `github.com/dlclark/regexp2` | `v1.12.0` | MIT | `Copyright (c) Doug Clark` |
 | `github.com/erikgeiser/coninput` | `v0.0.0-20211004153227-1c3628e74d0f` | MIT | `Copyright (c) 2021 Erik G.` |
+| `github.com/go-ole/go-ole` | `v1.3.0` | MIT | `Copyright © 2013-2017 Yasuhiro Matsumoto, <mattn.jp@gmail.com>` |
 | `github.com/go-shiori/dom` | `v0.0.0-20230515143342-73569d674e1c` | MIT | `Copyright (c) 2019-present Radhi Fadlillah` |
 | `github.com/go-text/typesetting` | `v0.3.4` | Unlicense OR BSD-3-Clause | `Copyright 2021 The go-text authors` |
 | `github.com/gogs/chardet` | `v0.0.0-20211120154057-b7413eaefb8f` | MIT | `Copyright (c) 2012 chardet Authors` |
@@ -101,11 +102,11 @@
 
 ## 三、许可证全文
 
-### 3.1 MIT License（42 个组件）
+### 3.1 MIT License（43 个组件）
 
 适用组件：
 
-`codeberg.org/readeck/go-readability/v2`、`github.com/JohannesKaufmann/dom`、`github.com/JohannesKaufmann/html-to-markdown/v2`、`github.com/BurntSushi/toml`、`github.com/alecthomas/chroma/v2`、`github.com/aymanbagabas/go-osc52/v2`、`github.com/aymerick/douceur`、`github.com/charmbracelet/bubbletea`、`github.com/charmbracelet/colorprofile`、`github.com/charmbracelet/glamour`、`github.com/charmbracelet/lipgloss`、`github.com/charmbracelet/x/ansi`、`github.com/charmbracelet/x/cellbuf`、`github.com/charmbracelet/x/exp/slice`、`github.com/charmbracelet/x/term`、`github.com/dlclark/regexp2`、`github.com/erikgeiser/coninput`、`github.com/go-shiori/dom`、`github.com/gogs/chardet`、`github.com/gomutex/godocx`、`github.com/google/jsonschema-go`、`github.com/google/uuid`、`github.com/itlightning/dateparse`、`github.com/lucasb-eyer/go-colorful`、`github.com/mattn/go-isatty`、`github.com/mattn/go-localereader`（依其 README 声明）、`github.com/mattn/go-runewidth`、`github.com/mpyw/whisper.go`、`github.com/mpyw/whisper.go-wasm`（其内嵌运行时的许可另见 §3.8）、`github.com/muesli/ansi`、`github.com/muesli/cancelreader`、`github.com/muesli/reflow`、`github.com/muesli/termenv`、`github.com/rivo/uniseg`、`github.com/segmentio/asm`、`github.com/segmentio/encoding`、`github.com/temoto/robotstxt`、`github.com/tiendc/go-deepcopy`、`github.com/xo/terminfo`、`github.com/yuin/goldmark`、`github.com/yuin/goldmark-emoji`。
+`codeberg.org/readeck/go-readability/v2`、`github.com/JohannesKaufmann/dom`、`github.com/JohannesKaufmann/html-to-markdown/v2`、`github.com/BurntSushi/toml`、`github.com/alecthomas/chroma/v2`、`github.com/aymanbagabas/go-osc52/v2`、`github.com/aymerick/douceur`、`github.com/charmbracelet/bubbletea`、`github.com/charmbracelet/colorprofile`、`github.com/charmbracelet/glamour`、`github.com/charmbracelet/lipgloss`、`github.com/charmbracelet/x/ansi`、`github.com/charmbracelet/x/cellbuf`、`github.com/charmbracelet/x/exp/slice`、`github.com/charmbracelet/x/term`、`github.com/dlclark/regexp2`、`github.com/erikgeiser/coninput`、`github.com/go-ole/go-ole`、`github.com/go-shiori/dom`、`github.com/gogs/chardet`、`github.com/gomutex/godocx`、`github.com/google/jsonschema-go`、`github.com/google/uuid`、`github.com/itlightning/dateparse`、`github.com/lucasb-eyer/go-colorful`、`github.com/mattn/go-isatty`、`github.com/mattn/go-localereader`（依其 README 声明）、`github.com/mattn/go-runewidth`、`github.com/mpyw/whisper.go`、`github.com/mpyw/whisper.go-wasm`（其内嵌运行时的许可另见 §3.8）、`github.com/muesli/ansi`、`github.com/muesli/cancelreader`、`github.com/muesli/reflow`、`github.com/muesli/termenv`、`github.com/rivo/uniseg`、`github.com/segmentio/asm`、`github.com/segmentio/encoding`、`github.com/temoto/robotstxt`、`github.com/tiendc/go-deepcopy`、`github.com/xo/terminfo`、`github.com/yuin/goldmark`、`github.com/yuin/goldmark-emoji`。
 
 各组件的版权行见上表（逐字），与下列许可声明合并即构成其完整的 MIT 告知。许可声明正文取自 `github.com/charmbracelet/bubbletea@v1.3.10/LICENSE`（逐字，省去其版权行）；个别组件的行文排版略有差异，均属同一许可证，以上游原文为准：
 

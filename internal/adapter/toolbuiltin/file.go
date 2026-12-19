@@ -236,7 +236,7 @@ func (t *fileRead) readImage(ctx context.Context, f *os.File, path, mime string)
 		return tool.Result{}, fmt.Errorf("store image: %w", err)
 	}
 	// 尺寸一并报给模型：整页截图这类「又高又窄」的图，它看不出自己拿到的是整页的缩影，
-	// 会以为看到的就是全部；尺寸说出来，它才会想到分段截。与 screen_capture 的回填同款。
+	// 会以为看到的就是全部；尺寸说出来，它才会想到分段截。与 computer_read 截图的回填同款。
 	out := fmt.Sprintf("attached %s (%s, %s)", filepath.Base(path), mime, humanBytes(ref.Size))
 	if w, h, ok := imageSize(f); ok {
 		out = fmt.Sprintf("attached %s (%s, %dx%d, %s)", filepath.Base(path), mime, w, h, humanBytes(ref.Size))

@@ -90,7 +90,7 @@ func pick(t *testing.T, tools []port.Tool, name string) port.Tool {
 
 // TestNewRegistersAllTools 注册集合与 Risk 声明对齐 §4.3。
 func TestNewRegistersAllTools(t *testing.T) {
-	tools := New(Deps{Capture: &fakeCapture{}})
+	tools := New(Deps{Computer: usableFake()})
 	want := map[string]tool.Risk{
 		"memory_list": tool.Safe, "memory_read": tool.Safe, "memory_search": tool.Safe,
 		"memory_write": tool.Confirm,
@@ -104,7 +104,7 @@ func TestNewRegistersAllTools(t *testing.T) {
 		"secret_put": tool.Confirm, "secret_forget": tool.Confirm, "secret_list": tool.Safe,
 		"job_list": tool.Safe, "job_logs": tool.Safe, "job_kill": tool.Safe, "job_wait": tool.Safe,
 		"watch_start": tool.Confirm, "watch_list": tool.Safe, "watch_stop": tool.Safe,
-		"window_list": tool.Safe, "screen_capture": tool.Confirm,
+		"computer_read": tool.Safe, "computer_act": tool.Confirm,
 		"ask_user":   tool.Inert,
 		"web_search": tool.Safe, "web_fetch": tool.Safe,
 		"skill": tool.Safe,
@@ -133,15 +133,13 @@ func TestNewRegistersAllTools(t *testing.T) {
 }
 
 // TestNamesAndDisplayNames D143：Names() 的前段与 New() 的 Spec 名一一对应（词表对照
-// 的单一事实源不漂移），其后是恒在名单里的几组工具——环境工具、桌面操作、host_help 与
-// delegate*（各自缺依赖时不注册，但管理页要看见），且中文词表覆盖全部内置工具。
+// 的单一事实源不漂移），其后是恒在名单里的几组工具——桌面操作、host_help 与 delegate*
+// （各自缺依赖时不注册，但管理页要看见），且中文词表覆盖全部内置工具。
 func TestNamesAndDisplayNames(t *testing.T) {
 	names := Names()
-	// 给截屏端口：环境工具要有屏幕才注册（envTools），词表覆盖的是「有屏幕时」的全集。
-	// 桌面操作同理给一份可用实现，否则那两名只在清单里、不在工具表里。
-	tools := New(Deps{Capture: &fakeCapture{}, Computer: usableFake()})
-	// 尾部只剩「缺依赖时也不从清单里消失」的两组：host_help 与 delegate*。环境工具与
-	// 桌面操作在上面已经给了依赖，落在前段里。
+	// 桌面操作给一份可用实现，否则那两名只在清单里、不在工具表里。
+	tools := New(Deps{Computer: usableFake()})
+	// 尾部只剩「缺依赖时也不从清单里消失」的两组：host_help 与 delegate*。
 	tail := append(append([]string{}, hostNames...), delegateNames...)
 	if len(names) != len(tools)+len(tail) {
 		t.Fatalf("Names() = %d, New() = %d（+%d 个恒在名单里的）, want 对得上",
@@ -183,25 +181,18 @@ func TestDelegateNamesNotRegisteredWithoutAgents(t *testing.T) {
 	}
 }
 
-// TestEnvToolsNeedCapture 环境工具（窗口清单、截屏）没有截屏端口就不注册：无图形产物的
-// 构建给的是 nil，模型面不该出现两个必然报「本构建没有」的入口。
-func TestEnvToolsNeedCapture(t *testing.T) {
+// TestOldDesktopNamesGone 收编后模型面与管理清单不再出现 window_list / screen_capture。
+func TestOldDesktopNamesGone(t *testing.T) {
 	registered := map[string]bool{}
-	for _, tl := range New(Deps{}) {
+	for _, tl := range New(Deps{Computer: usableFake()}) {
 		registered[tl.Spec().Name] = true
 	}
-	for _, n := range envNames {
-		if registered[n] {
-			t.Fatalf("%s 不该在没有截屏端口时注册", n)
-		}
+	for _, n := range Names() {
+		registered[n] = true
 	}
-	withCapture := map[string]bool{}
-	for _, tl := range New(Deps{Capture: &fakeCapture{}}) {
-		withCapture[tl.Spec().Name] = true
-	}
-	for _, n := range envNames {
-		if !withCapture[n] {
-			t.Fatalf("%s 有截屏端口时应当注册", n)
+	for _, old := range []string{"window_list", "screen_capture"} {
+		if registered[old] {
+			t.Fatalf("%s 应已收编进 computer_*，不应再出现在工具清单", old)
 		}
 	}
 }
