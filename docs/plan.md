@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-19 @ 064bad2 -->
+<!-- docs-sync: 2026-12-19 @ 2bc819b -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -178,7 +178,7 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
 `CGEventSetWindowLocation`），用 `dlopen` 动态取，取不到就降级成「AX action 或系统输入」，并在能力
 里如实报 false。
 
-**实现策略**：Windows 纯 Go（COM vtable 手写或引 `go-ole`，S0 定）。macOS 没有纯 Go 路径，
+**实现策略**：Windows 纯 Go，手写最小 COM vtable（不引 `go-ole`、不改 `go.mod`）。macOS 没有纯 Go 路径，
 `//go:build darwin && cgo` 链 `ApplicationServices` / `CoreGraphics` / `AppKit`；代价是 macOS 上
 `CGO_ENABLED=0` 静态构建不再可能——9.10 的 server 产物在 macOS 上带 cgo 编，仍是单文件、只依赖系统
 框架。私有符号只作增强，不作前提。别的平台与 `-tags nogui` 给桩，两个工具不注册。
@@ -198,110 +198,147 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
 | S3 | 2.0 | 坐标输入：点击、键入、按键、滚动、拖拽；截图像素与千分比映射；路由梯度（AX → 窗口消息 → 系统输入） | 后台往记事本（Windows）打字不抢焦点；映射后的落点与看到的像素一致 |
 | S4 | 2.0 | 治理：输入间隙闸、held inputs 跨调用释放、窗口活动提醒、`computer-use` 技能文本 | 用户正在打字时不插进去；按住 Ctrl 有提醒、取消后无残留按键；被拒后模型不原地重试 |
 
-**S1 细目**（2026-12-18 补，做完即删）：
+**S1 细目**（2026-12-19 重排，做完即删）
 
-**一、收编旧桌面工具**（`window_list`、`screen_capture` → `computer_read`）
+前置实测已完成（见下文两条实测）；模型面文案整理的前三项（不披露权限档、无人值守尾部说明、
+默认人格两段式）已在 `85ddb7da` 交付。以下是剩余工作。
+
+**一、Windows UIA 读与动作**
+
+1. **COM 绑定**：按现有纯 Go 风格手写最小 vtable，不引 `go-ole`、不改 `go.mod`。只封装 S1 用到的
+   接口与类型：`IUIAutomation`、`IUIAutomationElement`、`IUIAutomationTreeWalker`、
+   `IUIAutomationCacheRequest`、`IUIAutomationElementArray`、`IUIAutomationInvokePattern`、
+   `IUIAutomationValuePattern`，以及 GUID、BSTR、VARIANT、SAFEARRAY 的最小读写。ControlType 名称、
+   Pattern/Property id 与 HRESULT 映射集中在 `computerwin` 内部。
+2. **工作线程与超时**：`computerwin.New()` 持有按需启动的 UIA 工作线程。线程执行 `LockOSThread` 与
+   `CoInitializeEx(MTA)`，只创建一次 `IUIAutomation`，并设置 `ConnectionTimeout=500ms`、
+   `TransactionTimeout=2000ms`。所有 COM 操作进入同一条请求队列，调用方带 ctx 截止时间；看门狗
+   到点返回 `ErrComputerUnresponsive`，不阻塞串行槽。第二次 `Snapshot` 复用同一线程与 COM 对象，
+   不重新初始化。
+3. **能力与前置检查**：Windows 的 `Accessibility` 与 `ScreenRecording` 都报 true；`Routes` 只报
+   S1 实际可用的 `accessibility`，`KeyboardScope` 留空到 S3。六个操作入口先查 `DesktopState`，
+   按结果返回 `ErrComputerNoDesktop` / `ErrComputerLocked` / `ErrComputerUnavailable`。目标进程
+   PID 等于本进程时，`Snapshot` 与 `Act` 报 `ErrComputerSelf`，不进入 UIA。
+4. **应用与窗口**：`Apps` / `Windows` 复用 `screencap.Windows` 的 GDI / DWM 清单并补最小化标记；
+   `Apps` 按 PID 归并并带窗口数；`Windows(app)` 在 app id 为空时返回全部，否则按 app id 过滤。
+   实现发放不透明 id：app id 对应 PID，窗口 id 对应 HWND；每次使用校验窗口仍存在且 PID 未变，
+   失效时报 `ErrComputerWindowChanged`。`"screen"` 是截图保留目标，窗口 id 不得与它相同。
+5. **Snapshot**：
+   - 目标窗口取 `req.Window`；空串取前台窗口，找不到报 `no foreground window`。用
+     `ElementFromHandle` 绑窗口根节点，走控制视图（`ControlViewWalker`），用一份
+     `IUIAutomationCacheRequest` 缓存 Name、ControlType、Value、IsEnabled、BoundingRectangle
+     与 Invoke / Value pattern，减少跨进程往返。
+   - 节点上限取 `req.MaxNodes`，0 用默认 1500；字符上限取 `req.MaxChars`，0 用默认 24000。
+     到限时截断并置 `Truncated=true`，只丢整行，不切半行。无名称、无值、无动作的纯容器不输出行，
+     子节点继续遍历，缩进按最近的有效父节点计算。
+   - 文本每行 `- [eN] role "name" value="..." actions=invoke,setValue`，每层两个空格缩进；
+     名称与值压掉换行与控制字符、转义引号并限制长度。只给支持对应 pattern 的元素列 action。
+   - 快照 id 形如 `sN`，元素 id 形如 `eN`，只在最新一份快照有效；生成新快照时释放上一份的
+     COM 引用，旧 id 一律 `ErrComputerStaleSnapshot`。窗口消失、PID 变化或 UIA 元素失效报
+     `ErrComputerWindowChanged`。
+6. **Act**：只支持 `invoke` 与 `setValue`，参数校验仍在工具层。先验快照 id 与元素 id，再验窗口
+   仍存在且 PID 未变。`invoke` 调 `InvokePattern.Invoke()`，`setValue` 调
+   `ValuePattern.SetValue()`；全程不移动指针、不抢焦点。元素不支持所需 pattern 时返回具体错误
+   文本，不用 `ErrComputerUnsupported` 表示平台缺失。动作前后各取一次 `GetForegroundWindow`，
+   变化时 `ForegroundChanged=true`。访问拒绝映射 `ErrComputerPermission`，COM 超时映射
+   `ErrComputerUnresponsive`。
+7. **截图**：`Screenshot` 由窗口 id 找到 HWND 后调 `screencap.Window`，窗口失效报
+   `ErrComputerWindowChanged`；`Screen` 调 `screencap.Screen`。最小化窗口沿用现有 DWM 缩略图路径。
+   截图坐标与像素映射留到 S3。
+
+**二、收编旧桌面工具与端口清理**（与实现同批落）
 
 - 模型面只留 `computer_read`（`Safe`）与 `computer_act`（`Confirm`）；`view` 仍为 `apps`、`windows`、
   `tree`、`screenshot`。`view=windows` 已含旧 `window_list` 全部信息（id、app、标题、矩形、前台、
   最小化），句柄不再跨工具传递。
 - `view=screenshot` 的 `window`：省略抓**前台窗口**；`"screen"` 抓整个虚拟桌面（全显示器）；
-  其他值为 `view=windows` 给出的窗口 id。`"screen"` 是保留字，实现发放的 id 不得与它相同；
-  解析时先判保留字。前台窗口从 `Windows(ctx, "")` 里找 `Foreground` 那条，找不到报
+  其他值为 `view=windows` 给出的窗口 id。`"screen"` 是保留字，解析时先判保留字。前台窗口从
+  `Windows(ctx, "")` 里找 `Foreground` 那条，找不到报
   `no foreground window; pass a window id or "screen"`，不静默抓空。
 - 截图沿用 `maxCaptureEdge=1600` 缩放、PNG 进附件库随结果内联、长边缩小后回填原尺寸；结果文本一行：
-  `captured <what> (<w>x<h>, ...); the image itself is provided with this result.` 附件名区分
-  `screen.png` / `window.png`。
+  `captured <what> (<w>x<h>, ...); the image itself is provided with this result.` 整桌面的
+  `<what>` 写 `the whole desktop`，省略 `window` 写 `the foreground window`，指定 id 写
+  `window <id>`。附件名区分 `screen.png` / `window.png`。
 - 风险档：整个 `computer_read`（含整桌面截图）为 `Safe`，`computer_act` 仍 `Confirm`。这是对
-  D178「截屏逐次确认」的取代：记一条新决策，同步 contracts §5.24、§5.11 与 decisions。隐私边界改为
-  「`computer.enabled` 显式开启 + 默认只抓前台窗口 + 整桌面须显式 `window="screen"`」。
-- 描述重写（单行段落）：读操作不改任何东西、各 `view` 一句、`screenshot` 目标与缩放、元素 id 时效、
-  最小干扰原则；不写任何确认或权限档措辞。
+  D178「截屏逐次确认」的取代：实施时记一条新决策，同步 contracts §5.24、§5.11 与 decisions。
+  隐私边界改为「`computer.enabled` 显式开启 + 默认只抓前台窗口 + 整桌面须显式 `window="screen"`」。
+- 描述重写（一段一行）：读操作不改任何东西、各 `view` 一句、`screenshot` 目标与缩放、元素 id 时效、
+  最小干扰原则；不写任何确认或权限档措辞。`computer_read` 的描述与 schema 按能力裁剪：
+  `Accessibility=false` 不列 `tree`，`ScreenRecording=false` 不提 `screenshot`；报因前缀统一为
+  `computer_read:`。
+- 端口与装配：
+  1. `port.Computer` 补整桌面截图 `Screen(ctx) (Image, error)`；`computerqueue` 同步转发 `Screen`，
+     `computerstub` 返回 `ErrComputerUnsupported`。`computerwin` 复用
+     `internal/adapter/screencap` 的 GDI / DWM 抓法实现 `Screenshot` 与 `Screen`；`screencap`
+     保留为 Windows 私有截屏原语目录，窗口结构补 `Minimized` 字段并去掉 `port.Capture` 依赖，
+     在 `internal/arch/gates_test.go` 的 `sharedPeers` 登记为 `computerwin` 共用层。
+  2. 收编后让 `port.Capture` 退场：删 `boot.captureAdapter()`（`capture_gui.go` / `capture_nogui.go`）、
+     `toolbuiltin.Deps.Capture`、`cmd/modelsurface/stubs.go` 的 `docCapture`；`port/capture.go` 的
+     `Capture` / `WindowInfo` / `ErrCaptureUnsupported` 一并清掉，`Rect` 与 `Image` 迁入
+     `port/computer.go` 后删除该文件。
+  3. `ComputerCapabilities` 删 `Usable()`，改为 `Readable()`（`Desktop == ok` 且 `Accessibility` 或
+     `ScreenRecording`）与 `Actable()`（`Desktop == ok && Accessibility`）两个判据：
+     - `computer_read`：`computer.enabled` 且 `Readable()`；未授辅助功能仍能截图。
+     - `computer_act`：`computer.enabled` 且 `Actable()`。
+     - `!vision` 与 `blobs == nil` 不挡注册（清单稳定，执行期报因）。
+  4. `computer.go` 合并与删除：`screenshot()` 扩成三种目标（前台、`"screen"`、id），复用 `fitPNG` /
+     `blobs.Put` / `Images`；删 `screen.go` 的 `windowList`、`screenCapture`、`parseHandle`，共享辅助
+     （`fitPNG`、`cleanWindowTitle`、`maxCaptureEdge` 等）迁入 `computer.go`；`toolbuiltin.go` 删
+     `envTools`、`envNames`、`Deps.Capture`；`screen_test.go` 有效用例并入 `computer_test.go`。
+  5. 连带：`uigui/settings_page_tools.go:155` 从 `net` 分组删两个旧名（`computer_read` /
+     `computer_act` 按 `computerNames` 入清单）；`internal/common/i18n/{en,zh}_adapter_gate.go`
+     删 `tool.label.window_list`、`tool.label.screen_capture`；`starlarkrun.go:164` 示例、
+     `domain/toolsearch/toolsearch.go:33`、`toolbuiltin/file.go:240` 的注释与示例，以及
+     `app/prompt_test.go`、`uigui/imgthumb_test.go` 与 `boot/blobadmin_test.go` 的假工具名改为
+     `computer_read`；`docs/overview.md:147` 目录说明同步。
+  6. 用户文档：`docs/usage.md:189-190` 两行并入 `computer_read` 一行（`window="screen"`、默认前台、
+     仅 Windows、无视觉报因）；`docs/configuration.md` 的 computer 段写「总闸管读写和截图、默认仍关、
+     开启后才可用」，并写升级影响（旧 GUI 构建截图默认可用，收编后需开 `computer.enabled`）。
 
-**二、端口与实现**（与工具层同批落。现在 `computerwin` 是 S0 桩、`Accessibility=false`，实际注册的
-只有走 `port.Capture` 的旧工具；先合工具层会让截图当场失效）
+**三、模型面硬折行与披露同步**
 
-1. `port.Computer` 补整桌面截图 `Screen(ctx) (Image, error)`；`computerwin` 复用
-   `internal/adapter/screencap` 的 GDI / DWM 抓法实现 `Screenshot` 与 `Screen`；`computerstub`
-   返回 `ErrComputerUnsupported`。
-2. 收编后让 `port.Capture` 退场：删 `boot.captureAdapter()`（`capture_gui.go` / `capture_nogui.go`）、
-   `toolbuiltin.Deps.Capture`、`cmd/modelsurface/stubs.go` 的 `docCapture`；`port/capture.go` 的
-   `Capture` / `WindowInfo` / `ErrCaptureUnsupported` 一并清掉（`Rect` 保留，`ComputerWindow`
-   仍用）；`screencap` 降为 Windows 实现细节。
-3. 注册门按能力拆，不再共用一个 `Usable()`：
-   - `computer_read`：`computer.enabled` 且 `Desktop == ok` 且（`Accessibility` 或
-     `ScreenRecording`）——未授辅助功能仍能截图；S1 Windows 两项恒真，等价于旧 `Usable()`。
-   - `computer_act`：`computer.enabled` 且 `Desktop == ok && Accessibility`（不变）。
-   - `!vision` 与 `blobs == nil` 不挡注册（清单稳定，执行期报因）；描述按能力裁剪：`Accessibility=false`
-     不列 `tree`，`ScreenRecording=false` 不提 `screenshot`；报因前缀统一为 `computer_read:`。
-4. `computer.go` 合并与删除：`screenshot()` 扩成三种目标（前台、`"screen"`、id），复用 `fitPNG` /
-   `blobs.Put` / `Images`；删 `screen.go` 的 `windowList`、`screenCapture`、`parseHandle`，共享辅助
-   （`fitPNG`、`cleanWindowTitle`、`maxCaptureEdge` 等）迁入 `computer.go`；`toolbuiltin.go` 删
-   `envTools`、`envNames`、`Deps.Capture`；`screen_test.go` 有效用例并入 `computer_test.go`。
-5. 连带：`uigui/settings_page_tools.go:155` 从 `net` 分组删两个旧名（`computer_read` / `computer_act`
-   按 `computerNames` 入清单）；`internal/common/i18n/{en,zh}_adapter_gate.go` 删 `tool.label.window_list`、
-   `tool.label.screen_capture`；`starlarkrun.go:164` 示例、`domain/toolsearch/toolsearch.go:33`、
-   `toolbuiltin/file.go:240` 的注释与示例，以及 `app/prompt_test.go`、`uigui/imgthumb_test.go` 的假
-   工具名改为 `computer_read`；`docs/overview.md:147` 目录说明同步。
-6. 用户文档：`docs/usage.md:189-190` 两行并入 `computer_read` 一行（`window="screen"`、默认前台、
-   仅 Windows、无视觉报因）；`docs/configuration.md` 的 computer 段写「总闸管读写和截图、默认仍关、
-   开启后才可用」，并写升级影响（旧 GUI 构建截图默认可用，收编后需开 `computer.enabled`）。
+1. **硬折行校验**：模型面文本一段一行，源码内用引号相邻分支拼接，只在列表项、小节与结果字段处放
+   `\n`。`cmd/modelsurface -check` 增加句中硬折行检查：上一行不以句末标点、冒号、分号、右括号收尾，
+   下一行以小写字母开头时报错；`main_test.go` 补正反例；现有条目全部整改通过。
+2. **披露同步**：`annotations.zh.yaml` 删 `tool_spec.window_list.description`、
+   `tool_spec.screen_capture.description`，更新 `computer_read` / `computer_act` 与新增固定文案的译文
+   并 `-ack` 刷指纹；重跑 `cmd/modelsurface` 生成 `texts.md`（工具数 37 → 35），
+   `docs/model-surface.md` 的条数口径同步。
 
-**三、模型面整理**
+**四、测试与验收**
 
-1. **不披露权限档**。档位不拒绝任何工具，只决定要不要弹确认；模型只需要知道单次调用结果（放行 /
-   拒绝 / 无人值守拒绝）。清理：
-   - `modules.go` `envSandboxFmt`（及 `file.go`、`hosthelp.go` 同款）：去掉 `from the strict
-     permission level upward` 这类档位名，只留目录事实——「临时文件优先放这里；除非会话只读，
-     写入无需批准」。
-   - 工具描述里的「May require user confirmation depending on the permission level」「Never needs
-     confirmation」「Every call needs confirmation」「so it is refused in unattended mode」全删；
-     只留工具固有行为（只读、无副作用、会改什么），要不要批准交给运行时结果。
-   - `ModePreamble` / `modeStampInlineFmt`：保留不变量、去掉确认枚举（`The tier only changes how
-     far you go, never what you may do.`），inline 尾部重复短句删掉。
-   - `decorate/unattended.go`、`decorate/decide.go`、`toolrun.deniedResult`：自动拒绝不再拼
-     `user denied`；人工拒绝用 `user denied <tool>: …`，无人值守 / 风险检查 / 策略拒绝用
-     `refused <tool>: <reason>`，不与 reason 自相矛盾。
-2. **无人值守尾部说明**（会话态事实，不是权限档；与 `Work mode` 同一位置，在所有缓存前缀之后，
-   仅开启时注入）：说明本轮无人批准、需要批准的调用立即被拒而不是等待、`ask_user` 会返回用户不在、
-   不要重试被拒调用、完成后列出仍需用户批准的事项。必须可关（硬规则 12）：`context.disabled` 词表
-   加 `unattended`，关掉后既不注入，也不在 `/context` 留段；新增 `labelUnattended` 同 `labelMode`
-   记法。顺手把相关运行时文案（无人值守原因、拒绝原因、`ask_user` 不在场回执等）迁进
-   `internal/common/modeltext`，补旁表译文与指纹，纳入 `modelsurface` 门禁。
-3. **默认人格两段式**。第一段保身份、语言、简洁并给「用户在对话里设定角色」留出口；第二段以
-   「当用户给出任务时」条件限域，写工具、推进到完成、遇到失败先诊断再报、区分已核实与未核实、
-   属于用户的决定才问。不增设独立 `@agent` 模块（直接发设定的 RP 一样会拿到，等于没拆）；角色卡
-   的替换态与附加态沿用现有引用规则。
-4. **硬折行**。模型面文本一段一行，源码内用引号相邻分支拼接，只在列表项、小节与结果字段处放
-   `\n`；`cmd/modelsurface -check` 增加句中硬折行检查（上一行不以句末标点、冒号、分号、右括号收尾，
-   下一行以小写字母开头即报），`main_test.go` 补正反例；现有条目须全部通过。
-
-**四、模型面披露同步**：`annotations.zh.yaml` 删 `tool_spec.window_list.description`、
-`tool_spec.screen_capture.description`，更新 `computer_read` 等译文并 `-ack` 刷指纹；重跑
-`cmd/modelsurface` 生成 `texts.md`（工具数 37 → 35），`docs/model-surface.md` 的条数口径同步；
-新增的固定文案补译文条目。
-
-**五、测试**
-
+- Windows 集成测试（`DesktopState()!=ok` 的会话跳过）：helper 子进程建顶层窗口与控件，覆盖：
+  - 1300 节点窗口的读取与文本投影 ≤1.5s（测试调高 `MaxNodes` / `MaxChars` 容纳全部节点）；
+  - 连续两次 `Snapshot` 复用同一 UIA 线程与 COM 对象，内部计数或线程号断言不重建会话；
+  - 后台 `invoke` 触发按钮处理器，同时 `GetCursorPos` 与 `GetForegroundWindow` 不变；
+  - `setValue` 修改编辑框文本；旧快照或旧元素 id 返回 `ErrComputerStaleSnapshot`；
+  - 目标窗口属于本进程返回 `ErrComputerSelf`；窗口关闭或替换后返回 `ErrComputerWindowChanged`；
+  - 通过注入阻塞路径验证超时返回 `ErrComputerUnresponsive`。
+- 单元测试：Snapshot 文本投影（缩进、转义、跳过容器、节点与字符截断不切行）、id 生命周期、
+  COM 错误映射、worker 队列 ctx 取消、未支持 pattern 的报因。
 - `computer_read`：`view=windows` 字段齐全且带 id；`screenshot` 无 `window` 抓前台、`"screen"` 抓
-  整桌面、指定 id 抓窗口；`"screen"` 不与 id 混淆；缩放与回填；`!vision`、`blobs == nil`、没有
-  前台窗口的报因；`tree` 快照仍要求 id 来自 `view=windows`。
+  整桌面、指定 id 抓窗口；`"screen"` 不与 id 混淆；附件名与结果文本；缩放与回填；`!vision`、
+  `blobs == nil`、没有前台窗口的报因；`tree` 快照仍要求 id 来自 `view=windows`。
 - 注册：`computer.enabled` 关时不注册任何桌面工具；仅 `Accessibility=false && ScreenRecording=true`
   时只注册 `computer_read`（无 `computer_act`）；`nogui` 不注册。
 - 清理断言：`AllNames` 不含 `window_list` / `screen_capture` 且顺序稳定；`toolsearch`、管理页分组、
   i18n key 测试同步；`modelsurface` 测试更新工具集与硬折行校验。
-- 门禁：`gofmt -l`、`go vet ./...`、`go test ./cmd/... ./internal/...`、
-  `go run ./cmd/modelsurface -check`、`docsync -check`；动适配器契约测试跑 `computerwin` /
-  `screencap` 对应包。
+- 门禁：`gofmt -l`、`go vet ./...`、`go test ./...`、`go test -race ./...`（至少 `computerwin` /
+  `computerqueue` / `toolbuiltin`）、`go run ./cmd/modelsurface -check`、`docsync -check`、
+  `go run ./cmd/linuxgate`（端口接口变更后非 Windows 构建仍须通过）。
 
-**六、分笔顺序**（按 AI 实做口径约 M–L）
+**五、分笔顺序**（按 AI 实做口径约 M–L）
 
-1. `cmd/modelsurface` 硬折行检查与测试（S，可独立提交）。
-2. `port.Computer` 补 `Screen`、`computerwin` 复用 `screencap`、能力门拆分（随 S1）。
-3. 工具层收编与删除、UI / i18n / `starlarkrun` 连带（随 S1）。
-4. 去权限披露、无人值守尾部说明与开关、默认人格两段式（S，含运行时文案迁入 `modeltext`）。
-5. 文档与披露同步：contracts、decisions、usage、configuration、plan、overview，重生成 `texts.md`，
-   跑 `docsync` 与 `cmd/modelsurface -check`。
+1. `cmd/modelsurface` 硬折行检查与现有条目整改（S，独立提交）。
+2. 读工具收编与截屏落位：端口 `Screen`、`computerqueue` / `computerstub`、`screencap` 原语化与
+   `sharedPeers` 登记、`computerwin` 的 `Apps` / `Windows` / `Screenshot` / `Screen`、能力判据拆分、
+   `computer_read` 三目标截图与注册门、删除旧工具与 `port.Capture`、UI / i18n / 连带清理、
+   取代 D178 的决策与 contracts / usage / configuration / model surface 同步（M）。此笔 Windows
+   的 `Accessibility` 仍报 false，`computer_read` 先提供 `apps` / `windows` / `screenshot`，
+   `computer_act` 不注册。
+3. UIA 读与动作：COM vtable、工作线程、`Snapshot`、`Act`、`Accessibility=true`、集成与性能测试、
+   `computer_read` 描述补 `tree`、模型面与文档同步（L）。
+4. 收口：全量门禁、`plan.md` 删除 S1 细目、更新 `roadmap.md` 与 v1.7 发布说明（随发布）。
 
 **S2 为什么只做预留**：macOS 那条腿比 Windows 大——要自己写 cgo 绑定、属性批量取值与树遍历，
 还多一层权限形态问题。而这一切都要在真机上实测（见下面的实测第 2 条），手上没有机器就写不出
@@ -326,9 +363,9 @@ AX + CGEvent，其余给桩）。差异不做「抹平」，做申报：握手�
    哪种能稳定拿到并保住辅助功能与屏幕录制。这条决定 macOS 的交付形态（可能要多一个 `.app` 壳，
    与「单文件」有张力），必须在 S2 动工前落。**S2 已因没有机器转为预留，这条随之等有机器时再做。**
 
-**依赖**：UIA 是 COM，本仓现在没有任何 COM 绑定（`screencap` 走的是 Win32 + GDI）。要么引
-`go-ole`（纯 Go，无 cgo，但要发号因为动了 `go.mod`），要么按现有风格手写 vtable。这一步的工作量
-占 S1 的大头，**随 S1 进 1.7 时再定**。AX 侧没有这条选择：`ApplicationServices` 只有 C API。
+**依赖**：UIA 是 COM，本仓没有现成 COM 绑定（`screencap` 走的是 Win32 + GDI）。S1 按现有风格
+手写最小 vtable，不引 `go-ole`、不改 `go.mod`；这一步占 S1 的大头。AX 侧没有这条选择：
+`ApplicationServices` 只有 C API。
 
 **模型侧还有一条不属于权限档的东西**：干扰梯度。能后台 `invoke` 就别抢焦点，能还原窗口就别调
 系统输入，最后才动鼠标键盘，并且要求从最小干扰开始。梯度就是上面那条路由枚举的使用顺序；写进
