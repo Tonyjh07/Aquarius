@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-18 @ a19fe40 -->
+<!-- docs-sync: 2026-12-19 @ a020e18 -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -50,7 +50,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 |---|---|---|
 | [contracts.md](contracts.md) | **内核当前为真**的规格：领域模型、端口、插件宿主、应用层、权限与安全、取消与并发 | **内核事实的最终裁定**；与 decisions 同级 |
 | [decisions.md](decisions.md) | 每条决策一行结论；够格展开的写动机与用户拍掉的方案 | 与 contracts 同级；**编号的唯一索引**在这里。**编号是历史地址、不是质量认证**；发号规则（默认不发号、按变更路径分流）见该文件头第 0–3 条 |
-| [roadmap.md](roadmap.md) | 已经完成了什么、对应哪条决策 | 进度档案，只记过去；计划不在本文 |
+| [roadmap.md](roadmap.md) | 进度档案：版本索引（一版一行）、每版一节细目（完成了什么、对应哪条决策）、未发版小节、附录的早期开发期里程碑 | 进度档案，只记过去；计划不在本文 |
 | [plan.md](plan.md) | 还没做的事、顺序与节奏 | 未来工作的唯一处；**工作稿，随时重排，别的文档不按节号引用 plan.md**。阶段完成即从本文删除（[roadmap.md](roadmap.md) 留一行结论），本文只留没做的事。2.0 的批次、逐批验收与冻结范围在本文，2.0 的设计在 [aquarius-next-stage.md](aquarius-next-stage.md)。**批次与验收冲突时以本文为准** |
 | [overview.md](overview.md) | 定位、统一语言、限界上下文、依赖方向、目录与端口矩阵 | **定位与术语的唯一处**；一页速览 |
 | [model-surface.md](model-surface.md) | 进入模型上下文的内置英文文案：范围、旁表约定、生成与防漂移门禁 | 披露规则与维护流程的唯一处；逐条清单见 [model-surface/texts.md](model-surface/texts.md)（生成），译文与说明见 [model-surface/annotations.zh.yaml](model-surface/annotations.zh.yaml) |
@@ -96,7 +96,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | `§4`–`§7`、`§9`、`§10` | [contracts.md](contracts.md)（领域模型、端口、插件架构、应用层、权限与安全、取消与并发） |
 | `§8` | [storage.md](storage.md)（磁盘形状）与 [configuration.md](configuration.md)（配置语义） |
 | `§11` | [development.md](development.md)（测试策略与门禁） |
-| `§12` | [roadmap.md](roadmap.md)（里程碑与验收标准） |
+| `§12` | [roadmap.md](roadmap.md) 附录「早期开发期里程碑」（已停用） |
 | `§14` | [plan.md](plan.md)（等触发的 backlog，其中「暂缓清单」一节） |
 | `§15` | [gui-design.md](design/gui-design.md)（GUI 形态规格） |
 
@@ -125,7 +125,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 |---|---|---|
 | [archive/relation-map-physics-design.md](archive/relation-map-physics-design.md) | 关系图「全程物理动画」的力积分设计稿（边弹簧 + 阻尼 + 树锚的推导与实测） | 生产物理改采源算法（D128）；形态与现状见 [relation-map-design.md](design/relation-map-design.md) §5.4 |
 | [archive/decisions-full.md](archive/decisions-full.md) | 压缩前的决策记录全文：实现细节、当时的推演与自问自答式的否决项 | 正文压缩后 [decisions.md](decisions.md) 只留一行结论与够格展开的决策；编号与结论仍以 decisions.md 为准 |
-| [archive/plan-v0.5.0.md](archive/plan-v0.5.0.md) | v0.5.0 三条主线、STC 审阅、发版排期与测试并行的工作稿全文（含验收与风险） | 完成记录见 [roadmap.md](roadmap.md) 的 v0.5.0 行；[plan.md](plan.md) 清理后只留还没做的事 |
+| [archive/plan-v0.5.0.md](archive/plan-v0.5.0.md) | v0.5.0 三条主线、STC 审阅、发版排期与测试并行的工作稿全文（含验收与风险） | 完成记录见 [roadmap.md](roadmap.md) 的 v0.5.0 节；[plan.md](plan.md) 清理后只留还没做的事 |
 | [archive/review.md](archive/review.md) | v0.5.0 收尾批的文档 STC 逐篇审阅报告（改法、逐篇计数与保留清单） | 审阅已完成；当下的例外与术语以 [stc/terms.aquarius.yaml](stc/terms.aquarius.yaml) 为准 |
 | [archive/relation-map-d127-record.md](archive/relation-map-d127-record.md) | 关系图 D127 横树改造的完成记录（改动面与推进序） | 改造已完成；形态与现状见 [relation-map-design.md](design/relation-map-design.md)，演进见 §5.4 与 decisions |
 
