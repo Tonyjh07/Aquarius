@@ -705,7 +705,35 @@ try {
 
   const $ = (id) => document.getElementById(id);
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
-  const client = { id: '', name: 'web' };
+  const client = { id: '', connId: '', name: 'web', platform: 'web' };
+  (function initClient() {
+    try {
+      let id = localStorage.getItem('aq-client-id');
+      if (!id) {
+        id = (crypto && crypto.randomUUID) ? crypto.randomUUID() : ('web-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
+        localStorage.setItem('aq-client-id', id);
+      }
+      client.id = id;
+      let name = localStorage.getItem('aq-client-name');
+      if (!name) {
+        name = '网页端-' + String(id).replace(/-/g, '').slice(0, 4);
+        localStorage.setItem('aq-client-name', name);
+      }
+      client.name = name;
+    } catch (e) {
+      client.id = 'web-' + Date.now().toString(36);
+      client.name = '网页端';
+    }
+  })();
+  function clientMeta() {
+    return { client_id: client.id, name: client.name, platform: client.platform };
+  }
+  function sessionQuery() {
+    const q = new URLSearchParams();
+    if (state.current) q.set('session', state.current);
+    q.set('client_id', client.id);
+    return '?' + q.toString();
+  }
   const PALETTE_FALLBACK = ['#00AEEF', '#F09A3E', '#9B6BC4', '#37A05A'];
   const CHUNK = new Map();
 
@@ -721,6 +749,9 @@ try {
     unreadAfterConfirm: new Set(),
     version: 1,
     clients: 0,
+    clientList: [],
+    participants: [],
+    snapSeq: 0,
     status: null,
     pending: new Map(),
     confirmId: null,
@@ -788,19 +819,31 @@ try {
   }
   async function json(path) {
     const res = await request(path);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) {
+      let payload = null;
+      try { payload = await res.json(); } catch (e) {}
+      const err = new Error('HTTP ' + res.status);
+      err.status = res.status;
+      err.payload = payload;
+      throw err;
+    }
     return res.json();
   }
   async function post(path, body) {
+    const payload = Object.assign({ session: state.current || '' }, clientMeta(), body || {});
     const res = await request(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       let msg = 'HTTP ' + res.status;
-      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
-      throw new Error(msg);
+      let payload = null;
+      try { const j = await res.json(); payload = j; if (j && j.error) msg = j.error; } catch (e) {}
+      const err = new Error(msg);
+      err.status = res.status;
+      err.payload = payload;
+      throw err;
     }
     return res;
   }
@@ -917,7 +960,7 @@ try {
     const list = Array.isArray(sess && sess.sessions) ? sess.sessions : [];
     state.sessions = list;
     const prevCurrent = state.current;
-    if (sess && sess.current && sess.current !== state.current) {
+    if (sess && sess.current && !state.current) {
       state.current = sess.current;
     }
     if (state.current) { state.unread.delete(state.current); state.unreadAfterConfirm.delete(state.current); }
@@ -1059,34 +1102,54 @@ try {
     }
   }
 
-  async function switchSession(id) {
+  let sessionSwitchSeq = 0;
+  async function publishView(session) {
+    if (!client.connId) return;
+    try {
+      await post('/view', { connection_id: client.connId, session: session || '' });
+    } catch (e) { console.warn('view update failed', e); }
+  }
+  async function selectSession(id, opts = {}) {
+    if (!id) return;
+    if (id === state.current && !opts.force) return;
+    state.current = id;
+    lsSet('aq-current-session', id);
     state.unread.delete(id);
     state.unreadAfterConfirm.delete(id);
+    state.expandedGroups = new Set();
+    state.manualPos = new Map();
+    state.selectedNode = '';
+    state.treeSession = '';
     if (isMobile()) closeMobileDrawers();
+    const seq = ++sessionSwitchSeq;
+    const p = state.confirmId && state.pending.get(state.confirmId);
+    if (p && (p.session || state.current) !== state.current) hideConfirm();
     renderSessions();
     renderHeader();
-    try {
-      await post('/command', { text: '/switch ' + id, name: client.name });
-      toast('正在切换会话…');
-      scheduleRefresh();
-    } catch (e) {
-      toast('切换失败：' + e.message);
-    }
+    await publishView(id);
+    if (seq !== sessionSwitchSeq) return;
+    await refreshAll({ resetTranscript: true, fit: true });
+  }
+  async function switchSession(id) {
+    await selectSession(id);
   }
 
   async function newSession() {
     try {
-      await post('/command', { text: '/new', name: client.name });
-      if (isMobile()) closeMobileDrawers();
-      scheduleRefresh();
+      const res = await post('/sessions/new', { title: '' });
+      const j = await res.json();
+      if (!j || !j.session) throw new Error('服务器没有返回会话 ID');
+      await selectSession(j.session, { force: true });
+      toast('已新建会话');
     } catch (e) {
       toast('新建失败：' + e.message);
     }
   }
 
   async function commandQuiet(text) {
+    if (!state.current) { toast('请先选择或新建会话'); return false; }
     try {
-      await post('/command', { text, name: client.name });
+      await post('/command', { text });
       scheduleRefresh({ noTranscript: true });
       return true;
     } catch (e) {
@@ -1099,9 +1162,53 @@ try {
     setTimeout(() => { if (state.rightTab === 'settings' || state.singleReason) refreshAll({ noTranscript: true }); }, 420);
     return ok;
   }
-  function deleteSession(id) {
+  async function deleteSession(id) {
     if (!id) return;
-    commandQuiet('/rmconv ' + id);
+    try {
+      const res = await post('/sessions/delete', { session: id });
+      const j = await res.json();
+      toast(j && j.deleted ? '会话已删除' : '会话已不存在');
+      await handleSessionGone(id);
+    } catch (e) {
+      toast('删除失败：' + e.message);
+    }
+  }
+  async function handleSessionGone(id) {
+    if (!id) return;
+    state.sessions = state.sessions.filter(s => s.id !== id);
+    state.unread.delete(id);
+    state.unreadAfterConfirm.delete(id);
+    for (const [rid, p] of Array.from(state.pending.entries())) {
+      if ((p.session || '') === id) {
+        state.pending.delete(rid);
+        if (state.confirmId === rid) hideConfirm();
+      }
+    }
+    if (state.current !== id) {
+      renderSessions();
+      renderHeader();
+      renderOverview();
+      return;
+    }
+    const next = state.sessions.length ? state.sessions[0].id : '';
+    state.current = '';
+    lsSet('aq-current-session', '');
+    if (next) {
+      await selectSession(next, { force: true });
+    } else {
+      resetTranscript();
+      state.tree = null;
+      state.edit = { active: false, edits: 0 };
+      state.status = null;
+      state.settings = null;
+      state.snapSeq = 0;
+      state.clientList = [];
+      state.clients = 0;
+      state.participants = [];
+      renderSessions();
+      renderHeader();
+      renderOverview();
+    }
   }
   function openRenameModal(id) {
     const s = state.sessions.find(x => x.id === id);
@@ -1115,13 +1222,19 @@ try {
     state.renameId = '';
     $('renameModal').classList.remove('open');
   }
-  function submitRename() {
+  async function submitRename() {
     const id = state.renameId;
     const title = $('renameInput').value.trim();
     if (!id) return;
     if (!title) { toast('标题不能为空'); return; }
     closeRename();
-    commandQuiet('/title --id ' + id + ' ' + title);
+    try {
+      await post('/sessions/rename', { session: id, title });
+      toast('已重命名');
+      await refreshAll({ noTranscript: true });
+    } catch (e) {
+      toast('重命名失败：' + e.message);
+    }
   }
 
   // ===== 顶栏与概览 =====
@@ -1205,7 +1318,10 @@ try {
     $('ovMsgs').textContent = (s ? s.messages : 0) + ' 条消息';
     const nodes = state.tree ? state.tree.total : 0;
     $('ovNodes').textContent = nodes + ' 个树节点' + (state.tree && state.tree.revision ? ' · 修订 ' + state.tree.revision : '');
-    $('ovConn').textContent = (state.connected ? '已连接' : '断开') + ' · ' + state.clients + ' 个界面端';
+    const onlineNames = (state.clientList || []).map(c => c.name || (c.client_id ? String(c.client_id).slice(0, 6) : '')).filter(Boolean);
+    $('ovConn').textContent = (state.connected ? '已连接' : '断开') + ' · ' + state.clients + ' 个界面端' + (onlineNames.length ? '（' + onlineNames.join('、') + '）' : '');
+    const partNames = (state.participants || []).map(p => p.name || String(p.device_id || '').slice(0, 6)).filter(Boolean);
+    $('ovConn').title = partNames.length ? '本会话参与者：' + partNames.join('、') : '本会话暂无参与者记录';
     $('ovRev').textContent = '协议 v' + state.version + (state.current ? ' · 当前会话 ' + state.current : '');
     $('ovModel').textContent = st.model || '—';
     $('ovProfile').textContent = st.profile ? 'Profile · ' + st.profile : '—';
@@ -1347,6 +1463,23 @@ try {
   function renderSnapshotMessages(snap) {
     resetTranscript();
     for (const m of (snap.recent || [])) renderMessage(m);
+    const lv = snap.live;
+    if (lv && lv.text && !lv.summary) {
+      const mid = (lv.message_id || 'live') + (lv.reasoning ? ':r' : '');
+      if (lv.reasoning) {
+        const think = addThink('');
+        const body = think.querySelector('.think-body');
+        body.textContent = lv.text;
+        drafts.set(mid, { wrap: think, body });
+      } else {
+        const x = addMessage('assistant', '');
+        x.wrap.classList.add('streaming');
+        if (lv.message_id) x.wrap.dataset.mid = lv.message_id;
+        x.body.textContent = lv.text;
+        drafts.set(mid, x);
+      }
+      setBusy(true);
+    }
     renderHeader();
     renderOverview();
   }
@@ -1418,22 +1551,40 @@ try {
   async function answerConfirm(allow, id) {
     if (!id) id = state.confirmId || (currentPending() && currentPending().request_id);
     if (!id) return;
+    const p = state.pending.get(id);
+    const session = (p && p.session) || state.current || '';
     if (state.confirmId === id) hideConfirm();
     removeConfirm(id);
     scheduleRefresh({ noTranscript: true });
     try {
-      await post('/confirm', { request_id: id, allow, by: client.name });
+      await post('/confirm', { request_id: id, allow, by: client.name, session });
     } catch (e) {
-      addNotice('确认没有送达：' + e.message, true, 'error');
+      const w = e && e.payload;
+      if (e && e.status === 409) {
+        addNotice('确认已由 ' + ((w && w.by) || '其他设备') + ' 处理', true, 'tool');
+      } else {
+        addNotice('确认没有送达：' + e.message, true, 'error');
+      }
       scheduleRefresh({ noTranscript: true });
     }
   }
 
   function handleEnvelope(env) {
     const p = env.payload || {};
+    const globalTypes = { sessions: 1, 'confirm.request': 1, 'confirm.resolved': 1, 'session.deleted': 1 };
+    if (!globalTypes[env.type] && env.seq && state.snapSeq && env.seq <= state.snapSeq) return;
+    if (env.type === 'session.deleted') {
+      const sid = p.session || env.session || '';
+      handleSessionGone(sid);
+      return;
+    }
     if (env.type === 'sessions') {
       if (!state.multi) return;
       const res = applySessionsData(p);
+      if (state.current && !state.sessions.some(s => s.id === state.current)) {
+        handleSessionGone(state.current);
+        return;
+      }
       if (res.currentChanged) {
         closeAllMenus();
         if (state.confirmId) hideConfirm();
@@ -1446,19 +1597,19 @@ try {
     }
     if (env.type === 'confirm.request') { storeConfirm(p); return; }
     if (env.type === 'confirm.resolved') {
+      const other = p.by_id && p.by_id !== client.id;
+      const mine = !p.by_id || p.by_id === client.id;
       removeConfirm(p.request_id);
+      if (other) {
+        addNotice('确认已由 ' + (p.by || '其他设备') + (p.allow ? ' 允许' : ' 拒绝'), true, 'tool');
+      } else if (mine && p.note === 'turn stopped') {
+        addNotice('本轮已停止，确认自动取消', false, 'tool');
+      }
       scheduleRefresh({ noTranscript: true });
       return;
     }
     const es = env.session || '';
     if (env.type === 'clear') {
-      if (es && es !== state.current && state.multi) {
-        state.current = es;
-        state.unread.delete(es);
-        const cp = state.confirmId && state.pending.get(state.confirmId);
-        if (cp && (cp.session || '') !== state.current) hideConfirm();
-        renderHeader();
-      }
       resetTranscript();
       setBusy(false);
       scheduleRefresh({ fit: true });
@@ -1556,19 +1707,20 @@ try {
     const text = input.value.trim();
     if (!text) return;
     if (!state.connected) { toast('连接断开，暂时无法发送'); return; }
+    if (!state.current) { toast('请先新建会话'); return; }
     input.value = '';
     autosize();
-    if (state.current) state.unread.delete(state.current);
+    state.unread.delete(state.current);
     const isCommand = text.startsWith('/');
     addMessage('user', text);
     stickBottom(true);
     try {
       if (isCommand) {
-        await post('/command', { text, name: client.name });
+        await post('/command', { text });
         scheduleRefresh({ noTranscript: true });
       } else {
         setBusy(true);
-        await post('/input', { text, name: client.name });
+        await post('/input', { text });
       }
     } catch (e) {
       addNotice('这一条没有送达：' + e.message, true, 'error');
@@ -1576,8 +1728,9 @@ try {
     }
   }
   async function runCommand(text) {
+    if (!state.current) { toast('请先选择或新建会话'); return; }
     try {
-      await post('/command', { text, name: client.name });
+      await post('/command', { text });
       // 正常由内核回执触发的 notice 刷新；这里留一次兜底，避免命令没有回执时界面停住。
       setTimeout(() => refreshAll(), 700);
     } catch (e) {
@@ -2844,8 +2997,11 @@ try {
 
   // ===== 状态同步 =====
   function applySnapshot(snap, opts = {}) {
+    state.snapSeq = Math.max(state.snapSeq || 0, snap.seq || 0);
     state.version = snap.version || 1;
-    state.clients = snap.clients || 0;
+    state.clientList = Array.isArray(snap.clients) ? snap.clients : [];
+    state.clients = state.clientList.length;
+    state.participants = Array.isArray(snap.participants) ? snap.participants : [];
     state.status = snap.status || null;
     state.settings = snap.settings || null;
     const pendingIds = new Set();
@@ -2895,13 +3051,18 @@ try {
 
   async function tryWorkbench() {
     try {
-      const sess = await json('/sessions');
+      const saved = lsGet('aq-current-session') || state.current || '';
+      const sess = await json('/sessions' + (saved ? '?session=' + encodeURIComponent(saved) : ''));
       if (!sess || sess.available !== true) throw new Error('会话列表不可用');
       state.bannerDismissed = false;
       state.multi = true;
       state.singleReason = '';
+      const list = Array.isArray(sess.sessions) ? sess.sessions : [];
+      if (saved && list.some(s => s.id === saved)) state.current = saved;
+      else if (sess.current && list.some(s => s.id === sess.current)) state.current = sess.current;
+      else state.current = list.length ? list[0].id : '';
+      if (state.current) lsSet('aq-current-session', state.current);
       applySessionsData(sess);
-      if (sess.current) state.current = sess.current;
       document.body.classList.remove('single-view');
       $('fallbackBanner').classList.add('hidden');
       const q = new URLSearchParams(location.search);
@@ -2913,8 +3074,13 @@ try {
       ensureRightTabs();
       renderTabs();
       applyWidths();
+      renderSessions();
       renderHeader();
-      await refreshAll({ fit: true });
+      renderOverview();
+      if (client.connId) await publishView(state.current);
+      if (state.current) {
+        await refreshAll({ initial: true, fit: true, resetTranscript: true });
+      }
       if (state.rightTab === 'tree') renderTree({ preserveView: false, fit: true });
     } catch (e) {
       toast('工作台仍不可用：' + (e.message || e));
@@ -2923,12 +3089,29 @@ try {
   }
 
   async function refreshAll(opts = {}) {
+    if (state.multi && !state.current) {
+      try {
+        const sess = await json('/sessions');
+        applySessionsData(sess);
+        renderSessions();
+        renderHeader();
+        renderOverview();
+      } catch (e) {}
+      return;
+    }
     let snap, tree;
     const fetchStartedAt = Date.now();
+    const sq = sessionQuery();
     try {
-      [snap, tree] = await Promise.all([json('/snapshot'), json('/tree')]);
+      [snap, tree] = await Promise.all([json('/snapshot' + sq), json('/tree' + sq)]);
     } catch (e) {
       console.warn('refresh failed', e);
+      if (e && e.status === 404 && state.current) {
+        const gone = state.current;
+        try { const s = await json('/sessions'); applySessionsData(s); } catch (err) {}
+        await handleSessionGone(gone);
+        return;
+      }
       if (opts.initial) enterSingleMode('无法连接服务器');
       return;
     }
@@ -2939,16 +3122,18 @@ try {
     }
     if (state.multi) {
       try {
-        const sess = await json('/sessions');
+        const sess = await json('/sessions' + sessionQuery());
         if (!sess || sess.available !== true) throw new Error('sessions unavailable');
         applySessionsData(sess);
-        if (sess.current) state.current = sess.current;
+        if (state.current && !state.sessions.some(s => s.id === state.current)) {
+          await handleSessionGone(state.current);
+          return;
+        }
       } catch (e) {
         console.warn('sessions unavailable', e);
         if (!opts.noFallback) enterSingleMode('多会话列表不可用');
       }
-    }
-    if (!state.multi) {
+    } else {
       if (snap.session) state.current = snap.session;
     }
     applySnapshot(snap, { reset: !!(opts.initial || opts.resetTranscript), since: fetchStartedAt });
@@ -2958,9 +3143,7 @@ try {
       const cp = state.confirmId && state.pending.get(state.confirmId);
       if (cp && (cp.session || state.current) !== state.current) hideConfirm();
     }
-    if (opts.initial || opts.resetTranscript) {
-      renderSnapshotMessages(snap);
-    } else if (curChanged) {
+    if (opts.initial || opts.resetTranscript || curChanged) {
       renderSnapshotMessages(snap);
     }
     state.tree = tree;
@@ -2977,6 +3160,7 @@ try {
       cancelSimLoop(state.sim);
       $('treeSelected').textContent = '点节点查看摘要';
     }
+    renderSessions();
     renderOverview();
     renderTree({ preserveView: !sessionChanged && !opts.fit, fit: opts.fit || sessionChanged });
     syncEditUI();
@@ -2989,15 +3173,29 @@ try {
   }
 
   // ===== SSE =====
+  function eventsURL() {
+    const q = new URLSearchParams();
+    if (state.current) q.set('session', state.current);
+    q.set('client_id', client.id);
+    q.set('name', client.name);
+    q.set('platform', client.platform);
+    if (TOKEN) q.set('token', TOKEN);
+    return '/events?' + q.toString();
+  }
   function connectSSE() {
-    const es = new EventSource(withToken('/events'));
+    const es = new EventSource(eventsURL());
     es.addEventListener('hello', (ev) => {
-      try { const h = JSON.parse(ev.data); client.id = h.client_id || client.id; } catch (e) {}
+      let h = null;
+      try { h = JSON.parse(ev.data); } catch (e) {}
+      if (h && h.client_id) client.connId = h.client_id;
       setConnected(true);
-      if (state.hadHello || !state.current) {
+      const reconnect = state.hadHello;
+      state.hadHello = true;
+      if (h && client.connId && state.current && h.session !== state.current) {
+        publishView(state.current).then(() => { if (reconnect) refreshAll({ resetTranscript: true, fit: false }); });
+      } else if (reconnect && state.current) {
         refreshAll({ resetTranscript: true, fit: false });
       }
-      state.hadHello = true;
     });
     es.addEventListener('ev', (ev) => handleFrame(ev.data));
     es.addEventListener('chunk', (ev) => {
@@ -3331,7 +3529,7 @@ try {
     } else if (act === 'export') {
       if (state.current) { commandQuiet('/export --ids ' + state.current); toast('已请求导出当前会话'); }
     } else if (act === 'delete') {
-      if (state.current) commandQuiet('/rmconv ' + state.current);
+      if (state.current) deleteSession(state.current);
     } else if (act === 'single') {
       enterSingleMode('');
       const q = new URLSearchParams(location.search);
@@ -3474,7 +3672,7 @@ try {
   // 输入与按钮
   $('sendBtn').addEventListener('click', send);
   $('stopBtn').addEventListener('click', async () => {
-    try { await post('/cancel', {}); } catch (e) { toast('停止失败：' + e.message); }
+    try { await post('/cancel', { session: state.current || '' }); } catch (e) { toast('停止失败：' + e.message); }
   });
   $('newSessionBtn').addEventListener('click', newSession);
   $('sessionSearch').addEventListener('input', renderSessions);
@@ -3528,6 +3726,7 @@ try {
   // 初始
   async function boot() {
     setConnected(false);
+    state.current = lsGet('aq-current-session') || '';
     const params = new URLSearchParams(location.search);
     if (params.get('layout') === 'single') {
       enterSingleMode('');
@@ -3535,12 +3734,12 @@ try {
     if (layoutInitFailed) {
       enterSingleMode('工作台布局初始化失败');
     }
+    connectSSE();
     try {
-      await refreshAll({ initial: true, fit: true });
+      await tryWorkbench();
     } catch (e) {
       console.warn('boot failed', e);
     }
-    connectSSE();
   }
   boot();
 })();
