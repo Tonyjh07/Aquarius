@@ -226,7 +226,8 @@ func (f *welcomeForm) patch() WelcomePatch {
 		BaseURL:        strings.TrimSpace(f.baseURL.Text()),
 		APIKey:         strings.TrimSpace(f.apiKey.Text()),
 		Models:         strings.TrimSpace(f.models.Text()),
-		ConsentVersion: legal.Version,
+		ConsentTerms:   legal.TermsVersion,
+		ConsentPrivacy: legal.PrivacyVersion,
 	}
 }
 
@@ -361,7 +362,7 @@ func (f *welcomeForm) onSave() {
 	// 只为条款改版重过一次（D278 决策 4）：provider 早就配好了，只写同意版本，
 	// 不走 Apply——那会把整条 providers[0] 拿旧快照再覆盖一遍。
 	if f.env.consentOnly {
-		if err := f.env.mgr.SetConsent(legal.Version); err != nil {
+		if err := f.env.mgr.SetConsent(legal.TermsVersion, legal.PrivacyVersion); err != nil {
 			f.page = welcomeTerms
 			f.fail(err)
 			return
@@ -373,7 +374,7 @@ func (f *welcomeForm) onSave() {
 	// 这两笔记录不能跟着一起丢掉——否则下次启动又弹一次条款页。走 SetConsent +
 	// MarkWelcomed，providers 一个字都不动。
 	if f.accessSkipped {
-		if err := f.env.mgr.SetConsent(legal.Version); err != nil {
+		if err := f.env.mgr.SetConsent(legal.TermsVersion, legal.PrivacyVersion); err != nil {
 			f.page = welcomeTerms
 			f.fail(err)
 			return
@@ -434,7 +435,7 @@ func (f *welcomeForm) onSkip() {
 		if f.env.mgr != nil {
 			// 勾过的同意照样留痕：用户是读过了才勾的，退出向导不该让这份记录作废
 			// （否则下次启动只重过条款页，等于白读一遍）。失败静默——窗马上就关了。
-			_ = f.env.mgr.SetConsent(legal.Version)
+			_ = f.env.mgr.SetConsent(legal.TermsVersion, legal.PrivacyVersion)
 		}
 		f.finish(SetupDone)
 		return

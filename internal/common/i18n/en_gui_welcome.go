@@ -204,7 +204,7 @@ var enGuiWelcomeTexts = map[string]string{
 	"ui.welcome.btn.next":           "Next",
 	"ui.welcome.btn.save_continue":  "Save and continue",
 	"ui.welcome.btn.consent":        "Agree and continue",
-	"ui.welcome.consent.renew":      "The terms have been updated (now v{version}). Please read and accept them again; your other settings are untouched.",
+	"ui.welcome.consent.renew":      "The terms have changed (Terms of Service v{terms}, Privacy Policy v{privacy}). Please read and accept them again; your other settings are untouched.",
 
 	// 教程页（菜单说明行与真实菜单项集逐项对齐，测试锁定）
 	"ui.welcome.tut.head_basics":     "Basics",

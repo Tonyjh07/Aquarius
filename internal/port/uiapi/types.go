@@ -937,9 +937,9 @@ type WelcomeManager interface {
 	MarkWelcomed() error
 	// SetLang 写回 `ui.lang`（D278 第 1 页）；归一失败的取值由实现拒写。
 	SetLang(lang string) error
-	// SetConsent 仅写回 `ui.consent_version`（重过第 2 页时用：此时 provider 已经配好，
-	// 走 Apply 会把整条 provider 再覆盖一遍）。
-	SetConsent(version int) error
+	// SetConsent 仅写回 `ui.consent_terms` / `ui.consent_privacy`（重过第 2 页时用：此时
+	// provider 已经配好，走 Apply 会把整条 provider 再覆盖一遍）。
+	SetConsent(terms, privacy int) error
 	// Issues 末页检查：按**现在**的配置（含写入磁盘的密钥库 / 环境变量）列出「启动所需的
 	// 东西还缺哪些」，一句一条，空 = 齐全。每次调用现探、并按调用当次语言成句——第 1 页
 	// 切过语言之后再问，给的句子就是新语言（早先这些句子在开窗之前就拼好了，切语言也
@@ -953,8 +953,10 @@ type WelcomePatch struct {
 	BaseURL  string
 	APIKey   string // 只写不回显：空 = 保持原值（D35）
 	Models   string // 逗号分隔；首个 = 缺省请求模型
-	// ConsentVersion 本次同意到的条款版本（legal.Version）；Apply 一并写回。
-	ConsentVersion int
+	// ConsentTerms / ConsentPrivacy 本次同意到的两份文档版本（legal.TermsVersion /
+	// legal.PrivacyVersion）；Apply 一并写回。
+	ConsentTerms   int
+	ConsentPrivacy int
 }
 
 // WelcomeSnapshot 欢迎窗快照（开窗现取；**密钥永不进快照**，D35）。
@@ -965,7 +967,6 @@ type WelcomeSnapshot struct {
 	Welcomed bool   // ui.welcomed（键缺失 = 未看）
 	Hotkey   string // ui.hotkey（教程页展示；空 = Alt+A）
 	Lang     string // ui.lang（第 1 页语言三态初值；空 = auto）
-	Consent  int    // ui.consent_version（已同意的条款版本；0 = 从未同意）
 	// NeedKey 本次向导是为「密钥取不到」而来（装配前的 missingKeys 非空）。第 3 页据此
 	// 要求填一把钥匙；「还缺什么」不在这里——那是末页的检查（见 Issues）。
 	NeedKey bool

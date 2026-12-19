@@ -204,7 +204,7 @@ var zhGuiWelcomeTexts = map[string]string{
 	"ui.welcome.btn.next":           "下一步",
 	"ui.welcome.btn.save_continue":  "保存并继续",
 	"ui.welcome.btn.consent":        "同意并继续",
-	"ui.welcome.consent.renew":      "条款已更新（当前 v{version}）。请重新阅读并同意，其余设置不受影响。",
+	"ui.welcome.consent.renew":      "条款版本有更新（用户协议 v{terms}、隐私政策 v{privacy}）。请重新阅读并同意，其余设置不受影响。",
 
 	// 教程页（文案是契约：TestTutorialTipsMatchMenus 拿这两行菜单说明逐项比对真实菜单项集）
 	"ui.welcome.tut.head_basics":     "基本操作",

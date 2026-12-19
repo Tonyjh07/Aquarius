@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,9 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/common/legal"
 )
 
+// consentPair 一次 SetConsent 的实参（用户协议与隐私政策版本各自记录）。
+type consentPair struct{ terms, privacy int }
+
 // fakeWelcome WelcomeManager 测试替身（记录调用、可注入失败）。
 type fakeWelcome struct {
 	snap       WelcomeSnapshot
@@ -36,7 +40,7 @@ type fakeWelcome struct {
 	markErr    error
 	langs      []string // SetLang 调用序（只记值，不模拟写入磁盘）
 	langErr    error
-	consents   []int // SetConsent 调用序
+	consents   []consentPair // SetConsent 调用序
 	consErr    error
 	issues     []string // Issues 的返回值（末页检查）
 	issueCalls int      // Issues 被问了几次（末页只在进页时问一次）
@@ -66,8 +70,8 @@ func (f *fakeWelcome) SetLang(lang string) error {
 	return f.langErr
 }
 
-func (f *fakeWelcome) SetConsent(version int) error {
-	f.consents = append(f.consents, version)
+func (f *fakeWelcome) SetConsent(terms, privacy int) error {
+	f.consents = append(f.consents, consentPair{terms: terms, privacy: privacy})
 	return f.consErr
 }
 
@@ -179,6 +183,12 @@ func TestWelcomeConsentOnly(t *testing.T) {
 	if f.page != welcomeTerms {
 		t.Fatalf("只补同意时应直接落在条款页: %v", f.page)
 	}
+	f.loadTerms()
+	wantNote := i18n.Tf("ui.welcome.consent.renew",
+		"terms", strconv.Itoa(legal.TermsVersion), "privacy", strconv.Itoa(legal.PrivacyVersion))
+	if len(f.terms) == 0 || f.terms[0].text != wantNote {
+		t.Fatalf("续期提示应标明两份当前版本: %+v", f.terms)
+	}
 	if f.canAdvance() {
 		t.Fatal("未勾选时「同意并继续」不该可点")
 	}
@@ -188,8 +198,8 @@ func TestWelcomeConsentOnly(t *testing.T) {
 	}
 	f.consent.Value = true
 	f.onNext()
-	if len(mgr.consents) != 1 || mgr.consents[0] != legal.Version {
-		t.Fatalf("应写一次同意版本 %d: %v", legal.Version, mgr.consents)
+	if len(mgr.consents) != 1 || mgr.consents[0] != (consentPair{terms: legal.TermsVersion, privacy: legal.PrivacyVersion}) {
+		t.Fatalf("应写一次当前同意版本（%d/%d）: %v", legal.TermsVersion, legal.PrivacyVersion, mgr.consents)
 	}
 	if len(mgr.applied) != 0 {
 		t.Fatalf("只补同意时不该重写 provider: %+v", mgr.applied)
@@ -366,8 +376,9 @@ func TestWelcomeFormSave(t *testing.T) {
 		t.Fatalf("Apply 调用 %d 次, want 1", len(mgr.applied))
 	}
 	got := mgr.applied[0]
-	// ConsentVersion 由向导填（勾选 + 保存 = 同意当前这一版正文，D278 决策 4）。
-	want := WelcomePatch{Provider: "openai", BaseURL: "https://api.example/v1", APIKey: "secret:AQ_K", Models: "m1, m2", ConsentVersion: legal.Version}
+	// 两份文档版本由向导填（勾选 + 保存 = 同意当前两份正文，D278 决策 4）。
+	want := WelcomePatch{Provider: "openai", BaseURL: "https://api.example/v1", APIKey: "secret:AQ_K", Models: "m1, m2",
+		ConsentTerms: legal.TermsVersion, ConsentPrivacy: legal.PrivacyVersion}
 	if got != want {
 		t.Fatalf("patch = %+v, want %+v", got, want)
 	}
@@ -432,7 +443,7 @@ func TestWelcomeFormSkip(t *testing.T) {
 	f3 := newWelcomeForm(env3)
 	f3.consent.Value = true
 	f3.onSkip()
-	if len(mgr3.consents) != 1 || mgr3.consents[0] != legal.Version {
+	if len(mgr3.consents) != 1 || mgr3.consents[0] != (consentPair{terms: legal.TermsVersion, privacy: legal.PrivacyVersion}) {
 		t.Fatalf("勾过同意再退出应留下同意记录: %v", mgr3.consents)
 	}
 }
@@ -510,7 +521,7 @@ func TestWelcomeSkipAccessKeepsWizard(t *testing.T) {
 	if len(mgr.applied) != 0 {
 		t.Fatalf("跳过接入页后保存不该写 provider: %+v", mgr.applied)
 	}
-	if len(mgr.consents) != 1 || mgr.consents[0] != legal.Version {
+	if len(mgr.consents) != 1 || mgr.consents[0] != (consentPair{terms: legal.TermsVersion, privacy: legal.PrivacyVersion}) {
 		t.Fatalf("跳过接入页也要落同意版本: %v", mgr.consents)
 	}
 	if mgr.marked != 1 {

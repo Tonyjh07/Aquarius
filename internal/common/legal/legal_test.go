@@ -5,6 +5,7 @@ package legal
 // 独立包的最大好处就在这里。
 
 import (
+	"io/fs"
 	"regexp"
 	"strconv"
 	"strings"
@@ -45,8 +46,11 @@ func TestTextsComplete(t *testing.T) {
 		if len(zh.Lead) == 0 || len(en.Lead) == 0 {
 			t.Fatalf("%s 缺导言（版本行）", d)
 		}
-		if !strings.Contains(zh.Lead[0].Text, strconv.Itoa(Version)) {
+		if head, _, _ := strings.Cut(zh.Lead[0].Text, " · "); !strings.HasSuffix(head, " "+strconv.Itoa(d.Version())) {
 			t.Fatalf("%s zh 导言首行未注入版本号: %q", d, zh.Lead[0].Text)
+		}
+		if !strings.HasPrefix(en.Lead[0].Text, "Version "+strconv.Itoa(d.Version())) {
+			t.Fatalf("%s en 导言首行未注入版本号: %q", d, en.Lead[0].Text)
 		}
 	}
 }
@@ -66,7 +70,7 @@ func TestEnTextsNoCJK(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		// 版本占位符是唯一允许的非英文记号，替换掉再扫。
-		body := strings.ReplaceAll(string(raw), "{v}", strconv.Itoa(Version))
+		body := strings.ReplaceAll(string(raw), "{v}", "1")
 		for i, line := range strings.Split(body, "\n") {
 			if loc := cjk.FindStringIndex(line); loc != nil {
 				t.Fatalf("%s:%d 出现汉字 %q: %s", name, i+1, line[loc[0]:loc[1]], line)
@@ -78,29 +82,38 @@ func TestEnTextsNoCJK(t *testing.T) {
 	}
 }
 
-// TestVersionMatchesDir 存在的最高的 texts/vN 目录号必须等于 Version——改了正文忘了升常量，
-// 用户就不会被要求重过一次同意。
+// TestVersionMatchesDir 每份文档存在的最高的 texts/<文档>/vN 目录号必须等于该文档的
+// 当前版本——改了正文忘了升常量，用户就不会被要求重过一次同意；只改一份也不牵动另一份。
 func TestVersionMatchesDir(t *testing.T) {
-	entries, err := texts.ReadDir("texts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	highest := 0
-	for _, e := range entries {
-		v, ok := strings.CutPrefix(e.Name(), "v")
-		if !ok {
-			continue
-		}
-		n, err := strconv.Atoi(v)
+	for _, d := range []Doc{Terms, Privacy} {
+		entries, err := texts.ReadDir("texts/" + string(d))
 		if err != nil {
-			t.Fatalf("目录名 %q 不是 v<N>", e.Name())
+			t.Fatalf("%s: %v", d, err)
 		}
-		if n > highest {
-			highest = n
+		highest := 0
+		for _, e := range entries {
+			v, ok := strings.CutPrefix(e.Name(), "v")
+			if !ok {
+				continue
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				t.Fatalf("%s 目录名 %q 不是 v<N>", d, e.Name())
+			}
+			if n > highest {
+				highest = n
+			}
+		}
+		if highest != d.Version() {
+			t.Fatalf("%s 最高的正文目录 = v%d，当前版本 = %d（改正文就要同步常量）", d, highest, d.Version())
 		}
 	}
-	if highest != Version {
-		t.Fatalf("最高的正文目录 = v%d，Version = %d（改正文就要同步常量）", highest, Version)
+	// 旧版仍可回看：用户当初同意的那一份不能因为升版就取不到。
+	if _, err := LoadAt(Privacy, i18n.LangZh, 1); err != nil {
+		t.Fatalf("隐私政策旧版 v1 不可读: %v", err)
+	}
+	if _, err := LoadAt(Terms, i18n.LangEn, TermsVersion); err != nil {
+		t.Fatalf("用户协议当前英文版不可读: %v", err)
 	}
 }
 
@@ -184,7 +197,7 @@ func TestParseClauses(t *testing.T) {
 
 // TestLoadAtFallsBack 英文缺文件时回落中文母版（与 i18n.T 同规则：界面不会空着）。
 func TestLoadAtFallsBack(t *testing.T) {
-	doc, err := LoadAt(Terms, i18n.Lang("fr"), Version)
+	doc, err := LoadAt(Terms, i18n.Lang("fr"), TermsVersion)
 	if err != nil {
 		t.Fatalf("未知语言应回落中文而不是报错: %v", err)
 	}
@@ -200,19 +213,18 @@ func TestLoadAtFallsBack(t *testing.T) {
 // textFiles 列出 embed 里的全部正文文件名（测试用）。
 func textFiles(t *testing.T) []string {
 	t.Helper()
-	dirs, err := texts.ReadDir("texts")
+	var out []string
+	err := fs.WalkDir(texts, "texts", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(path, ".md") {
+			out = append(out, path)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	var out []string
-	for _, d := range dirs {
-		names, err := texts.ReadDir("texts/" + d.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, n := range names {
-			out = append(out, "texts/"+d.Name()+"/"+n.Name())
-		}
 	}
 	return out
 }

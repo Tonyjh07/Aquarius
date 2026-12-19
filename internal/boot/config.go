@@ -760,12 +760,26 @@ type uiConfig struct {
 	// Welcomed 欢迎 / 首次运行引导是否已看（D141/§15.7）：键缺失 = 未看——启动后自动
 	// 打开欢迎窗一次（引导完成或用户显式关闭即置位）；入口另在设置窗。
 	Welcomed bool `json:"welcomed,omitempty"`
-	// ConsentVersion 已同意的条款版本（D278 决策 4）：0 = 从未同意。与 legal.Version 比，
-	// **小于**当前版本即需重新同意（只重过向导第 2 页）；大于（回退到旧二进制）视为已同意
-	// ——否则一次降级就要重读一遍条款。
+	// ConsentTerms / ConsentPrivacy 已同意的用户协议 / 隐私政策版本（D278 决策 4；
+	// 两份文档各自记版本）：0 = 从未同意。与 legal.TermsVersion / PrivacyVersion 比较，
+	// **小于**当前版本即需重新同意（只重过向导第 2 页）；大于（回退到旧二进制）视为
+	// 已同意——否则一次降级就要重读一遍条款。
+	ConsentTerms   int `json:"consent_terms,omitempty"`
+	ConsentPrivacy int `json:"consent_privacy,omitempty"`
+	// ConsentVersion 旧单版本同意记录（两份文档同版时的历史键）：只在读取时迁移，新写入
+	// 走 ConsentTerms / ConsentPrivacy 并删除本键。
 	ConsentVersion int `json:"consent_version,omitempty"`
 	// Diagram 图渲染的回写策略（MERMAID-2）。
 	Diagram uiDiagramConfig `json:"diagram,omitempty"`
+}
+
+// consentVersions 已同意的两份文档版本。旧单版本记录（consent_version）只在两份新键都缺时
+// 视为两份同版：从旧配置升级上来的记录不能因为换了键名就当成从未同意。
+func (u uiConfig) consentVersions() (terms, privacy int) {
+	if u.ConsentTerms == 0 && u.ConsentPrivacy == 0 && u.ConsentVersion > 0 {
+		return u.ConsentVersion, u.ConsentVersion
+	}
+	return u.ConsentTerms, u.ConsentPrivacy
 }
 
 // uiDiagramConfig 图错回写（MERMAID-2）。

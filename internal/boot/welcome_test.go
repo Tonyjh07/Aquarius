@@ -388,7 +388,7 @@ func TestSetupWizardContinuesAfterDone(t *testing.T) {
 		if err := os.WriteFile(profCfg, []byte(cfg), 0o644); err != nil {
 			t.Errorf("假宿主写回失败: %v", err)
 		}
-		if err := req.Mgr.SetConsent(legal.Version); err != nil {
+		if err := req.Mgr.SetConsent(legal.TermsVersion, legal.PrivacyVersion); err != nil {
 			t.Errorf("假宿主写回同意失败: %v", err)
 		}
 		return uigui.SetupDone, nil
@@ -412,18 +412,30 @@ func TestSetupWizardContinuesAfterDone(t *testing.T) {
 	}
 }
 
-// TestWelcomeManagerSetConsent 只写同意版本：其余 ui 键与 provider 原封不动
-// （条款改版那次重过不能顺手把 provider 覆盖一遍），非法版本拒写。
+// TestWelcomeManagerSetConsent 只写两份文档各自的同意版本：其余 ui 键与 provider 原封不动
+// （条款改版那次重过不能顺手把 provider 覆盖一遍），旧单版本键被清掉，非法版本拒写。
 func TestWelcomeManagerSetConsent(t *testing.T) {
 	cfgPath, _ := writeProvidersConfig(t)
+	if err := persistConfig(cfgPath, func(generic map[string]any) {
+		uiSec, _ := generic["ui"].(map[string]any)
+		uiSec["consent_version"] = 1 // 旧单版本记录，应由新写入迁走
+	}); err != nil {
+		t.Fatalf("预置旧同意键: %v", err)
+	}
 	m := &welcomeManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: io.Discard}
-	if err := m.SetConsent(legal.Version); err != nil {
+	if err := m.SetConsent(legal.TermsVersion, legal.PrivacyVersion); err != nil {
 		t.Fatalf("SetConsent: %v", err)
 	}
 	cfg := readCfgMap(t, cfgPath)
 	ui := cfg["ui"].(map[string]any)
-	if got, _ := ui["consent_version"].(float64); int(got) != legal.Version {
-		t.Fatalf("consent_version = %v, want %d", ui["consent_version"], legal.Version)
+	if got, _ := ui["consent_terms"].(float64); int(got) != legal.TermsVersion {
+		t.Fatalf("consent_terms = %v, want %d", ui["consent_terms"], legal.TermsVersion)
+	}
+	if got, _ := ui["consent_privacy"].(float64); int(got) != legal.PrivacyVersion {
+		t.Fatalf("consent_privacy = %v, want %d", ui["consent_privacy"], legal.PrivacyVersion)
+	}
+	if _, ok := ui["consent_version"]; ok {
+		t.Fatalf("旧单版本键应被删除: %v", ui)
 	}
 	if ui["kind"] != "repl" {
 		t.Fatalf("其余 ui 键应保留: %v", ui)
@@ -435,8 +447,62 @@ func TestWelcomeManagerSetConsent(t *testing.T) {
 	if name, _ := provs[0].(map[string]any)["name"].(string); name != "a" {
 		t.Fatalf("providers[0] 被改写了: %v", provs[0])
 	}
-	if err := m.SetConsent(0); err == nil {
+	if err := m.SetConsent(0, 0); err == nil {
 		t.Fatal("非法版本应拒写")
+	}
+	if err := m.SetConsent(legal.TermsVersion, 0); err == nil {
+		t.Fatal("隐私政策版本为 0 应拒写")
+	}
+}
+
+// TestNeedsConsentPerDocument 两份文档各自比较：任一份落后就要重新同意，两份都落后也
+// 只重过第 2 页；已同意版本高于当前（回退到旧二进制）不打扰。
+func TestNeedsConsentPerDocument(t *testing.T) {
+	cases := []struct {
+		name           string
+		terms, privacy int
+		want           bool
+	}{
+		{"both current", legal.TermsVersion, legal.PrivacyVersion, false},
+		{"only privacy behind", legal.TermsVersion, legal.PrivacyVersion - 1, true},
+		{"only terms behind", legal.TermsVersion - 1, legal.PrivacyVersion, true},
+		{"none agreed", 0, 0, true},
+		{"ahead of current", legal.TermsVersion + 1, legal.PrivacyVersion + 1, false},
+	}
+	for _, c := range cases {
+		w := &wiring{cfg: &fileConfig{}}
+		w.cfg.UI.ConsentTerms, w.cfg.UI.ConsentPrivacy = c.terms, c.privacy
+		if got := w.needsConsent(); got != c.want {
+			t.Fatalf("%s: needsConsent = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestLegacyConsentVersionReadsAsBothDocs 旧单版本同意键（consent_version）只在两份新键都缺
+// 时按两份同版读取；新键已写时旧键不再参与比较（迁移后的混合态不把版本拉回去）。
+func TestLegacyConsentVersionReadsAsBothDocs(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "legacy.json")
+	if err := os.WriteFile(legacy, []byte(`{"ui":{"kind":"repl","consent_version":1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadConfig(legacy)
+	if err != nil {
+		t.Fatalf("loadConfig legacy: %v", err)
+	}
+	if terms, privacy := cfg.UI.consentVersions(); terms != 1 || privacy != 1 {
+		t.Fatalf("旧单版本应读成两份同版: terms=%d privacy=%d", terms, privacy)
+	}
+	mixed := filepath.Join(dir, "mixed.json")
+	if err := os.WriteFile(mixed, []byte(`{"ui":{"kind":"repl","consent_terms":1,"consent_privacy":2,"consent_version":1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, err := loadConfig(mixed)
+	if err != nil {
+		t.Fatalf("loadConfig mixed: %v", err)
+	}
+	if terms, privacy := cfg2.UI.consentVersions(); terms != 1 || privacy != 2 {
+		t.Fatalf("新键已写时旧键不该覆盖: terms=%d privacy=%d", terms, privacy)
 	}
 }
 
@@ -446,13 +512,16 @@ func TestWelcomeManagerApplyWritesConsent(t *testing.T) {
 	m := &welcomeManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: io.Discard}
 	if err := m.Apply(uigui.WelcomePatch{
 		Provider: "openai", BaseURL: "http://127.0.0.1:1/v1", Models: "m1",
-		ConsentVersion: legal.Version,
+		ConsentTerms: legal.TermsVersion, ConsentPrivacy: legal.PrivacyVersion,
 	}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	ui := readCfgMap(t, cfgPath)["ui"].(map[string]any)
-	if got, _ := ui["consent_version"].(float64); int(got) != legal.Version {
-		t.Fatalf("consent_version = %v", ui["consent_version"])
+	if got, _ := ui["consent_terms"].(float64); int(got) != legal.TermsVersion {
+		t.Fatalf("consent_terms = %v", ui["consent_terms"])
+	}
+	if got, _ := ui["consent_privacy"].(float64); int(got) != legal.PrivacyVersion {
+		t.Fatalf("consent_privacy = %v", ui["consent_privacy"])
 	}
 	if ui["welcomed"] != true {
 		t.Fatalf("welcomed 应同时置位: %v", ui)
@@ -512,7 +581,7 @@ func TestSetupWizardRunsOnFirstRunEvenWithKey(t *testing.T) {
 // 直接调 setupWizard（不跑 run）：gui 形态的全量 run 会进真实事件循环，门禁里不能走。
 func TestSetupWizardSkippedWhenWelcomedAndKeyOK(t *testing.T) {
 	dir := t.TempDir()
-	writeProfileLayout(t, dir, `{"model":{"providers":[{"name":"openai","base_url":"http://127.0.0.1:1/v1","keys":[{"api_key":"secret:AQ_KEY"}],"models":[{"name":"m1"}]}],"name":"m1"},"ui":{"kind":"gui","welcomed":true,"consent_version":1}}`)
+	writeProfileLayout(t, dir, fmt.Sprintf(`{"model":{"providers":[{"name":"openai","base_url":"http://127.0.0.1:1/v1","keys":[{"api_key":"secret:AQ_KEY"}],"models":[{"name":"m1"}]}],"name":"m1"},"ui":{"kind":"gui","welcomed":true,"consent_terms":%d,"consent_privacy":%d}}`, legal.TermsVersion, legal.PrivacyVersion))
 	t.Setenv("AQ_KEY", "k")
 	calls := 0
 	defer swapSetupWindowRunner(func(uigui.SetupRequest) (uigui.SetupOutcome, error) {
@@ -549,7 +618,7 @@ func TestSetupWizardRunsWhenWelcomedMissing(t *testing.T) {
 		calls++
 		// 真实宿主保存时会连同同意一起写入磁盘；假宿主也要留下这条记录，否则装配根的
 		// 兜底检查会按「未同意」拦下（D278 决策 2）。
-		if err := req.Mgr.SetConsent(legal.Version); err != nil {
+		if err := req.Mgr.SetConsent(legal.TermsVersion, legal.PrivacyVersion); err != nil {
 			t.Errorf("写回同意失败: %v", err)
 		}
 		return uigui.SetupDone, nil
@@ -724,7 +793,7 @@ func TestSetupWizardSkipWithoutProviderStarts(t *testing.T) {
 	profCfg := filepath.Join(writeProfileLayout(t, dir, `{"model":{"providers":[]},"ui":{"kind":"gui"}}`), "config.json")
 	defer swapSetupWindowRunner(func(req uigui.SetupRequest) (uigui.SetupOutcome, error) {
 		// 用户在第 3 页按「稍后配置」，第 2 页的同意仍然写入磁盘（D278 决策 2/3）。
-		if err := req.Mgr.SetConsent(legal.Version); err != nil {
+		if err := req.Mgr.SetConsent(legal.TermsVersion, legal.PrivacyVersion); err != nil {
 			t.Errorf("写回同意失败: %v", err)
 		}
 		return uigui.SetupDone, nil

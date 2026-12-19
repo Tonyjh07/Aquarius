@@ -20,6 +20,12 @@ import (
 // ——首跑/缺密钥路径的测试不得真开窗（仓库既有先例：messageBox / notifySenderImpl）。
 var setupWindowRunner = uigui.RunSetupWindow
 
+// needsConsent 任一份文档的已同意版本落后于当前正文（旧单版本键按两份同版读取）。
+func (w *wiring) needsConsent() bool {
+	terms, privacy := w.cfg.UI.consentVersions()
+	return terms < legal.TermsVersion || privacy < legal.PrivacyVersion
+}
+
 // setupWizard 装配前向导窗（D141/§15.7）：gui 且「需要引导」时，**先于内核装配**开独立向导窗
 // ——保存 → 重新读配置（重跑 bootstrap 的读配置段）→ 同进程继续启动。只尝试一次：向导后仍
 // 不完整即 fatal 报因，不循环弹窗。
@@ -39,9 +45,9 @@ func (w *wiring) setupWizard(ctx context.Context, dataDir, profileFlag, modelNam
 		return 0, false
 	}
 	issues := missingKeys(ctx, &w.cfg.Model, w.secrets)
-	// 条款改版（D278 决策 4）：已同意的版本低于当前正文版本时，**只重过第 2 页**。
+	// 条款改版（D278 决策 4）：已同意的版本低于当前正文时，**只重过第 2 页**。
 	// 用「低于」而不是「不等于」：用户从新版本回退到旧二进制时不该又被要求读一遍。
-	consentGap := w.cfg.UI.ConsentVersion < legal.Version
+	consentGap := w.needsConsent()
 	// 只为同意而来：引导早已走完、配置也齐全（首跑或缺密钥时走的是完整五页）。
 	consentOnly := consentGap && len(issues) == 0 && w.cfg.UI.Welcomed
 	// 空态（D278 决策 3）：一条 provider 都没有时 issues 也是空的——没有「缺什么」可报。
@@ -99,7 +105,7 @@ func (w *wiring) setupWizard(ctx context.Context, dataDir, profileFlag, modelNam
 	}
 	// 同意是使用的先决条件（D278 决策 2）：窗里已经把「以后再说」拦回条款页，这里再
 	// 兜一道——交回 Done 却没有留下同意记录，就按未同意处理，而不是默默放行。
-	if w.cfg.UI.ConsentVersion < legal.Version {
+	if w.needsConsent() {
 		msg := i18n.T("cmd.welcome.consent_declined")
 		fmt.Fprintf(w.stderr, "%s\n", msg)
 		notifyFatal(msg)

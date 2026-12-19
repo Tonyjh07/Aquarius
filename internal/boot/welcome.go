@@ -59,8 +59,7 @@ func (m *welcomeManager) Snapshot() uiapi.WelcomeSnapshot {
 	if err != nil {
 		return snap
 	}
-	snap.Lang = cfg.UI.Lang              // D278 第 1 页：空 = auto
-	snap.Consent = cfg.UI.ConsentVersion // D278 决策 4：0 = 从未同意
+	snap.Lang = cfg.UI.Lang // D278 第 1 页：空 = auto
 	p := cfg.Model.primaryProvider()
 	if p == nil {
 		snap.Welcomed = cfg.UI.Welcomed
@@ -153,9 +152,9 @@ func (m *welcomeManager) Apply(p uiapi.WelcomePatch) error {
 			generic["ui"] = uiSec
 		}
 		uiSec["welcomed"] = true
-		// 同意是随这次保存留痕的（D278 决策 4）：勾选 + 保存 = 同意这一版正文。
-		if p.ConsentVersion > 0 {
-			uiSec["consent_version"] = p.ConsentVersion
+		// 同意是随这次保存留痕的（D278 决策 4）：勾选 + 保存 = 同意当前两份正文。
+		if p.ConsentTerms > 0 && p.ConsentPrivacy > 0 {
+			writeConsent(uiSec, p.ConsentTerms, p.ConsentPrivacy)
 		}
 	})
 }
@@ -278,11 +277,22 @@ func (m *welcomeManager) Models(p uiapi.WelcomePatch) ([]string, error) {
 	return out, nil
 }
 
-// SetConsent 仅写回 `ui.consent_version`（D278 决策 4：条款改版后只重过第 2 页）。
-// 不动 provider、不动 welcomed——这次只补一条同意记录。
-func (m *welcomeManager) SetConsent(version int) error {
-	if version <= 0 {
-		return errors.New(i18n.T("cmd.welcome.err.consent_version"))
+// writeConsent 写入两份文档各自的同意版本，并清掉旧单版本键（迁移后不再保留过时记录）。
+func writeConsent(uiSec map[string]any, terms, privacy int) {
+	uiSec["consent_terms"] = terms
+	uiSec["consent_privacy"] = privacy
+	delete(uiSec, "consent_version")
+}
+
+// SetConsent 仅写回 `ui.consent_terms` / `ui.consent_privacy`（D278 决策 4：条款改版后只
+// 重过第 2 页）。不动 provider、不动 welcomed——这次只补一条同意记录。
+func (m *welcomeManager) SetConsent(terms, privacy int) error {
+	if terms <= 0 || privacy <= 0 {
+		bad := terms
+		if bad > 0 {
+			bad = privacy
+		}
+		return errors.New(i18n.Tf("cmd.welcome.err.consent_version", "version", strconv.Itoa(bad)))
 	}
 	return persistConfig(m.cfgPath, func(generic map[string]any) {
 		uiSec, _ := generic["ui"].(map[string]any)
@@ -290,7 +300,7 @@ func (m *welcomeManager) SetConsent(version int) error {
 			uiSec = map[string]any{}
 			generic["ui"] = uiSec
 		}
-		uiSec["consent_version"] = version
+		writeConsent(uiSec, terms, privacy)
 	})
 }
 

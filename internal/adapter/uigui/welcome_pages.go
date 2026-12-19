@@ -295,7 +295,8 @@ func (f *welcomeForm) loadTerms() {
 	// 只剩一行高（离屏实测）。
 	if f.env.consentOnly {
 		f.terms = append(f.terms, termsRow{kind: termsNote,
-			text: i18n.Tf("ui.welcome.consent.renew", "version", strconv.Itoa(legal.Version))})
+			text: i18n.Tf("ui.welcome.consent.renew",
+				"terms", strconv.Itoa(legal.TermsVersion), "privacy", strconv.Itoa(legal.PrivacyVersion))})
 	}
 	f.terms = append(f.terms, termsRow{kind: termsNote, text: i18n.T("ui.welcome.terms.lead")})
 	for _, d := range []legal.Doc{legal.Terms, legal.Privacy} {
