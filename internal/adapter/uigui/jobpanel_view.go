@@ -85,7 +85,15 @@ func (u *UI) jobPanel(gtx layout.Context) {
 	if len(rows) == 0 {
 		return
 	}
-	lay := u.jobPanelGeom(gtx, len(rows), st.sel != "")
+	// 有行带「定位」时面板相应加宽：不加会把行内右侧的元信息挤掉（pid 之后直接成省略号）。
+	hasLocate := false
+	for _, row := range rows {
+		if !row.deleg && u.jobCallBlock(row.id) >= 0 {
+			hasLocate = true
+			break
+		}
+	}
+	lay := u.jobPanelGeom(gtx, len(rows), st.sel != "", hasLocate)
 	u.popCard(gtx, lay.card, gtx.Dp(popRadiusDp), lay.card)
 	u.jobPanelHead(gtx, lay.head)
 	for i, row := range rows {
@@ -99,7 +107,7 @@ func (u *UI) jobPanel(gtx layout.Context) {
 
 // jobPanelGeom 面板几何：卡在入口 chip 上方、左缘对齐 chip；窗顶放不下就整体下移。
 // 宽按可用窗宽夹取；行数与日志块的有无决定卡高。
-func (u *UI) jobPanelGeom(gtx layout.Context, n int, hasLog bool) jobPanelGeom {
+func (u *UI) jobPanelGeom(gtx layout.Context, n int, hasLog, hasLocate bool) jobPanelGeom {
 	pad, rowH := gtx.Dp(jobPadDp), gtx.Dp(jobRowDp)
 	headH, footH := gtx.Dp(jobHeadDp), gtx.Dp(jobFootDp)
 	logH, gap := 0, 0
@@ -108,6 +116,9 @@ func (u *UI) jobPanelGeom(gtx layout.Context, n int, hasLog bool) jobPanelGeom {
 	}
 	h := 2*pad + headH + n*rowH + gap + logH + footH
 	w := gtx.Dp(jobCardDp)
+	if hasLocate {
+		w += measureLabel(gtx, material.Caption(u.th, i18n.T("ui.jobs.locate"))) + gtx.Dp(10)
+	}
 	if lim := u.frameSize.X - 2*gtx.Dp(sideMarginDp); w > lim {
 		w = lim
 	}
@@ -341,7 +352,9 @@ func (u *UI) jobLogText() (string, []string) {
 	case strings.TrimSpace(st.logText) == "":
 		return head, []string{i18n.T("ui.jobs.log_empty")}
 	}
-	lines := strings.Split(strings.TrimRight(strings.ReplaceAll(st.logText, "\r\n", "\n"), "\n"), "\n")
+	s := strings.ReplaceAll(st.logText, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\t", "    ")
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
 	if len(lines) > jobLogTail {
 		lines = lines[len(lines)-jobLogTail:]
 	}

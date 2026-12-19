@@ -332,7 +332,8 @@ func jobOutBody(raw string, j port.Job) string {
 			s = ""
 		}
 	}
-	return sanitizeControl(s)
+	// 制表符等宽字体里画成豆腐块（标签排版不认 \t）：展示前展开成空格。
+	return strings.ReplaceAll(sanitizeControl(s), "\t", "    ")
 }
 
 // isJobExitMarker 日志末行的退出标记（`[exit code=0 status=done]`）。

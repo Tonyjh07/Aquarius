@@ -248,8 +248,12 @@ func (u *UI) waitRowBody(gtx layout.Context, ctl *waitCtl, e jobWaitEntry, now t
 		if innerW <= dotW {
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}
-		text = clampToWidth(gtx, u.th, text, innerW-dotW)
-		lineH := measureHeight(gtx, material.Caption(u.th, text))
+		// 量宽/量高用松约束：此时 gtx 已被整行尺寸设成紧约束，直接拿它去量会让
+		// clampToWidth 误以为文字总比可用宽度宽，一路缩成单个省略号。
+		mgtx := gtx
+		mgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+		text = clampToWidth(mgtx, u.th, text, innerW-dotW)
+		lineH := measureHeight(mgtx, material.Caption(u.th, text))
 		y := (gtx.Constraints.Max.Y - lineH) / 2
 		if y < 0 {
 			y = 0
