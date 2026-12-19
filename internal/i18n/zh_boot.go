@@ -13,4 +13,22 @@ var zhBootTexts = map[string]string{
 
 	// 版本提示（UPDATE）：启动时查到新版本，指路到关于页
 	"ui.notice.update_available": "有新版本 {version}；在「设置 › 关于」里查看。",
+
+	// 远程界面端（SRV3b）：连接状态、会话操作回执与确认归属提示
+	"remote.connecting":          "正在连接 {url}…",
+	"remote.connected":           "已连接 {url}",
+	"remote.disconnected":        "与服务器的连接断开，{sec} 秒后重连…",
+	"remote.no_session":          "当前没有可用的会话",
+	"remote.session_deleted":     "会话已删除",
+	"remote.session_created":     "已新建会话：{title}",
+	"remote.session_renamed":     "已重命名会话：{title}",
+	"remote.switched":            "已切换到会话 {id}",
+	"remote.confirm_other":       "确认已由 {by} 处理",
+	"remote.confirm_other_allow": "确认已由 {by} 允许",
+	"remote.confirm_other_deny":  "确认已由 {by} 拒绝",
+	"remote.confirm_stopped":     "确认已随本轮停止取消",
+	"remote.confirm_gone":        "确认已被其他界面端处理",
+	"remote.err_attach":          "远程界面端暂不支持直接发送附件或图片",
+	"remote.err_request":         "请求失败：{err}",
+	"remote.default_name":        "桌面端",
 }

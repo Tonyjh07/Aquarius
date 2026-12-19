@@ -330,8 +330,11 @@ type wiring struct {
 	// role 本次进程的角色：服务器与运行端不开图形界面，界面端只做呈现与输入。
 	role Role
 	// listenAddr / token 服务器角色的监听参数（命令行给；空 = 只用回环缺省端口）。
-	listenAddr string
-	token      string
+	listenAddr   string
+	token        string
+	allowNoToken bool
+	connect      string
+	devName      string
 
 	// log 运行日志（D276/§7.9）：bootstrap 之后开，全量写入磁盘、warn 以上同时上 stderr。
 	// pendingLog 是开日志之前攒下的启动告警，Open 之后按序补记（见 note）。
@@ -527,10 +530,29 @@ func applyRole(mode string, stderr io.Writer) (int, bool) {
 	return 0, false
 }
 
-// rolePending 挡下还没实现的两态：界面端与运行端要连远程服务器，这一版还没有协议端点。
+// wizardContext 建主循环上下文并跑装配前欢迎向导（D141：配置不完整时先开窗引导，
+// 保存后重读配置继续；取消 = 退出 0）。done=true 时 code 是退出码，调用方直接返回。
+func (w *wiring) wizardContext(f bootFlags) (context.Context, context.CancelFunc, int, bool) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	if code, done := w.setupWizard(ctx, f.data, f.profile, f.model, f.baseURL); done {
+		stop()
+		return ctx, stop, code, true
+	}
+	return ctx, stop, 0, false
+}
+
+// runRemoteUISignal 给界面端接上信号上下文再进入远程界面循环。
+func (w *wiring) runRemoteUISignal() int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return w.runRemoteUI(ctx)
+}
+
+// rolePending 挡下还没实现的角色：运行端要等远程运行环境协议。界面端已在本版接通
+// remoteui，只在无图形构建里由 runRemoteUI 自己报「需要 GUI」。
 // 排在「打印完就退出」之后——`-version` 是发版冒烟路径，四份产物都得能报出版本。
 func rolePending(stderr io.Writer) (int, bool) {
-	if procRole == RoleUI || procRole == RoleRuntime {
+	if procRole == RoleRuntime {
 		fmt.Fprintln(stderr, i18n.Tf("cmd.boot.err.mode_pending", "role", procRole.roleName()))
 		return 2, true
 	}
@@ -575,7 +597,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// → 主循环；各段实现见 bootstrap_profile.go / assemble_ports.go / assemble_ui.go。
 	w := &wiring{stdin: stdin, stdout: stdout, stderr: stderr,
 		version: version, role: procRole, extFactories: extFactories,
-		listenAddr: f.listen, token: f.token}
+		listenAddr: f.listen, token: f.token, allowNoToken: f.allowNoToken,
+		connect: f.connect, devName: f.name}
 	// 注册为第一个 defer（后进先出 = 最后跑）：设置窗标记的「退出时删数据目录」
 	//（datadiradmin.go）必须等日志句柄、密钥库全部关完才动目录。
 	defer w.runPendingWipe()
@@ -595,20 +618,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	defer w.log.Close()
 
-	// 换文件（UPDATE）：必须在任何东西碰这个 exe 之前、且日志已就位之后。此时旧镜像还没被
-	// 这个进程占住，rename 能成；换不上就继续用旧版本，不拦启动。
+	// 换文件：旧镜像还没被本进程占住前 rename 能成；换不上就继续用旧版本，不拦启动。
 	w.applyPendingUpdate()
+	if w.role == RoleUI {
+		return w.runRemoteUISignal()
+	}
 
 	// 端口装配：全部经端口契约注入（内置不享特权，D13）。
 	w.stage("log")
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-
-	// D141：装配前欢迎向导窗——gui 且「配置不完整」（primary/fallback 的 secret: 取不到）
-	// 时先开窗引导；保存后重新读配置、同进程继续启动（取消 = 退出 0）。见 setupWizard。
-	if code, done := w.setupWizard(ctx, f.data, f.profile, f.model, f.baseURL); done {
-		return code
+	ctx, stop, wizCode, wizDone := w.wizardContext(f)
+	if wizDone {
+		return wizCode
 	}
+	defer stop()
 
 	w.stage("wizard")
 	if err := w.assembleStores(ctx); err != nil {

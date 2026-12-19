@@ -207,15 +207,23 @@ var enCmdConfigTexts = map[string]string{
 		`only the full build accepts this key)`,
 	"cmd.boot.flag.listen": `Server listen address (default 127.0.0.1:8765; ` +
 		`loopback-only needs no token)`,
-	"cmd.boot.flag.token":   `Server access token (required when not listening on loopback)`,
+	"cmd.boot.flag.token": `Access token (required for non-loopback server ` +
+		`listening; also used when a UI client connects)`,
+	"cmd.boot.flag.allow_no_token": `Explicitly allow non-loopback listening without a token ` +
+		`(a configured -token is still enforced)`,
+	"cmd.boot.flag.connect": `Remote server URL for the UI client ` +
+		`(e.g. http://192.168.1.10:8765; required for the UI role)`,
+	"cmd.boot.flag.name":    `UI client device name shown in the server's online list and participants`,
 	"cmd.boot.flag.version": `Print the version and exit`,
 	"cmd.boot.flag.doctor": `Run the health check and exit (no UI, writes nothing; ` +
 		`exit code 1 when an item fails)`,
 
 	// main.go: role flag errors (fixed-role builds do not register -mode)
-	"cmd.boot.err.mode_fixed":   `"-mode" is only available in the full build; this artifact is fixed to the {artifact} role (got {arg})`,
-	"cmd.boot.err.mode_unknown": `unknown run mode: {mode} (expected full, server, ui or runtime)`,
-	"cmd.boot.err.mode_pending": `role {role} is not available yet: it needs the remote server protocol`,
+	"cmd.boot.err.mode_fixed":       `"-mode" is only available in the full build; this artifact is fixed to the {artifact} role (got {arg})`,
+	"cmd.boot.err.mode_unknown":     `unknown run mode: {mode} (expected full, server, ui or runtime)`,
+	"cmd.boot.err.mode_pending":     `role {role} is not available yet: it needs the remote server protocol`,
+	"cmd.boot.err.connect_required": `the UI role needs -connect with the server URL (for example -connect http://192.168.1.10:8765)`,
+	"cmd.boot.err.ui_needs_gui":     `the ui role needs a build with the GUI (this artifact is nogui and cannot open a window)`,
 
 	// main.go / bootstrap_profile.go
 	"cmd.boot.banner": `Aquarius — type /help for commands, /quit to exit; ` +

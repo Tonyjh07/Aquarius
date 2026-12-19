@@ -81,6 +81,37 @@ func TestRoleArtifactAndVersionLine(t *testing.T) {
 	}
 }
 
+// TestRolePendingOnlyBlocksRuntime 界面端角色不再被「模式未上线」拦下，运行端仍拦。
+func TestRolePendingOnlyBlocksRuntime(t *testing.T) {
+	old := procRole
+	defer func() { procRole = old }()
+	procRole = RoleRuntime
+	if code, done := rolePending(&bytes.Buffer{}); !done || code != 2 {
+		t.Fatalf("runtime role should be pending: code=%d done=%v", code, done)
+	}
+	procRole = RoleUI
+	if code, done := rolePending(&bytes.Buffer{}); done || code != 0 {
+		t.Fatalf("ui role should pass rolePending: code=%d done=%v", code, done)
+	}
+}
+
+// TestUIFlagsParsed 界面端接受 -connect / -name / -token，不接受只属于服务器的 -listen。
+func TestUIFlagsParsed(t *testing.T) {
+	var stderr bytes.Buffer
+	f, code, done := parseFlags([]string{"-connect", "http://127.0.0.1:8765", "-name", "laptop", "-token", "t"}, &stderr, RoleUI)
+	if done || code != 0 {
+		t.Fatalf("ui flags rejected: done=%v code=%d err=%q", done, code, stderr.String())
+	}
+	if f.connect != "http://127.0.0.1:8765" || f.name != "laptop" || f.token != "t" {
+		t.Fatalf("parsed = %+v", f)
+	}
+	stderr.Reset()
+	_, code, done = parseFlags([]string{"-listen", "127.0.0.1:0"}, &stderr, RoleUI)
+	if !done || code != 2 {
+		t.Fatalf("-listen on ui: done=%v code=%d, want usage error", done, code)
+	}
+}
+
 // TestServerRoleForcesHeadlessFrontend 服务器角色不看 ui.kind：配置写着 gui 也不开窗，
 // 起的是 HTTP + SSE 端点（协议 v1）。
 func TestServerRoleForcesHeadlessFrontend(t *testing.T) {

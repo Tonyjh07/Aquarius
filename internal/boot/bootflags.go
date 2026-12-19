@@ -18,17 +18,20 @@ import (
 
 // bootFlags 一次启动的全部参数（§8 / §7.9）。
 type bootFlags struct {
-	data     string // 数据根目录
-	profile  string // 本次运行临时覆盖根指针
-	model    string // 覆盖 model.name
-	baseURL  string // 覆盖 primary provider 的 base_url
-	logLevel string // 覆盖 ui.log_level
-	logFmt   string // 运行日志形态
-	mode     string // 进程角色（只有全量构建认这个键）
-	listen   string // 服务器监听地址（服务器角色与 -mode=server 用）
-	token    string // 服务器访问令牌
-	version  bool   // 打印版本后退出
-	doctor   bool   // 命令行体检后退出
+	data         string // 数据根目录
+	profile      string // 本次运行临时覆盖根指针
+	model        string // 覆盖 model.name
+	baseURL      string // 覆盖 primary provider 的 base_url
+	logLevel     string // 覆盖 ui.log_level
+	logFmt       string // 运行日志形态
+	mode         string // 进程角色（只有全量构建认这个键）
+	listen       string // 服务器监听地址（服务器角色与 -mode=server 用）
+	token        string // 服务器访问令牌（服务器角色用，也用于界面端连接鉴权）
+	allowNoToken bool   // 显式允许非回环无令牌监听
+	connect      string // 界面端连接远程服务器地址（界面角色用）
+	name         string // 界面端设备名（界面角色用）
+	version      bool   // 打印版本后退出
+	doctor       bool   // 命令行体检后退出
 }
 
 // parseFlags 解析启动参数。done = 不必继续启动（-h 或参数写错），按 code 退出。
@@ -58,6 +61,14 @@ func parseFlags(args []string, stderr io.Writer, role Role) (f bootFlags, code i
 	if role == RoleFull || role == RoleServer {
 		flags.StringVar(&f.listen, "listen", "", i18n.T("cmd.boot.flag.listen"))
 		flags.StringVar(&f.token, "token", "", i18n.T("cmd.boot.flag.token"))
+		flags.BoolVar(&f.allowNoToken, "allow-no-token", false, i18n.T("cmd.boot.flag.allow_no_token"))
+	}
+	if role == RoleUI || role == RoleFull {
+		flags.StringVar(&f.connect, "connect", "", i18n.T("cmd.boot.flag.connect"))
+		flags.StringVar(&f.name, "name", "", i18n.T("cmd.boot.flag.name"))
+		if role == RoleUI {
+			flags.StringVar(&f.token, "token", "", i18n.T("cmd.boot.flag.token"))
+		}
 	}
 	flags.BoolVar(&f.version, "version", false, i18n.T("cmd.boot.flag.version"))
 	flags.BoolVar(&f.doctor, "doctor", false, i18n.T("cmd.boot.flag.doctor"))

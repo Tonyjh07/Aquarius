@@ -63,9 +63,17 @@ var testDataLiterals = map[string][]string{
 	"internal/adapter/uigui/pluginview_test.go": {"甲", "用户输入"},
 	// MATH-1b：断言的是「段落文本复制出来是什么」——模型输出的 markdown 正文，不随界面语言变。
 	"internal/adapter/uigui/select_test.go": {"缩放因子是 "},
-	// 服务器前端的输入队列与流式增量：断言的是**用户数据与模型输出**（客户端发来的正文、
-	// 流里的一段词）原样过线，与界面语言无关。
-	"internal/adapter/httplink/server_test.go": {"你好", "首", "会话一", "完整正文"},
+	// 服务器前端的输入队列、多端订阅与流式增量：断言的是**用户数据与模型输出**
+	// （客户端发来的正文、设备名、标题、流里的一段词、日志尾）原样过线，与界面语言无关。
+	"internal/adapter/httplink/server_test.go": {
+		"你好", "首", "会话一", "完整正文", "笔电", "网页端", "改名", "第一行\n第二行", "草",
+	},
+	// 远程界面端适配器：断言的是测试数据/模型输出（设备名、会话正文、标题、确认提示原文）
+	// 经协议原样往返，不是界面文案。
+	"internal/adapter/remoteui/client_test.go": {
+		"书房笔电", "来自 s1", "来自 s2", "你好远程", "流", "本端", "新 标题", "改名后",
+		"写文件？", "重连正文", "d1/笔电/windows", "s1|你好远程", "new9|改名后", "s1|file_write|true|d1/笔电",
+	},
 	// decisions 维护规则 7：断言的是 `docs/decisions.md` 的行首标记，属**写入磁盘的内容**
 	// （文档格式契约），不随界面语言变。正文里再出现它就失败，是这条锁的用途本身。
 	"internal/boot/decisions_index_test.go": {"- **状态**："},
