@@ -20,6 +20,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/envhub"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/exchange"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/filesapi"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/gptsovitstts"
@@ -864,6 +865,15 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	}) // D143：内置工具禁用集（config tools.disabled 推导；启动期定值，运行期经
 	// toolsAdmin.SetBuiltinEnabled 热更——不再装配期摘 think）。
 	w.disabledTools = newDisabledHolder(w.builtinDisabled())
+	// SRV4b：服务器角色把环境工具替换成运行端代理，保持原注册序与声明字节不变；
+	// 全量端本地模式 envHub=nil，工具面与从前完全一致。
+	if w.envHub != nil {
+		for i, t := range builtinTools {
+			if toolbuiltin.IsEnvTool(t.Spec().Name) {
+				builtinTools[i] = envhub.NewProxyTool(t, w.envHub)
+			}
+		}
+	}
 	// 呈现模式（D319，实验性）：词表外启动报错；ptc 档模型面只发 run_code 一个声明。
 	toolsMode, err := w.cfg.Tools.toolsMode()
 	if err != nil {

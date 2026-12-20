@@ -63,10 +63,10 @@ func parseFlags(args []string, stderr io.Writer, role Role) (f bootFlags, code i
 		flags.StringVar(&f.token, "token", "", i18n.T("cmd.boot.flag.token"))
 		flags.BoolVar(&f.allowNoToken, "allow-no-token", false, i18n.T("cmd.boot.flag.allow_no_token"))
 	}
-	if role == RoleUI || role == RoleFull {
+	if role == RoleUI || role == RoleFull || role == RoleRuntime {
 		flags.StringVar(&f.connect, "connect", "", i18n.T("cmd.boot.flag.connect"))
 		flags.StringVar(&f.name, "name", "", i18n.T("cmd.boot.flag.name"))
-		if role == RoleUI {
+		if role == RoleUI || role == RoleRuntime {
 			flags.StringVar(&f.token, "token", "", i18n.T("cmd.boot.flag.token"))
 		}
 	}

@@ -56,6 +56,8 @@ type SnapshotData struct {
 	Status       *StatusView
 	Settings     *SessionSettings
 	Participants []ParticipantInfo
+	// Env 运行环境视图（SRV4b；nil = 无环境子系统，界面不显示环境区）。
+	Env *wire.EnvState
 }
 
 // TreeData 消息树只读视图与树编辑状态。

@@ -199,6 +199,19 @@ var zhCmdTexts = map[string]string{
 	"cmd.mic.p1.name": "秒数",
 	"cmd.mic.p1.desc": "录音时长；缺省 60，上限由厂商音频体积决定",
 
+	// /bind
+	"cmd.bind.desc":    "查看或切换本会话绑定的运行环境（服务器角色）",
+	"cmd.bind.usage":   "[<环境 ID|名称>|none]",
+	"cmd.bind.p1.name": "环境",
+	"cmd.bind.p1.desc": "环境 ID 或名称；none 表示明确空绑定；不带参数列出已知环境",
+	"cmd.bind.none":    "未绑定",
+	"cmd.bind.online":  "在线",
+	"cmd.bind.offline": "离线",
+	"cmd.bind.current": "当前环境：{env}",
+	"cmd.bind.empty":   "当前没有已注册的运行环境。",
+	"cmd.bind.cleared": "已清空本会话的环境绑定。",
+	"cmd.bind.ok":      "已绑定环境：{env}",
+
 	// /permission
 	"cmd.permission.desc":  "查看/切换权限等级（always-ask/read-only/strict/permissive/full-access）",
 	"cmd.permission.usage": "[等级]",

@@ -14,3 +14,8 @@ import (
 func wrapSession(key string, err error) error {
 	return fmt.Errorf("session: %s: %w", i18n.T(key), err)
 }
+
+// sessionErr 无底层原因的会话错误（用法错误、环境离线等）：`session: <短语>`。
+func sessionErr(key string) error {
+	return fmt.Errorf("session: %s", i18n.T(key))
+}

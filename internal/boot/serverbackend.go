@@ -112,6 +112,7 @@ func (b *serverBackend) Snapshot(ctx context.Context, session conversation.ID) (
 		Before:       before,
 		HasMore:      hasMore,
 		Participants: participantsOf(c),
+		Env:          b.envState(c, session),
 	}
 	if h := b.host(); h != nil {
 		if r := h.byID(session); r != nil {
@@ -123,6 +124,48 @@ func (b *serverBackend) Snapshot(ctx context.Context, session conversation.ID) (
 	out.Settings = settingsFromConv(c)
 	out.Status = b.statusForConv(c)
 	return out, nil
+}
+
+// envState 组装会话环境视图（SRV4b）：无环境子系统返回 nil（全量端本地模式快照不变）。
+func (b *serverBackend) envState(c *conversation.Conversation, session conversation.ID) *wire.EnvState {
+	if b.w.envHub == nil {
+		return nil
+	}
+	st := &wire.EnvState{Chosen: c.EnvChosen}
+	if h := b.host(); h != nil {
+		if r := h.byID(session); r != nil {
+			if bnd, ok := r.sess.EnvBindingSnapshot(); ok {
+				st.Chosen = c.EnvChosen || bnd.ID != ""
+				st.Binding = wire.EnvRefOf(liveEnvBinding(b.w.envHub, bnd))
+			}
+		}
+	}
+	if st.Binding == nil && c.EnvChosen && c.Environment != "" {
+		st.Binding = wire.EnvRefOf(liveEnvBinding(b.w.envHub, port.EnvBinding{ID: c.Environment, Name: c.Environment}))
+	}
+	for _, info := range b.w.envHub.List() {
+		st.Environments = append(st.Environments, wire.EnvInfo{
+			ID: info.ID, Name: info.Name, Platform: info.Platform, WorkDir: info.WorkDir,
+			PathStyle: info.PathStyle, Tools: info.Tools, Online: info.Online,
+		})
+	}
+	return st
+}
+
+// liveEnvBinding 以环境目录的当前登记刷新绑定快照：会话里的原子镜像可能还留着在线状态，
+// 运行端断开后快照不能继续显示「在线」。目录里查不到（服务器重启后尚未回连）按离线。
+func liveEnvBinding(dir port.EnvDirectory, b port.EnvBinding) port.EnvBinding {
+	if b.ID == "" || dir == nil {
+		return b
+	}
+	info, ok := dir.Lookup(b.ID)
+	if !ok {
+		b.Online = false
+		return b
+	}
+	b.Name, b.Platform, b.WorkDir = info.Name, info.Platform, info.WorkDir
+	b.PathStyle, b.Online = info.PathStyle, info.Online
+	return b
 }
 
 func (b *serverBackend) statusForRunner(r *sessionRunner) *httplink.StatusView {

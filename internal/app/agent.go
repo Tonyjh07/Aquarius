@@ -137,6 +137,9 @@ type Config struct {
 	// Manage 上下文管理三态（config `context.manage`）。零值 = 旧形状（compact + 旧阈值），
 	// 由 New 用 CompactThreshold 补齐；装配根显式传解析后的整份配置。
 	Manage ManageConfig
+	// EnvRule 服务器角色（接入运行环境子系统）时为 true：首条 system 追加固定环境规则句，
+	// 不含具体环境信息（换绑不改 system 前缀）。零值 false：全量端本地模式请求零变化。
+	EnvRule bool
 }
 
 // ContextOff 关闭的上下文注入位（config `context.disabled` 的词表见装配根）。

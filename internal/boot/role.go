@@ -18,7 +18,7 @@ const (
 	RoleServer Role = "server"
 	// RoleUI 界面端：只呈现与输入，经 remoteui 连接远程服务器。
 	RoleUI Role = "ui"
-	// RoleRuntime 运行端：只提供文件、终端、屏幕等运行环境（本版尚未提供）。
+	// RoleRuntime 运行端：只提供文件、终端等运行环境（SRV4b 已接通：-connect 反向连服务器）。
 	RoleRuntime Role = "runtime"
 )
 

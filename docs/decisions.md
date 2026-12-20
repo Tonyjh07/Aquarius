@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-19 @ 4ba653a -->
+<!-- docs-sync: 2026-12-20 @ 63ce607 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -431,6 +431,7 @@
 | [D408](#d408) | CU 的 Windows COM 绑定：`go-ole v1.3.0` 只做 COM 底层原语（初始化、对象创建、GUID/BSTR/VARIANT/SAFEARRAY），UIA 接口在 `computerwin` 内自写 vtable 薄封装，不直接依赖第三方 Go UIA 库；`go-ole` 不越出 `computerwin` 的 COM 文件；超时走 `IUIAutomation2`（`CUIAutomation8` 或 QueryInterface），外层保留看门狗 | 生效（1.7 开发中） |
 | [D409](#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认整个虚拟桌面（可传 `window=<id>` 抓单窗）；本进程窗口可列出可截图，读树与动作仍拒；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
 | [D410](#d410) | 用户协议与隐私政策各自记版本：正文落 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，只改一份不牵动另一份；隐私政策 v2（2026-12-19 生效）写入版本检查默认开启与一键更新默认关闭、`update.json` 与更新暂存文件、版本查询/下载两行接收方与境外说明；同意记录拆为 `ui.consent_terms` / `ui.consent_privacy`，旧 `ui.consent_version` 兼容读取并在写回时删除 | 生效（1.7 开发中） |
+| [D411](#d411) | 服务器角色接入运行端（SRV4b）：运行端经 `/runtime/` 反向登记 + SSE 收 `runtime.call`，`file_*` 与整组 `job_*` 原位替换为 `envhub.ProxyTool`，全量端本地模式不启环境子系统；会话绑定存 `Environment`/`EnvChosen`，`/bind` 只在 turn 边界换绑，环境注记独立成 `RoleInject`+`TrustHost` 节点（`Source=env[:id]`）且 system 前缀仅追加静态规则句；断线/未知环境报 `env_offline` 不漂移；确认请求/裁决带环境、待答按会话过滤；确认等待前存会话并写 `pending-confirms.json` 标记，重启后对 Head 未前进的会话追加 `pending confirm lost after restart` 错误节点并审计 | 生效（1.8 开发中） |
 
 ## 记录
 
@@ -6422,3 +6423,49 @@
   `welcome.go`、`welcome_setup.go` 与测试）；`internal/port/uiapi/types.go`；`internal/adapter/uigui`
   （`welcome.go`、`welcome_pages.go` 与测试）；`internal/common/i18n/{zh,en}_gui_welcome.go`；
   `docs/contracts.md` §7.8、`docs/configuration.md`、`docs/design/gui-design.md`、`docs/roadmap.md`。
+
+<a id="d411"></a>
+
+### D411 · 服务器角色接入运行端（SRV4b）：反向注册、环境代理、绑定注记与确认收尾
+
+- **背景**：SRV3b 已让多界面端共用服务器会话与确认通道，但工具仍在服务器本机执行，纯运行端
+  （有屏幕的 Windows/桌面机器）无法被会话绑定；SRV4a 只覆盖确认走线。1.8 需要把运行端、环境绑定、
+  换绑注记、断线报因与确认等待重启收尾一次接通。
+- **决策**：
+  1. **角色边界**：`RoleServer` 装配 `envhub.Hub`，挂 `/runtime/`；`RoleRuntime` 用 `-connect` 主动
+     登记并开 SSE 收 `runtime.call`，断线退避重连、`runtime.cancel` 取消在途调用。全量端本地模式
+     `envHub == nil`，不启环境子系统，工具面、请求体与快照保持旧形状。
+  2. **工具面原位代理**：环境工具清单为 `file_*`、整组 `job_run/job_wait/job_list/job_logs/job_kill`、
+     `computer_read/computer_act`；服务器在原工具数组原位替换成 `envhub.ProxyTool`，保留原顺序与
+     Spec 字节；运行端当前只申报 `file_*` 与 `job_*`（Computer 与图片 blob 跨端传输留待后续）。
+     未绑定或空绑定时代理工具从工具面隐藏，模型若仍调用得到明确「no runtime environment is bound
+     for this turn」的 `OK=false`；已知环境按申报工具清单过滤，未知但已绑定的环境保留声明并在调用
+     时报 `env_offline`；环境离线不重试、不漂移、不回落服务器本机。文件目标权限申报按绑定环境的
+     `PathStyle`（posix/windows）解析并规整，不依赖服务器宿主 `filepath`。
+  3. **会话绑定与注记**：会话元数据新增 `Environment` 与 `EnvChosen` 并随 storejson 保存。新会话未决定
+     时按 `EnvDirectory.Default()`（第 0 号服务器环境若启用，否则第一个在线运行端）自动固定；无在线
+     环境保持未决定/空绑定，下一轮再试；`/bind <id|name>` 只允许在线且已知环境，`/bind none` 明确
+     固定空绑定（不再自动选），无环境子系统时 `/bind` 隐藏。绑定事实以独立 `RoleInject` + `TrustHost`
+     + `Trigger:false` 节点注入（`Source=env:<id>`，空绑定 `env`），只在绑定变化时追加，写明环境名、
+     平台与工作目录且提示旧环境路径失效；system 前缀只加一条不含环境信息的固定规则句 `EnvRule`，
+     换绑不改前缀。
+  4. **确认与重启收尾**：工具确认请求/裁决载荷新增可选环境（`ConfirmRequest.Env`），快照待答确认按
+     会话过滤；服务器仍广播所有在线界面端、先答者胜。模型工具确认与用户命令确认等待前都由 `Session` 落盘并写标记
+     `<profile>/pending-confirms.json`（会话 ID + 当前 Head，原子替换），确认返回（含报错/取消）即清；
+     启动时 `RecoverPendingConfirms` 对标记仍在且 Head 未前进的会话追加 `OutcomeError` 的 assistant
+     节点（正文 `pending confirm lost after restart`），保存并审计 `kind=confirm`；不恢复待确认请求本身。
+  5. **可观测性**：审计新增 `kind=bind`（`env`、`source=auto/user`、`actor`、`client`）与工具审计
+     `env` 字段（均为 omitempty，旧记录兼容）；快照新增可选 `env`（绑定与已知环境列表），绑定变化
+     广播 `type:"env"`，Web 工作台总览显示环境卡片、确认条标注环境。
+- **否决**：
+  1. **新增独立 Runner 工具源排序**：会改变既有工具顺序与请求前缀；原位替换才能保证本地模式逐字相同。
+  2. **把环境写进 system 提示词**：换绑会改 system 前缀，破坏缓存与「相同前缀」验收；改用独立注记节点。
+  3. **环境离线时回落服务器本机执行**：路径语义与 shell 都不同，静默换机器继续跑比明确报错更难排查。
+  4. **第一版持久化待确认请求并重放**：等待可能跨重启失效，重放会触发旧轮副作用；只留标记并以明确错误
+     收尾，保证不静默放行。
+- **落点**：`internal/port/{env.go,envwire/,tool.go}`；`internal/domain/conversation`、`internal/adapter/storejson`；
+  `internal/adapter/{envhub,envclient,confirmjournal}`、`internal/adapter/httplink/{server.go,backend.go}`、
+  `internal/adapter/remoteui/events.go`、`internal/adapter/uiweb/page.html`、`internal/adapter/decorate/audit.go`；
+  `internal/app/{session.go,session_env.go,confirm_recovery.go,agent.go,lore_wire.go,commands.go}`；
+  `internal/common/{modeltext/prompt.go,i18n}`；`internal/boot/{assemble_runtime.go,env_boot.go,boot.go,bootflags.go,sessionhost.go}`；
+  `docs/aquarius-next-stage.md` 9.4/9.6、`docs/development.md`、`docs/usage.md`、`docs/plan.md`、本决策。

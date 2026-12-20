@@ -197,6 +197,19 @@ var enCmdTexts = map[string]string{
 	"cmd.mic.p1.name": "seconds",
 	"cmd.mic.p1.desc": "recording length; 60 by default, the ceiling comes from the provider's audio size limit",
 
+	// /bind
+	"cmd.bind.desc":    "Show or switch the runtime environment bound to this session (server role)",
+	"cmd.bind.usage":   "[<env id|name>|none]",
+	"cmd.bind.p1.name": "env",
+	"cmd.bind.p1.desc": "environment ID or name; none clears the binding; no argument lists environments",
+	"cmd.bind.none":    "not bound",
+	"cmd.bind.online":  "online",
+	"cmd.bind.offline": "offline",
+	"cmd.bind.current": "Current environment: {env}",
+	"cmd.bind.empty":   "No runtime environments are registered.",
+	"cmd.bind.cleared": "Environment binding cleared (this session only).",
+	"cmd.bind.ok":      "Environment bound: {env}",
+
 	// /permission
 	"cmd.permission.desc":  "Show or switch the permission level (always-ask/read-only/strict/permissive/full-access)",
 	"cmd.permission.usage": "[level]",

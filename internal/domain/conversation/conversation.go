@@ -122,6 +122,12 @@ type Conversation struct {
 	// Participants 会话参与者（多端归属）：设备 ID、名字快照与首次/末次出现时间。
 	// 元数据不是节点——不进水位、不参与推理装配。
 	Participants []Participant
+	// Environment 会话默认运行环境 ID（SRV4b）；空 = 当前没有绑定。
+	// 元数据不是节点——模型通过环境注记节点知道当前环境，不直接读这里。
+	Environment string
+	// EnvChosen 是否已经确定过默认环境：false = 未决定（下一个段可自动选默认环境），
+	// true = 已由自动解析、用户 /bind 或工具 env_switch 定下（Environment 为空即明确空绑定）。
+	EnvChosen bool
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

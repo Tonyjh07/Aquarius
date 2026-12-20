@@ -39,6 +39,10 @@ type Snapshot struct {
 	Settings Settings
 	// Participants 会话参与者（多端归属）；空 = 从未有远程端动作过。
 	Participants []Participant
+	// Environment 会话默认运行环境 ID（SRV4b）；空 = 无绑定。
+	Environment string
+	// EnvChosen 是否已确定过默认环境；false = 尚未决定。
+	EnvChosen bool
 	// Nodes 全部节点，按 ID 升序（确定性，便于 diff 与人工核对）。
 	Nodes []Message
 	// Edges 结构边，按父 ID 升序；每个父的孩子保持结构插入序（兄弟顺序即图上左→右，D152）。
@@ -86,6 +90,8 @@ func (c *Conversation) Snapshot() Snapshot {
 		Mode:         c.Mode,
 		Settings:     c.Settings.Clone(),
 		Participants: append([]Participant(nil), c.Participants...),
+		Environment:  c.Environment,
+		EnvChosen:    c.EnvChosen,
 		Nodes:        make([]Message, 0, len(c.nodes)),
 		Edges:        make([]SnapshotEdge, 0, len(c.children)),
 		CreatedAt:    c.CreatedAt,
@@ -141,6 +147,8 @@ func Restore(s Snapshot) (*Conversation, error) {
 		Mode:         s.Mode,
 		Settings:     s.Settings.Clone(),
 		Participants: append([]Participant(nil), s.Participants...),
+		Environment:  s.Environment,
+		EnvChosen:    s.EnvChosen,
 		nodes:        make(map[MessageID]Message, len(s.Nodes)),
 		children:     make(map[MessageID][]MessageID, len(s.Edges)),
 		revisedFrom:  make(map[MessageID]MessageID, len(s.RevisedFrom)),

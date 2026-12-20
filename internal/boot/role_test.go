@@ -81,17 +81,32 @@ func TestRoleArtifactAndVersionLine(t *testing.T) {
 	}
 }
 
-// TestRolePendingOnlyBlocksRuntime 界面端角色不再被「模式未上线」拦下，运行端仍拦。
-func TestRolePendingOnlyBlocksRuntime(t *testing.T) {
+// TestRolePendingAllowsAllRoles SRV4b：运行端已接通，四个角色都不再被「模式未上线」拦。
+func TestRolePendingAllowsAllRoles(t *testing.T) {
 	old := procRole
 	defer func() { procRole = old }()
-	procRole = RoleRuntime
-	if code, done := rolePending(&bytes.Buffer{}); !done || code != 2 {
-		t.Fatalf("runtime role should be pending: code=%d done=%v", code, done)
+	for _, role := range []Role{RoleFull, RoleServer, RoleRuntime, RoleUI} {
+		procRole = role
+		if code, done := rolePending(&bytes.Buffer{}); done || code != 0 {
+			t.Fatalf("%s role should pass rolePending: code=%d done=%v", role, code, done)
+		}
 	}
-	procRole = RoleUI
-	if code, done := rolePending(&bytes.Buffer{}); done || code != 0 {
-		t.Fatalf("ui role should pass rolePending: code=%d done=%v", code, done)
+}
+
+// TestRuntimeFlagsParsed 运行端接受 -connect / -name / -token，不接受只属于服务器的 -listen。
+func TestRuntimeFlagsParsed(t *testing.T) {
+	var stderr bytes.Buffer
+	f, code, done := parseFlags([]string{"-connect", "http://127.0.0.1:8765", "-name", "win-box", "-token", "t"}, &stderr, RoleRuntime)
+	if done || code != 0 {
+		t.Fatalf("runtime flags rejected: done=%v code=%d err=%q", done, code, stderr.String())
+	}
+	if f.connect != "http://127.0.0.1:8765" || f.name != "win-box" || f.token != "t" {
+		t.Fatalf("parsed = %+v", f)
+	}
+	stderr.Reset()
+	_, code, done = parseFlags([]string{"-listen", "127.0.0.1:0"}, &stderr, RoleRuntime)
+	if !done || code != 2 {
+		t.Fatalf("-listen on runtime: done=%v code=%d, want usage error", done, code)
 	}
 }
 

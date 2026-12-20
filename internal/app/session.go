@@ -271,6 +271,12 @@ type SessionDeps struct {
 	PermCeiling perm.Level
 	// Audit 会话级设置的留痕面（kind=session）；nil = 不记。
 	Audit SessionAudit
+	// EnvDirectory 运行环境目录（SRV4b）；nil = 无环境子系统（全量端本地模式/未接线）。
+	EnvDirectory port.EnvDirectory
+	// EnvAudit 环境绑定留痕面（kind=bind）；nil = 不记。
+	EnvAudit EnvBindAudit
+	// ConfirmJournal 待确认标记 sidecar（SRV4b）；nil = 不做跨重启收尾。
+	ConfirmJournal port.ConfirmJournal
 	// Actor / Client 留痕里的「谁改的、从哪个端」（`user` + `gui`/`tui`/`repl`）。
 	Actor, Client string
 }
@@ -371,6 +377,13 @@ type Session struct {
 	// 「这个会话为什么放行得比别人宽」能不能查到的最后一步。
 	audit         SessionAudit
 	actor, client string
+	// envDir 运行环境目录（SRV4b）；nil = 无环境子系统。envLive 是当前绑定的原子镜像，
+	// 界面线程读它，会话 goroutine 在 adopt / syncEnvBinding / bindEnvironment 里写。
+	envDir   port.EnvDirectory
+	envAudit EnvBindAudit
+	envLive  atomic.Pointer[port.EnvBinding]
+	// confirmJournal 待确认标记 sidecar；nil = 不启用跨重启收尾。
+	confirmJournal port.ConfirmJournal
 	// treeEdit 树编辑会话（D258）：非 nil 时改父只改内存、退出时统一写入磁盘；
 	// nil = 不在模式里。状态只在这里存一份，UI 经 TreeEditActive 读。
 	treeEdit *treeEditSession
@@ -441,6 +454,10 @@ func (s *Session) SetHiddenCommands(names []string) {
 
 // isHiddenCommand 该内置命令当前是否隐藏。
 func (s *Session) isHiddenCommand(name string) bool {
+	// /bind 只在接入了运行环境子系统的角色（服务器）出现；全量端本地模式没有环境目录。
+	if name == "bind" && s.envDir == nil {
+		return true
+	}
 	// host: 前缀与裸名是同一命令的两种形态（D358），隐藏判定对两者一致。
 	s.hideMu.Lock()
 	defer s.hideMu.Unlock()
@@ -549,12 +566,19 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		audit:            d.Audit,
 		actor:            d.Actor,
 		client:           d.Client,
+		envDir:           d.EnvDirectory,
+		envAudit:         d.EnvAudit,
+		confirmJournal:   d.ConfirmJournal,
 		doctor:           d.Doctor,
 		diagLint:         d.DiagramLint,
 		diagRepairOff:    d.DiagramRepairOff,
 		dynamic:          map[string]CommandHandler{},
 		injectQ:          newInjectionQueue(),
 		pendingQ:         newPendingList(),
+	}
+	// 用户侧的破坏性命令确认也接入跨重启标记（工具确认走 toolrun 的 ConfirmWait 钩子）。
+	if s.confirmer != nil && s.confirmJournal != nil {
+		s.confirmer = sessionJournalConfirmer{s: s, inner: s.confirmer}
 	}
 	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
 	d.Agent.setPending(s.pendingQ)
@@ -814,8 +838,11 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 	// 用户开口就是新内容：上一段图连续失败的计数不该带过来。
 	s.diagAttempts = 0
 	s.maybeSetTitle(text)
-	s.landRewindNote(ctx)              // 回退提示先落：用户这句话接在它后面（REWIND）
-	s.agent.noteDateChange(ctx, s.cur) // 跨日期时先补一条日期说明（D292）
+	s.landRewindNote(ctx)                            // 回退提示先落：用户这句话接在它后面（REWIND）
+	s.agent.noteDateChange(ctx, s.cur)               // 跨日期时先补一条日期说明（D292）
+	if _, err := s.syncEnvBinding(ctx); err != nil { // SRV4b：环境注记先于用户消息
+		return "", err
+	}
 	if _, err := s.cur.Append(conversation.RoleUser, []conversation.Part{{Kind: conversation.PartText, Text: text}}); err != nil {
 		return "", wrapSession("session.err.append", err)
 	}
@@ -834,6 +861,14 @@ func (s *Session) runTurn(ctx context.Context) error {
 	// 回退提示在生成之前落（REWIND）：命令里只记一笔，节点统一在这里写——`/edit` 与 `/regen`
 	// 已经把新造的那条 user 建好了（插在它前面），`/goto`、`/respond` 则挂在当前 Head 之后。
 	s.landRewindNote(ctx)
+	envCtx, err := s.envTurnContext(ctx)
+	if err != nil {
+		return err
+	}
+	ctx = envCtx
+	if s.confirmJournal != nil {
+		ctx = port.WithConfirmWait(ctx, sessionConfirmWait{s: s})
+	}
 	for {
 		// 本轮起点：路径长度就是「这一轮新增了哪些节点」的分界（图回写只扫新增段）。
 		before := len(s.cur.Path())
@@ -908,6 +943,9 @@ func (s *Session) ingestAndRun(ctx context.Context, raw port.RawInput) (string, 
 	s.maybeSetTitle(ingestTitle(parts))
 	s.landRewindNote(ctx)              // 回退提示先落：这批输入接在它后面（REWIND）
 	s.agent.noteDateChange(ctx, s.cur) // 跨日期时先补一条日期说明（D292）
+	if _, err := s.syncEnvBinding(ctx); err != nil {
+		return "", err
+	}
 	if _, err := s.cur.Append(conversation.RoleUser, parts); err != nil {
 		return "", wrapSession("session.err.append", err)
 	}

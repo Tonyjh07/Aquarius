@@ -203,8 +203,8 @@ var zhCmdConfigTexts = map[string]string{
 	// main.go：角色参数的错误（固定角色产物不注册 -mode）
 	"cmd.boot.err.mode_fixed":       `「-mode」只在全量产物里可用；这份产物固定为 {artifact} 角色（收到 {arg}）`,
 	"cmd.boot.err.mode_unknown":     `未知的进程角色：{mode}（可选 full、server、ui、runtime）`,
-	"cmd.boot.err.mode_pending":     `角色 {role} 还没提供：它要连远程服务器，协议端点还没做`,
 	"cmd.boot.err.connect_required": `界面端必须用 -connect 指定服务器地址（例如 -connect http://192.168.1.10:8765）`,
+	"cmd.boot.err.runtime_connect":  `运行端必须用 -connect 指定服务器地址（例如 -connect http://192.168.1.10:8765），非回环服务器还需要带上服务器令牌`,
 	"cmd.boot.err.ui_needs_gui":     `角色 ui 需要带图形界面的构建（这个产物是 nogui，开不了窗口）`,
 
 	// main.go / bootstrap_profile.go：启动与主循环

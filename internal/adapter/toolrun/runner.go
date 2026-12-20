@@ -413,7 +413,7 @@ func (r *Runner) rememberAliases(specs []tool.Spec) {
 // stub 生成、折叠目录与设置窗管理面用。run_code 豁免 disabled、不可被脚本调用，也不该进
 // 任何管理面清单；排除它还是递归防线：它的 Spec 要按这份清单生成 stub，锁内互调会绕回
 // 自身（D319）。tool_search 同属装配期条件注册的元工具（TSC-4），由 Specs 末尾按需补上。
-func (r *Runner) AllSpecs(context.Context) ([]tool.Spec, error) {
+func (r *Runner) AllSpecs(ctx context.Context) ([]tool.Spec, error) {
 	r.mu.Lock()
 	tools := append([]port.Tool(nil), r.tools...)
 	disabled := r.disabled
@@ -430,6 +430,9 @@ func (r *Runner) AllSpecs(context.Context) ([]tool.Spec, error) {
 		}
 		if disabled[name] {
 			continue // 禁用工具不出现在模型可见的工具面（与未注册不可区分）
+		}
+		if av, ok := t.(port.Availability); ok && !av.Available(ctx) {
+			continue // 会话/段级不可用（例如空绑定时的环境工具）
 		}
 		out = append(out, t.Spec())
 	}
@@ -569,6 +572,15 @@ func deniedResult(call tool.Call, reason string, autoDeny bool) tool.Result {
 
 // confirmCall 确认请求 + 直选档位重判 + 「以后都允许」写表（D282）——scope 去重与
 // native 两条路共用，确认语义只有一份。
+// askConfirm 包一层确认等待观察者（SRV4b）：等待前落盘+标记，返回后清标记。
+func (r *Runner) askConfirm(ctx context.Context, req port.ConfirmRequest) (port.ConfirmAnswer, error) {
+	if w := port.ConfirmWaitFrom(ctx); w != nil {
+		w.BeforeConfirm(ctx)
+		defer w.AfterConfirm(ctx)
+	}
+	return r.conf.Confirm(ctx, req)
+}
+
 func (r *Runner) confirmCall(ctx context.Context, t port.Tool, call tool.Call,
 	spec tool.Spec, target string, op perm.Op, hasOp bool) (port.ConfirmAnswer, error) {
 	hasRefs := len(secretNames(ctx, t, call)) > 0
@@ -594,7 +606,11 @@ func (r *Runner) confirmCall(ctx context.Context, t port.Tool, call tool.Call,
 		CanPersist:  canPersist,
 		PersistTool: persistTool,
 	}
-	ans, err := r.conf.Confirm(ctx, req)
+	if b, ok := port.EnvBindingFrom(ctx); ok && b.ID != "" {
+		cp := b
+		req.Env = &cp
+	}
+	ans, err := r.askConfirm(ctx, req)
 	if err != nil {
 		return port.ConfirmAnswer{}, fmt.Errorf("confirm %s: %w", call.Name, err)
 	}
@@ -613,7 +629,7 @@ func (r *Runner) confirmCall(ctx context.Context, t port.Tool, call tool.Call,
 			// **不替用户放行**。第二轮的 Level 不再重判——否则用户与新档位的分歧
 			// 会变成一个来回弹的圈，而用户其实只想对这一次表态。
 			req.Prompt = i18n.Tf("tool.confirm.level_still_asks", "level", lv) + "\n" + req.Prompt
-			if ans, err = r.conf.Confirm(ctx, req); err != nil {
+			if ans, err = r.askConfirm(ctx, req); err != nil {
 				return port.ConfirmAnswer{}, fmt.Errorf("confirm %s: %w", call.Name, err)
 			}
 			ans.Level = ""

@@ -163,6 +163,9 @@ func WithSession(ev Event, id conversation.ID) Event {
 	case CloseViewEvent:
 		e.Session = id
 		return e
+	case EnvChangedEvent:
+		e.Session = id
+		return e
 	}
 	return ev
 }
@@ -193,6 +196,8 @@ func SessionOf(ev Event) conversation.ID {
 	case OpenViewEvent:
 		return e.Session
 	case CloseViewEvent:
+		return e.Session
+	case EnvChangedEvent:
 		return e.Session
 	}
 	return ""

@@ -227,6 +227,7 @@ func (w *wiring) newServerUI() error {
 		Token:        w.token,
 		AllowNoToken: w.allowNoToken,
 		UI:           uiweb.Handler(),
+		Runtime:      w.envRuntimeHandler(),
 		Backend:      &serverBackend{w: w},
 	})
 	if err != nil {

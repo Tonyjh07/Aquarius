@@ -30,6 +30,10 @@ const dateChangeNoteFmt = "The date has changed: today is %[1]s. The earlier par
 	"and the date line in the system prompt was captured when the session started, so it is stale. " +
 	"Use %[1]s as today for everything from here on, including relative dates such as \"tomorrow\"."
 
+// envNoteFmt 运行环境注记：只描述当前绑定的环境，不重复 system 静态规则。
+const envNoteFmt = "Runtime environment: %[1]s (%[2]s), working directory: %[3]s. " +
+	"Environment tools run on that machine. Paths from a previous environment are not valid here."
+
 // BranchNote 回退提示：上下文退回到更早节点而磁盘、命令与远端状态留在后面。
 const BranchNote = "This conversation was rewound: it continues from an earlier point, and the messages " +
 	"after that point are no longer in your context. Tool calls made in the abandoned part may have " +
@@ -72,6 +76,29 @@ const (
 func DateChangeNote(today, earlier string) string {
 	return fmt.Sprintf(dateChangeNoteFmt, today, earlier)
 }
+
+// EnvNote 运行环境注记正文（SRV4b）：首次绑定或换绑时落一条 RoleInject 节点。
+// 只含环境名、平台与工作目录；换绑时明确提醒之前的路径不再有效。
+func EnvNote(name, platform, workdir string) string {
+	if name == "" {
+		name = "unnamed"
+	}
+	if platform == "" {
+		platform = "unknown platform"
+	}
+	if workdir == "" {
+		workdir = "unknown"
+	}
+	return fmt.Sprintf(envNoteFmt, name, platform, workdir)
+}
+
+// EnvEmptyNote 空绑定说明：本轮没有绑定运行环境，环境工具不可用。
+const EnvEmptyNote = "No runtime environment is bound for this turn. " +
+	"Environment tools are unavailable until an environment is bound."
+
+// EnvStaticRule system 前缀里唯一的环境规则句：不含具体环境信息，换绑时不改它。
+const EnvStaticRule = "You can operate a runtime environment; when the bound environment changes, " +
+	"a system note will tell you."
 
 // InjectFenceOpen 打开注入围栏（source 由调用方转义属性）。
 func InjectFenceOpen(source string) string {

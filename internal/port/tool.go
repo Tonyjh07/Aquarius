@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
@@ -159,11 +160,57 @@ type ConfirmRequest struct {
 	// PersistTool 「以后都允许」写哪条策略（空 = Tool）。含密钥引用时填 secret：
 	// 只放宽密钥位，不放宽命令位——命令内容每次不同，放宽等于放行任意命令（SEC-6）。
 	PersistTool string
+	// Env 这次确认对应的执行环境（SRV4b：服务器环境工具经代理确认时由 ctx 绑定填入；
+	// 本地模式与用户破坏性命令为 nil）。
+	Env *EnvBinding
 }
 
 // Confirm 逐次确认（Risk=Confirm 的工具、越界文件访问、插件授权等）。
 type Confirmer interface {
 	Confirm(ctx context.Context, req ConfirmRequest) (ConfirmAnswer, error)
+}
+
+// ConfirmWait 确认等待边界的观察者（SRV4b）：进入等待前落会话与标记，返回后清标记。
+// 启动恢复只依赖标记，不尝试恢复待确认请求本身；丢失的那一轮以明确错误收尾。
+type ConfirmWait interface {
+	BeforeConfirm(ctx context.Context)
+	AfterConfirm(ctx context.Context)
+}
+
+type confirmWaitKey struct{}
+
+// WithConfirmWait 把确认等待观察者放进 ctx（Agent.Run / toolrun 沿 ctx 传下去）。
+func WithConfirmWait(ctx context.Context, w ConfirmWait) context.Context {
+	if w == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, confirmWaitKey{}, w)
+}
+
+// ConfirmWaitFrom 取当前 ctx 的确认等待观察者。
+func ConfirmWaitFrom(ctx context.Context) ConfirmWait {
+	w, _ := ctx.Value(confirmWaitKey{}).(ConfirmWait)
+	return w
+}
+
+// ConfirmMarker 一条待确认标记：哪个会话、确认开始时会话的 Head。
+type ConfirmMarker struct {
+	Session string    `json:"session"`
+	Head    string    `json:"head"`
+	At      time.Time `json:"at,omitempty"`
+}
+
+// ConfirmJournal 确认等待标记的写入面（会话运行期：Mark / Clear）。
+// 读面与清理面拆到 ConfirmRecoveryJournal，按消费方保持小接口（arch 门禁）。
+type ConfirmJournal interface {
+	Mark(sessionID, head string) error
+	Clear(sessionID string) error
+}
+
+// ConfirmRecoveryJournal 启动恢复读面：列出未清标记并逐条移除。
+type ConfirmRecoveryJournal interface {
+	Pending() []ConfirmMarker
+	Remove(sessionID string) error
 }
 
 // FileTarget 可选能力（D25）：文件类工具申报本次调用的目标路径与读写操作，
@@ -187,6 +234,13 @@ type SecretRefs interface {
 // 收尾）都不该被当成「卡住」；显式 timeout_sec 与 ctx 取消仍然生效。
 type Interactive interface {
 	Interactive() bool
+}
+
+// Availability 可选能力（SRV4b）：按当前会话/段的上下文决定工具是否出现在模型工具面。
+// 只影响 Specs/AllSpecs 的过滤；Execute 仍按名字可达（例如环境工具在空绑定时被隐去，
+// 但模型若照着旧上下文调用，会收到「本轮没有绑定运行环境」的明确回填而不是 unknown）。
+type Availability interface {
+	Available(ctx context.Context) bool
 }
 
 // sessionKey 会话上下文的私有键（ctx 值只在进程内传递，不进网络/树/日志）。

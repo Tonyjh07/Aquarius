@@ -253,6 +253,8 @@ func (s *Session) adopt(c *conversation.Conversation) {
 	s.applyMode(c.Mode)
 	// CFGSC：会话级设置同理——漏一处就是「切回某个会话，模型还是上一个会话的」。
 	s.applySettings(c.Settings)
+	// SRV4b：环境绑定镜像同理（只发布元数据；首次自动解析在 syncEnvBinding 里做）。
+	s.refreshEnvLive()
 	// 待落的回退提示说的是上一个会话的树（REWIND）：换了会话就作废，'/fork' 例外——
 	// 它在 adopt 之后自己记一条新的。
 	s.clearRewind()

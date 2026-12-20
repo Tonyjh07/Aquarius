@@ -501,10 +501,13 @@ type wireTree struct {
 	// 不升 wire 版本。字段名与 config 侧同名，读文件的人不必再对照一份映射表。
 	Settings wireSettings `json:"settings,omitzero"`
 	// Participants 会话参与者（多端归属）。缺键 = 空列表，旧文件天然兼容，不升 wire 版本。
-	Participants []conversation.Participant                          `json:"participants,omitempty"`
-	Nodes        map[conversation.MessageID]wireNode                 `json:"nodes"`
-	Children     map[conversation.MessageID][]conversation.MessageID `json:"children"`
-	RevisedFrom  map[conversation.MessageID]conversation.MessageID   `json:"revised_from"`
+	Participants []conversation.Participant `json:"participants,omitempty"`
+	// Environment/EnvChosen 会话默认运行环境（SRV4b）。缺键 = 未决定，旧文件天然兼容。
+	Environment string                                              `json:"environment,omitempty"`
+	EnvChosen   bool                                                `json:"env_chosen,omitempty"`
+	Nodes       map[conversation.MessageID]wireNode                 `json:"nodes"`
+	Children    map[conversation.MessageID][]conversation.MessageID `json:"children"`
+	RevisedFrom map[conversation.MessageID]conversation.MessageID   `json:"revised_from"`
 	// Detached 溯源路牌（D256）。缺键即空：旧文件天然兼容，不升 wire 版本；
 	// 新文件被旧版读到也只是忽略这一个键（旧版不做改父，路牌没有消费方）。
 	Detached  []wireDetachment `json:"detached,omitempty"`
@@ -602,6 +605,8 @@ func encode(c *conversation.Conversation) wireTree {
 		Mode:         s.Mode,
 		Settings:     encodeSettings(s.Settings),
 		Participants: append([]conversation.Participant(nil), s.Participants...),
+		Environment:  s.Environment,
+		EnvChosen:    s.EnvChosen,
 		Nodes:        make(map[conversation.MessageID]wireNode, len(s.Nodes)),
 		Children:     make(map[conversation.MessageID][]conversation.MessageID, len(s.Edges)),
 		RevisedFrom:  make(map[conversation.MessageID]conversation.MessageID, len(s.RevisedFrom)),
@@ -671,6 +676,8 @@ func decodeTree(w wireTree) (*conversation.Conversation, error) {
 		Mode:         w.Mode,
 		Settings:     decodeSettings(w.Settings),
 		Participants: append([]conversation.Participant(nil), w.Participants...),
+		Environment:  w.Environment,
+		EnvChosen:    w.EnvChosen,
 		Nodes:        make([]conversation.Message, 0, len(w.Nodes)),
 		Edges:        make([]conversation.SnapshotEdge, 0, len(w.Children)),
 		RevisedFrom:  make([]conversation.SnapshotEdition, 0, len(w.RevisedFrom)),

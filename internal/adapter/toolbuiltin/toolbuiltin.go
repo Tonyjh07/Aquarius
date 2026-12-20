@@ -79,6 +79,21 @@ type Deps struct {
 	Host HostFacts
 }
 
+// IsEnvTool 判断内置工具是否属于「运行环境工具」（SRV4b）：碰执行这台机器资源的一类。
+// 文件、后台任务（job_run/wait/list/logs/kill 共享同一台机器上的 job 注册表）与桌面操作
+// 随运行端走；内核工具（记忆、思考、联网、技能、秘密、提问、观察器、宿主说明、委派）留
+// 服务器。全量端本地装配不经过这里，工具面保持不变。
+func IsEnvTool(name string) bool {
+	switch name {
+	case "file_read", "file_list", "file_search", "file_grep",
+		"file_edit", "file_write", "file_delete",
+		"job_run", "job_wait", "job_list", "job_logs", "job_kill",
+		"computer_read", "computer_act":
+		return true
+	}
+	return false
+}
+
 // New 返回全部内置工具实例（main 装配进 ToolRunner；实例无状态）。
 // 缺依赖时对应工具执行会明确报"本构建未提供该能力"，而不是 panic。
 func New(d Deps) []port.Tool {

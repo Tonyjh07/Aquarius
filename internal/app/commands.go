@@ -235,6 +235,17 @@ func sessionAdminCommands() []commandEntry {
 	}
 }
 
+// bindCommandEntry /bind 的静态表项：独立成函数是为了 runtimeCommands 守住行数上限。
+func bindCommandEntry() commandEntry {
+	return commandEntry{
+		Names:  []string{"bind"},
+		Usage:  "cmd.bind.usage",
+		Desc:   "cmd.bind.desc",
+		Params: []port.CommandParam{{Name: "cmd.bind.p1.name", Kind: port.ParamText, Desc: "cmd.bind.p1.desc"}},
+		Run:    (*Session).execBind,
+	}
+}
+
 // runtimeCommands 收运行期、任务与扩展命令。分段只为把表字面量拆开，不改任何记录；
 // 三段的拼接顺序就是 /help 与补全浮层的行序，调段序会改掉帮助输出。
 func runtimeCommands() []commandEntry {
@@ -242,6 +253,7 @@ func runtimeCommands() []commandEntry {
 		{Names: []string{"mic"}, Usage: "cmd.mic.usage", Desc: "cmd.mic.desc",
 			Params: []port.CommandParam{{Name: "cmd.mic.p1.name", Kind: port.ParamText, Desc: "cmd.mic.p1.desc"}},
 			Run:    (*Session).execMic},
+		bindCommandEntry(),
 		{Names: []string{"permission"}, Usage: "cmd.permission.usage",
 			Desc:   "cmd.permission.desc",
 			Params: levelParams,

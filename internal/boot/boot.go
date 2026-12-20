@@ -24,10 +24,12 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/acpgate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/confirmjournal"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/diagram"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/draftfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/envhub"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/exchange"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ingestclip"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ingestfile"
@@ -457,6 +459,10 @@ type wiring struct {
 	ctlEvents   *ctl.EventLog
 	ctlConfirms *confirmBroker
 	ctlServer   *ctl.Server
+	// envHub 服务器角色的运行环境注册表与反向调用（SRV4b）；全量端本地模式为 nil。
+	envHub *envhub.Hub
+	// confirmJournal 待确认标记 sidecar（SRV4b）；打开失败为 nil（不拦启动）。
+	confirmJournal *confirmjournal.Journal
 
 	// assembleAudio 填充（D179）：录音/播放恒在，识别与合成按配置现建；mic 是
 	// /mic 与界面语音键共用的摄取器。
@@ -548,14 +554,9 @@ func (w *wiring) runRemoteUISignal() int {
 	return w.runRemoteUI(ctx)
 }
 
-// rolePending 挡下还没实现的角色：运行端要等远程运行环境协议。界面端已在本版接通
-// remoteui，只在无图形构建里由 runRemoteUI 自己报「需要 GUI」。
+// rolePending 挡下还没实现的角色（目前四个角色都已接通，保留入口给后续新增角色）。
 // 排在「打印完就退出」之后——`-version` 是发版冒烟路径，四份产物都得能报出版本。
 func rolePending(stderr io.Writer) (int, bool) {
-	if procRole == RoleRuntime {
-		fmt.Fprintln(stderr, i18n.Tf("cmd.boot.err.mode_pending", "role", procRole.roleName()))
-		return 2, true
-	}
 	return 0, false
 }
 
@@ -623,6 +624,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if w.role == RoleUI {
 		return w.runRemoteUISignal()
 	}
+	if w.role == RoleRuntime {
+		return w.runRuntimeSignal()
+	}
+	if w.role == RoleServer {
+		w.envHub = envhub.New(envhub.Options{Log: w.envLogf})
+		defer w.envHub.Close()
+	}
 
 	// 端口装配：全部经端口契约注入（内置不享特权，D13）。
 	w.stage("log")
@@ -666,6 +674,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	w.checkUpdateOnStartup()
 	w.openAudit()
 	defer w.audit.Close()
+	w.openConfirmJournal()
 	// 模型辅助决策（D290）：只在模型发起的那条链上，`off` / 没配全时原样透传。
 	w.stage("audit")
 	w.buildDecider()
@@ -744,6 +753,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// D204：采样参数走原子快照——整链缺省 + 逐模型覆盖；设置窗保存后换掉整份即热生效。
 		Sampling:    w.cfg.Model.Sampling.toSampling(),
 		SamplingFor: w.samplingFor,
+		// SRV4b：服务器角色常驻环境规则句；全量端本地模式 false，请求零变化。
+		EnvRule: w.envHub != nil,
 	}
 
 	// 插件宿主（M4，§6.4）：面刷新先备好（host 与 session 互依，经闭包后绑定）。
@@ -768,20 +779,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		filesTTL: filesTTL, version: w.version, cfg: agentCfg,
 	})
 	w.sessHostPtr.Store(w.sessHost)
-	// 工具面里唯一那份 context_compact：真正干活的 Agent 由这一轮的会话决定
-	// （每会话一份 Agent，按名字注册会互相覆盖）。
 	w.runner.Add(w.sessHost.compactTool())
-	r0, err := w.sessHost.open(ctx, "") // 空 = 启动语义：恢复最近，没有就新建
-	if err != nil {
-		if ctx.Err() != nil {
-			return 0 // 启动期 Ctrl+C：ctx 早于主循环创建，按取消干净收尾（不报错退出）
-		}
-		return w.abort("%v", err)
+	if code, done := w.openStartSession(ctx); done {
+		return code
 	}
-	if ctx.Err() != nil {
-		return 0
-	}
-	w.sess = r0.sess
 
 	// 插件宿主启动（发现 + 授权 + 连接，软启动：单插件失败只记状态）；
 	// 退出时优雅关闭（§6.4 #4）。OnChange 已在 Start 内把工具/动态命令同步到位。
@@ -924,10 +925,13 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 		Characters:       w.characters,
 		CharacterAdmin:   w.characters,
 		CharacterOpts:    w.cfg.characterOptions(),
-		Blobs:            w.blobs,        // D315：上传时按引用取原文
-		Files:            p.filesUp,      // nil = 未接入，文档只走本地解析
-		FilesPurpose:     p.filesPurpose, // 空 = 不上传
-		FilesTTL:         p.filesTTL,     // 0 = 服务端不过期
+		Blobs:            w.blobs,          // D315：上传时按引用取原文
+		Files:            p.filesUp,        // nil = 未接入，文档只走本地解析
+		FilesPurpose:     p.filesPurpose,   // 空 = 不上传
+		FilesTTL:         p.filesTTL,       // 0 = 服务端不过期
+		EnvDirectory:     w.envDirectory(), // SRV4b：服务器角色启用；本地模式 nil
+		EnvAudit:         envBindAudit{w: w},
+		ConfirmJournal:   w.confirmJournal,
 	}
 }
 

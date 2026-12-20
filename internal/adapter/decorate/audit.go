@@ -41,7 +41,7 @@ type Audit struct {
 // auditLine 单条审计记录（一行 JSON）。
 type auditLine struct {
 	TS   string `json:"ts"`   // RFC3339Nano（UTC）
-	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "turn" | "confirm"
+	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "turn" | "confirm" | "bind"
 	// 归属字段（多端）：哪个会话、哪一轮、谁（角色）、哪个客户端（稳定 ID 与名字快照）、
 	// 什么动作。只记标识与动作，不记输入正文、工具参数或确认目标内容。
 	SessionID  string `json:"session_id,omitempty"`
@@ -66,6 +66,10 @@ type auditLine struct {
 	Dir    string `json:"dir,omitempty"`
 	Op     string `json:"op,omitempty"`
 	Target string `json:"target,omitempty"`
+	// kind=bind / tool：执行环境 ID 与绑定来源（auto/user；工具审计只带 env）。
+	// omitempty 兼容旧记录：全量端本地模式的行不长出这两个字段。
+	Env       string `json:"env,omitempty"`
+	EnvSource string `json:"source,omitempty"`
 	// kind=decide：这一次本来怎么判、依据是哪三个数（D290）。嵌套成对象是为了让
 	// 其余 kind 的行不长出五个零值字段——风险 0.00 与「没拿到分数」在审计里必须
 	// 可区分，`scored` 就是那道分界。
@@ -367,10 +371,14 @@ func (t *auditTool) Execute(ctx context.Context, call tool.Call) (tool.Result, e
 			errMsg = "ok=false"
 		}
 	}
-	_ = t.a.record(auditLine{
+	line := auditLine{
 		TS: tsNow(), Kind: "tool", Name: call.Name,
 		DurMS: time.Since(start).Milliseconds(), OK: err == nil && res.OK, Err: errMsg,
-	})
+	}
+	if b, ok := port.EnvBindingFrom(ctx); ok && b.ID != "" {
+		line.Env = b.ID
+	}
+	_ = t.a.record(line)
 	return res, err
 }
 
@@ -415,6 +423,30 @@ func (a *Audit) Turn(rec TurnAudit) {
 		TS: tsNow(), Kind: "turn", OK: rec.OK, Err: rec.Err,
 		SessionID: rec.SessionID, Turn: rec.Turn, Actor: rec.Actor,
 		Client: rec.Client, ClientName: rec.ClientName, Action: rec.Action,
+	})
+}
+
+// EnvBind 记一次会话环境绑定变更（kind=bind）：哪个会话、哪个环境（空 = 空绑定）、
+// 来源（auto/user）、谁从哪个端触发。
+func (a *Audit) EnvBind(sessionID, envID, source, actor, clientID string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "bind", Action: "bind", OK: true,
+		SessionID: sessionID, Env: envID, EnvSource: source, Actor: actor, Client: clientID,
+	})
+}
+
+// ConfirmLost 重启后待确认丢失的收尾记录（kind=confirm）：哪条会话、哪个 Head 被收尾。
+func (a *Audit) ConfirmLost(sessionID, oldHead, newHead string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "confirm", Name: "pending confirm lost after restart",
+		Action: "lost_after_restart", OK: true, SessionID: sessionID, Target: oldHead,
+		Err: newHead,
 	})
 }
 

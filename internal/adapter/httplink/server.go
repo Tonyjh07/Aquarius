@@ -39,6 +39,9 @@ type Options struct {
 	UI http.Handler
 	// Log 诊断出口（可为 nil）。
 	Log func(format string, args ...any)
+	// Runtime 运行端协议处理器（SRV4b，envhub.Handler()）：挂在 /runtime/ 下，
+	// 与界面 API 共用令牌校验；nil = 本构建不提供运行端接入。
+	Runtime http.Handler
 	// Backend 装配根实现的会话后端（必填）。
 	Backend Backend
 }
@@ -116,6 +119,7 @@ type Snapshot struct {
 	Status       *StatusView           `json:"status,omitempty"`
 	Settings     *SessionSettings      `json:"settings,omitempty"`
 	Participants []ParticipantInfo     `json:"participants,omitempty"`
+	Env          *wire.EnvState        `json:"env,omitempty"`
 }
 
 // SessionItem 左栏会话行。
@@ -481,6 +485,9 @@ func (s *Server) Confirm(ctx context.Context, req port.ConfirmRequest) (port.Con
 		},
 		done: make(chan wire.ConfirmResolved, 1),
 	}
+	if req.Env != nil {
+		p.req.Env = wire.EnvRefOf(*req.Env)
+	}
 	s.mu.Lock()
 	s.confirms++
 	p.req.RequestID = fmt.Sprintf("c%d", s.confirms)
@@ -622,6 +629,9 @@ func (s *Server) resolve(id string, res wire.ConfirmResolved) (bool, string, *wi
 	}
 	delete(s.pending, id)
 	res.RequestID = id
+	if res.Env == nil {
+		res.Env = p.req.Env
+	}
 	p.done <- res
 	if len(s.resolved) >= 128 {
 		s.resolved = map[string]wire.ConfirmResolved{}
@@ -634,6 +644,11 @@ func (s *Server) resolve(id string, res wire.ConfirmResolved) (bool, string, *wi
 func (s *Server) dropPending(id string, res wire.ConfirmResolved) {
 	session := s.pendingSession(id)
 	res.Session = session
+	s.mu.Lock()
+	if p := s.pending[id]; p != nil && res.Env == nil {
+		res.Env = p.req.Env
+	}
+	s.mu.Unlock()
 	if ok, _, _ := s.resolve(id, res); ok {
 		s.pushGlobal(wire.TypeConfirmDone, session, res)
 	}
@@ -725,10 +740,15 @@ func (s *Server) snapshot(ctx context.Context, requested string) (Snapshot, erro
 		Status:       data.Status,
 		Settings:     data.Settings,
 		Participants: data.Participants,
+		Env:          data.Env,
 	}
 	s.mu.Lock()
 	out.Seq = s.seq.Load()
 	for _, p := range s.pending {
+		// 待答确认按会话过滤：多会话工作台只把属于本会话的确认放进快照。
+		if p.req.Session != "" && p.req.Session != sid {
+			continue
+		}
 		out.Pending = append(out.Pending, p.req)
 	}
 	if cached := s.recent[sid]; len(cached) > 0 {
@@ -891,6 +911,9 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("POST /sessions/new", s.handleSessionNew)
 	api.HandleFunc("POST /sessions/rename", s.handleSessionRename)
 	api.HandleFunc("POST /sessions/delete", s.handleSessionDelete)
+	if s.opts.Runtime != nil {
+		api.Handle("/runtime/", http.StripPrefix("/runtime", s.opts.Runtime))
+	}
 
 	// 界面静态资源公开访问（不含用户数据），页面与 API 仍走令牌校验。
 	mux := http.NewServeMux()
@@ -1097,6 +1120,12 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 		RequestID: body.RequestID, Allow: body.Allow, Persist: body.Persist, Level: body.Level,
 		By: by, ByID: client.ID, Note: noteBy(by), Session: session,
 	}
+	// 裁决广播与快照沿用请求上的执行环境（先答者生效前先取出，resolve 会删挂起表）。
+	s.mu.Lock()
+	if p := s.pending[body.RequestID]; p != nil {
+		res.Env = p.req.Env
+	}
+	s.mu.Unlock()
 	ok, note, prev := s.resolve(body.RequestID, res)
 	if !ok {
 		payload := map[string]any{"error": note}

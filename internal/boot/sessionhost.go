@@ -105,6 +105,29 @@ type sessionRunner struct {
 	doneCount uint64
 }
 
+// openStartSession 启动期收尾：工具面唯一的 context_compact、待确认重启收尾、
+// 打开首个执行槽并把焦点会话挂到 w.sess。done=true 时 code 是退出码。
+func (w *wiring) openStartSession(ctx context.Context) (code int, done bool) {
+	// 工具面里唯一那份 context_compact：真正干活的 Agent 由这一轮的会话决定
+	// （每会话一份 Agent，按名字注册会互相覆盖）。
+	w.runner.Add(w.sessHost.compactTool())
+	if err := w.recoverPendingConfirms(ctx); err != nil {
+		w.note(logging.LevelWarn, logging.Boot, "log.boot.confirm_journal", "log.act.dropped", "err", err)
+	}
+	r0, err := w.sessHost.open(ctx, "") // 空 = 启动语义：恢复最近，没有就新建
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, true // 启动期 Ctrl+C：ctx 早于主循环创建，按取消干净收尾（不报错退出）
+		}
+		return w.abort("%v", err), true
+	}
+	if ctx.Err() != nil {
+		return 0, true
+	}
+	w.sess = r0.sess
+	return 0, false
+}
+
 // newSessionHost 建外壳。调用方随后必须 open 至少一个会话，否则焦点为空。
 func (w *wiring) newSessionHost(p sessionParts) *sessionHost {
 	return &sessionHost{w: w, parts: p, runners: map[conversation.ID]*sessionRunner{}}

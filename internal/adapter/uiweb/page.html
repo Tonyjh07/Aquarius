@@ -519,6 +519,11 @@ try {
               <div class="ov-value" id="ovTitle">—</div>
               <div class="ov-sub" id="ovId">—</div>
             </div>
+            <div class="ov-card hidden" id="ovEnvCard">
+              <div class="ov-label">运行环境</div>
+              <div class="ov-value" id="ovEnv">—</div>
+              <div class="ov-sub" id="ovEnvSub">—</div>
+            </div>
             <div class="ov-card">
               <div class="ov-label">消息与节点</div>
               <div class="ov-value" id="ovMsgs">0 条消息</div>
@@ -751,6 +756,7 @@ try {
     clients: 0,
     clientList: [],
     participants: [],
+    env: null,
     snapSeq: 0,
     status: null,
     pending: new Map(),
@@ -1324,6 +1330,17 @@ try {
     $('ovConn').title = partNames.length ? '本会话参与者：' + partNames.join('、') : '本会话暂无参与者记录';
     $('ovRev').textContent = '协议 v' + state.version + (state.current ? ' · 当前会话 ' + state.current : '');
     $('ovModel').textContent = st.model || '—';
+    const envCard = $('ovEnvCard');
+    if (envCard) {
+      const env = state.env;
+      envCard.classList.toggle('hidden', !env);
+      if (env) {
+        const b = env.binding;
+        $('ovEnv').textContent = b ? ((b.name || b.id) + (b.online ? ' · 在线' : ' · 离线')) : '未绑定';
+        $('ovEnvSub').textContent = b ? [b.platform, b.workdir].filter(Boolean).join(' · ') || b.id :
+          ((env.environments || []).length ? '可选 ' + env.environments.length + ' 个环境，/bind 换绑' : '暂无在线运行端');
+      }
+    }
     $('ovProfile').textContent = st.profile ? 'Profile · ' + st.profile : '—';
     const preset = state.settings && state.settings.preset;
     $('ovPreset').textContent = state.settings ? ('预设 · ' + (preset || '跟随全局')) : '预设 · —';
@@ -1531,7 +1548,8 @@ try {
       return;
     }
     const summary = p.prompt ? ' · ' + String(p.prompt).replace(/\s+/g, ' ').slice(0, 120) : '';
-    $('confirmBarText').textContent = '需要确认：' + (p.tool || '操作') + summary;
+    const envNote = p.env ? ' · 环境 ' + (p.env.name || p.env.id) + (p.env.online === false ? '（离线）' : '') : '';
+    $('confirmBarText').textContent = '需要确认：' + (p.tool || '操作') + envNote + summary;
     bar.dataset.id = p.request_id;
     bar.classList.remove('hidden');
   }
@@ -1596,6 +1614,13 @@ try {
       return;
     }
     if (env.type === 'confirm.request') { storeConfirm(p); return; }
+    if (env.type === 'env') {
+      if ((env.session || state.current || '') !== (state.current || '')) return;
+      const prev = state.env || {};
+      state.env = Object.assign({}, prev, { chosen: !!p.chosen, binding: p.binding || null });
+      renderOverview();
+      return;
+    }
     if (env.type === 'confirm.resolved') {
       const other = p.by_id && p.by_id !== client.id;
       const mine = !p.by_id || p.by_id === client.id;
@@ -3002,6 +3027,7 @@ try {
     state.clientList = Array.isArray(snap.clients) ? snap.clients : [];
     state.clients = state.clientList.length;
     state.participants = Array.isArray(snap.participants) ? snap.participants : [];
+    state.env = snap.env || null;
     state.status = snap.status || null;
     state.settings = snap.settings || null;
     const pendingIds = new Set();

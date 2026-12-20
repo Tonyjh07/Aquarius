@@ -216,7 +216,25 @@ func (c *Client) applySessionEventLocked(session conversation.ID, env wire.Envel
 			return
 		}
 		c.emit(port.CloseViewEvent{Session: session, Plugin: cv.Plugin})
+	case wire.TypeEnv:
+		c.applyEnvEventLocked(session, env)
 	}
+}
+
+// applyEnvEventLocked 解环境变更事件（SRV4b）。
+func (c *Client) applyEnvEventLocked(session conversation.ID, env wire.Envelope) {
+	es, ok := decodePayload[wire.EnvState](env)
+	if !ok {
+		return
+	}
+	ev := port.EnvChangedEvent{Session: session, Chosen: es.Chosen}
+	if es.Binding != nil {
+		ev.Binding = port.EnvBinding{
+			ID: es.Binding.ID, Name: es.Binding.Name, Platform: es.Binding.Platform,
+			WorkDir: es.Binding.WorkDir, Online: es.Binding.Online,
+		}
+	}
+	c.emit(ev)
 }
 
 func (c *Client) emitConversationMessage(session conversation.ID, wm wire.Message, history bool) {
@@ -311,6 +329,12 @@ func (c *Client) handleConfirmAsk(ctx context.Context, req wire.ConfirmRequest) 
 			Target:     req.Target,
 			Prompt:     req.Prompt,
 			CanPersist: req.CanPersist,
+		}
+		if req.Env != nil {
+			pReq.Env = &port.EnvBinding{
+				ID: req.Env.ID, Name: req.Env.Name, Platform: req.Env.Platform,
+				WorkDir: req.Env.WorkDir, Online: req.Env.Online,
+			}
 		}
 		ans, err := c.front.Confirm(cctx, pReq)
 		if err != nil || cctx.Err() != nil {

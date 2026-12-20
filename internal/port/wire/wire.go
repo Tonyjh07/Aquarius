@@ -46,6 +46,7 @@ const (
 	TypeConfirmDone = "confirm.resolved"
 	TypeSessions    = "sessions"
 	TypeSessionGone = "session.deleted"
+	TypeEnv         = "env"
 	TypeBye         = "bye"
 )
 
@@ -158,6 +159,42 @@ type CloseView struct {
 	Plugin string `json:"plugin"`
 }
 
+// EnvRef 当前绑定的运行环境（确认请求与快照共用的最小形状）。
+type EnvRef struct {
+	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
+	Platform string `json:"platform,omitempty"`
+	WorkDir  string `json:"workdir,omitempty"`
+	Online   bool   `json:"online"`
+}
+
+// EnvInfo 一个已知环境（快照里的可选清单）。
+type EnvInfo struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name,omitempty"`
+	Platform  string   `json:"platform,omitempty"`
+	WorkDir   string   `json:"workdir,omitempty"`
+	PathStyle string   `json:"path_style,omitempty"`
+	Tools     []string `json:"tools,omitempty"`
+	Online    bool     `json:"online"`
+}
+
+// EnvState 会话环境视图：绑定为空时 Binding=nil（Chosen 表示用户/自动已定过）。
+// 事件里只填 Binding/Chosen；快照另带 Environments 清单。
+type EnvState struct {
+	Binding      *EnvRef   `json:"binding,omitempty"`
+	Chosen       bool      `json:"chosen,omitempty"`
+	Environments []EnvInfo `json:"environments,omitempty"`
+}
+
+// EnvRefOf 端口绑定 → 线形状；空绑定返回 nil。
+func EnvRefOf(b port.EnvBinding) *EnvRef {
+	if b.ID == "" && b.Name == "" {
+		return nil
+	}
+	return &EnvRef{ID: b.ID, Name: b.Name, Platform: b.Platform, WorkDir: b.WorkDir, Online: b.Online}
+}
+
 // ConfirmRequest 确认请求（confirm.request）。
 type ConfirmRequest struct {
 	RequestID  string `json:"request_id"`
@@ -169,6 +206,8 @@ type ConfirmRequest struct {
 	Origin string `json:"origin,omitempty"`
 	// Session 这条确认属于哪个会话（多会话工作台据此把确认归到对应行，不抢焦点）。
 	Session string `json:"session,omitempty"`
+	// Env 这条确认对应的执行环境（服务器环境工具；本地模式省略）。
+	Env *EnvRef `json:"env,omitempty"`
 }
 
 // ConfirmResolved 确认裁决（confirm.resolved）：先答者生效，其余端据此关窗。
@@ -185,6 +224,8 @@ type ConfirmResolved struct {
 	Note string `json:"note,omitempty"`
 	// Session 裁决所属会话（与请求上的 Session 对应）。
 	Session string `json:"session,omitempty"`
+	// Env 裁决对应的执行环境（与请求上的 Env 一致）。
+	Env *EnvRef `json:"env,omitempty"`
 }
 
 // Hello 握手：连上 /events 后第一帧，带连接 ID 与协议版本。
@@ -272,6 +313,10 @@ func FromEvent(seq int64, ev port.Event) (env Envelope, ok bool, err error) {
 		return build(TypeCloseView, CloseView{Plugin: e.Plugin})
 	case *port.CloseViewEvent:
 		return build(TypeCloseView, CloseView{Plugin: e.Plugin})
+	case port.EnvChangedEvent:
+		return build(TypeEnv, EnvState{Binding: EnvRefOf(e.Binding), Chosen: e.Chosen})
+	case *port.EnvChangedEvent:
+		return build(TypeEnv, EnvState{Binding: EnvRefOf(e.Binding), Chosen: e.Chosen})
 	}
 	return Envelope{}, false, nil
 }

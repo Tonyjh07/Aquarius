@@ -221,8 +221,8 @@ var enCmdConfigTexts = map[string]string{
 	// main.go: role flag errors (fixed-role builds do not register -mode)
 	"cmd.boot.err.mode_fixed":       `"-mode" is only available in the full build; this artifact is fixed to the {artifact} role (got {arg})`,
 	"cmd.boot.err.mode_unknown":     `unknown run mode: {mode} (expected full, server, ui or runtime)`,
-	"cmd.boot.err.mode_pending":     `role {role} is not available yet: it needs the remote server protocol`,
 	"cmd.boot.err.connect_required": `the UI role needs -connect with the server URL (for example -connect http://192.168.1.10:8765)`,
+	"cmd.boot.err.runtime_connect":  `the runtime role needs -connect with the server URL (for example -connect http://192.168.1.10:8765); a non-loopback server also needs the server token`,
 	"cmd.boot.err.ui_needs_gui":     `the ui role needs a build with the GUI (this artifact is nogui and cannot open a window)`,
 
 	// main.go / bootstrap_profile.go
