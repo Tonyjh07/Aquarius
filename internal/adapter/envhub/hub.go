@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,7 +31,9 @@ var (
 type Options struct {
 	Heartbeat    time.Duration
 	OfflineAfter time.Duration
-	Log          func(format string, args ...any)
+	// Build 服务器自身构建版本：只用于登记时发现两端版本漂移并记一条 warn，不拒载。
+	Build string
+	Log   func(format string, args ...any)
 }
 
 type callWaiter struct {
@@ -66,6 +69,7 @@ type Hub struct {
 	seq     atomic.Uint64
 	hb      time.Duration
 	offline time.Duration
+	build   string
 	logf    func(format string, args ...any)
 	stop    chan struct{}
 	once    sync.Once
@@ -87,6 +91,7 @@ func New(opts Options) *Hub {
 		waits:   map[string]*callWaiter{},
 		hb:      hb,
 		offline: off,
+		build:   opts.Build,
 		logf:    opts.Log,
 		stop:    make(chan struct{}),
 	}
@@ -165,6 +170,13 @@ func (h *Hub) Register(req envwire.RegisterRequest) (envwire.RegisterResponse, e
 	}
 	if req.EnvID == "" {
 		return envwire.RegisterResponse{}, errors.New("env_id required")
+	}
+	req.PathStyle = strings.ToLower(strings.TrimSpace(req.PathStyle))
+	if req.PathStyle != "posix" && req.PathStyle != "windows" {
+		return envwire.RegisterResponse{}, errors.New(`path_style required: "posix" or "windows"`)
+	}
+	if h.build != "" && req.Build != "" && req.Build != h.build && h.logf != nil {
+		h.logf("envhub: env %s build %s differs from server %s", req.EnvID, req.Build, h.build)
 	}
 	id := fmt.Sprintf("rt-%d", h.seq.Add(1))
 	now := time.Now()

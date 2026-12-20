@@ -81,18 +81,6 @@ func TestRoleArtifactAndVersionLine(t *testing.T) {
 	}
 }
 
-// TestRolePendingAllowsAllRoles SRV4b：运行端已接通，四个角色都不再被「模式未上线」拦。
-func TestRolePendingAllowsAllRoles(t *testing.T) {
-	old := procRole
-	defer func() { procRole = old }()
-	for _, role := range []Role{RoleFull, RoleServer, RoleRuntime, RoleUI} {
-		procRole = role
-		if code, done := rolePending(&bytes.Buffer{}); done || code != 0 {
-			t.Fatalf("%s role should pass rolePending: code=%d done=%v", role, code, done)
-		}
-	}
-}
-
 // TestRuntimeFlagsParsed 运行端接受 -connect / -name / -token，不接受只属于服务器的 -listen。
 func TestRuntimeFlagsParsed(t *testing.T) {
 	var stderr bytes.Buffer

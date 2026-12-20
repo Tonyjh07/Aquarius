@@ -23,6 +23,13 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port/envwire"
 )
 
+// ConnectTiming 重连退避的界：单次稳定连接超过 stableConn 重置退避；短命失败逐次翻倍封顶。
+const (
+	stableConn = 10 * time.Second
+	maxBackoff = 30 * time.Second
+	postBound  = 10 * time.Second
+)
+
 // Options 运行端客户端参数。
 type Options struct {
 	BaseURL string // 服务器地址，如 http://127.0.0.1:8765
@@ -31,7 +38,7 @@ type Options struct {
 	// Tools 运行端本地环境工具（按名字查）；执行时不做权限判定与确认（服务器已完成）。
 	Tools   []port.Tool
 	Log     func(format string, args ...any)
-	Backoff time.Duration
+	Backoff time.Duration // 首次重连等待；短命失败逐次翻倍，封顶 30s
 }
 
 // Client 运行端反向连接客户端；Run 阻塞到 ctx 取消，断线自动重连。
@@ -59,7 +66,7 @@ func New(opts Options) *Client {
 	c := &Client{
 		base: base, token: opts.Token, info: opts.Info,
 		tools: map[string]port.Tool{}, logf: opts.Log, backoff: backoff,
-		post:   &http.Client{Timeout: 20 * time.Second},
+		post:   &http.Client{Timeout: postBound},
 		stream: &http.Client{},
 	}
 	for _, t := range opts.Tools {
@@ -93,10 +100,12 @@ func (c *Client) auth(req *http.Request) {
 
 // Run 循环连接服务器；ctx 取消后返回 nil。
 func (c *Client) Run(ctx context.Context) error {
+	wait := c.backoff
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
+		start := time.Now()
 		err := c.session(ctx)
 		if ctx.Err() != nil {
 			return nil
@@ -107,9 +116,26 @@ func (c *Client) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(c.backoff):
+		case <-time.After(wait):
+		}
+		if time.Since(start) >= stableConn {
+			wait = c.backoff
+		} else {
+			wait = nextBackoff(wait)
 		}
 	}
+}
+
+// nextBackoff 短命失败逐次翻倍，封顶 maxBackoff。
+func nextBackoff(wait time.Duration) time.Duration {
+	if wait <= 0 {
+		wait = time.Second
+	}
+	next := wait * 2
+	if next > maxBackoff {
+		return maxBackoff
+	}
+	return next
 }
 
 func (c *Client) session(ctx context.Context) error {
@@ -253,7 +279,10 @@ func (c *Client) events(ctx context.Context, connID string) error {
 				delete(cancels, call.CallID)
 				cancelMu.Unlock()
 				cancel()
-				if err := c.postResult(ctx, connID, res); err != nil {
+				// 结果上报不跟流生命期走：流刚断开时仍要尝试把已完成的结果送回（旧连接会 404）。
+				postCtx, postCancel := context.WithTimeout(context.WithoutCancel(ctx), postBound)
+				defer postCancel()
+				if err := c.postResult(postCtx, connID, res); err != nil {
 					c.log("envclient: result %s: %v", call.CallID, err)
 				}
 			}()
@@ -273,6 +302,12 @@ func (c *Client) events(ctx context.Context, connID string) error {
 }
 
 func (c *Client) execute(ctx context.Context, call envwire.Call) envwire.Result {
+	if call.WaitMS > 0 || call.AutoBackground != nil {
+		ctx = port.WithEnvJobPolicy(ctx, port.EnvJobPolicy{
+			WaitLimit:      time.Duration(call.WaitMS) * time.Millisecond,
+			AutoBackground: call.AutoBackground,
+		})
+	}
 	res := envwire.Result{CallID: call.CallID, OK: false}
 	t, ok := c.tools[call.Tool]
 	if !ok {

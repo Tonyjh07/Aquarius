@@ -554,13 +554,7 @@ func (w *wiring) runRemoteUISignal() int {
 	return w.runRemoteUI(ctx)
 }
 
-// rolePending 挡下还没实现的角色（目前四个角色都已接通，保留入口给后续新增角色）。
-// 排在「打印完就退出」之后——`-version` 是发版冒烟路径，四份产物都得能报出版本。
-func rolePending(stderr io.Writer) (int, bool) {
-	return 0, false
-}
-
-// preflight 启动前的几件事：解析参数、落角色、跑「打印完就退出」的模式、挡下未实现角色。
+// preflight 启动前的几件事：解析参数、落角色、跑「打印完就退出」。
 // 单独成函数是为了让 run 的体积守住上限，顺序本身是契约（参数错先于版本打印）。
 func preflight(args []string, stdout, stderr io.Writer) (f bootFlags, code int, done bool) {
 	f, code, done = parseFlags(args, stderr, procRole)
@@ -570,13 +564,8 @@ func preflight(args []string, stdout, stderr io.Writer) (f bootFlags, code int, 
 	if code, done := applyRole(f.mode, stderr); done {
 		return f, code, true
 	}
-	if code, done := f.early(stdout, stderr); done {
-		return f, code, true
-	}
-	if code, done := rolePending(stderr); done {
-		return f, code, true
-	}
-	return f, 0, false
+	code, done = f.early(stdout, stderr)
+	return f, code, done
 }
 
 // run 程序主体（标准流可注入，便于端到端回放测试）。返回进程退出码。
@@ -628,7 +617,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return w.runRuntimeSignal()
 	}
 	if w.role == RoleServer {
-		w.envHub = envhub.New(envhub.Options{Log: w.envLogf})
+		w.envHub = envhub.New(envhub.Options{Build: w.version, Log: w.envLogf})
 		defer w.envHub.Close()
 	}
 

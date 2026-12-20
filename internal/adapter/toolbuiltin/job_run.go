@@ -204,13 +204,21 @@ func (t *jobRun) Execute(ctx context.Context, call tool.Call) (tool.Result, erro
 		return jobRunningResult(call.ID, job, modeltext.JobStarted(job.PID)), nil
 	}
 	limit := t.waitLimit
+	autoBackground := t.autoBackgroundOn()
+	if policy, ok := port.EnvJobPolicyFrom(ctx); ok {
+		if policy.WaitLimit > 0 {
+			limit = policy.WaitLimit
+		}
+		if policy.AutoBackground != nil {
+			autoBackground = *policy.AutoBackground
+		}
+	}
 	if limit <= 0 {
 		limit = defaultJobWait
 	}
 	if p.waitSec != nil {
 		limit = time.Duration(*p.waitSec) * time.Second
 	}
-	autoBackground := t.autoBackgroundOn()
 	// 显式 wait_sec:0 是调用方明确要求立即脱附（任务留后台），不受 auto_background=false 影响。
 	immediate := p.waitSec != nil && *p.waitSec == 0
 	if immediate {
@@ -316,6 +324,109 @@ func (t *jobRun) SecretRefs(_ context.Context, call tool.Call) []string {
 		return nil
 	}
 	return a.secretNames()
+}
+
+// JobRunPolicy 服务器侧有效等待上限与自动转后台策略（SRV4b）：代理层随调用下发运行端。
+func (t *jobRun) JobRunPolicy() (time.Duration, bool) {
+	limit := t.waitLimit
+	if limit <= 0 {
+		limit = defaultJobWait
+	}
+	return limit, t.autoBackgroundOn()
+}
+
+// PrepareEnvArgs 在转发给运行端前解析服务器密钥库里的引用（SRV4b）：
+// 命令按远端 shell 方言（remoteWindows = cmd）替换，env 的 `secret:NAME` 换成真值。
+// 没有引用时原字节返回；取值失败整条调用不发出——真值随调用下发，运行端不再读本地库。
+func (t *jobRun) PrepareEnvArgs(ctx context.Context, raw json.RawMessage, remoteWindows bool) (json.RawMessage, error) {
+	if len(raw) == 0 {
+		return raw, nil
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return raw, nil // 参数形态错由运行端/解码器报，不改原文
+	}
+	changed := false
+	var env map[string]string
+	if rawEnv, ok := top["env"]; ok && len(rawEnv) > 0 {
+		_ = json.Unmarshal(rawEnv, &env)
+	}
+	envChanged, err := t.resolveEnvSecrets(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	if rawCmd, ok := top["command"]; ok {
+		var cmd string
+		if err := json.Unmarshal(rawCmd, &cmd); err == nil && secretref.HasRef(cmd) {
+			style := secretref.StylePOSIX
+			if remoteWindows {
+				style = secretref.StyleWindows
+			}
+			r, err := secretref.ResolveLine(ctx, cmd, style, t.getter())
+			if err != nil {
+				return nil, err
+			}
+			b, err := json.Marshal(r.Text)
+			if err != nil {
+				return nil, err
+			}
+			top["command"] = b
+			changed = true
+			if len(r.Env) > 0 {
+				if env == nil {
+					env = make(map[string]string, len(r.Env))
+				}
+				for k, v := range r.Env {
+					env[k] = v
+				}
+				envChanged = true
+			}
+		}
+	}
+	if envChanged {
+		b, err := json.Marshal(env)
+		if err != nil {
+			return nil, err
+		}
+		top["env"] = b
+		changed = true
+	}
+	if !changed {
+		return raw, nil
+	}
+	return json.Marshal(top)
+}
+
+// resolveEnvSecrets 把 env 里 secret:NAME 的值在服务器侧取成真值；键序稳定，先失败的可预期。
+func (t *jobRun) resolveEnvSecrets(ctx context.Context, env map[string]string) (bool, error) {
+	if len(env) == 0 {
+		return false, nil
+	}
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	changed := false
+	for _, k := range keys {
+		name, ok := strings.CutPrefix(env[k], "secret:")
+		if !ok {
+			continue
+		}
+		if err := secretref.CheckName(name); err != nil {
+			return false, fmt.Errorf("env %q: %w", k, err)
+		}
+		if t.secrets == nil {
+			return false, fmt.Errorf("env %q: %w", k, &secretref.Error{Name: name, Reason: secretref.ReasonMissing})
+		}
+		val, err := t.secrets.GetForModel(ctx, name)
+		if err != nil {
+			return false, fmt.Errorf("env %q: %w", k, &secretref.Error{Name: name, Reason: secretref.ReasonMissing, Err: err})
+		}
+		env[k] = val
+		changed = true
+	}
+	return changed, nil
 }
 
 // jobRunDescribe 确认摘要：命令一行 + 要注入的密钥名（不含值）。

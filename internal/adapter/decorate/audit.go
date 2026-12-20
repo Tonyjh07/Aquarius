@@ -66,7 +66,9 @@ type auditLine struct {
 	Dir    string `json:"dir,omitempty"`
 	Op     string `json:"op,omitempty"`
 	Target string `json:"target,omitempty"`
-	// kind=bind / tool：执行环境 ID 与绑定来源（auto/user；工具审计只带 env）。
+	// kind=bind / tool：执行环境 ID 与绑定来源（auto/user）。
+	// 工具行的 env 记的是本轮/段绑定的环境（不区分内核工具与环境代理工具），
+	// 用于追溯「这条调用发生时站在哪台环境上」，不代表它一定经环境代理执行。
 	// omitempty 兼容旧记录：全量端本地模式的行不长出这两个字段。
 	Env       string `json:"env,omitempty"`
 	EnvSource string `json:"source,omitempty"`

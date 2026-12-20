@@ -266,3 +266,44 @@ func TestSessionConflictEnvIncludesBindingEvents(t *testing.T) {
 		}
 	}
 }
+
+// TestEnvNoteRefreshesWhenSameEnvMetadataChanges 同一个环境 ID 重新登记后换了名字/工作目录，
+// 注记必须刷新（不能只看 ID 就认为没变）；正文相同则仍不重复追加。
+func TestEnvNoteRefreshesWhenSameEnvMetadataChanges(t *testing.T) {
+	dir := &fakeEnvDirectory{infos: []port.EnvInfo{
+		{ID: "e1", Name: "alpha", Platform: "linux", WorkDir: "/srv/a", Online: true},
+	}}
+	s, _, _ := newEnvSession(t, dir)
+	ctx := context.Background()
+	if _, err := s.syncEnvBinding(ctx); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if got := len(envNotes(s.Current())); got != 1 {
+		t.Fatalf("initial notes = %d, want 1", got)
+	}
+	if strings.Contains(noteText(envNotes(s.Current())[0]), "previous environment") {
+		t.Fatalf("first note should not mention a previous environment: %q", noteText(envNotes(s.Current())[0]))
+	}
+	// 同一环境 ID 换了名字与工作目录：追加新注记并提醒旧路径不再有效。
+	dir.infos[0].Name = "alpha-moved"
+	dir.infos[0].WorkDir = "/srv/b"
+	if _, err := s.syncEnvBinding(ctx); err != nil {
+		t.Fatalf("sync after move: %v", err)
+	}
+	notes := envNotes(s.Current())
+	if len(notes) != 2 {
+		t.Fatalf("notes after move = %d, want 2", len(notes))
+	}
+	last := noteText(notes[1])
+	if !strings.Contains(last, "alpha-moved") || !strings.Contains(last, "/srv/b") ||
+		!strings.Contains(last, "previous environment") {
+		t.Fatalf("updated note = %q", last)
+	}
+	// 正文没变：再同步不追加。
+	if _, err := s.syncEnvBinding(ctx); err != nil {
+		t.Fatalf("sync again: %v", err)
+	}
+	if got := len(envNotes(s.Current())); got != 2 {
+		t.Fatalf("notes after stable sync = %d, want 2", got)
+	}
+}

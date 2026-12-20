@@ -290,6 +290,34 @@ func TestContextNoteSwitch(t *testing.T) {
 	}
 }
 
+// TestContextEnvRuleSwitch 服务器角色的环境静态规则句只在 EnvRule 开启且 note 注入未关时出现；
+// 关掉后 system 与本地模式一样不注入这一段。
+func TestContextEnvRuleSwitch(t *testing.T) {
+	cases := []struct {
+		cfg  Config
+		want bool
+	}{
+		{Config{EnvRule: true}, true},
+		{Config{}, false},
+		{Config{EnvRule: true, ContextOff: ContextOff{Note: true}}, false},
+	}
+	for _, tc := range cases {
+		rec := &recorder{}
+		a := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, tc.cfg)
+		rep, err := a.ContextReport(context.Background(), newConv(t))
+		if err != nil {
+			t.Fatalf("ContextReport: %v", err)
+		}
+		var text strings.Builder
+		for _, sec := range rep.Sections {
+			text.WriteString(sec.Text)
+		}
+		if got := strings.Contains(text.String(), modeltext.EnvStaticRule); got != tc.want {
+			t.Fatalf("cfg=%+v: env rule present = %v, want %v", tc.cfg, got, tc.want)
+		}
+	}
+}
+
 // TestContextOffLine 关掉的注入在 `/context` 头部一行说清；键缺失时这一行不出现，
 // 概览与从前逐字节相同。
 func TestContextOffLine(t *testing.T) {

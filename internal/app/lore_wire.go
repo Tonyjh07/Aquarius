@@ -95,7 +95,8 @@ func (a *Agent) attachSystemNotes(ctx context.Context, c *conversation.Conversat
 		msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + modeltext.UntrustedDataNote})
 	}
 	// SRV4b：服务器角色常驻一条静态环境规则句（不含环境名/目录，换绑不改前缀）。
-	if a.cfg.EnvRule {
+	// 与常驻声明共享 `context.disabled` 的 note 位：关掉后不再往 system 注入这一段。
+	if a.cfg.EnvRule && !a.cfg.ContextOff.Note {
 		marks = append(marks, sectionMark{Msg: 0, Part: len(msgs[0].Content), Kind: labelNote})
 		msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + modeltext.EnvStaticRule})
 	}

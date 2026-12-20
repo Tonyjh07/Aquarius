@@ -91,6 +91,11 @@ func (h *Host) Confirm(ctx context.Context, req v1.ConfirmRequest) (v1.ConfirmAn
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// 插件确认也是待确认等待（SRV4b）：落会话与标记，重启后该轮明确收尾。
+	if w := port.ConfirmWaitFrom(ctx); w != nil {
+		w.BeforeConfirm(ctx)
+		defer w.AfterConfirm(ctx)
+	}
 	// 插件带来的 ctx 可能带着 v1 的会话键：搬到 port 的键上，确认链与审计才认得出是谁。
 	ans, err := h.opts.Confirmer.Confirm(toPortSession(ctx), toPortConfirmRequest(req))
 	if err != nil {

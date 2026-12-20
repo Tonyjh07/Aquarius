@@ -1420,8 +1420,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.clients[sub] = struct{}{}
+	// 挂起确认随握手补发，与快照同一过滤：只补发属于本订阅会话的。
 	pending := make([]wire.ConfirmRequest, 0, len(s.pending))
 	for _, p := range s.pending {
+		if p.req.Session != "" && p.req.Session != sub.session {
+			continue
+		}
 		pending = append(pending, p.req)
 	}
 	seqAtConnect := s.seq.Load()

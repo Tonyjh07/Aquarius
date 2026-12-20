@@ -173,6 +173,11 @@ func (c *client) askUser(ctx context.Context, req port.ConfirmRequest) (bool, st
 	if c.m.opts.Confirmer == nil {
 		return false, i18n.T("acp.deny.no_confirmer")
 	}
+	// 外部代理的越界确认也套等待标记（SRV4b）：重启后这一轮以明确错误结束。
+	if w := port.ConfirmWaitFrom(ctx); w != nil {
+		w.BeforeConfirm(ctx)
+		defer w.AfterConfirm(ctx)
+	}
 	ans, err := c.m.opts.Confirmer.Confirm(ctx, req)
 	switch {
 	case err != nil:

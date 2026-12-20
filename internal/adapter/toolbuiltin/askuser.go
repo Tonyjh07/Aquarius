@@ -110,6 +110,11 @@ func (t *askUser) Execute(ctx context.Context, call tool.Call) (tool.Result, err
 	if t.asker == nil {
 		return tool.Result{}, errors.New("ask_user: asking the user is not available in this build")
 	}
+	// SRV4b：等用户作答也是待确认等待——落会话并写标记，进程重启后该轮明确报错而不是留半轮。
+	if w := port.ConfirmWaitFrom(ctx); w != nil {
+		w.BeforeConfirm(ctx)
+		defer w.AfterConfirm(ctx)
+	}
 	ans, err := t.asker.Ask(ctx, req)
 	if err != nil {
 		// ctx 取消 = 用户中断本轮（Esc / 停止键）：原样上抛，Runner 按装配级故障

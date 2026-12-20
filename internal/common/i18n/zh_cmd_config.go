@@ -205,6 +205,9 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.boot.err.mode_unknown":     `未知的进程角色：{mode}（可选 full、server、ui、runtime）`,
 	"cmd.boot.err.connect_required": `界面端必须用 -connect 指定服务器地址（例如 -connect http://192.168.1.10:8765）`,
 	"cmd.boot.err.runtime_connect":  `运行端必须用 -connect 指定服务器地址（例如 -connect http://192.168.1.10:8765），非回环服务器还需要带上服务器令牌`,
+	"cmd.boot.err.runtime_jobs":     `运行端初始化任务管理器失败`,
+	"cmd.boot.err.runtime_identity": `运行端初始化身份失败`,
+	"cmd.boot.err.runtime_exit":     `运行端退出`,
 	"cmd.boot.err.ui_needs_gui":     `角色 ui 需要带图形界面的构建（这个产物是 nogui，开不了窗口）`,
 
 	// main.go / bootstrap_profile.go：启动与主循环

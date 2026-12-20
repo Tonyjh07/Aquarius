@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
@@ -241,6 +242,18 @@ type Interactive interface {
 // 但模型若照着旧上下文调用，会收到「本轮没有绑定运行环境」的明确回填而不是 unknown）。
 type Availability interface {
 	Available(ctx context.Context) bool
+}
+
+// JobRunPolicyProvider 可选能力（SRV4b）：job_run 把服务器侧有效的等待上限与自动转后台
+// 策略交给代理层，随调用下发运行端；运行端不读自己的同名配置。
+type JobRunPolicyProvider interface {
+	JobRunPolicy() (waitLimit time.Duration, autoBackground bool)
+}
+
+// EnvArgsPreparer 可选能力（SRV4b）：含宿主密钥引用的工具在转发给运行端前，把参数里的
+// 引用按远端 shell 方言解析成具体值。没有引用时返回原字节不变；取值失败整条调用不发出。
+type EnvArgsPreparer interface {
+	PrepareEnvArgs(ctx context.Context, raw json.RawMessage, remoteWindows bool) (json.RawMessage, error)
 }
 
 // sessionKey 会话上下文的私有键（ctx 值只在进程内传递，不进网络/树/日志）。

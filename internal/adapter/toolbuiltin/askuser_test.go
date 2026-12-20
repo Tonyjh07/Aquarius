@@ -255,3 +255,22 @@ func TestAskUserInteractive(t *testing.T) {
 		t.Fatal("ask_user 必须声明 Interactive")
 	}
 }
+
+type recAskWait struct{ before, after int }
+
+func (w *recAskWait) BeforeConfirm(context.Context) { w.before++ }
+func (w *recAskWait) AfterConfirm(context.Context)  { w.after++ }
+
+// TestAskUserWaitHook 等用户作答也走向观察边界（SRV4b）：进 Ask 前落标记，返回后收尾。
+func TestAskUserWaitHook(t *testing.T) {
+	f := &fakeAsker{ans: port.AskAnswer{Answers: [][]string{{"Windows (Recommended)"}, {"scope"}}}}
+	tool := &askUser{asker: f}
+	w := &recAskWait{}
+	ctx := port.WithConfirmWait(context.Background(), w)
+	if _, err := tool.Execute(ctx, call(askArgs())); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if w.before != 1 || w.after != 1 {
+		t.Fatalf("wait hooks before=%d after=%d, want 1/1", w.before, w.after)
+	}
+}

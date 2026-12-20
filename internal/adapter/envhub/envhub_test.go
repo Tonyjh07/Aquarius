@@ -3,6 +3,7 @@ package envhub_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -139,5 +140,107 @@ func TestRuntimeRoundTripAndProxy(t *testing.T) {
 	res, err = proxy.Execute(context.Background(), tool.Call{ID: "c3", Name: "file_read"})
 	if err != nil || res.OK || !strings.Contains(res.Err, "no runtime environment") {
 		t.Fatalf("unbound result = %+v err=%v", res, err)
+	}
+}
+
+// TestRegisterRequiresPathStyle 注册必须明确远端路径语义，未知样式不接；
+// 构建版本漂移只记一条 warn，不拒载。
+func TestRegisterRequiresPathStyle(t *testing.T) {
+	hub := envhub.New(envhub.Options{Build: "v2"})
+	defer hub.Close()
+	if _, err := hub.Register(envwire.RegisterRequest{Protocol: envwire.Version, EnvID: "e0"}); err == nil {
+		t.Fatal("missing path_style must be rejected")
+	}
+	if _, err := hub.Register(envwire.RegisterRequest{Protocol: envwire.Version, EnvID: "e0", PathStyle: "plan9"}); err == nil {
+		t.Fatal("unknown path_style must be rejected")
+	}
+	var logs []string
+	hub2 := envhub.New(envhub.Options{Build: "v2", Log: func(f string, args ...any) { logs = append(logs, fmt.Sprintf(f, args...)) }})
+	defer hub2.Close()
+	if _, err := hub2.Register(envwire.RegisterRequest{Protocol: envwire.Version, EnvID: "e1", PathStyle: "WINDOWS", Build: "v1"}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	info, ok := hub2.Lookup("e1")
+	if !ok || info.PathStyle != "windows" {
+		t.Fatalf("registered info = %+v ok=%v, want normalized windows", info, ok)
+	}
+	if len(logs) == 0 || !strings.Contains(logs[0], "differs from server") {
+		t.Fatalf("build mismatch log = %v", logs)
+	}
+}
+
+type jobProxyOrig struct{}
+
+func (jobProxyOrig) Spec() tool.Spec {
+	return tool.Spec{Name: "job_run", Description: "proxy me", Schema: json.RawMessage(`{"type":"object"}`), Risk: tool.Confirm}
+}
+func (jobProxyOrig) Execute(context.Context, tool.Call) (tool.Result, error) {
+	return tool.Result{}, fmt.Errorf("orig job_run must not execute on the server")
+}
+func (jobProxyOrig) JobRunPolicy() (time.Duration, bool) { return 7 * time.Second, false }
+func (jobProxyOrig) PrepareEnvArgs(_ context.Context, raw json.RawMessage, remoteWindows bool) (json.RawMessage, error) {
+	return json.RawMessage(fmt.Sprintf(`{"command":"rewritten","rw":%v}`, remoteWindows)), nil
+}
+
+type jobRemoteTool struct {
+	args atomic.Value
+	wait atomic.Int64
+	auto atomic.Int32
+}
+
+func (j *jobRemoteTool) Spec() tool.Spec {
+	return tool.Spec{Name: "job_run", Description: "remote", Schema: json.RawMessage(`{"type":"object"}`), Risk: tool.Safe}
+}
+func (j *jobRemoteTool) Execute(ctx context.Context, call tool.Call) (tool.Result, error) {
+	j.args.Store(string(call.Args))
+	if p, ok := port.EnvJobPolicyFrom(ctx); ok {
+		j.wait.Store(int64(p.WaitLimit / time.Millisecond))
+		if p.AutoBackground != nil && !*p.AutoBackground {
+			j.auto.Store(1)
+		}
+	}
+	return tool.Result{CallID: call.ID, OK: true, Output: "ok"}, nil
+}
+
+// TestProxyForwardsPolicyAndPreparedArgs 代理把服务器侧 job_run 策略与已解析密钥的参数
+// 随调用下发，运行端执行时能从 ctx 读到（不读运行端配置）。
+func TestProxyForwardsPolicyAndPreparedArgs(t *testing.T) {
+	hub := envhub.New(envhub.Options{Heartbeat: 50 * time.Millisecond, OfflineAfter: 300 * time.Millisecond})
+	defer hub.Close()
+	mux := http.NewServeMux()
+	mux.Handle("/runtime/", http.StripPrefix("/runtime", hub.Handler()))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	remote := &jobRemoteTool{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := envclient.New(envclient.Options{
+		BaseURL: srv.URL,
+		Backoff: 20 * time.Millisecond,
+		Info: envwire.RegisterRequest{
+			EnvID: "env-1", Name: "box", Platform: "windows", WorkDir: `C:\work`, PathStyle: "windows",
+		},
+		Tools: []port.Tool{remote},
+	})
+	go func() { _ = client.Run(ctx) }()
+	waitFor(t, "env online", func() bool {
+		info, ok := hub.Lookup("env-1")
+		return ok && info.Online
+	})
+
+	proxy := envhub.NewProxyTool(jobProxyOrig{}, hub)
+	bound := port.WithEnvBinding(ctx, port.EnvBinding{
+		ID: "env-1", Name: "box", Platform: "windows", WorkDir: `C:\work`, PathStyle: "windows", Online: true,
+	})
+	res, err := proxy.Execute(bound, tool.Call{ID: "c1", Name: "job_run", Args: json.RawMessage(`{"command":"x"}`)})
+	if err != nil || !res.OK {
+		t.Fatalf("proxy execute: res=%+v err=%v", res, err)
+	}
+	if got, _ := remote.args.Load().(string); got != `{"command":"rewritten","rw":true}` {
+		t.Fatalf("remote args = %q", got)
+	}
+	if remote.wait.Load() != 7000 || remote.auto.Load() != 1 {
+		t.Fatalf("remote policy wait=%d auto=%d, want 7000/1", remote.wait.Load(), remote.auto.Load())
 	}
 }

@@ -223,6 +223,9 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.boot.err.mode_unknown":     `unknown run mode: {mode} (expected full, server, ui or runtime)`,
 	"cmd.boot.err.connect_required": `the UI role needs -connect with the server URL (for example -connect http://192.168.1.10:8765)`,
 	"cmd.boot.err.runtime_connect":  `the runtime role needs -connect with the server URL (for example -connect http://192.168.1.10:8765); a non-loopback server also needs the server token`,
+	"cmd.boot.err.runtime_jobs":     `the runtime could not initialize its job manager`,
+	"cmd.boot.err.runtime_identity": `the runtime could not initialize its identity`,
+	"cmd.boot.err.runtime_exit":     `the runtime exited`,
 	"cmd.boot.err.ui_needs_gui":     `the ui role needs a build with the GUI (this artifact is nogui and cannot open a window)`,
 
 	// main.go / bootstrap_profile.go

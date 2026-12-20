@@ -42,6 +42,10 @@ type Call struct {
 	Args      json.RawMessage `json:"args,omitempty"`
 	Session   string          `json:"session,omitempty"`
 	TimeoutMS int             `json:"timeout_ms,omitempty"`
+	// WaitMS / AutoBackground 服务器侧 job_run 的有效等待上限与自动转后台策略
+	// （SRV4b）：随调用下发，运行端不读自己的同名配置。
+	WaitMS         int   `json:"wait_ms,omitempty"`
+	AutoBackground *bool `json:"auto_background,omitempty"`
 }
 
 // Cancel 取消一次在途调用（尽力而为：超时/停止后发给运行端）。

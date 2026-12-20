@@ -70,7 +70,23 @@ func (t *ProxyTool) Execute(ctx context.Context, call tool.Call) (tool.Result, e
 		return tool.Result{CallID: call.ID, OK: false,
 			Err: "no runtime environment is bound for this turn"}, nil
 	}
-	req := envwire.Call{Tool: t.name, Args: call.Args}
+	args := call.Args
+	if prep, ok := t.orig.(port.EnvArgsPreparer); ok {
+		prepared, err := prep.PrepareEnvArgs(ctx, call.Args, b.PathStyle == "windows")
+		if err != nil {
+			return tool.Result{}, err // 引用取不到/非法：整条不发出，按工具错误回填
+		}
+		args = prepared
+	}
+	req := envwire.Call{Tool: t.name, Args: args}
+	if jp, ok := t.orig.(port.JobRunPolicyProvider); ok {
+		wait, auto := jp.JobRunPolicy()
+		if wait > 0 {
+			req.WaitMS = int(wait / time.Millisecond)
+		}
+		ab := auto
+		req.AutoBackground = &ab
+	}
 	if sid, ok := port.SessionIDFrom(ctx); ok {
 		req.Session = string(sid)
 	}
@@ -121,7 +137,8 @@ func (t *ProxyTool) Execute(ctx context.Context, call tool.Call) (tool.Result, e
 //
 // 不能直接委托原工具：原工具的 targetPath 用宿主 filepath.IsAbs/Clean，Linux 服务器看
 // Windows 的 `C:\x`、Windows 服务器看 POSIX 的 `/home/x` 都会误判为非绝对路径。已知
-// PathStyle 时按远端语义判定与规整；未知时才退回原工具行为。
+// PathStyle（注册时已校验）按远端语义判定与规整；只有服务器重启后尚未回连、目录里查不到的
+// 绑定才没有样式，那种调用本身会在执行时报 env_offline，这里退回原工具只影响粗判。
 func (t *ProxyTool) Target(ctx context.Context, call tool.Call) (string, perm.Op, bool) {
 	if _, ok := t.orig.(port.FileTarget); !ok {
 		var zero perm.Op

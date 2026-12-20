@@ -110,6 +110,11 @@ func (w sessionConfirmWait) AfterConfirm(ctx context.Context) {
 	if s == nil || s.cur == nil || s.confirmJournal == nil {
 		return
 	}
+	// ctx 被取消（停止键 / 进程优雅退出 / 工具超时）不算确认已有答案：保留标记，
+	// 由下次启动按 Head 是否前进清理——Head 未前进就补明确错误节点，不静默留半轮。
+	if ctx.Err() != nil {
+		return
+	}
 	if err := s.confirmJournal.Clear(string(s.cur.ID)); err != nil {
 		s.confirmLog(err)
 	}

@@ -41,10 +41,10 @@ func envBindingFromNoteSource(src string) (string, bool) {
 	return "", false
 }
 
-// lastEnvBinding 当前路径上最近一条环境注记的绑定（含空绑定）；没有注记返回 false。
-func lastEnvBinding(c *conversation.Conversation) (string, bool) {
+// lastEnvNote 当前路径上最近一条环境注记的绑定 ID 与正文；没有注记返回 false。
+func lastEnvNote(c *conversation.Conversation) (id, text string, ok bool) {
 	if c == nil {
-		return "", false
+		return "", "", false
 	}
 	path := c.Path()
 	for i := len(path) - 1; i >= 0; i-- {
@@ -52,11 +52,15 @@ func lastEnvBinding(c *conversation.Conversation) (string, bool) {
 		if m.Role != conversation.RoleInject {
 			continue
 		}
-		if id, ok := envBindingFromNoteSource(m.Source); ok {
-			return id, true
+		if nid, is := envBindingFromNoteSource(m.Source); is {
+			t := ""
+			if len(m.Content) > 0 {
+				t = m.Content[0].Text
+			}
+			return nid, t, true
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 func bindingOfInfo(info port.EnvInfo) port.EnvBinding {
@@ -121,16 +125,25 @@ func (s *Session) EnvBindingSnapshot() (port.EnvBinding, bool) {
 // EnvDirectory 环境目录（服务器后端快照用；无环境子系统返回 nil）。
 func (s *Session) EnvDirectory() port.EnvDirectory { return s.envDir }
 
-// ensureEnvNote 比较当前绑定与路径上最近一条环境注记；不同（或还没有）就追加一条独立
-// RoleInject 节点并通知界面。静默：不触发一轮、不改 system 前缀。
+// ensureEnvNote 比较当前绑定与路径上最近一条环境注记的正文；不同（或还没有）就追加一条
+// 独立 RoleInject 节点并通知界面。静默：不触发一轮、不改 system 前缀。
+// 正文比较也覆盖同一环境 ID 换了名字/平台/工作目录的情况——旧注记不能继续冒充当前事实。
 func (s *Session) ensureEnvNote(ctx context.Context, b port.EnvBinding) error {
-	prev, has := lastEnvBinding(s.cur)
-	if has && prev == b.ID {
-		return nil
-	}
+	prevID, prevText, has := lastEnvNote(s.cur)
 	text := modeltext.EnvEmptyNote
 	if b.ID != "" {
-		text = modeltext.EnvNote(b.Name, b.Platform, b.WorkDir)
+		base := modeltext.EnvNote(b.Name, b.Platform, b.WorkDir, false)
+		withSwitch := modeltext.EnvNote(b.Name, b.Platform, b.WorkDir, true)
+		if has && prevID == b.ID && (prevText == base || prevText == withSwitch) {
+			return nil
+		}
+		if has && prevID != "" {
+			text = withSwitch
+		} else {
+			text = base
+		}
+	} else if has && prevID == b.ID && prevText == text {
+		return nil
 	}
 	node := conversation.Message{
 		ID:        s.ids.MessageID(),

@@ -241,3 +241,42 @@ func TestCommandConfirmUsesJournal(t *testing.T) {
 		t.Fatalf("after command confirm pending = %+v", got)
 	}
 }
+
+// TestConfirmWaitKeepsMarkerOnCancel 确认等待被 ctx 取消（停止键 / 优雅退出 / 超时）时保留标记：
+// 不能当作已有答案清掉，否则重启后 Head 未前进的那一轮会静默留半轮。
+func TestConfirmWaitKeepsMarkerOnCancel(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	journal := newMemConfirmJournal()
+	rec := &recorder{}
+	s, err := NewSession(ctx, SessionDeps{
+		Store:          store,
+		Agent:          newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{}),
+		IDs:            &seqIDs{},
+		Clock:          fixedClock{testTime},
+		UI:             rec,
+		ConfirmJournal: journal,
+	})
+	if err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	if _, err := s.Current().Append(conversation.RoleUser, []conversation.Part{{Kind: conversation.PartText, Text: "go"}}); err != nil {
+		t.Fatal(err)
+	}
+	wait := sessionConfirmWait{s: s}
+	cctx, cancel := context.WithCancel(ctx)
+	wait.BeforeConfirm(cctx)
+	if len(journal.Pending()) != 1 {
+		t.Fatalf("pending before = %+v", journal.Pending())
+	}
+	cancel()
+	wait.AfterConfirm(cctx)
+	if got := journal.Pending(); len(got) != 1 || got[0].Head != string(s.Current().Head) {
+		t.Fatalf("marker after cancel = %+v, want kept at head %q", got, s.Current().Head)
+	}
+	// 真正返回答案时清掉。
+	wait.AfterConfirm(ctx)
+	if got := journal.Pending(); len(got) != 0 {
+		t.Fatalf("marker after resolved = %+v, want cleared", got)
+	}
+}

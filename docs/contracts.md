@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-19 @ 241bcaa -->
+<!-- docs-sync: 2026-12-20 @ ccc3e5a -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1750,6 +1750,51 @@ type Computer interface {
   叶类型与容器类型跳过不必要的动作查询；连续两次 `Snapshot` 复用同一工作线程与 UIA 对象。
 - 开关 `computer.enabled` 键缺失 = 关；`nogui` 产物恒给 nil（服务器产物没有桌面可操作）。
 
+
+### 5.25 `env.go` —— 运行环境与运行端（SRV4b，D411）
+
+服务器角色（`aquarius-server` / `-mode=server`）装配 `envhub.Hub` 并挂 `/runtime/`；全量端
+本地模式不启环境子系统（`EnvDirectory == nil`），工具面、请求体与快照保持旧形状。
+
+- **工具两类**：内核工具（记忆、思考、联网、技能、观察、秘密、提问、委派、宿主说明、
+  `context_compact`）随服务器恒在；环境工具为 `file_*` 七个、整组 `job_*` 五个与
+  `computer_read` / `computer_act`，只来自当前段绑定的运行端。服务器在原工具数组原位替换为
+  `envhub.ProxyTool`（保留原顺序与声明字节）；未绑定或空绑定时代理工具不进入 `Specs`，按名
+  调用仍可达并回 `OK=false`（「本轮没有绑定运行环境」）；已知环境按运行端申报清单过滤；
+  环境离线/未知报 `env_offline`，不重试、不回落服务器本机。
+- **路径与权限**：注册必须给出 `path_style`（`posix` 或 `windows`），文件目标路径按远端语义
+  判绝对并规整后交权限矩阵；`sandbox` / 敏感根比对仍按服务器本机路径解析，跨 OS 时偏保守
+  （fail closed，宁可多问）。`build` 与服务端不同只记 warn，不拒载。
+- **运行端协议 v1**（`port/envwire`，挂 `/runtime/` 下，与界面 API 共用令牌校验）：
+  `POST /register` 登记声明；`GET /events?conn=...` 建 SSE 下行（`runtime.call` /
+  `runtime.cancel` / `runtime.ping`）；`POST /result` 与 `POST /heartbeat` 回传结果与心跳，
+  结果只接受属于该连接的 `call_id`。同一 `env_id` 重登记替换旧连接并让旧在途调用以离线失败；
+  心跳超时（缺省 5s、15s 判离线）或流断开即离线，在途调用立即失败。`runtime.call` 可携带服务器
+  侧 `job_run` 的有效等待上限与 `tasks.auto_background`，运行端按 ctx 策略执行，不读运行端同名
+  配置；密钥引用由服务器解析后随调用下发，运行端不读本地密钥库。运行端断流重连走指数退避
+  （首次 1s，翻倍封顶 30s；稳定连接 10s 后重置）。
+- **绑定与注记**：会话元数据带 `Environment`（环境 ID，空 = 未绑定）与 `EnvChosen`（是否已定过，
+  防止未决定时反复自动选）；`storejson` 以可选键 `environment` / `env_chosen` 保存，旧文件缺键
+  等价未决定。未决定的会话在新一段开始时按 `EnvDirectory.Default()`（注册顺序第一个在线运行端）
+  自动固定，无在线环境保持未决定；`/bind [<id|name>|none]` 只在 turn 边界写会话绑定（仅服务器
+  角色可见）。绑定变化时追加独立 `RoleInject` + `TrustHost` 节点：`Source=env:<id>`（空绑定
+  `env`），正文含环境名、平台、工作目录；正文变化（含同一环境 ID 换了元数据）才追加，首次不带
+  旧路径提醒，换绑/元数据变化带「旧路径不再有效」。系统前缀只追加一条不含环境信息的固定规则
+  `modeltext.EnvStaticRule`（随 `context.disabled` 的 note 位可关），换绑不改前缀。
+- **确认等待标记**：工具确认、用户命令确认、插件确认、外部代理确认与 `ask_user` 等待前，会话先
+  落盘并把 `{session, head}` 写进 `<profile>/pending-confirms.json`（原子替换 sidecar）。只有
+  确认真正返回答案才清标记；ctx 取消（停止键、工具超时、进程优雅退出）保留标记。启动恢复按标记
+  读会话：Head 已前进只清标记；Head 未前进则追加 `OutcomeError` 的 assistant 节点（正文
+  `pending confirm lost after restart`）、保存并记 `kind=confirm` 审计，不重放请求本身。
+- **线载荷与快照**：`wire` 新增 `type:"env"` 事件（绑定与 `chosen`）；确认请求与裁决带可选
+  `env`；快照新增可选 `env`（绑定、`chosen`、已知环境清单）。挂起确认在快照与 SSE 握手补发中
+  按订阅/查询会话过滤，实时 `confirm.request` 仍全局广播所有在线端、先答者生效。绑定在线状态以
+  环境目录当前登记为准。
+- **审计**：新增 `kind=bind`（`env`、`source=auto|user`、`actor`、`client`）；工具行的 `env`
+  表示该轮/段绑定的环境（不区分内核工具与环境代理工具），不代表调用经环境代理执行。
+- **本版边界**：`computer_*` 与图片 blob 跨端传输未实现（运行端不申报 `computer_*`，
+  `file_read` 图片不可用）；远端 `job_*` 不投影到服务器任务表与等待条（`/jobs`、任务面板只见
+  服务器本地任务，界面见工具卡）；远端 job 的密钥真值经同一令牌鉴权的线通道随调用传输。
 
 ## 6. 插件架构
 

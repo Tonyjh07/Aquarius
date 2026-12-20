@@ -121,3 +121,39 @@ func TestSnapshotPendingFilteredBySession(t *testing.T) {
 		t.Fatalf("snapshot pending = %+v", snap.Pending)
 	}
 }
+
+// TestPendingHandshakeFilteredBySession 握手补发与快照同一过滤：只补发订阅会话的挂起确认。
+func TestPendingHandshakeFilteredBySession(t *testing.T) {
+	s := newTestServer(t, Options{})
+	ctx2, cancel2 := context.WithCancel(port.WithSessionID(context.Background(), "s2"))
+	defer cancel2()
+	go func() { _, _ = s.Confirm(ctx2, port.ConfirmRequest{Prompt: "s2?"}) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		n := len(s.pending)
+		s.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pending = %d, want 1", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	st1 := openSSE(t, s, "session=s1&client_id=d1")
+	st1.next(t) // hello
+	select {
+	case e := <-st1.events:
+		t.Fatalf("s1 connection should not receive s2 pending confirm: %+v", e)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	st2 := openSSE(t, s, "session=s2&client_id=d2")
+	st2.next(t) // hello
+	env := st2.nextEnvelope(t)
+	if env.Type != wire.TypeConfirmAsk {
+		t.Fatalf("s2 connection frame = %s, want confirm.request", env.Type)
+	}
+}

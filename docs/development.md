@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-20 @ 63ce607 -->
+<!-- docs-sync: 2026-12-20 @ ccc3e5a -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -164,17 +164,20 @@ go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含
   `httplink`。当前会话由页面自己记住，请求带 `session` 与 `client_id`；点击左栏只在本地切订阅
   并拉快照，不把 `/switch` 发给服务器。
 - 运行端与环境绑定（SRV4b/D411）：服务器角色挂载 `/runtime/`（`POST /register`、`GET /events?conn=`、
-  `POST /heartbeat`、`POST /result`），运行端 `aquarius-runtime` / `-mode=runtime` 用 `-connect`
-  主动登记并经 SSE 接收 `runtime.call`；`file_*` 与整组 `job_*` 在服务器角色由 `envhub.ProxyTool`
+  `POST /heartbeat`、`POST /result`），注册必须带 `path_style`（posix/windows）；运行端
+  `aquarius-runtime` / `-mode=runtime` 用 `-connect` 主动登记并经 SSE 接收 `runtime.call`，断线指数
+  退避重连（1s 起翻倍封顶 30s）。`file_*` 与整组 `job_*` 在服务器角色由 `envhub.ProxyTool`
   原位代理到当前段绑定的运行端，文件目标的权限申报按绑定环境申报的 `path_style` 解析（不依赖服务器宿主 OS），
-  全量端本地模式不启用环境子系统、工具面与请求不变。会话绑定存在
-  会话元数据（`Environment` / `EnvChosen`），`/bind [<环境 ID|名称>|none]` 只在 turn 边界换绑；
-  注记是独立的 `RoleInject` `TrustHost` 节点（`Source=env:<id>` 或 `env`），只在绑定变化时追加，
-  system 前缀仅追加一条不含环境信息的固定规则句。快照新增可选 `env`（绑定与已知环境），绑定变化广播
-  `type:"env"`，确认请求与裁决载荷带可选 `env`。等待确认前会保存会话并写标记 sidecar
-  `<profile>/pending-confirms.json`，确认返回即清（模型工具确认与用户破坏性命令确认都接入）；重启恢复时对
-  Head 未前进的会话追加正文为
-  `pending confirm lost after restart` 的 `OutcomeError` assistant 节点并记审计。
+  全量端本地模式不启用环境子系统、工具面与请求不变。`job_run` 的等待上限与自动转后台策略随调用下发；
+  密钥引用在服务器侧解析成具体值后随调用下发（运行端不读本地密钥库）；远端任务不进入服务器任务表/等待条。
+  会话绑定存在会话元数据（`Environment` / `EnvChosen`），`/bind [<环境 ID|名称>|none]` 只在 turn 边界换绑；
+  注记是独立的 `RoleInject` `TrustHost` 节点（`Source=env:<id>` 或 `env`），按正文判变化追加（同一 ID
+  元数据变化也会刷新），system 前缀仅追加一条不含环境信息的固定规则句（注意 `context.disabled` 的
+  note 位可关）。快照新增可选 `env`（绑定与已知环境），绑定变化广播 `type:"env"`，确认请求与裁决载荷带
+  可选 `env`；待答确认在快照与握手补发都按会话过滤。工具/命令/插件/外部代理确认与 `ask_user` 等待前
+  会保存会话并写标记 sidecar `<profile>/pending-confirms.json`，只有返回答案才清、ctx 取消保留；重启恢复
+  时对 Head 未前进的会话追加正文为 `pending confirm lost after restart` 的 `OutcomeError` assistant
+  节点并记审计。
 - 监听参数走命令行（`-listen` / `-token` / `-allow-no-token` / `-connect` / `-name`），不进配置：
   非回环缺令牌默认拒绝启动，显式 `-allow-no-token` 才允许启动并记一条警告；配置了 `-token` 时
   未授权请求一律 401。

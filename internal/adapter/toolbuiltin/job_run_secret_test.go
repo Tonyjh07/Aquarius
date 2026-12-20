@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
@@ -280,5 +281,72 @@ func TestTermExecSecretRefs(t *testing.T) {
 	}
 	if got := te.SecretRefs(context.Background(), call(`{"command":"echo hi"}`)); len(got) != 0 {
 		t.Fatalf("无引用 = %v, want 空", got)
+	}
+}
+
+// TestJobRunPolicyExposesServerConfig job_run 把服务器侧有效等待上限与自动转后台策略交给代理层。
+func TestJobRunPolicyExposesServerConfig(t *testing.T) {
+	auto := false
+	te := &jobRun{waitLimit: 7 * time.Second, autoBackground: &auto}
+	wait, ab := te.JobRunPolicy()
+	if wait != 7*time.Second || ab {
+		t.Fatalf("policy = (%v, %v), want (7s, false)", wait, ab)
+	}
+	te = &jobRun{}
+	wait, ab = te.JobRunPolicy()
+	if wait != defaultJobWait || !ab {
+		t.Fatalf("default policy = (%v, %v), want (%v, true)", wait, ab, defaultJobWait)
+	}
+}
+
+// TestPrepareEnvArgsRemoteSecretResolution 转发前在服务器侧解析密钥引用：命令按远端 shell
+// 方言替换、env 的 secret:NAME 换成真值，其它字段与无引用参数保持原样。
+func TestPrepareEnvArgsRemoteSecretResolution(t *testing.T) {
+	ctx := context.Background()
+	te := &jobRun{secrets: fakeSecrets{"K": "sk-1"}}
+	raw := json.RawMessage(`{"command":"curl -H \"X: @@secret:K@@\" https://x","env":{"API":"secret:K","PLAIN":"v"},"background":true}`)
+
+	got, err := te.PrepareEnvArgs(ctx, raw, false)
+	if err != nil {
+		t.Fatalf("PrepareEnvArgs POSIX: %v", err)
+	}
+	var top struct {
+		Command    string            `json:"command"`
+		Env        map[string]string `json:"env"`
+		Background bool              `json:"background"`
+	}
+	if err := json.Unmarshal(got, &top); err != nil {
+		t.Fatalf("decode rewritten: %v (%s)", err, got)
+	}
+	if !strings.Contains(top.Command, `"X: sk-1"`) || top.Env["API"] != "sk-1" || top.Env["PLAIN"] != "v" || !top.Background {
+		t.Fatalf("rewritten = %+v", top)
+	}
+
+	win, err := te.PrepareEnvArgs(ctx, raw, true)
+	if err != nil {
+		t.Fatalf("PrepareEnvArgs Windows: %v", err)
+	}
+	var wtop struct {
+		Command string            `json:"command"`
+		Env     map[string]string `json:"env"`
+	}
+	if err := json.Unmarshal(win, &wtop); err != nil {
+		t.Fatalf("decode rewritten windows: %v (%s)", err, win)
+	}
+	if !strings.Contains(wtop.Command, "%AQ_1%") || wtop.Env["AQ_1"] != "sk-1" || wtop.Env["API"] != "sk-1" {
+		t.Fatalf("windows rewritten = %+v", wtop)
+	}
+
+	// 没有引用：原字节不漏，避免让普通调用多一次 JSON 往返。
+	plain := json.RawMessage(`{"command":"echo hi","env":{"A":"b"}}`)
+	same, err := te.PrepareEnvArgs(ctx, plain, false)
+	if err != nil || string(same) != string(plain) {
+		t.Fatalf("no-ref args changed: got=%s err=%v want=%s", same, err, plain)
+	}
+
+	// 取不到值：整条报错不发出。
+	missing := &jobRun{secrets: fakeSecrets{}}
+	if _, err := missing.PrepareEnvArgs(ctx, raw, false); err == nil || !strings.Contains(err.Error(), "K") {
+		t.Fatalf("missing secret err = %v, want mentions K", err)
 	}
 }

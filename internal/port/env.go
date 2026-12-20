@@ -7,6 +7,7 @@ package port
 
 import (
 	"context"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 )
@@ -66,4 +67,24 @@ func WithEnvBinding(ctx context.Context, b EnvBinding) context.Context {
 func EnvBindingFrom(ctx context.Context) (EnvBinding, bool) {
 	b, ok := ctx.Value(envBindingKey{}).(EnvBinding)
 	return b, ok
+}
+
+// EnvJobPolicy 服务器下发的 job_run 执行策略（SRV4b）：运行端按它执行，
+// 不读运行端本地配置。WaitLimit=0 / AutoBackground=nil 时运行端用自身缺省。
+type EnvJobPolicy struct {
+	WaitLimit      time.Duration
+	AutoBackground *bool
+}
+
+type envJobPolicyKey struct{}
+
+// WithEnvJobPolicy 把本次远程调用的 job_run 执行策略放进 ctx（运行端代理执行前设置）。
+func WithEnvJobPolicy(ctx context.Context, p EnvJobPolicy) context.Context {
+	return context.WithValue(ctx, envJobPolicyKey{}, p)
+}
+
+// EnvJobPolicyFrom 取远程调用带来的 job_run 策略；本地工具不带该值。
+func EnvJobPolicyFrom(ctx context.Context) (EnvJobPolicy, bool) {
+	p, ok := ctx.Value(envJobPolicyKey{}).(EnvJobPolicy)
+	return p, ok
 }
