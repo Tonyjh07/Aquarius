@@ -55,7 +55,7 @@ func startPerfWatch() {
 			return
 		}
 		fmt.Fprintf(f, "# perfwatch: GOMAXPROCS=%d GOGC=%s GOMEMLIMIT=%s\n",
-			runtime.GOMAXPROCS(0), envOr("GOGC", "50(default)"), envOr("GOMEMLIMIT", "768MiB(default)"))
+			runtime.GOMAXPROCS(0), envOr("GOGC", "50(default)"), envOr("GOMEMLIMIT", "2048MiB(default)"))
 		go func() {
 			defer f.Close()
 			var ms runtime.MemStats
