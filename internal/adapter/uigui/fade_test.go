@@ -5,8 +5,10 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"runtime"
 	"testing"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
 )
@@ -440,5 +442,52 @@ func TestFadeRenderEnabled(t *testing.T) {
 	}
 	if !enabled {
 		t.Fatal("离屏那遍的 Source 是禁用的：控件会被按禁用态上色，而这张位图就是上屏内容")
+	}
+}
+
+// TestFadeRenderClearsInputFilters 离屏那遍的输入路由每帧必须收尾：Router.Frame 是唯一会
+// 交换并截断 key 过滤器队列的地方，没它则布局每帧登记的 key.Filter 只进不出，存活堆随帧数
+// 无界增长（现场两遍 profile：254.8MB → 963.9MB，占存活堆近七成，把存活堆顶过内存上限、
+// 拖进连续 GC）。
+func TestFadeRenderClearsInputFilters(t *testing.T) {
+	var f fadeState
+	metric := unit.Metric{PxPerDp: 1, PxPerSp: 1}
+	if err := f.ensure(8, 8, metric); err != nil {
+		t.Skipf("没有离屏 GPU 后端：%v", err)
+	}
+	defer f.hw.Release()
+	const perFrame = 256
+	layoutFn := func(gtx layout.Context) layout.Dimensions {
+		for i := 0; i < perFrame; i++ {
+			gtx.Source.Event(key.Filter{Name: key.NameEnter})
+		}
+		return layout.Dimensions{Size: gtx.Constraints.Max}
+	}
+	for i := 0; i < 4; i++ { // 预热：离屏上下文与帧内缓冲一次长好
+		if err := f.render(layoutFn); err != nil {
+			t.Skipf("离屏帧失败：%v", err)
+		}
+	}
+	heapLive := func() uint64 {
+		runtime.GC()
+		runtime.GC()
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		return ms.HeapAlloc
+	}
+	before := heapLive()
+	const frames = 60
+	for i := 0; i < frames; i++ {
+		if err := f.render(layoutFn); err != nil {
+			t.Skipf("离屏帧失败：%v", err)
+		}
+	}
+	after := heapLive()
+	runtime.KeepAlive(&f) // 让 f 活过测量点，否则 GC 会把整个 router 视为死对象收掉
+	grown := int64(after) - int64(before)
+	// 未清空时 60 帧 × 256 条 ×（filter/nextFilter 两份）× sizeof(key.Filter) 残留 1.5MB 以上；
+	// 每帧清空后只剩当帧一份。
+	if grown > 512<<10 {
+		t.Fatalf("离屏渲染 %d 帧后存活堆增长 %d KiB：key 过滤器未随帧清空", frames, grown>>10)
 	}
 }

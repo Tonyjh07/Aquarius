@@ -40,7 +40,7 @@ type fadeState struct {
 	// 的 Enabled 为 false（`r == nil`），material 的按钮／勾选框会按禁用态绘制——
 	// 向亮度灰混 80%、再压到 75% 不透明。这一遍的像素就是上屏的那张位图（D62），
 	// 于是实机上出现「红按钮被洗成灰红、勾选框变灰块」。给它一个自己的 Router：
-	// Enabled 为真，但从不 Frame，所以一个事件也不会被消费（输入仍由主窗那遍独占）。
+	// Enabled 为真；它不接收窗口事件、也不消费事件，每帧渲染后以 Frame(nil) 收尾。
 	router input.Router
 }
 
@@ -78,6 +78,10 @@ func (f *fadeState) render(layoutFn func(layout.Context) layout.Dimensions) erro
 		Source:      f.router.Source(),
 	}
 	layoutFn(gtx)
+	// Frame 是 Router 里唯一会交换并截断每帧过滤器队列（key.filter/key.nextFilter）的地方。
+	// 这一遍从不接收窗口事件，但布局里的输入控件每帧仍会登记 key.Filter：不调 Frame，
+	// 它们只进不出，存活堆随帧数无界增长。传 nil：没有 ops 可读，也不会投递事件。
+	f.router.Frame(nil)
 	if err := f.hw.Frame(&f.ops); err != nil {
 		return err
 	}
