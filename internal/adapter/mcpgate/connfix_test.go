@@ -3,19 +3,30 @@ package mcpgate
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
+
+type timeoutTestErr struct{}
+
+func (timeoutTestErr) Error() string   { return "i/o timeout" }
+func (timeoutTestErr) Timeout() bool   { return true }
+func (timeoutTestErr) Temporary() bool { return true }
 
 func boolPtr(v bool) *bool { return &v }
 
@@ -327,5 +338,31 @@ func TestBusinessFailureMarksDead(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("连接级调用失败后 Wait 未返回（判活未生效）")
+	}
+}
+
+// TestConnectionLostClassification 只有连接/传输层失效才判死：JSON-RPC 业务错、
+// 解码/本地错误与超时不判死（不白白消耗重启预算）。
+func TestConnectionLostClassification(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"plain decode error", errors.New("json: cannot unmarshal string into Go value"), false},
+		{"wrapped EOF", fmt.Errorf("read response: %w", io.EOF), true},
+		{"connection closed sentinel", mcp.ErrConnectionClosed, true},
+		{"transport rejected", &jsonrpc.Error{Code: -32005}, true},
+		{"connection closing", &jsonrpc.Error{Code: -32004}, true},
+		{"business error", &jsonrpc.Error{Code: -32602}, false},
+		{"timeout", timeoutTestErr{}, false},
+		{"url timeout", &url.Error{Op: "Get", URL: "http://x", Err: context.DeadlineExceeded}, false},
+		{"url refused", &url.Error{Op: "Get", URL: "http://x", Err: errors.New("connection refused")}, true},
+	}
+	for _, tc := range cases {
+		if got := connectionLost(tc.err); got != tc.want {
+			t.Errorf("%s: connectionLost = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

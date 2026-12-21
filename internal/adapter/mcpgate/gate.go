@@ -12,7 +12,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -223,8 +226,44 @@ func (s *Server) markDead(err error) {
 	s.deadOnce.Do(func() { s.dead <- err })
 }
 
+// 连接/传输失败的 JSON-RPC 错误码：sdk 内部 jsonrpc2 把连接关闭包成 -32004、
+// 把传输层拒绝（HTTP 503/405 之类）包成 -32005。
+const (
+	codeConnClosing     = -32004
+	codeTransportReject = -32005
+)
+
+// connectionLost 判一次调用失败是否属于连接/传输层失效（判死依据）。
+//
+// 只有这几种算：连接关闭与传输拒绝（-32004/-32005）、连接已关闭哨兵、EOF/网络已关、
+// 非超时的 net.Error（含 url.Error 包装的拨号失败）。JSON-RPC 业务错（对端还在，只是
+// 拒绝了这次请求）、响应解码/本地校验错误与超时不判死——它们不说明连接断了，判死会
+// 白白重启插件并消耗重启预算。
+func connectionLost(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, mcp.ErrConnectionClosed) || errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	var wireErr *jsonrpc.Error
+	if errors.As(err, &wireErr) {
+		return wireErr.Code == codeConnClosing || wireErr.Code == codeTransportReject
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return !netErr.Timeout()
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return !urlErr.Timeout()
+	}
+	return false
+}
+
 // observeCallError 按业务调用失败判活：连接级/传输级失败记死，JSON-RPC 业务错
-// （对端还在，只是拒绝了这次请求）、调用方取消或超时不判死。
+// （对端还在，只是拒绝了这次请求）、调用方取消、超时与本地/解码错误不判死。
 func (s *Server) observeCallError(ctx context.Context, err error) {
 	if err == nil {
 		return
@@ -235,19 +274,10 @@ func (s *Server) observeCallError(ctx context.Context, err error) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return
 	}
-	// JSON-RPC 业务错（对端还在，只是拒绝了这次请求）不判死；但传输层拒绝
-	// （HTTP 503/405 之类，sdk 包成 -32005）与连接关闭（-32004）属于连接失效。
-	const (
-		codeConnClosing     = -32004
-		codeTransportReject = -32005
-	)
-	var wireErr *jsonrpc.Error
-	if errors.As(err, &wireErr) {
-		if wireErr.Code != codeConnClosing && wireErr.Code != codeTransportReject {
-			return
-		}
-	}
 	if _, ok := inputRequiredError(err); ok {
+		return
+	}
+	if !connectionLost(err) {
 		return
 	}
 	s.markDead(err)

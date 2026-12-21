@@ -420,6 +420,50 @@ func TestHostReconnectRetriesAfterDialFailure(t *testing.T) {
 	}
 }
 
+// TestHostRestartBudgetResetsAfterStableUptime 稳定在线超过窗口后清零重启计数：
+// 长跑会话偶发故障后再挂从 1 计起，不因历史几次抖动直接判 crashed。
+func TestHostRestartBudgetResetsAfterStableUptime(t *testing.T) {
+	dial := &fakeDial{}
+	h := New(Deps{
+		Dial:          dial.dialer(),
+		ConfigServers: map[string]MCPServer{"web": stdioDecl()},
+	})
+	h.backoff = func(int) time.Duration { return time.Millisecond }
+	h.stableUptime = 10 * time.Millisecond
+	h.Start(context.Background())
+	defer h.Close()
+	waitFor(t, func() bool { return statusOf(h, "web") == StatusReady }, "首连就绪")
+
+	// 秒崩：占一次重启预算。
+	dial.latest().crash()
+	waitFor(t, func() bool {
+		return dial.callCount() == 2 && statusOf(h, "web") == StatusReady
+	}, "第一次重启")
+	restartsOf := func() int {
+		for _, info := range h.List() {
+			if info.Name == "web" {
+				return info.Restarts
+			}
+		}
+		return -1
+	}
+	if got := restartsOf(); got != 1 {
+		t.Fatalf("restarts = %d, want 1", got)
+	}
+
+	// 在线超过稳定窗口后再崩：计数清零重新计为 1，而不是 2。
+	time.Sleep(25 * time.Millisecond)
+	second := h.Ready()["web"]
+	dial.latest().crash()
+	waitFor(t, func() bool {
+		cur := h.Ready()["web"]
+		return cur != nil && cur != second && statusOf(h, "web") == StatusReady
+	}, "稳定期后重连")
+	if got := restartsOf(); got != 1 {
+		t.Fatalf("稳定期后 restarts = %d, want 1（窗口后清零）", got)
+	}
+}
+
 // TestHostDisableNoRestart 主动停用不计崩溃：Close 唤醒 Wait 后不重启；状态写回。
 func TestHostDisableNoRestart(t *testing.T) {
 	dial := &fakeDial{}

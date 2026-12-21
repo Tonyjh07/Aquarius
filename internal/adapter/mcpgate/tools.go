@@ -85,9 +85,6 @@ func effectiveRisk(declared tool.Risk, ann *mcp.ToolAnnotations) tool.Risk {
 	if declared == tool.Confirm || annotated == tool.Confirm {
 		return tool.Confirm
 	}
-	if declared == tool.Inert || annotated == tool.Inert {
-		return tool.Inert
-	}
 	return tool.Safe
 }
 

@@ -21,6 +21,9 @@ const (
 	// dialTimeout 单次拨号（含握手）上限：防"能建连但不回
 	// 握手"的 server 挂死启动（§10 软启动哲学，审查修复）。
 	dialTimeout = 15 * time.Second
+	// restartResetAfter 连续在线达到该时长后，崩溃计数归零：瞬时故障（如对端 503）
+	// 不该被永久累加，也不该让一次正常长跑抵不上半天的抖动；反复秒崩仍会迅速用尽预算。
+	restartResetAfter = 5 * time.Minute
 )
 
 // Status 单个插件的运行状态（/plugin list 展示）。
@@ -114,6 +117,8 @@ type Host struct {
 	ctx     context.Context     // Start 的 ctx（重启连接用）
 	closing bool
 	backoff func(restart int) time.Duration // 退避（测试注入）
+	// stableUptime 会话连续在线多久后清零重启计数（测试可缩短）。
+	stableUptime time.Duration
 }
 
 // managed 单个 server 的运行时记录。
@@ -122,7 +127,8 @@ type managed struct {
 	status   Status
 	restarts int
 	lastErr  string
-	stopping bool // 主动关闭（区分崩溃）
+	stopping bool      // 主动关闭（区分崩溃）
+	readyAt  time.Time // 本次会话就绪时刻（在线时长达标后清零重启计数）
 }
 
 // New 构造宿主（发现前状态为空；调 Start 后可用）。
@@ -143,6 +149,7 @@ func New(d Deps) *Host {
 		backoff: func(restart int) time.Duration {
 			return baseRestartWait << (restart - 1) // 1s, 2s, 4s
 		},
+		stableUptime: restartResetAfter,
 	}
 	for name, st := range d.States {
 		h.states[name] = st
@@ -397,6 +404,7 @@ func (h *Host) connect(ctx context.Context, name string) bool {
 	}
 	old := m.session // 并发 connect（退避 vs 手动启用）：换新前摘旧，防泄漏
 	m.session = s
+	m.readyAt = time.Now()
 	m.status = StatusReady
 	m.lastErr = ""
 	base := h.ctx
@@ -424,6 +432,11 @@ func (h *Host) watch(name string, s Session, base context.Context) {
 		_ = s.Close()
 		return
 	}
+	// 会话稳定在线超过窗口：清零重启计数（瞬时故障不永久累加；秒崩循环用尽前不会达标）。
+	if !m.readyAt.IsZero() && time.Since(m.readyAt) >= h.stableUptime {
+		m.restarts = 0
+	}
+	m.readyAt = time.Time{}
 	m.session = nil
 	h.mu.Unlock()
 	// 业务失败判活提前唤醒 Wait 时底层会话可能还挂着；先收掉再退避重启（也回收 sdk Wait 协程）。
