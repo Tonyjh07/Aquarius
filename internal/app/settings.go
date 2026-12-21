@@ -118,9 +118,9 @@ func (s *Session) EffectiveSettings() EffectiveSettings {
 
 // SettingsNow 当前会话自己那份设置（不含「跟随默认」的解析）。
 //
-// 与 EffectiveSettings 的差别是「请求值 vs 裁决值」：控制面要显示用户**设的是哪一档**，
-// 而不是被部署上限压过之后的那一档——否则用户选了 full-access、界面却显示 strict，
-// 再点一次 strict 也没有任何反应，看起来像设置被吞了。
+// 与 EffectiveSettings 的差别是「请求值 vs 裁决值」：控制面要显示会话存储里的值。
+// 权限档在提交时已经按部署上限钳制，存的就是实际生效档；预算等其余字段仍以
+// EffectiveSettings 的裁决值为准。
 func (s *Session) SettingsNow() conversation.Settings { return s.liveSettings() }
 
 // liveSettings 当前的会话级设置值。
@@ -160,7 +160,7 @@ func (s *Session) resolve(st conversation.Settings) EffectiveSettings {
 	if r.Permission == "" {
 		r.Permission = perm.DefaultLevel
 	}
-	r.PermCeiling = s.permCeiling
+	r.PermCeiling = s.permCeilingNow()
 	if r.PermCeiling != "" {
 		r.Permission = perm.Narrower(r.Permission, r.PermCeiling)
 	}
@@ -253,7 +253,7 @@ func (s *Session) paintSettings(st conversation.Settings) EffectiveSettings {
 // 落盘失败时把值改回去：当下看起来改成了、重启又回到旧值，用户会以为「保存被吞了」。
 func (s *Session) SetSessionSettings(ctx context.Context, p SessionSettingsPatch) error {
 	prev := s.cur.Settings.Clone()
-	next, err := patchSettings(prev, p, s.resolve(prev).PermCeiling)
+	next, err := patchSettings(prev, p, s.permCeilingNow())
 	if err != nil {
 		return err
 	}
@@ -277,7 +277,7 @@ func (s *Session) SetSessionSettings(ctx context.Context, p SessionSettingsPatch
 // 不能在这里写盘：整树 Save 会遍历节点表，而会话 goroutine 同时可能在 Append 或压缩。
 func (s *Session) SetSessionSettingsHot(p SessionSettingsPatch) error {
 	prev := s.liveSettings()
-	next, err := patchSettings(prev, p, s.resolve(prev).PermCeiling)
+	next, err := patchSettings(prev, p, s.permCeilingNow())
 	if err != nil {
 		return err
 	}
@@ -288,6 +288,49 @@ func (s *Session) SetSessionSettingsHot(p SessionSettingsPatch) error {
 	s.pendingSettings.Store(&next)
 	s.auditSettings(prev, next)
 	return nil
+}
+
+// ForcePermCeilingHot 运行期换部署上限（PERM）：立即改本会话的生效档并落待写设置。
+//
+// 三条规则都压在这一处：
+//   - 收紧：有效档位超过新上限时，把存储的 permission 直接写成新上限并留审计；原来
+//     跟随默认（空串）的也写成显式上限，防止以后放宽自动变宽。
+//   - 放宽：只换上限，不把任何会话调宽；旧请求值（或旧上限压住的存储值）会随放宽
+//     自动生效的，钉回原来的生效档。
+//   - 写盘走待写指针，由会话 goroutine 在下一次排空点落盘（与 SetSessionSettingsHot 同路）。
+//
+// 返回改动前后的生效档与存储是否被改写；调用方据生效档变严决定是否通知会话。
+func (s *Session) ForcePermCeilingHot(level perm.Level) (oldEff, newEff perm.Level, storedChanged bool) {
+	prev := s.liveSettings()
+	oldEff = s.resolve(prev).Permission
+	s.setPermCeiling(level)
+	eff := s.resolve(prev).Permission
+
+	// 放宽导致生效档变宽：钉回旧生效档，绝不自动放宽。
+	if perm.Rank(oldEff) >= 0 && perm.Rank(eff) > perm.Rank(oldEff) {
+		if prev.Permission == string(oldEff) {
+			return oldEff, oldEff, false
+		}
+		pin := prev.Clone()
+		pin.Permission = string(oldEff)
+		s.paintSettings(pin)
+		s.pendingSettings.Store(&pin)
+		s.auditSettingsAs(prev, pin, "system", "permissions.max")
+		return oldEff, oldEff, true
+	}
+	// 收紧导致生效档变严：存储写成新上限（原来跟默认或存了更宽档都一样）。
+	if eff != oldEff {
+		pin := prev.Clone()
+		pin.Permission = string(level)
+		if pin.Permission == "" {
+			pin.Permission = string(eff)
+		}
+		s.paintSettings(pin)
+		s.pendingSettings.Store(&pin)
+		s.auditSettingsAs(prev, pin, "system", "permissions.max")
+		return oldEff, eff, true
+	}
+	return oldEff, eff, false
 }
 
 // FlushSettings 退出收尾：把热路径攒下的设置写进会话（装配根在进程退出前调用）。
@@ -319,9 +362,10 @@ func (s *Session) flushPendingSettings(ctx context.Context) error {
 
 // patchSettings 把一次提交合进现值（值校验也在这里：词表外一律报用法，不静默落零值）。
 //
-// ceiling 是部署上限：提交一个比它宽的档位不算错——用户是在请求，裁决那一步压下来，
-// 命令面据此说「已按下限收紧」。真报错只会让「我想临时放宽一点」变成一次失败操作。
-func patchSettings(cur conversation.Settings, p SessionSettingsPatch, _ perm.Level) (conversation.Settings, error) {
+// ceiling 是部署上限：提交一个比它宽的档位不算错——用户是在请求，写进会话的却是压过
+// 之后的档位。不保留越档请求值：上限以后放开时旧请求值会静默自动生效，正撞上「放宽
+// 不自动放宽」那条规则。命令面另据请求值与生效值说出「已按上限收紧」。
+func patchSettings(cur conversation.Settings, p SessionSettingsPatch, ceiling perm.Level) (conversation.Settings, error) {
 	out := cur.Clone()
 	if p.Model != nil {
 		out.Model = strings.TrimSpace(*p.Model)
@@ -355,6 +399,9 @@ func patchSettings(cur conversation.Settings, p SessionSettingsPatch, _ perm.Lev
 			lv, err := perm.Parse(raw)
 			if err != nil {
 				return cur, err
+			}
+			if ceiling != "" {
+				lv = perm.Narrower(lv, ceiling)
 			}
 			out.Permission = string(lv)
 		}
@@ -399,18 +446,20 @@ func patchSettings(cur conversation.Settings, p SessionSettingsPatch, _ perm.Lev
 // 记录；整份快照一次写进去，读的人还得自己 diff 两份。也不记凭证类东西——这里只有
 // 档位、模型名、阈值，没有密钥。
 func (s *Session) auditSettings(prev, next conversation.Settings) {
+	s.auditSettingsAs(prev, next, s.actor, s.client)
+}
+
+// auditSettingsAs 与 auditSettings 同口径，限定归属（上限强制降档记 system / permissions.max）。
+func (s *Session) auditSettingsAs(prev, next conversation.Settings, actor, client string) {
 	if s.audit == nil {
 		return
 	}
-	id := ""
-	if s.cur != nil {
-		id = string(s.cur.ID)
-	}
+	id := string(s.LiveID())
 	emit := func(field, old, nw string) {
 		if old == nw {
 			return
 		}
-		s.audit.SessionSetting(id, field, old, nw, s.actor, s.client)
+		s.audit.SessionSetting(id, field, old, nw, actor, client)
 	}
 	emit("model", prev.Model, next.Model)
 	emit("think", boolText(prev.Think), boolText(next.Think))

@@ -82,6 +82,7 @@ var catalog = []Entry{
 	{Key: "note.summary_prefix", Category: CategoryNote, Text: SummaryPrefix},
 	{Key: "note.untrusted_data", Category: CategoryNote, Text: UntrustedDataNote},
 	{Key: "note.unattended_session", Category: CategoryNote, Text: UnattendedSessionNote},
+	{Key: "note.config_changed", Category: CategoryNote, Text: ConfigChangedNote},
 	{Key: "fence.open", Category: CategoryFence, Text: injectFenceOpenFmt, Format: true},
 	{Key: "fence.close", Category: CategoryFence, Text: InjectFenceClose},
 	{Key: "fence.note", Category: CategoryFence, Text: InjectFenceNote},

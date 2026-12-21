@@ -98,8 +98,11 @@ func TestSettingsUnattendedRow(t *testing.T) {
 	if idx <= 0 {
 		t.Fatalf("「常规」页缺 rowUnattended（idx=%d）", idx)
 	}
-	if prev := rows[idx-1].kind; prev != rowPerm {
-		t.Fatalf("无人值守行应紧跟权限等级行：前一行 = %v", prev)
+	if prev := rows[idx-1].kind; prev != rowPermMax {
+		t.Fatalf("无人值守行应紧跟权限上限行：前一行 = %v", prev)
+	}
+	if prev := rows[idx-2].kind; prev != rowPerm {
+		t.Fatalf("权限上限行应紧跟权限等级行：前一行 = %v", prev)
 	}
 	if !f.unattend.Value {
 		t.Fatal("快照 Unattended=true 时开关应勾上")
@@ -527,6 +530,58 @@ func TestSaveSettingsFullGroupsHeadless(t *testing.T) {
 	u.saveSettings(f)
 	if got.RawJSON != "" {
 		t.Fatalf("raw 未改动不应进 patch: %q", got.RawJSON)
+	}
+}
+
+// TestSettingsPermMaxRow PERM：常规页有权限上限行；快照回填、保存带 PermMaxSet；
+// 只改高级页 raw JSON 而没动上限选择器时不把旧值写回覆盖 raw 里的 permissions.max。
+func TestSettingsPermMaxRow(t *testing.T) {
+	t.Parallel()
+	restoreLight(t)
+	var got SettingsPatch
+	u := newHeadless(t, Options{
+		Settings: func() SettingsSnapshot {
+			s := fillSnapshot()
+			s.PermMax = "strict"
+			s.RawJSON = `{"a": 1}`
+			return s
+		},
+		ApplySettings: func(p SettingsPatch) ([]port.Command, error) { got = p; return nil, nil },
+	})
+	f := newSettingsForm(u)
+	if f.permMax.value() != "strict" {
+		t.Fatalf("上限选择器回填 = %q, want strict", f.permMax.value())
+	}
+	rows := f.pageRows(pageGeneral)
+	found := false
+	for _, r := range rows {
+		if r.kind == rowPermMax {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("「常规」页缺 rowPermMax")
+	}
+	f.permMax.setValue("read-only")
+	u.saveSettings(f)
+	if f.err {
+		t.Fatalf("保存反馈 = %q", f.status)
+	}
+	if got.PermMax != "read-only" || !got.PermMaxSet {
+		t.Fatalf("上限 patch = (%q, %v), want (read-only, true)", got.PermMax, got.PermMaxSet)
+	}
+	// 只改 raw JSON：上限选择器仍是快照旧值，不应把 PermMax 带进 patch。
+	f.permMax.setValue("strict")
+	f.rawCfg.SetText(`{"a": 2}`)
+	u.saveSettings(f)
+	if f.err {
+		t.Fatalf("保存反馈 = %q", f.status)
+	}
+	if got.RawJSON != `{"a": 2}` {
+		t.Fatalf("raw patch = %q", got.RawJSON)
+	}
+	if got.PermMaxSet || got.PermMax != "" {
+		t.Fatalf("只改 raw 时不应写上限：%+v", got)
 	}
 }
 

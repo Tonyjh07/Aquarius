@@ -18,8 +18,33 @@ func TestNilAuditIsSafe(t *testing.T) {
 	a.Policy("user", "write", "allow", "workdir", "write", "", true, "")
 	a.Decide(DecideRecord{})
 	a.Secret("m/x", "model", true, "")
+	a.ConfigSetting("permissions.max", "none", "strict", "user", "gui")
 	if err := a.record(auditLine{Kind: "llm"}); !errors.Is(err, errAuditClosed) {
 		t.Fatalf("nil 审计追加应报已关闭，实际 %v", err)
+	}
+}
+
+// TestAuditConfigLine PERM：上限变更记成 kind=config，顶层带名称、归属与动作，载荷带新旧值。
+func TestAuditConfigLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	a, err := NewAudit(path, 0)
+	if err != nil {
+		t.Fatalf("new audit: %v", err)
+	}
+	a.ConfigSetting("permissions.max", "none", "strict", "user", "gui")
+	if err := a.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	lines := readLines(t, path)
+	if len(lines) != 1 {
+		t.Fatalf("行数 = %d, want 1", len(lines))
+	}
+	ln := lines[0]
+	if ln.Kind != "config" || ln.Name != "permissions.max" || ln.Actor != "user" || ln.Client != "gui" {
+		t.Fatalf("config 行 = %+v", ln)
+	}
+	if ln.Config == nil || ln.Config.Old != "none" || ln.Config.New != "strict" {
+		t.Fatalf("config 载荷 = %+v", ln.Config)
 	}
 }
 

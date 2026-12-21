@@ -558,6 +558,42 @@ func TestLevelSwitchLive(t *testing.T) {
 	}
 }
 
+// TestPluginToolUsesSamePermissionMatrix PERM 验收口径（D401）：插件命名空间工具与
+// 内置工具走同一张判定矩阵——权限档只决定要不要确认，不裁剪工具面；strict 下要问、
+// full-access 免问；拒答即拒执行。插件声明未知 Risk 在 plugingo 映射成 Confirm，
+// 模型插件只能发 ToolCall，执行由内核按会话档判定，没有旁路。
+func TestPluginToolUsesSamePermissionMatrix(t *testing.T) {
+	cur := perm.Strict
+	conf := &scriptConf{answers: []bool{true}}
+	r := New(Options{
+		Tools:     []port.Tool{&stubTool{spec: tool.Spec{Name: "plugin:notes:write", Risk: tool.Confirm}}},
+		Confirmer: conf, Level: func(context.Context) perm.Level { return cur },
+	})
+	if res, err := r.Execute(context.Background(), c("plugin:notes:write", `{}`)); err != nil || !res.OK {
+		t.Fatalf("strict 第一次执行：res=%+v err=%v", res, err)
+	}
+	if len(conf.asked) != 1 {
+		t.Fatalf("strict 下插件工具应先确认：asked=%d", len(conf.asked))
+	}
+
+	cur = perm.FullAccess
+	if res, err := r.Execute(context.Background(), c("plugin:notes:write", `{}`)); err != nil || !res.OK {
+		t.Fatalf("full-access 执行：res=%+v err=%v", res, err)
+	}
+	if len(conf.asked) != 1 {
+		t.Fatalf("full-access 下插件工具不应再确认：asked=%d", len(conf.asked))
+	}
+
+	cur = perm.Strict
+	conf.answers = []bool{false}
+	if res, err := r.Execute(context.Background(), c("plugin:notes:write", `{}`)); err != nil || res.OK {
+		t.Fatalf("拒答应拒绝执行：res=%+v err=%v", res, err)
+	}
+	if len(conf.asked) != 2 {
+		t.Fatalf("拒答路径应问第二次：asked=%d", len(conf.asked))
+	}
+}
+
 // ---------------------------------------------------------------------------
 // 超时与裁剪
 // ---------------------------------------------------------------------------

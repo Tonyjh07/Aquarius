@@ -297,7 +297,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		keySend, keySteer, keyNewline = p.KeySend, p.KeySteer, p.KeyNewline
 	}
 	return SettingsSnapshot{
-		Permission: p.Permission, Model: p.Model, Think: p.Think, Effort: p.Effort,
+		Permission: p.Permission, PermMax: snap.PermMax, Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Hotkey: p.Hotkey, Theme: p.Theme, Lang: p.Lang,
 		Scale: p.Scale, FontSize: p.FontSize,
 		WindowWidth: p.WindowWidth, WindowHeight: p.WindowHeight,
@@ -585,10 +585,20 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 		return SettingsPatch{}, err
 	}
 	applyDecide(&p)
+	f.permMaxPatch(&p)
+	return p, nil
+}
+
+// permMaxPatch 采集权限上限与高级页 raw JSON（PERM）：高级页改了 raw JSON 而没动上限
+// 选择器时，不拿表单里的旧值覆盖 raw 里的 permissions.max，交给写回侧从新 JSON 读取。
+func (f *settingsForm) permMaxPatch(p *SettingsPatch) {
+	p.PermMax, p.PermMaxSet = f.permMax.value(), true
 	if v := strings.TrimSpace(f.rawCfg.Text()); v != "" && v != strings.TrimSpace(f.snap.RawJSON) {
 		p.RawJSON = v
+		if p.PermMax == f.snap.PermMax {
+			p.PermMax, p.PermMaxSet = "", false
+		}
 	}
-	return p, nil
 }
 
 // splitDeferNames 折叠例外名单：一行一个工具名（也容忍逗号与空白分隔），去空、去重、

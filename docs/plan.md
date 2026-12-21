@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-21 @ 2e6235a -->
+<!-- docs-sync: 2026-12-21 @ 3941729 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM 已完成） |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
@@ -75,11 +75,10 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 6a 两个纯运行端进 1.8；6b 移动端适配与 Android 客户端依赖 Android 构建链，待排但 2.0 前交付
 （可能拆去独立仓库）。
 
-**逐批清单·机制**：
+**逐批清单·机制**（PERM 已做完、已从下表删去，结论见 D412）：
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
-| PERM（1.8） | 权限档与 `perm.max` 天花板：收紧强制降档并留痕，放宽不自动放宽 | 部署级上限生效，越档的会话被降档且审计有记录；改上限后已在跑的会话按更紧一档；插件拿不到越过本档的工具 |
 | BUDGET（1.8） | 用量分项与阈值：`/usage` 分项、超额前提早停 | 一轮的输入输出分项可查；逼近阈值时先停并落一条可见记录，不撞死在硬上限上；重启后不清零 |
 | BUS（1.8） | 信号总线：订阅制投递、落树、进上下文，加进程级流水与 `signal_history` | 订阅者收到信号并进下一轮上下文；未订阅者 Inbox、树、上下文三处都没有；订阅清单进 system、事件内容不进；流水可按时间查回 |
 | AUTO（1.8） | 主动性：定时器与信号驱动的自起轮，起轮受档位与预算约束 | 到点自己起一轮并落树；档位或预算不许时不起轮且记因；没有在线界面端也能跑完；判成 `ask` 的调用挂起等人，不替人裁决 |

@@ -361,8 +361,9 @@ type Session struct {
 	// defaultSettings 建会话时物化进 `settings` 的那一份（CFGSC）；nil = 内置默认。
 	// 是函数不是值：「跟随默认」的语义是「按现在那份」，而设置窗能在跑着的时候改 profile。
 	defaultSettings DefaultSettings
-	// permCeiling 部署级权限上限（`permissions.max`）；"" = 不设上限。
-	permCeiling perm.Level
+	// permCeiling 部署级权限上限（`permissions.max`）的原子镜像；"" = 不设上限。
+	// PERM 起上限可在运行期收紧：界面线程经 ForcePermCeilingHot 换值，工具判定立即读新档。
+	permCeiling atomic.Value // perm.Level
 	// settingsLive 当前会话级设置的原子快照（CFGSC）：界面读、主循环写，与 pendingMode
 	// 同一套并发规则。落盘仍走 s.cur.Settings（只在会话 goroutine 里写）。
 	settingsLive atomic.Pointer[conversation.Settings]
@@ -562,7 +563,6 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		filesTTL:         d.FilesTTL,
 		blobs:            d.Blobs,
 		defaultSettings:  d.DefaultSettings,
-		permCeiling:      d.PermCeiling,
 		audit:            d.Audit,
 		actor:            d.Actor,
 		client:           d.Client,
@@ -587,6 +587,7 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 	// 任何 steer 项入队即让位：唤回本会话当前 Turn 里仍阻塞等待的前台任务（不杀进程）。
 	s.pendingQ.onSteer = s.yieldSteerWaiters
 	s.defaultMode = d.Agent.modeState() // prompts.mode 解析后的初值（MODE-4）
+	s.setPermCeiling(d.PermCeiling)
 
 	if err := s.openConversation(ctx, want); err != nil {
 		return nil, err
@@ -709,6 +710,18 @@ func (s *Session) LiveID() conversation.ID {
 	}
 	return ""
 }
+
+// setPermCeiling 写会话侧的上限镜像；空串 = 不设上限。
+func (s *Session) setPermCeiling(l perm.Level) { s.permCeiling.Store(l) }
+
+// permCeilingNow 当前生效的部署上限（原子读；界面线程与工具判定同时读）。
+func (s *Session) permCeilingNow() perm.Level {
+	v, _ := s.permCeiling.Load().(perm.Level)
+	return v
+}
+
+// PermCeiling 部署级权限上限；空 = 不设上限。
+func (s *Session) PermCeiling() perm.Level { return s.permCeilingNow() }
 
 // ReplayHistory 启动历史回放（D40/§7.4）：把当前分支"模型可见"的历史
 // （水位 → Head；无摘要则 persona 之后 → Head）经 Presenter 逐节点呈现，

@@ -193,6 +193,8 @@ type BuiltinModuleView struct {
 // 高级页 raw JSON）；RawJSON = config.json 原文（高级页，解析失败不阻断开窗）。
 type SettingsSnapshot struct {
 	Permission string // 规范值 read-only|strict|permissive|full-access（perm.Level）
+	// PermMax 部署级权限上限（PERM）："" = 不设上限。
+	PermMax string
 	// Unattended 无人值守开（D185）：运行态现取，与 Permission 同规则。
 	Unattended bool
 	Model      string

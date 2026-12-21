@@ -462,6 +462,9 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 			return err
 		}
 	}
+	if err := normalizePatchPermMax(&p); err != nil {
+		return err
+	}
 	if p.RawJSON != "" {
 		// 高级页：整文件替换——JSON 对象校验后原子写（cfgWriteMu 串行与其他
 		// 写回互斥）；原文即最终态，未知键天然保留。后续 mutate 在新文件上照常叠加
@@ -509,6 +512,21 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 	}
 	uiSec["theme"] = p.Theme
 	uiSec["lang"] = p.Lang
+	// PERM：权限上限写进 permissions.max（空 = 删键，不设上限）。
+	if p.PermMaxSet {
+		perms, _ := generic["permissions"].(map[string]any)
+		if p.PermMax == "" {
+			if perms != nil {
+				delete(perms, "max")
+			}
+		} else {
+			if perms == nil {
+				perms = map[string]any{}
+				generic["permissions"] = perms
+			}
+			perms["max"] = p.PermMax
+		}
+	}
 	uiSec["input_placeholder"] = p.Placeholder
 	uiSec["hotkey"] = p.Hotkey
 	uiSec["scale"] = p.Scale

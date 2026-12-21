@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-20 @ 1f0cd6b -->
+<!-- docs-sync: 2026-12-21 @ 3941729 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -432,6 +432,7 @@
 | [D409](#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认整个虚拟桌面（可传 `window=<id>` 抓单窗）；本进程窗口可列出可截图，读树与动作仍拒；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
 | [D410](#d410) | 用户协议与隐私政策各自记版本：正文落 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，只改一份不牵动另一份；隐私政策 v2（2026-12-19 生效）写入版本检查默认开启与一键更新默认关闭、`update.json` 与更新暂存文件、版本查询/下载两行接收方与境外说明；同意记录拆为 `ui.consent_terms` / `ui.consent_privacy`，旧 `ui.consent_version` 兼容读取并在写回时删除 | 生效（1.7 开发中） |
 | [D411](#d411) | 服务器角色接入运行端（SRV4b）：运行端经 `/runtime/` 反向登记 + SSE 收 `runtime.call`（强制 `path_style`、构建漂移记 warn），`file_*` 与整组 `job_*` 原位替换为 `envhub.ProxyTool`，`job_run` 策略与服务器侧密钥解析随调用下发；全量端本地模式不启环境子系统；会话绑定存 `Environment`/`EnvChosen`，`/bind` 只在 turn 边界换绑，环境注记独立成 `RoleInject`+`TrustHost` 节点（按正文判变化）且 system 前缀仅追加静态规则句（note 位可关）；断线/未知环境报 `env_offline` 不漂移；确认请求/裁决带环境，待答在快照与握手按会话过滤；工具/命令/插件/外部代理确认与 `ask_user` 等待前写 `pending-confirms.json` 标记，只有确认返回答案才清、取消保留，重启后对 Head 未前进的会话追加 `pending confirm lost after restart` 错误节点并审计 | 生效（1.8 开发中） |
+| [D412](#d412) | 部署级权限上限运行期生效（PERM）：`permissions.max` 可经设置窗「常规」页或高级页 raw JSON 热更；收紧时所有越档会话强制降档并把存储的 `permission` 写成显式上限（含磁盘离线会话与启动扫描），逐会话记 `kind=session`（`actor=system`、`client=permissions.max`）、上限变更记 `kind=config`；放宽只换上限，不自动放宽任何会话，旧上限压住的存储值钉回原生效档；在跑且实际被降档的会话收到 `Source=config.changed`、`Trust=host`、`Delivery=steer`、`Trigger=false` 的注入（英文模型文案，不带新旧值）；会话提交越档档位时存储直接钳成上限；插件工具走同一张判定矩阵，不按档裁剪工具面 | 生效（1.8 开发中） |
 
 ## 记录
 
@@ -5864,7 +5865,8 @@
      就有一半场景是错的。预算与阈值同理，只能收紧不能放宽（会话给一个比部署更大的数不生效，
      并在设置页直说「这个数没被采纳」）。
   5. **两条方向不对称**：收紧 `max` 可以静默执行（安全方向），放宽 `max` 不自动放宽任何会话
-     （静默放宽不会被发现，那才是事故）。本版 `max` 只在启动期读，运行期改配置照旧重启生效。
+     （静默放宽不会被发现，那才是事故）。本版 `max` 只在启动期读；运行期热更与强制降档由
+     D412（PERM）接上。
   6. **热路径 + 待写指针**：界面改设置走 `SetSessionSettingsHot`——立刻改运行态、把值攒进
      `atomic.Pointer` 等会话 goroutine 落盘（整树 `Save` 不能跨 goroutine，与 MODE-4 同规则）。
      排空点：每轮 `Handle` 的 defer + 装配根的退出收尾。
@@ -5920,8 +5922,8 @@
   2. **客户端层还没独立存储**：`ui.*` 仍与部署同存一份 config；一设备一份 profile 时两者等价。
   3. **会话设置不进 `/export`**：与工作档位（`/mode`）同规则——导出的是对话内容，导入后按本
      profile 重新物化。
-  4. **`permissions.max` 运行期不热更**：改它照旧重启生效，因此也没有「投一条 `config.changed`
-     给在跑的会话」这件事（见否决 7）。
+  4. ~~`permissions.max` 运行期不热更~~：已由 D412（PERM）接上——运行期可改，收紧强制降档
+     并留痕，放宽不自动放宽，在跑会话收到 `config.changed` 注入。
 
 ---
 
@@ -6478,3 +6480,48 @@
   `internal/app/{session.go,session_env.go,confirm_recovery.go,agent.go,lore_wire.go,commands.go}`；
   `internal/common/{modeltext/prompt.go,i18n}`；`internal/boot/{assemble_runtime.go,env_boot.go,boot.go,bootflags.go,sessionhost.go}`；
   `docs/contracts.md` §5.25、`docs/aquarius-next-stage.md` 9.4/9.6、`docs/development.md`、`docs/usage.md`、`docs/plan.md`、本决策。
+
+<a id="d412"></a>
+
+### D412 · 部署级权限上限运行期生效（PERM）
+
+- **背景**：D398 把 `permissions.max` 做成启动期硬上限，运行期改配置仍要重启，收紧后只影响
+  读取结果：存储仍留着越档值、没有审计，之后放宽上限时旧会话会自动变宽。1.8 的 PERM 要求
+  上限可在运行期修改，收紧强制降档并留痕，放宽不自动放宽，在跑会话按更紧一档且收到通知。
+- **决策**：
+  1. **存储钳制**：用户提交比上限宽的档位不算错，`settings.permission` 直接写成上限（默认越档
+     且原来跟随默认时写成显式上限）；命令面仍按请求值与生效值说明「已按上限收紧」。
+  2. **收紧方向**：上限变更统一走 `changePermCeiling`——先写活值并记 `kind=config` 审计，再
+     热更在跑会话（`Session.ForcePermCeilingHot`），再扫描磁盘上的离线会话（跳过活槽）；有效档
+     超过新上限的会话把存储 `permission` 写成新上限，逐会话记 `kind=session`（`actor=system`、
+     `client=permissions.max`）。启动扫描使用同一函数（旧上限按未加限制处理）。
+  3. **放宽方向**：只换上限，不把任何会话调宽；旧请求值或旧上限压住的存储值会随放宽自动生效
+     时，钉回原来的生效档并留审计。
+  4. **通知会话**：在跑（含空闲活槽）且实际被降档的会话收到 `Source="config.changed"`、
+     `Trust=host`、`Delivery=steer`、`Trigger=false` 的注入，正文为 `modeltext.ConfigChangedNote`
+     英文常量，不带旧新值；不唤醒空闲会话，下次用户输入在 `drainBeforeInput` 落成 `RoleInject`
+     节点。`InjectSourceLabel` 补 `config.changed` 的界面文案。
+  5. **运行期入口**：设置窗「常规」页权限区加「权限上限」选择器（不设上限 + 五档），写回
+     `permissions.max`（空则删键）；高级页 raw JSON 改 `permissions.max` 且未动上限选择器时由
+     写回侧从新 JSON 读取上限并热更。非法上限值在写盘前拒绝。
+  6. **插件与判定面**（验收口径按 D401 调整）：权限档只决定要不要确认，不是能力边界，不按档
+     裁剪工具面；插件命名空间工具与 MCP 工具走同一张 `perm` 判定矩阵（未知或写错的插件 `Risk`
+     按 `Confirm`），模型插件只能声明并回 `ToolCall`，执行由内核按会话档判定，没有旁路。
+- **否决**：
+  1. **保留越档请求值、只压生效值**：放宽上限时会静默自动变宽，违反「放宽不自动放宽」。
+  2. **只处理在跑会话、不动离线会话**：离线会话下次被打开后同样会在放宽时自动变宽；启动与
+     运行期都要扫描磁盘。
+  3. **收紧时也只改生效值**：会话之后落盘或被重新打开仍带着旧宽档，等于没降。
+  4. **用唤醒式 `SessionHost.Inject` 发通知**：`Wake` 会让空闲会话提前落节点；只入队不唤醒，
+     运行中的下一模型请求边界或下次用户输入自然取走。
+  5. **按会话权限档隐藏插件工具**：违反 D401（档位只决定确认，不是能力边界），也把能力开关
+     下放混进了 PERM。
+- **落点**：`internal/app/{session.go,settings.go}`；`internal/boot/{permceiling.go,sessionsettings.go,assemble_ui.go,config_io.go,boot.go}`；
+  `internal/adapter/decorate/audit.go`、`internal/adapter/uigui/{settings.go,settings_form.go,settings_rows.go,settings_page_general.go,settings_actions.go}`；
+  `internal/port/{settings.go,inject.go,uiapi/types.go}`、`internal/common/modeltext/config.go`、`internal/common/i18n`；本决策与 contracts §7.15、configuration.md。
+- **验证**：`app` 四组（提交越档存储钳制、收紧强制降档并钉存储、跟随默认越档钉上限、放宽钉回旧生效档）；
+  `boot` 四组（在跑降档 + 注入落节点 + 审计 `kind=config`/`kind=session`、离线扫描与放宽钉回、
+  常规页写上限与清空删键、raw JSON 热更与非法值拦截）；`uigui`（上限行存在、回填、保存带
+  `PermMaxSet`、只改 raw 时不覆盖上限）；`toolrun`（插件命名空间工具按档确认/免确认/拒答）；
+  `decorate`（`kind=config` 行与 nil 安全）；`go test ./...`、`go vet ./...`、`gofmt -l .`、
+  `go run ./cmd/docsync`。

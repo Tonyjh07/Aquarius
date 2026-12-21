@@ -41,7 +41,7 @@ type Audit struct {
 // auditLine 单条审计记录（一行 JSON）。
 type auditLine struct {
 	TS   string `json:"ts"`   // RFC3339Nano（UTC）
-	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "turn" | "confirm" | "bind"
+	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "config" | "turn" | "confirm" | "bind"
 	// 归属字段（多端）：哪个会话、哪一轮、谁（角色）、哪个客户端（稳定 ID 与名字快照）、
 	// 什么动作。只记标识与动作，不记输入正文、工具参数或确认目标内容。
 	SessionID  string `json:"session_id,omitempty"`
@@ -79,6 +79,17 @@ type auditLine struct {
 	// kind=session：会话级设置改了什么（CFGSC）。嵌套成对象，理由同上——其余 kind 的
 	// 行不该长出五个零值字段。
 	Session *sessionAudit `json:"session,omitempty"`
+	// kind=config：部署级配置改了什么（PERM 起记 permissions.max 的变更）。
+	Config *configAudit `json:"config,omitempty"`
+}
+
+// configAudit kind=config 的载荷：哪个部署键、从什么改到什么、谁改的。
+type configAudit struct {
+	Key    string `json:"key"`
+	Old    string `json:"old"`
+	New    string `json:"new"`
+	Actor  string `json:"actor,omitempty"`
+	Client string `json:"client,omitempty"`
 }
 
 // sessionAudit kind=session 的载荷：哪个会话、哪个字段、从什么改到什么、谁改的。
@@ -400,7 +411,21 @@ func (a *Audit) Secret(name, source string, ok bool, errMsg string) {
 func (a *Audit) SessionSetting(id, field, oldValue, newValue, actor, client string) {
 	_ = a.record(auditLine{
 		TS: tsNow(), Kind: "session", Name: field, OK: true,
+		Actor: actor, Client: client, Action: oldValue + " -> " + newValue,
 		Session: &sessionAudit{ID: id, Field: field, Old: oldValue, New: newValue, Actor: actor, Client: client},
+	})
+}
+
+// ConfigSetting 记一次部署级配置变更（PERM）：kind=config，记键名、新旧值与归属。
+// 上限变更本身要能回答「什么时候、从哪端、从哪档改到哪档」。
+func (a *Audit) ConfigSetting(key, oldValue, newValue, actor, client string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "config", Name: key, OK: true,
+		Actor: actor, Client: client, Action: oldValue + " -> " + newValue,
+		Config: &configAudit{Key: key, Old: oldValue, New: newValue, Actor: actor, Client: client},
 	})
 }
 

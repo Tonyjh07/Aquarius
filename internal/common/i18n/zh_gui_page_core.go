@@ -28,6 +28,9 @@ var zhGuiPageCoreTexts = map[string]string{
 
 	// 常规页：权限与外观
 	"ui.page.general.perm_label":           "权限等级",
+	"ui.page.general.perm_max_label":       "权限上限",
+	"ui.page.general.perm_max_none":        "不设上限",
+	"ui.page.general.perm_max_hint":        "部署上限：收紧时越档会话强制降档并留痕；放开不会自动放宽已有会话",
 	"ui.page.general.unattended_label":     "无人值守",
 	"ui.page.general.unattended_check":     "越界操作当场拒绝，不等人确认",
 	"ui.page.general.unattended_hint":      "权限等级不变；你自己输入的命令确认照常询问",

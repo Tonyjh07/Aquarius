@@ -23,6 +23,9 @@ var enGuiPageCoreTexts = map[string]string{
 
 	// General page: permissions and appearance
 	"ui.page.general.perm_label":           "Permission level",
+	"ui.page.general.perm_max_label":       "Permission ceiling",
+	"ui.page.general.perm_max_none":        "No ceiling",
+	"ui.page.general.perm_max_hint":        "Deployment ceiling: lowering it forces out-of-band sessions down and records it in the audit log; raising it never widens existing sessions automatically.",
 	"ui.page.general.unattended_label":     "Unattended",
 	"ui.page.general.unattended_check":     "reject out-of-scope actions on the spot, without waiting for confirmation",
 	"ui.page.general.unattended_hint":      "permission level unchanged; confirmations for the commands you type yourself still apply",

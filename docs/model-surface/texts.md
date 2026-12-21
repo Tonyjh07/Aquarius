@@ -1,11 +1,11 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-19 @ 4ba653a -->
+<!-- docs-sync: 2026-12-21 @ 3941729 -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
 > 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。
 
-- 固定文案：144 条（`internal/common/modeltext.Catalog()`）
+- 固定文案：145 条（`internal/common/modeltext.Catalog()`）
 - 内置工具声明：35 个（遍历真实注册结果）
 
 固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；
@@ -699,6 +699,25 @@ Unattended session: nobody is available to approve tool calls this turn. Calls t
 
 - **何时写入**：会话处于无人值守（`/unattended on` 或部署默认开启）且 `context.disabled` 不含 `unattended` 时，每轮追加在请求尾部所有缓存前缀之后。
 - **为何写入**：把「没人能批准」当会话态事实告知模型，让它不原地重试被拒调用并列出待批事项；同时不向模型披露权限档位。
+
+#### `note.config_changed`
+
+- **类别**：`note`
+- **类型**：常量
+- **原文**：
+
+```text
+Deployment configuration changed. A stricter permission ceiling now applies to this session; actions that previously ran without confirmation may now require approval. Stay within calls that are allowed under the current permissions and ask the user when an action needs approval.
+```
+
+- **参考译文**：
+
+```text
+部署配置已变更。更严格的权限上限现已适用于本会话；此前无需确认即可执行的操作，现在可能需要批准。请只调用当前权限允许的调用；操作需要批准时询问用户。
+```
+
+- **何时写入**：运行期收紧部署级权限上限、在跑会话实际被降档时，以 `Source=config.changed`、steer 注入进入当前轮或下次用户输入；只注入不唤醒，不带旧新值。
+- **为何写入**：让模型知道判定可能变严，不因旧的免确认预期反复重试被拒调用；同时不披露内部档位名与具体上限值。
 
 ### 注入围栏（fence）
 

@@ -77,6 +77,10 @@ func InjectSourceLabel(source string) string {
 	if source == "branch" {
 		return i18n.T("port.src.branch")
 	}
+	// 部署配置变更（PERM）：上限收紧后宿主发来的档位变更通知，没有余下部分。
+	if source == "config.changed" {
+		return i18n.T("port.src.config_changed")
+	}
 	name, rest, ok := splitInjectSource(source)
 	if !ok {
 		return source

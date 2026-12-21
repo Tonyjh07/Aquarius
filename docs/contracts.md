@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-21 @ 2e6235a -->
+<!-- docs-sync: 2026-12-21 @ 3941729 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -3001,14 +3001,32 @@ system 消息，不发空壳。
 
 - `EffectiveSettings()`：生效值 + 七项来源 + `PermCeiling`。**值是裁决之后的**（权限已过上限、
   预算已按「只能收紧」裁过）——只报请求值会让用户以为设置没生效。
-- `SettingsNow()`：会话自己那份（未解析）。控制面要显示「用户设的是哪一档」，与生效值可能
-  不同（被上限压下来时），两者不能混。
+- `SettingsNow()`：会话自己那份。除权限档外与生效值可能不同（被默认或上限裁决）；权限档在
+  提交时已钳成上限，存储里不会留下越档请求值（PERM），之后放宽上限也不会让它自动变宽。
 - `SetSessionSettings(ctx, patch)`：先落盘再生效，写不进去就把值改回去。
 - `SetSessionSettingsHot(patch)`：界面侧热路径——立即生效，落盘交给会话 goroutine
   （整树 `Save` 不能跨 goroutine，与 `SetModeHot` 同一条规则）；退出与轮末各有一个排空点
   （`FlushSettings` 由装配根在退出前调用）。
 - `DefaultSettings func() conversation.Settings`、`PermCeiling perm.Level`、
-  `SessionAudit`：三件都由装配根给——app 不认识它们从哪来。
+  `SessionAudit`：三件都由装配根给——app 不认识它们从哪来。`PermCeiling` 是构造初值；运行期
+  收紧/放宽走 `Session.ForcePermCeilingHot(level)`，会话侧上限镜像原子读写，工具判定下一次
+  调用立即读新档。
+
+**部署级权限上限（PERM）**：`config.permissions.max` 在启动时解析并写入装配根活值，设置窗
+「常规」页的「权限上限」或高级页 raw JSON 保存后热更（写盘成功才切活值）。规则：
+
+- **会话提交越档**：存储的 `settings.permission` 直接钳成上限（原来 `""` 跟随默认且默认越档
+  时写成显式上限）；命令面与设置页据请求值仍可说「已按上限收紧」。
+- **运行期收紧**：所有有效档位超过新上限的会话强制降档——在跑会话经
+  `ForcePermCeilingHot` 立即换活值与存储，磁盘上的离线会话由装配根读改写并保存；存储写成
+  新上限，逐会话记 `kind=session` 审计（`permission`，`actor=system`，`client=permissions.max`），
+  上限变更本身记 `kind=config`（键 `permissions.max`）。启动时对上限非空的配置同样扫描磁盘
+  会话收口。
+- **运行期放宽**：只换上限，不把任何会话调宽；旧上限压住的存储值（或空串跟随默认）会随放宽
+  自动生效的，钉回原来的生效档并留审计。
+- **通知会话**：在跑且实际被降档的会话收到 `Source="config.changed"`、`Trust=host`、
+  `Delivery=steer`、`Trigger=false` 的注入，正文为英文模型文案 `modeltext.ConfigChangedNote`，
+  不带旧新值；不下发唤醒，空闲会话下次用户输入时在 `drainBeforeInput` 落成 `RoleInject` 节点。
 
 **界面端口**（`internal/adapter/uigui`，消费方定义）：`SessionSettingsAdmin{View, Patch}`，
 数据面 `SessionSettingsView` 是「控制值 + 已经取好词的来源说明」，写入 `SessionSettingsPatch`
@@ -3023,7 +3041,10 @@ system 消息，不发空壳。
 唯一挂点（`s.cur = c` 散在十几处）。
 
 **审计**（`kind=session`）：一行一个字段，记会话 ID、字段名、旧值、新值、`actor`、`client`；
-值没真变就不发。权限下放之后，这是「这个会话为什么放行得比别人宽」的唯一依据。
+值没真变就不发。权限下放之后，这是「这个会话为什么放行得比别人宽」的唯一依据。上限强制降档
+以 `actor=system`、`client=permissions.max` 记入同一 kind；上限本身的变更记 `kind=config`
+（顶层带 `name` / `actor` / `client` / `action`，嵌套 `config` 带 `key` / `old` / `new`），
+`/audit` 的 detail 沿用通用顶层字段读取。
 
 **命令面**：`/settings`（报告 / `reset` / `budget` / `compact`）与 `/model`、`/think`、
 `/effort`、`/permission`、`/unattended` 全部改成本会话优先——不再写 config；`/preset`
@@ -3117,6 +3138,9 @@ repl 的输出状态自带互斥。
     `always-ask` 下读格也判 ask（读也不免确认）。
   - **执行类**（`job_run`…）只看**工具列**：`Risk=Safe` 免确认（`always-ask` 除外）；
     `Confirm` 仅 `full-access` 免、其余等级逐次确认。
+  - **插件工具走同一张矩阵**（D401、PERM）：Tier-1 插件命名空间工具与 MCP 工具按声明的
+    `Risk` 进入同一张判定表（插件未知或写错的 `Risk` 按 `Confirm`），权限档只决定要不要确认，
+    不裁剪工具面；模型插件只能声明工具并回 `ToolCall`，真正执行由内核按会话档判定，没有旁路。
   - **会话内动作**（`Risk=Inert`：`think`、`sleep`、`ask_user`）任何档都免确认，不看路径格、
     不看例外表、不受无人值守影响（无外部副作用，问也无可批准）。
   - **密钥引用**（SEC-6，只对带引用的调用）：工具经 `port.SecretRefs` 申报本次用到的名字，

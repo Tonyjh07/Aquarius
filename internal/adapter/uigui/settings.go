@@ -21,6 +21,8 @@ const permLevelCount = 5
 var (
 	// permLevels 权限档（§9/D22，与 domain/perm.Levels 同序：最严在前）：规范值本身就是展示名。
 	permLevels = []string{"always-ask", "read-only", "strict", "permissive", "full-access"}
+	// permMaxValues 部署级权限上限（PERM）：首项 "" = 不设上限，其余同权限档。
+	permMaxValues = []string{"", "always-ask", "read-only", "strict", "permissive", "full-access"}
 	// effortValues 推理档位键值（D34）：首项 "" = 未设（清除态）。
 	effortValues = []string{"", "minimal", "low", "medium", "high"}
 	// themeValues 主题档键值（§15.4/D61：system|light|dark）。
@@ -55,6 +57,11 @@ var (
 // 下面几个展示名档**必须是函数**：语言在 main 里才定，包级变量初始化时 i18n 还没选
 // 语言，存下来的就永远是本机 locale 那套（与 pageName 同一坑，见 settings_page.go）。
 // 键值档一个都不动——下标对应关系是契约。
+
+// permMaxLevels 权限上限的展示名（PERM）：首项「不设上限」，其余与 permLevels 同形。
+func permMaxLevels() []string {
+	return append([]string{i18n.T("ui.page.general.perm_max_none")}, permLevels...)
+}
 
 // effortLevels 推理档位展示名（D34）：首项 = 未设（键值 "" = 清除态）。
 func effortLevels() []string {

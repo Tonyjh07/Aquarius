@@ -26,7 +26,7 @@ func (generalPage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.general.section.profile")),
 		{kind: rowProfCurrent}, {kind: rowProfName}, {kind: rowProfBtns},
 		{kind: rowWelcome},
-		sec(i18n.T("ui.page.general.section.perm")), {kind: rowPerm}, {kind: rowUnattended},
+		sec(i18n.T("ui.page.general.section.perm")), {kind: rowPerm}, {kind: rowPermMax}, {kind: rowUnattended},
 		sec(i18n.T("ui.page.general.section.appearance")),
 		{kind: rowLang}, {kind: rowPlaceholder}, {kind: rowHotkey},
 		{kind: rowKeySend}, {kind: rowKeySteer}, {kind: rowKeyNewline},
@@ -58,6 +58,8 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 		return f.welcomeRow(gtx, th), true
 	case rowPerm:
 		return f.fieldRow(gtx, th, i18n.T("ui.page.general.perm_label"), selectBtn(th, &f.perm)), true
+	case rowPermMax:
+		return f.permMaxRow(gtx, th), true
 	case rowUnattended:
 		return f.unattendedRow(gtx, th), true
 	case rowLang:
@@ -127,6 +129,7 @@ func (generalPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 		u.dataWipeAction(f, "cancel")
 	}
 	f.openPicker(gtx, i18n.T("ui.page.general.perm_label"), &f.perm)
+	f.openPicker(gtx, i18n.T("ui.page.general.perm_max_label"), &f.permMax)
 	f.openPicker(gtx, i18n.T("ui.page.general.lang_label"), &f.uiLang)
 	f.openPicker(gtx, i18n.T("ui.page.general.theme_label"), &f.theme)
 	f.openPicker(gtx, i18n.T("ui.page.general.scale_label"), &f.scale)
@@ -204,6 +207,23 @@ func (f *settingsForm) unattendedRowBox(gtx layout.Context, th *material.Theme) 
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					l := material.Body2(th, i18n.T("ui.page.general.unattended_hint"))
+					l.Color = paperOf().text3
+					return l.Layout(gtx)
+				})
+			}),
+		)
+	})
+}
+
+// permMaxRow 部署级权限上限（PERM）：选了就热更，在跑的越档会话立即降档并留痕；
+// 旁边灰字说明收紧与放宽的差别，避免用户以为放宽会把旧会话自动调宽。
+func (f *settingsForm) permMaxRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.general.perm_max_label"), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(selectBtn(th, &f.permMax)),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					l := material.Body2(th, i18n.T("ui.page.general.perm_max_hint"))
 					l.Color = paperOf().text3
 					return l.Layout(gtx)
 				})

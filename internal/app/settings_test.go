@@ -14,11 +14,17 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 )
 
-// fakeSettingsAudit 记下 kind=session 的每一行（字段名 + 新旧值）。
-type fakeSettingsAudit struct{ lines []string }
+// fakeSettingsAudit 记下 kind=session 的每一行（字段名 + 新旧值 + 归属）。
+type fakeSettingsAudit struct {
+	lines   []string
+	actors  []string
+	clients []string
+}
 
 func (a *fakeSettingsAudit) SessionSetting(id, field, oldValue, newValue, actor, client string) {
 	a.lines = append(a.lines, field+": "+oldValue+" -> "+newValue)
+	a.actors = append(a.actors, actor)
+	a.clients = append(a.clients, client)
 }
 
 // settingsDefaults 测试用的部署那一份（与 newAgent 的 Config 对齐：32000 / 0.7）。
@@ -122,8 +128,8 @@ func TestSessionSettingsResetFollowsDefault(t *testing.T) {
 	}
 }
 
-// TestSessionSettingsCeilingClamps 部署上限是硬的：请求更宽的档位会被压下来，而会话里
-// 记的仍是用户要的那一档（控制面据此说「你要的是 A、实际是 B」）。
+// TestSessionSettingsCeilingClamps 部署上限是硬的：提交更宽的档位不算错，存储直接钳成
+// 上限；不保留越档请求值，之后放宽上限也不会让这一档静默变宽（PERM）。
 func TestSessionSettingsCeilingClamps(t *testing.T) {
 	t.Parallel()
 	s, _ := settingsSession(t, newMemStore(), "strict")
@@ -139,11 +145,93 @@ func TestSessionSettingsCeilingClamps(t *testing.T) {
 	if eff.PermFrom != ScopeSession {
 		t.Fatalf("来源 = %v, want 会话（用户确实设过）", eff.PermFrom)
 	}
-	if got := s.SettingsNow().Permission; got != "full-access" {
-		t.Fatalf("会话里记的 = %q, want full-access（请求值不许被改写）", got)
+	if got := s.SettingsNow().Permission; got != "strict" {
+		t.Fatalf("会话里记的 = %q, want strict（存储钳到上限）", got)
 	}
 	if eff.PermCeiling != "strict" {
 		t.Fatalf("上限 = %q", eff.PermCeiling)
+	}
+}
+
+// TestForcePermCeilingHotDowngradesAndPins 运行期收紧上限：越档会话立即降档并把存储写成
+// 新上限、留审计；放宽只换上限，被压过的会话不会自动变宽。
+func TestForcePermCeilingHotDowngradesAndPins(t *testing.T) {
+	t.Parallel()
+	s, audit := settingsSession(t, newMemStore(), "")
+	ctx := context.Background()
+	if err := s.SetSessionSettings(ctx, SessionSettingsPatch{Permission: strp("full-access")}); err != nil {
+		t.Fatal(err)
+	}
+	audit.lines, audit.actors, audit.clients = nil, nil, nil
+
+	oldEff, newEff, stored := s.ForcePermCeilingHot(perm.Strict)
+	if oldEff != perm.FullAccess || newEff != perm.Strict || !stored {
+		t.Fatalf("收紧结果 = %q → %q stored=%v", oldEff, newEff, stored)
+	}
+	if got := s.SettingsNow().Permission; got != "strict" {
+		t.Fatalf("存储 = %q, want strict", got)
+	}
+	if got := s.EffectiveSettings().Permission; got != "strict" {
+		t.Fatalf("生效 = %q, want strict", got)
+	}
+	if len(audit.lines) != 1 || audit.lines[0] != "permission: full-access -> strict" {
+		t.Fatalf("审计 = %v", audit.lines)
+	}
+	if audit.actors[0] != "system" || audit.clients[0] != "permissions.max" {
+		t.Fatalf("审计归属 = %s / %s", audit.actors[0], audit.clients[0])
+	}
+
+	// 放宽：上限变空，但存储已被钉在 strict，生效档保持 strict，不自动回到 full-access。
+	oldEff, newEff, stored = s.ForcePermCeilingHot("")
+	if oldEff != perm.Strict || newEff != perm.Strict || stored {
+		t.Fatalf("放宽结果 = %q → %q stored=%v", oldEff, newEff, stored)
+	}
+	if got := s.SettingsNow().Permission; got != "strict" {
+		t.Fatalf("放宽后存储 = %q, want strict", got)
+	}
+	if got := s.EffectiveSettings().Permission; got != "strict" {
+		t.Fatalf("放宽后生效 = %q, want strict", got)
+	}
+}
+
+// TestForcePermCeilingHotPinsFollowDefault 跟随默认（空串）且默认档越限时，收紧写成显式
+// 上限；之后放宽不自动变宽。
+func TestForcePermCeilingHotPinsFollowDefault(t *testing.T) {
+	t.Parallel()
+	s, _ := settingsSession(t, newMemStore(), "")
+	ctx := context.Background()
+	if err := s.SetSessionSettings(ctx, SessionSettingsPatch{Permission: strp("")}); err != nil {
+		t.Fatal(err)
+	}
+	// 默认档是 permissive；收紧到 strict。
+	if _, newEff, stored := s.ForcePermCeilingHot(perm.Strict); newEff != perm.Strict || !stored {
+		t.Fatalf("收紧 = %q stored=%v", newEff, stored)
+	}
+	if got := s.SettingsNow().Permission; got != "strict" {
+		t.Fatalf("存储 = %q, want strict（不再跟随默认）", got)
+	}
+	if _, newEff, _ := s.ForcePermCeilingHot(""); newEff != perm.Strict {
+		t.Fatalf("放宽后生效 = %q, want strict", newEff)
+	}
+}
+
+// TestForcePermCeilingHotRelaxPinsWiderStored 上限压住的旧存储值在放宽时会自动生效：
+// 必须钉回原来的生效档。
+func TestForcePermCeilingHotRelaxPinsWiderStored(t *testing.T) {
+	t.Parallel()
+	s, _ := settingsSession(t, newMemStore(), "")
+	// 模拟历史数据：存储是 full-access，当前上限是 strict。
+	s.setPermCeiling(perm.Strict)
+	s.cur.Settings.Permission = "full-access"
+	if got := s.EffectiveSettings().Permission; got != "strict" {
+		t.Fatalf("前提：生效 = %q, want strict", got)
+	}
+	oldEff, newEff, stored := s.ForcePermCeilingHot("permissive")
+	if oldEff != perm.Strict || newEff != perm.Strict || !stored {
+		t.Fatalf("放宽结果 = %q → %q stored=%v", oldEff, newEff, stored)
+	}
+	if got := s.SettingsNow().Permission; got != "strict" {
+		t.Fatalf("存储 = %q, want strict", got)
 	}
 }
 

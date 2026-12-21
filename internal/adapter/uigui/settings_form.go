@@ -173,7 +173,9 @@ type settingsForm struct {
 	think       widget.Bool
 	unattend    widget.Bool // D185：无人值守开关（常规页权限区）
 	perm        selectField
-	effort      selectField
+	// permMax 部署级权限上限（PERM）：首项 "" = 不设上限，运行期保存即热更。
+	permMax selectField
+	effort  selectField
 	// 默认工作档与其判据落位（MODE-2，「系统提示词」页）：分段控件直接落值，保存时随
 	// 整个表单一次写盘。存的是表单当前选择（不从快照每帧现算），点一下即是用户的新答案。
 	promptMode     string
@@ -427,6 +429,7 @@ func newSettingsFormState() *settingsForm {
 		provOpen:     -1, // 开窗全收起（第一张也不自动展开——展开是用户的动作）
 		navPage:      -1, // 左栏首帧把选中页对齐进来（等价于滚到顶）
 		perm:         selectField{displays: permLevels, values: permLevels},
+		permMax:      selectField{displays: permMaxLevels(), values: permMaxValues},
 		effort:       selectField{displays: effortLevels(), values: effortValues},
 		theme:        selectField{displays: themeLevels(), values: themeValues},
 		uiLang:       selectField{displays: uiLangLevels(), values: uiLangValues},
@@ -584,6 +587,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.think.Value = s.Think
 	f.unattend.Value = s.Unattended
 	f.perm.setValue(s.Permission)
+	f.permMax.setValue(s.PermMax)
 	f.effort.setValue(s.Effort)
 	// MODE-2：默认档与判据落位。空/词表外归生效默认（b / resident），表单因此永远有
 	// 一个选中项；写回侧按启动期同一套词表再校验一遍。

@@ -20,6 +20,10 @@ package port
 // 文件替换（保存前由写回方校验 JSON）。
 type SettingsPatch struct {
 	Permission string
+	// PermMax 部署级权限上限（PERM）："" = 不设上限，其余五档。PermMaxSet 说这条写路径
+	// 管这一项（窄写回给零值，不能把部署上限静默抹掉——与 VADSet 同规则）。
+	PermMax    string
+	PermMaxSet bool
 	// Unattended 无人值守（D185）：恒写（布尔无留空语义）；与 Permission 一起走内核命令。
 	Unattended bool
 	Model      string

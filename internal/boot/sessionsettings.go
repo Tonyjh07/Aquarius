@@ -8,6 +8,7 @@ package boot
 //   - 留痕（`Audit`）：kind=session，一行一个字段。
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -56,7 +57,15 @@ func (w *wiring) prepareSessionSettings(manage app.ManageConfig) error {
 		MaxContextTokens: w.maxContextBudget(),
 		CompactThreshold: manage.Threshold,
 	}
-	w.permCeiling = ceiling
+	w.permCeiling = newLevelHolder(ceiling)
+	// PERM：上限非空时把磁盘上仍超过上限的会话存储钳到上限并留痕，避免以后放宽时
+	// 未打开的会话自动变宽。失败只告警，不阻断启动。
+	if ceiling != "" {
+		if err := w.enforceStoredCeilings(context.Background(), "", ceiling, nil); err != nil {
+			w.note(logging.LevelWarn, logging.Perm, "log.perm.ceiling_enforce_failed",
+				"log.act.enforced", "id", "", "err", err)
+		}
+	}
 	// 配置层面同时写死 always-ask 与无人值守（含被上限压到 always-ask）时没有交互面
 	// 可弹确认卡：记一条告警，说明除 think/sleep/ask_user 外的调用都会被拒（D402）。
 	def := perm.DefaultLevel
@@ -80,7 +89,11 @@ func (w *wiring) prepareSessionSettings(manage app.ManageConfig) error {
 func (w *wiring) defaultSettings() conversation.Settings {
 	d := w.settingsDefault
 	if w.defLevel != nil {
-		d.Permission = string(w.defLevel.Get())
+		lv := w.defLevel.Get()
+		if c := w.permCeilingNow(); c != "" {
+			lv = perm.Narrower(lv, c)
+		}
+		d.Permission = string(lv)
 	}
 	if w.cfg != nil {
 		v := w.cfg.Permissions.Unattended

@@ -49,7 +49,6 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
-	"github.com/Tonyjh07/Aquarius/internal/domain/perm"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
 	"github.com/Tonyjh07/Aquarius/internal/plugin/tierone"
 	"github.com/Tonyjh07/Aquarius/internal/port"
@@ -375,8 +374,9 @@ type wiring struct {
 	// settingsDefault 建会话时物化的那一份（CFGSC）：启动期算好，运行期只有权限档与
 	// 无人值守两项会从 holder 现取（设置窗能在跑着的时候改它们）。
 	settingsDefault conversation.Settings
-	// permCeiling 部署级档位上限（CFGSC）；"" = 不设上限。
-	permCeiling perm.Level
+	// permCeiling 部署级档位上限（CFGSC/PERM）的活值；"" = 不设上限。运行期可收紧或放开，
+	// 会话侧持有镜像原子读；改动统一走 changePermCeiling。
+	permCeiling *levelHolder
 	policy      *policyHolder
 	unattended  *unattendedHolder
 	persist     *cfgWriter
@@ -894,7 +894,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 		},
 		Models:           modelCatalog{w: w},
 		DefaultSettings:  w.defaultSettings,  // CFGSC：建会话时物化的那一份（现取，权限档会变）
-		PermCeiling:      w.permCeiling,      // 部署上限：会话档位压在这条线以下
+		PermCeiling:      w.permCeilingNow(), // 部署上限：会话档位压在这条线以下（PERM 起可热更）
 		Audit:            sessionAudit{w: w}, // kind=session：会话级设置改动的留痕
 		Actor:            auditActor,
 		Client:           auditClient(w),
