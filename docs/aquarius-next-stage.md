@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-20 @ ccc3e5a -->
+<!-- docs-sync: 2026-12-21 @ 56d822e -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -563,21 +563,25 @@ schema 不划算。
 
 ### 5.1 三个新面
 
+> 2026-12-21 增补：入站面扩为四类（`input` / `prompt` / `Injector` / `SignalEmitter`），
+> `input` 改为提交前链式改写并落同一份消息；以 §16.1 为准，`InputProxy` 仍留 2.0。
+
 插件在此之前只有「宿主调插件」（供给面）。2.0 加第一个入站方向：插件能影响会话。
 
 | 面 | 方向 | 方法 | 能做什么 |
 |---|---|---|---|
-| `input` | 宿主 → 插件，同步 | `InputTransformer.Transform(ctx, InputDraft)` | 只改输入，不提交。结果回填输入框，用户自己按发送 |
+| `input` | 宿主 → 插件，同步 | `InputTransformer.Transform(ctx, InputDraft)` | 提交前改写用户输入；结果即落树并发送的消息（§16.1） |
 | `InputProxy` | 插件 → 宿主，异步 | `Submit(ctx, InputDraft) (Receipt, error)` | 代表用户提交一条消息 |
 | `SignalEmitter` | 插件 → 宿主，异步 | `Emit(ctx, Signal) (Receipt, error)` | 发信号，band 2，只落树 |
 
-`input` 给插件看的最小面：当前输入加附件引用，**不给会话历史**。超时 3 秒，失败原样放行。
+`input` 给插件看的最小面：当前输入加附件引用，**不给会话历史**。链式总预算 3 秒，失败原样放行。
 
-`input` 是唯一进 `providesPorts` 与 FaceSet 的新面，因为它的语义与现有面同向（宿主调插件）。
-另外两个是独立接口加对 Host 句柄的类型断言，与 NoticePoster、UIEnviron 同款。
+`input` 进 `providesPorts` 与 FaceSet，因为它的语义与现有面同向（宿主调插件）；`prompt` 与
+`peer` 同属追加面（§16）。`InputProxy` / `Injector` / `SignalEmitter` / `PeerHost` 是独立接口加
+对 Host 句柄的类型断言，与 NoticePoster、UIEnviron 同款。
 
-**四个不改，所以不开 v2**：`Host` 方法集、`Provides` 词表、`FaceSet`、`Instance` 四样全不动，
-三个新能力都是追加。`signal` 与 `inputproxy` 进 PLGFACE 的宿主面清单，不进 `Provides`。
+**结构不改，所以不开 v2**：`Host` 方法集与 `Instance` 不动；`Provides` 词表与 `FaceSet` 只做
+追加（`input` / `prompt` / `peer`，§16）。Host 扩展进 PLGFACE 的宿主面清单，不进 `Provides`。
 
 ### 5.2 确认靠命令完成
 
@@ -696,7 +700,8 @@ schema 不划算。
 | 软上限建议时长 | 12 小时 |
 | `/cancel` | 与「停止」合一 |
 
-**明确不做**：插件订阅 `user.message` 或读会话历史（隐私面，扩一次就回不去）；
+**明确不做**：插件读会话历史、助手输出或订阅 `user.message`（只经 §16.1 的 `input` / `prompt`
+拿当前一条用户输入）；
 插件经 `input` 或 `SignalEmitter` 指定会话（`InputProxy` 的目标名是唯一例外）；
 插件写策略表、经 IM 一键「以后都允许」；自然语言确认解析（要命令，不要猜）。
 
@@ -706,7 +711,7 @@ schema 不划算。
 第三方宿主可能只实现一个子集。**这条必须在冻结之前立住**，否则面词表从此不能再增长。
 
 三层语义，共用一份面词表（`llm` / `tool` / `memory` / `ingest` / `output` / `transcribe` /
-`synthesize` / `secrets` / `command` / `view` / `settings`）：
+`synthesize` / `secrets` / `command` / `view` / `settings`，加 §16 的 `input` / `prompt` / `peer` 共 14 面）：
 
 | 层 | 谁声明 | 作用 |
 |---|---|---|
@@ -2191,6 +2196,8 @@ off | doc | layered | plugin:<名>
 | 订阅制与信号流水 | contracts 的端口节（`port.Bus` 的形状） |
 | 目标的状态机与三处落点 | contracts 的领域与应用层节，加一条决策 |
 | 插件三通道与 `InputProxy` 边界 | contracts 的插件宿主节，加决策 |
+| 插件入站四通道、作者面补齐与密钥命名空间 | contracts 的插件宿主节与密钥节，加决策；`plugin-guide.md` 相关节 |
+| 插件依赖声明、启停编排与 Peer 服务/进程内事件 | contracts 的插件宿主节，加决策 |
 | 多 agent 的元信息与工具面 | contracts 的领域节（会话元信息）与应用层节 |
 | 预算感知的工具与声明条件 | contracts 的端口节，加决策 |
 | 线格式、四项审计字段、运行环境 | contracts 的 SRV 节，加决策 |
@@ -2301,4 +2308,304 @@ off | doc | layered | plugin:<名>
 - **ENVTOOL**：`env_switch` 确认后，本响应后续调用各有「未执行」错误回执且无副作用；下一请求
   切段、落环境注记、工具面换新环境、同一 Run 继续；目标掉线不漂移；失败或被拒不切段；
   `/bind` 仍只在 turn 边界。
+
+---
+
+## 16. 插件面扩充：入站通道、作者缺口与插件联动（1.8–2.0 增补）
+
+> 2026-12-21 增补。把 §5 的入站面扩为四类通道，补齐插件作者面缺口，并给出插件间依赖与联动的规格。
+> 对应 plan 的 `PLGIN`、`PLGDEP`、`PLGDX`、`PLGSEC`（1.8）与 `PLGEXT`、`PLGLINK`（2.0）。
+> 本文是设计与实现参考；实现时按主题沉进 contracts §6、`plugin-guide.md` 与 decisions。
+
+### 16.1 入站四通道（PLGIN）
+
+**原则**
+
+- 通道就是信任边界：插件提交的结构里没有 Trust / Authority / Origin / Source 字段，宿主按通道
+  固定填写（沿用 §5.4）。
+- 节点不可变：改写只发生在用户消息落树之前，或作为每请求临时投影；已提交节点与助手输出不回改。
+- 每条注入都必须能关掉：逐插件入站声明与静音、`context.disabled` 的 `plugin_prompt`；关掉后
+  行为回到开关之前（请求体逐字节不变）。
+- 同步钩子（返回值影响本次处理、有预算与失败规则）与异步通道（入队、只追加、总线）分开。
+- `pluginapi` 只追加：`Provides` 新增 `input` / `prompt`；`FaceSet` 末尾加 `Input` / `Prompt`；
+  Host 新增独立扩展接口（断言探测），不改 `Host` 方法集、不改 `Instance`；`APIVersion` 升
+  minor，不开 v2。
+- `Manifest` 新增 `Inbound []string`，声明插件要用的主机通道（`inject` / `signal`，2.0 再加
+  `submit` / `events`）；未声明的通道，宿主构造的 Host 句柄不实现对应扩展（断言落空）。
+
+#### 16.1.1 `input`：用户输入改写（同步，提交前）
+
+```go
+type InputTransformer interface {
+    Transform(ctx context.Context, in InputDraft) (InputDraft, error)
+}
+type InputDraft struct {
+    Text  string
+    Parts []InputAttachment // Name / MIME / Size；不给字节
+}
+```
+
+- 触发：只对普通文本消息（命令、唤醒、注入不走）；只给这一条草稿（文本加附件概要），不给
+  会话历史与助手输出；会话身份照旧只从 ctx 读。
+- 链式：按硬依赖拓扑序加启用序依次调用，上一步输出是下一步输入；总预算 3 秒；超时、报错或
+  返回空文本 = 该步不改（按原文继续）。**插件可以帮用户改写，不能拦住用户发送。**
+- 落点：改写后的文本就是最终用户消息——写进树和发给模型的是同一份（避免「树里原话、模型看
+  改写」的永久分叉）。改写发生时，会话元数据记「节点 → 插件名」用于展示溯源，**不存原文**
+  （改写常见用途是脱敏）；审计记 `kind=plugin / hook=input / changed`，只记长度不记正文。
+- 呈现：改写后的气泡带「经插件 X 预处理」标记，可展开对照原文；原文只来自当时的界面事件，
+  不落盘。
+
+#### 16.1.2 `prompt`：提示词贡献（同步，装配请求时）
+
+```go
+type PromptContributor interface {
+    Sections(ctx context.Context) []PromptSection            // 静态 system 段（缓存前缀区）
+    Notes(ctx context.Context, info PromptInfo) []PromptNote // 每请求临时尾注（不落树）
+}
+type PromptSection struct{ Title, Text string }
+type PromptNote struct{ Text string }
+type PromptInfo struct {
+    Request  int    // 本轮第几次请求
+    Tools    bool   // 当轮模型面是否带工具
+    LastUser string // 本轮最近一条用户输入（不含助手输出与历史）
+}
+```
+
+- `Sections`：静态、稳定（同输入同输出）；插在 persona 之后、历史之前的前缀区；每段 ≤4KiB、
+  合计 ≤16KiB。每轮变化会顶掉缓存前缀，文档写明这是作者的义务。
+- `Notes`：每请求在**缓存断点之后**作为临时 user 注记追加，与时间注记、环境注记同槽位；
+  不落树、不进水位、不进摘要。每请求 ≤2KiB、合计 ≤8KiB。
+- `PromptInfo` 只给三样（`Request` / `Tools` / `LastUser`）：只给当前这一条用户输入，不给历史
+  与助手输出；这是 `prompt` 面的隐私边界。
+- 信任：统一 External（标注来源「插件 X」、按外部内容围栏），**不能冒充 system 指令、不替换
+  persona**。
+- 开关：`context.disabled` 新增 `plugin_prompt`（关掉全部插件的 prompt 段与注记）；再叠每插件
+  静音。`/context` 显示由哪个插件贡献、被谁关掉。
+
+#### 16.1.3 `Injector`：注入消息（Host 可选扩展，异步）
+
+```go
+type Injector interface {
+    Inject(ctx context.Context, in Injection) error
+}
+type Injection struct {
+    Text     string
+    Delivery Delivery // "" 或 "queue"（缺省）；"steer"
+}
+```
+
+- 复用内核注入管道（D150 / D403）：`Source=plugin:<name>`、`Trust=External` 固定；`Delivery`
+  可选；**`Trigger` 固定 false**——插件只加内容，起轮权归 AUTO 与总线的档位和预算。
+- 目标会话 = ctx 里的会话（跨会话注入留到 2.0）。上限：单条 ≤64KiB，每插件每轮 ≤8 条，每会话
+  每分钟有限额；超限拒绝并记 warn 与审计；队列满立即报错。
+- 呈现：转写区显示「插件 X 注入」块；steer 项落当前 assistant 节点的 `PartInject`，规则与
+  现有注入相同，唯一差别是来源。
+- 开关：`Manifest.Inbound` 含 `inject` 才包出该扩展；`plugins.<name>` 可静音；关掉后扩展不出现。
+
+#### 16.1.4 `SignalEmitter`：发信号（Host 可选扩展，随 BUS）
+
+```go
+type SignalEmitter interface {
+    Emit(ctx context.Context, sig Signal) error
+}
+type Signal struct {
+    Topic   string // 必须 plugin.<name>.<topic> 命名空间
+    Payload string // ≤64KiB
+}
+```
+
+- 只能发自己命名空间下的 topic，不能冒用宿主 topic（`job.done`、`schedule.fire` 等）。
+- 走总线（§2）：band 2、External、data；只有订阅该 topic 的会话进 Inbox、树、上下文；四道闸
+  照走；未订阅会话三处都没有。
+- 想叫醒某会话：发信号加会话订阅，再由 AUTO 的档位与预算决定起不起轮——不走 Inject 的 Trigger。
+- 开关同 `inject`（`Inbound` 声明 `signal`）。
+
+#### 16.1.5 明确不做（入站）
+
+- 不读会话历史、助手输出，不订阅 `user.message`；只给当前一条用户输入与元数据。
+- 不改写已提交节点、不改写助手输出（提交前静默改会破坏「树里就是模型说的」审计与重放）。
+- 不拦用户发送；不进确认链，不能批确认、改风险档、权限或沙盒。
+- 1.8 不让插件起轮；不提供替换 system / persona。
+
+### 16.2 作者面缺口与密钥命名空间（PLGDX / PLGSEC，1.8；其余 2.0）
+
+**1.8 同版补齐（v1 追加，不动已有语义）**
+
+| 项 | 要补什么 |
+|---|---|
+| 通知接线（随 NOTIFY） | `boot/pluginhost.go` 现在没给 `HostOptions` 填 `Notify` 与 `Notice`：`Host.Notify` 直接 return、`PostNotice` 空转。接上系统通知与消息流提示；`PostNotice` 新增带 ctx 的接口以取当前会话与 `plugin:<name>` 来源（旧签名保留） |
+| 面板重绘 | 面板是拉模式（打开、动作后、换目标才取帧）。加 Host 扩展让已开面板可请求下一帧重绘（合并到下一帧，不穿透到别的插件） |
+| 模型错误分类 | `pluginapi` 增加错误种类（速率限制与重试窗口、瞬时错误、请求无效、上下文溢出），`plugingo` 映射到内核 `port.ErrTransient` / `*port.Quota`，插件模型能进重试与密钥池 |
+| 设置页密钥字段 | `FieldKind` 追加密码字段：展示掩码、不回显，提交经 `ApplySettings` 原样给出；`Sections` 不返回明文 |
+| 测试替身与自检 | `pluginapi/plugintest`（纯标准库）：假 Host、内存附件库、会话 ctx、记录日志；清单/面自检 helper，让作者在启用前发现声明与实现不一致 |
+
+**2.0 再补**（PLGEXT）
+
+- `Host.LLM`：复用宿主模型（受限 `Complete` 入口，不给整套流式与工具面）。只允许带会话 ctx 的
+  调用，用量与花费记该会话与全局日桶、受档位与预算约束；无会话 ctx 拒绝。
+- `Host.Ask`：走 `ask_user` 同一套（1–4 题、自由输入、挂起语义），供登录/选择类插件向用户提问。
+- `Host.OpenExternal`：只允许 http/https 链接、用户可见；供 OAuth 等打开浏览器。
+- `InputProxy`、跨会话 Inject、插件事件订阅、ToolGuard：见 §5.5 与 §16.4。ToolGuard 只能在宿主
+  判定之后**收紧**（拒），不能放宽、不能改参数；结果改写不做。
+- 跟随批次：工具进度与超时、长任务台账随 1.9 的 JOB；语音流式随 1.9 的 TTSW；记忆请求不加
+  查询文本（保持 `MemoryRequest` 不变，等真实消费者）。
+
+**密钥命名空间读写（PLGSEC，1.8，2026-12-21 拍板）**
+
+放宽「写侧不开放给插件」，按命名空间隔离：
+
+```go
+// Host 可选扩展；命名空间由宿主按插件身份绑定，插件不可选、不可越过。
+type SecretStore interface {
+    Get(ctx context.Context, key string) (string, error)
+    Put(ctx context.Context, key, value string) error
+    Delete(ctx context.Context, key string) error
+}
+```
+
+- 只能读写**本插件命名空间**下的条目（宿主以插件名隔离存储）；键名限 `[A-Za-z0-9._-]{1,64}`，
+  不含分隔符；找不到返回错误而不是空串。
+- 看不到也改不了内核密钥与其他插件的命名空间；无环境变量回落、无 `SecretProvider` 回落。
+- 内核的 `secret:<name>` 引用解析与 `SecretResolver` 读链**不读**插件命名空间（反之亦然）；
+  插件命名空间供插件自己使用（OAuth 令牌、API 会话等），与 `SecretProvider.Get` 是两条路径。
+- 值大小上限 16KiB、每插件条目数上限 64；写入与删除记审计（只记键名与字节数，**不记值**）；
+  落盘与密钥库同口径，随 profile 持久，停用不自动清（与 DataDir 同口径）。
+- 没接密钥库时 `SecretStore` 不实现或返回不可用错误，不拒载插件。
+
+### 16.3 插件间依赖（PLGDEP，1.8）
+
+**Manifest 追加（末尾字段）**
+
+```go
+Version string       // 语义化 MAJOR.MINOR.PATCH；空 = 0.0.0，不能被版本约束
+Depends []Dependency // 对其他插件的声明依赖
+
+type Dependency struct {
+    Name       string // 目标插件名
+    MinVersion string // 可选：最低版本（含）；空 = 不限
+    Optional   bool   // 软依赖
+}
+```
+
+**硬依赖与软依赖（只有硬依赖构成先决图）**
+
+| 规则 | 硬依赖（`Optional=false`） | 软依赖（`Optional=true`） |
+|---|---|---|
+| 启用门槛 | 目标必须 Active 且满足 `MinVersion`，否则拒并给出可执行原因 | 无要求 |
+| 排序（启停、`input` / `prompt` 链顺序） | 参与拓扑排序 | 不参与 |
+| 级联停用与恢复 | 参与（逆拓扑停，按原意图恢复） | 不参与；目标停用后本插件仍 Active，调用入口自行退让 |
+| 环检测 | **必须无环**（只检硬依赖子图） | **不检**；允许互为软依赖 |
+| Peer 调用 / 事件订阅资格 | 可以 | 可以（每次现查目标 Active 与版本） |
+| 目标缺失时 | 不会（启用时已校验） | `Peers()` 不列出、`Call` 返回不可用、事件停投 |
+
+- 混合合法：A 硬依赖 B、B 软依赖 A；只有 `A 硬 B 且 B 硬 A` 判环。软依赖不改变运行顺序，
+  同层按登记/启用序稳定；要确定先后就写硬依赖。
+- 运行时重入环另管：声明允许互指，不等于允许无限重入——真实调用链成环（A.Call → B.Call →
+  A.Call）由 ctx 回环检测拒绝。
+- 版本只比 `≥ MinVersion`（数字三元组），不做范围求解、不支持同插件多版本并存；破坏性变更
+  升主版本。
+- **意图与运行态分开**：持久化 `enabled` 是用户意图；运行态 = 意图为真且硬依赖闭包满足。
+  停用 A 级联停用其硬依赖方时**不改意图**，再启用 A 时按拓扑自动恢复「意图为真」的依赖方；
+  重启后意图为真但依赖未启用进入「等待依赖」可见状态（非报错）；用户主动启用缺依赖的插件则
+  直接拒并提示先启用谁（不写意图）。
+- 依赖插件启动失败或崩溃：不级联停依赖方（依赖方保持 Active，对端调用返回不可用）；恢复后
+  可继续。
+- Reload / 卸载动态插件等价停用 + 启用；有活跃硬依赖方时停用/卸载按级联处理，并在依赖方标
+  阻塞原因。
+- **不做**：自动安装/自动启用（绕过授权与信任门）、依赖传递权限或信任、MCP server 进依赖图
+  （无 pluginapi 身份，仍只作工具）。
+- 可见性：`/plugin` 与设置页展示版本、依赖（硬/软）、被谁依赖、阻塞原因；停用带依赖方时
+  列出将一并停用的插件；级联启停记审计与日志。
+
+### 16.4 联动：Peer 服务与进程内事件（PLGLINK，2.0）
+
+**原则**：不共享跨插件 Go 类型（Tier-1 或可 import，Tier-3 编不进去，且悬垂指针与版本漂移
+都会失控）；只经内核中转，数据契约用 JSON 载荷。通用基础设施（模型、向量、语音、密钥、通知、
+记忆）优先由 Host 暴露，插件对插件只解决专用联动。
+
+**Peer 服务（同步请求—响应）**
+
+```go
+// Provides 新增面 "peer"；FaceSet 末尾追加 Peer 字段
+type PeerService interface {
+    Services() []ServiceSpec
+    Call(ctx context.Context, call PeerCall) (PeerReply, error)
+}
+type ServiceSpec struct {
+    Name string // 本插件命名空间内唯一，如 "events.list"；全名 <插件名>.<Name>
+    Doc  string // 给调用方开发者看的契约说明（不进模型）
+}
+type PeerCall struct {
+    Service string
+    Payload []byte // JSON，提供方定义契约、原样透传
+}
+type PeerReply struct{ Payload []byte }
+
+// Host 可选扩展（Manifest.Depends 非空时才包出）
+type PeerHost interface {
+    Peers() []PeerInfo // 仅列已声明依赖中当前 Active 的：Name / Version / Services
+    Call(ctx context.Context, plugin, service string, payload []byte) ([]byte, error)
+}
+type PeerInfo struct {
+    Name, Version string
+    Services      []string
+}
+```
+
+- 只允许调用 `Depends` 里声明过的插件；未声明返回 `not_declared` 并记 warn；每次调用现查
+  Active 实例（对端重启/重载后恢复）。
+- ctx 传递取消，宿主加调用超时上限（缺省 10 秒）；计入在途守卫（停用照常排空）。
+- 调用链回环与深度限制（ctx 携带调用链，A→B→A 拒绝；深度上限 8）；提供方 panic 恢复为错误；
+  载荷上限 1MiB，大内容走 `BlobStore` 加 `BlobRef`。
+- 审计与日志只记 from / to / service / 耗时 / 字节数，不记载荷；错误区分未声明、不可用、
+  无服务、超时、对端返回错误。
+- 依赖不传权：插件各自的授权、确认、密钥与档位不变，审计按调用者署名。
+
+**进程内事件（松耦合通知）**
+
+- 提供方继续经 `SignalEmitter` 发 `plugin.<name>.<topic>`；消费方经 Host 扩展订阅其已声明
+  依赖（或自己）的 topic：
+
+```go
+type PeerEvents interface {
+    Subscribe(ctx context.Context, topics []string, fn func(PeerEvent)) (cancel func(), error)
+}
+type PeerEvent struct {
+    Topic, Payload, From string
+    At                   time.Time
+}
+```
+
+- 异步、at-most-once、无返回值；回调不得阻塞，宿主有界队列满了就丢并记丢弃计数；不触发起轮、
+  不占会话配额与预算、不进任何会话的 Inbox/树/上下文；停用立即停投，订阅随实例收尾自动注销。
+- 用于状态变更通知；需要取值或确认的联动走 Peer 调用。
+
+**明确不做**：互持实例或共享 Go 类型/可变内存/DataDir；匿名服务发现（未声明不得调用）；依赖
+传递授权；版本范围求解与同插件多版本并存；在别的插件面板里注入界面；MCP server 进插件依赖图。
+
+### 16.5 PLGFACE 与 2.0 冻结
+
+- 面词表新增 `input`、`prompt`（1.8 PLGIN），`peer`（随 PLGLINK 在 2.0 落地；若提前实现则
+  同版加入），总数 14。`Manifest` 追加 `Inbound`、`Version`、`Depends`；`Requires` 仍只管宿主面。
+  全部为只增不改，不开 v2。
+- PLGFACE（1.9）的交集规则与宿主面清单覆盖新面；`inject` / `signal` / `inputproxy` / `events`
+  等 Host 扩展进宿主面清单，不进 `Provides`。
+- 2.0 冻结清单第 6 项按 14 面与上述字段定版；定版之后不再长面。
+
+### 16.6 验收
+
+- **PLGIN**：`input` 改写后落树与发给模型为同一份，未改/超时按原文；`prompt` 关掉
+  （`context.disabled: plugin_prompt` 或逐插件静音）后请求体逐字节不变；未声明 `Inbound` 的
+  插件拿不到 `Injector` / `SignalEmitter`；注入 `Trust=External`、`Trigger` 恒 false，超配额
+  被拒；未订阅 `plugin.<name>.<topic>` 的会话三处都没有。
+- **PLGDEP**：硬依赖缺失、版本不足或成环时拒启用并给出原因；停用被依赖者级联停用并在其再启用
+  后按原意图恢复；互为软依赖合法且不参与排序；重启后「等待依赖」可见；`input` / `prompt` 链按
+  硬依赖拓扑序执行。
+- **PLGDX / PLGSEC**：插件通知可达且随通道可关；面板后台变化可请求重绘；插件模型 429 走内核
+  重试与密钥池；密钥字段掩码且不回显；`SecretStore` 只能读写本插件命名空间、看不到内核与其他
+  插件；假 Host 可独立测试插件。
+- **PLGEXT**：插件按会话名提交只落目标会话并带来源；无会话 ctx 调 `Host.LLM` 被拒且不计费；
+  ToolGuard 只能拒绝、不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义。
+- **PLGLINK**：未声明依赖的调用被拒；A→B→A 调用链与超深度被拒；对端停用/崩溃后调用返回不可用
+  且无需重启恢复；大内容经 `BlobStore`；进程内事件不影响会话 Inbox、树与上下文；硬依赖图无环。
 
