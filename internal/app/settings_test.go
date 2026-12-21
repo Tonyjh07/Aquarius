@@ -7,6 +7,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -164,9 +165,9 @@ func TestForcePermCeilingHotDowngradesAndPins(t *testing.T) {
 	}
 	audit.lines, audit.actors, audit.clients = nil, nil, nil
 
-	oldEff, newEff, stored := s.ForcePermCeilingHot(perm.Strict)
-	if oldEff != perm.FullAccess || newEff != perm.Strict || !stored {
-		t.Fatalf("收紧结果 = %q → %q stored=%v", oldEff, newEff, stored)
+	oldEff, newEff := s.ForcePermCeilingHot(perm.Strict)
+	if oldEff != perm.FullAccess || newEff != perm.Strict {
+		t.Fatalf("收紧结果 = %q → %q", oldEff, newEff)
 	}
 	if got := s.SettingsNow().Permission; got != "strict" {
 		t.Fatalf("存储 = %q, want strict", got)
@@ -182,9 +183,9 @@ func TestForcePermCeilingHotDowngradesAndPins(t *testing.T) {
 	}
 
 	// 放宽：上限变空，但存储已被钉在 strict，生效档保持 strict，不自动回到 full-access。
-	oldEff, newEff, stored = s.ForcePermCeilingHot("")
-	if oldEff != perm.Strict || newEff != perm.Strict || stored {
-		t.Fatalf("放宽结果 = %q → %q stored=%v", oldEff, newEff, stored)
+	oldEff, newEff = s.ForcePermCeilingHot("")
+	if oldEff != perm.Strict || newEff != perm.Strict {
+		t.Fatalf("放宽结果 = %q → %q", oldEff, newEff)
 	}
 	if got := s.SettingsNow().Permission; got != "strict" {
 		t.Fatalf("放宽后存储 = %q, want strict", got)
@@ -204,13 +205,13 @@ func TestForcePermCeilingHotPinsFollowDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 默认档是 permissive；收紧到 strict。
-	if _, newEff, stored := s.ForcePermCeilingHot(perm.Strict); newEff != perm.Strict || !stored {
-		t.Fatalf("收紧 = %q stored=%v", newEff, stored)
+	if _, newEff := s.ForcePermCeilingHot(perm.Strict); newEff != perm.Strict {
+		t.Fatalf("收紧 = %q", newEff)
 	}
 	if got := s.SettingsNow().Permission; got != "strict" {
 		t.Fatalf("存储 = %q, want strict（不再跟随默认）", got)
 	}
-	if _, newEff, _ := s.ForcePermCeilingHot(""); newEff != perm.Strict {
+	if _, newEff := s.ForcePermCeilingHot(""); newEff != perm.Strict {
 		t.Fatalf("放宽后生效 = %q, want strict", newEff)
 	}
 }
@@ -226,12 +227,60 @@ func TestForcePermCeilingHotRelaxPinsWiderStored(t *testing.T) {
 	if got := s.EffectiveSettings().Permission; got != "strict" {
 		t.Fatalf("前提：生效 = %q, want strict", got)
 	}
-	oldEff, newEff, stored := s.ForcePermCeilingHot("permissive")
-	if oldEff != perm.Strict || newEff != perm.Strict || !stored {
-		t.Fatalf("放宽结果 = %q → %q stored=%v", oldEff, newEff, stored)
+	oldEff, newEff := s.ForcePermCeilingHot("permissive")
+	if oldEff != perm.Strict || newEff != perm.Strict {
+		t.Fatalf("放宽结果 = %q → %q", oldEff, newEff)
 	}
 	if got := s.SettingsNow().Permission; got != "strict" {
 		t.Fatalf("存储 = %q, want strict", got)
+	}
+}
+
+// TestSettingsHotWritesSerialized 并发热写（设置窗改模型/权限与上限热更同时发生）
+// 不丢更新：串行化后两类字段都保留，最终权限档也受上限约束。
+func TestSettingsHotWritesSerialized(t *testing.T) {
+	t.Parallel()
+	s, _ := settingsSession(t, newMemStore(), "")
+	ctx := context.Background()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 50; i++ {
+			m := "m" + strconv.Itoa(i)
+			if err := s.SetSessionSettingsHot(SessionSettingsPatch{Model: &m}); err != nil {
+				t.Errorf("hot model: %v", err)
+				return
+			}
+			eff := "strict"
+			if i%2 == 1 {
+				eff = "permissive"
+			}
+			s.ForcePermCeilingHot(perm.Level(eff))
+		}
+	}()
+	for i := 0; i < 50; i++ {
+		raw := "strict"
+		if i%2 == 0 {
+			raw = "full-access"
+		}
+		if err := s.SetSessionSettingsHot(SessionSettingsPatch{Permission: &raw}); err != nil {
+			t.Fatalf("hot permission: %v", err)
+		}
+	}
+	<-done
+	if err := s.FlushSettings(ctx); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	st := s.SettingsNow()
+	if !strings.HasPrefix(st.Model, "m") {
+		t.Fatalf("模型更新丢失：%q", st.Model)
+	}
+	if s.EffectiveSettings().PermCeiling == "" {
+		t.Fatal("上限变更丢失：活值不应为空")
+	}
+	eff := s.EffectiveSettings().Permission
+	if ceil := s.EffectiveSettings().PermCeiling; ceil != "" && perm.Rank(eff) > perm.Rank(ceil) {
+		t.Fatalf("生效档 %q 越过上限 %q", eff, ceil)
 	}
 }
 

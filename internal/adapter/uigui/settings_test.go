@@ -570,14 +570,30 @@ func TestSettingsPermMaxRow(t *testing.T) {
 	if got.PermMax != "read-only" || !got.PermMaxSet {
 		t.Fatalf("上限 patch = (%q, %v), want (read-only, true)", got.PermMax, got.PermMaxSet)
 	}
-	// 只改 raw JSON：上限选择器仍是快照旧值，不应把 PermMax 带进 patch。
-	f.permMax.setValue("strict")
-	f.rawCfg.SetText(`{"a": 2}`)
+	if f.snap.PermMax != "read-only" || f.permMax.value() != "read-only" {
+		t.Fatalf("保存后快照基准 = %q 选择器 = %q, want read-only", f.snap.PermMax, f.permMax.value())
+	}
+	// 保存后只改 raw JSON（选择器保持 read-only）：不再把旧上限一起发上去覆盖 raw。
+	got = SettingsPatch{}
+	f.rawCfg.SetText(`{"permissions":{"max":"permissive"}}`)
 	u.saveSettings(f)
 	if f.err {
 		t.Fatalf("保存反馈 = %q", f.status)
 	}
-	if got.RawJSON != `{"a": 2}` {
+	if got.RawJSON != `{"permissions":{"max":"permissive"}}` || got.PermMaxSet || got.PermMax != "" {
+		t.Fatalf("只改 raw 时不应写上限：%+v", got)
+	}
+	if f.snap.PermMax != "permissive" || f.permMax.value() != "permissive" {
+		t.Fatalf("raw 改上限后快照基准 = %q 选择器 = %q, want permissive", f.snap.PermMax, f.permMax.value())
+	}
+	// 选择器仍与快照相同时只改 raw：上限不带 PermMaxSet（走 raw 内的值）。
+	got = SettingsPatch{}
+	f.rawCfg.SetText(`{"a":2,"permissions":{"max":"permissive"}}`)
+	u.saveSettings(f)
+	if f.err {
+		t.Fatalf("保存反馈 = %q", f.status)
+	}
+	if got.RawJSON != `{"a":2,"permissions":{"max":"permissive"}}` {
 		t.Fatalf("raw patch = %q", got.RawJSON)
 	}
 	if got.PermMaxSet || got.PermMax != "" {

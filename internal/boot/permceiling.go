@@ -121,12 +121,47 @@ func effectiveStored(stored, def, ceiling perm.Level) perm.Level {
 	return lv
 }
 
-// changePermCeiling 运行期换部署上限：写活值、记配置审计、热更在跑会话并通知、扫描
-// 磁盘上的离线会话。调用方负责先把 config 写回成功。
+// changePermCeiling 同步换上限：写活值、记配置审计、热更在跑会话，随后（同步）扫描磁盘
+// 上的离线会话。启动期预检与测试走这条；界面保存走 changePermCeilingDeferred。
 func (w *wiring) changePermCeiling(ctx context.Context, next perm.Level) {
+	prev, changed := w.applyPermCeilingLive(ctx, next)
+	if !changed {
+		return
+	}
+	if err := w.enforceStoredCeilings(ctx, prev, next, w.liveSessionIDs()); err != nil {
+		w.note(logging.LevelWarn, logging.Perm, "log.perm.ceiling_enforce_failed",
+			"log.act.enforced", "id", "", "err", err)
+	}
+}
+
+// changePermCeilingDeferred 界面保存路径：活值与在跑会话即时生效，磁盘离线会话扫描
+// 放后台（整库读改写不应卡住保存响应）。只执行最近一次上限变更；旧目标的后台扫描在
+// 抢到锁后看到序号已过期就直接退出。
+func (w *wiring) changePermCeilingDeferred(ctx context.Context, next perm.Level) {
+	prev, changed := w.applyPermCeilingLive(ctx, next)
+	if !changed {
+		return
+	}
+	seq := w.permScanSeq.Add(1)
+	go func() {
+		w.permScanMu.Lock()
+		defer w.permScanMu.Unlock()
+		if w.permScanSeq.Load() != seq {
+			return // 已有更新的上限变更，旧目标不再写盘
+		}
+		if err := w.enforceStoredCeilings(context.Background(), prev, next, w.liveSessionIDs()); err != nil {
+			w.note(logging.LevelWarn, logging.Perm, "log.perm.ceiling_enforce_failed",
+				"log.act.enforced", "id", "", "err", err)
+		}
+	}()
+}
+
+// applyPermCeilingLive 上限变更的即时部分：写活值、记审计与日志、热更在跑会话。
+// 返回旧值与是否真的变了（新旧相同 = 什么都不做）。
+func (w *wiring) applyPermCeilingLive(ctx context.Context, next perm.Level) (perm.Level, bool) {
 	prev := w.permCeilingNow()
 	if prev == next {
-		return
+		return prev, false
 	}
 	w.setPermCeiling(next)
 	actor, client := w.actorAttribution()
@@ -136,11 +171,7 @@ func (w *wiring) changePermCeiling(ctx context.Context, next perm.Level) {
 	w.note(logging.LevelInfo, logging.Perm, "log.perm.ceiling_changed", "log.act.ceiling_written",
 		"old", ceilingAuditValue(prev), "new", ceilingAuditValue(next))
 	w.enforceLiveCeiling(ctx, next)
-	live := w.liveSessionIDs()
-	if err := w.enforceStoredCeilings(ctx, prev, next, live); err != nil {
-		w.note(logging.LevelWarn, logging.Perm, "log.perm.ceiling_enforce_failed",
-			"log.act.enforced", "id", "", "err", err)
-	}
+	return prev, true
 }
 
 // enforceLiveCeiling 对所有在跑会话执行上限热更；实际被降档的会话推一条 config.changed。
@@ -149,7 +180,7 @@ func (w *wiring) enforceLiveCeiling(ctx context.Context, level perm.Level) {
 		return
 	}
 	for _, r := range w.sessHost.snapshot() {
-		oldEff, newEff, _ := r.sess.ForcePermCeilingHot(level)
+		oldEff, newEff := r.sess.ForcePermCeilingHot(level)
 		if !isNarrower(newEff, oldEff) {
 			continue
 		}

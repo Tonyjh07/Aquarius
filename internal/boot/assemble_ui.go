@@ -123,7 +123,7 @@ func (w *wiring) applySettings(p uiapi.SettingsPatch) ([]port.Command, error) {
 		return nil, fmt.Errorf("%s: %w", i18n.T("cmd.asm.err.write_back_config"), err)
 	}
 	if applyCeil && nextCeil != w.permCeilingNow() {
-		w.changePermCeiling(context.Background(), nextCeil)
+		w.changePermCeilingDeferred(context.Background(), nextCeil)
 	}
 	// D204：采样参数热生效——从刚写回的 config 现算一份快照换上去，下一次请求就用新值
 	// （逐模型覆盖也跟着刷新；降级目标那份在装配时定，随重启生效）。

@@ -252,6 +252,8 @@ func (s *Session) paintSettings(st conversation.Settings) EffectiveSettings {
 //
 // 落盘失败时把值改回去：当下看起来改成了、重启又回到旧值，用户会以为「保存被吞了」。
 func (s *Session) SetSessionSettings(ctx context.Context, p SessionSettingsPatch) error {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	prev := s.cur.Settings.Clone()
 	next, err := patchSettings(prev, p, s.permCeilingNow())
 	if err != nil {
@@ -276,6 +278,8 @@ func (s *Session) SetSessionSettings(ctx context.Context, p SessionSettingsPatch
 //
 // 不能在这里写盘：整树 Save 会遍历节点表，而会话 goroutine 同时可能在 Append 或压缩。
 func (s *Session) SetSessionSettingsHot(p SessionSettingsPatch) error {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	prev := s.liveSettings()
 	next, err := patchSettings(prev, p, s.permCeilingNow())
 	if err != nil {
@@ -299,8 +303,10 @@ func (s *Session) SetSessionSettingsHot(p SessionSettingsPatch) error {
 //     自动生效的，钉回原来的生效档。
 //   - 写盘走待写指针，由会话 goroutine 在下一次排空点落盘（与 SetSessionSettingsHot 同路）。
 //
-// 返回改动前后的生效档与存储是否被改写；调用方据生效档变严决定是否通知会话。
-func (s *Session) ForcePermCeilingHot(level perm.Level) (oldEff, newEff perm.Level, storedChanged bool) {
+// 返回改动前后的生效档；调用方据生效档变严决定是否通知会话。
+func (s *Session) ForcePermCeilingHot(level perm.Level) (oldEff, newEff perm.Level) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	prev := s.liveSettings()
 	oldEff = s.resolve(prev).Permission
 	s.setPermCeiling(level)
@@ -309,14 +315,14 @@ func (s *Session) ForcePermCeilingHot(level perm.Level) (oldEff, newEff perm.Lev
 	// 放宽导致生效档变宽：钉回旧生效档，绝不自动放宽。
 	if perm.Rank(oldEff) >= 0 && perm.Rank(eff) > perm.Rank(oldEff) {
 		if prev.Permission == string(oldEff) {
-			return oldEff, oldEff, false
+			return oldEff, oldEff
 		}
 		pin := prev.Clone()
 		pin.Permission = string(oldEff)
 		s.paintSettings(pin)
 		s.pendingSettings.Store(&pin)
 		s.auditSettingsAs(prev, pin, "system", "permissions.max")
-		return oldEff, oldEff, true
+		return oldEff, oldEff
 	}
 	// 收紧导致生效档变严：存储写成新上限（原来跟默认或存了更宽档都一样）。
 	if eff != oldEff {
@@ -328,9 +334,9 @@ func (s *Session) ForcePermCeilingHot(level perm.Level) (oldEff, newEff perm.Lev
 		s.paintSettings(pin)
 		s.pendingSettings.Store(&pin)
 		s.auditSettingsAs(prev, pin, "system", "permissions.max")
-		return oldEff, eff, true
+		return oldEff, eff
 	}
-	return oldEff, eff, false
+	return oldEff, eff
 }
 
 // FlushSettings 退出收尾：把热路径攒下的设置写进会话（装配根在进程退出前调用）。
@@ -339,6 +345,8 @@ func (s *Session) FlushSettings(ctx context.Context) error { return s.flushPendi
 // flushPendingSettings 把待写设置落进当前会话；只在会话 goroutine 与退出收尾调用。
 // 失败时把值放回待写指针：下一次排空点或退出收尾还有机会再写一次。
 func (s *Session) flushPendingSettings(ctx context.Context) error {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	p := s.pendingSettings.Swap(nil)
 	if p == nil {
 		return nil

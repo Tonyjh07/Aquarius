@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-21 @ fcb55a5 -->
+<!-- docs-sync: 2026-12-21 @ 66b13fb -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -3033,7 +3033,8 @@ system 消息，不发空壳。
 - **会话提交越档**：存储的 `settings.permission` 直接钳成上限（原来 `""` 跟随默认且默认越档
   时写成显式上限）；命令面与设置页据请求值仍可说「已按上限收紧」。
 - **运行期收紧**：所有有效档位超过新上限的会话强制降档——在跑会话经
-  `ForcePermCeilingHot` 立即换活值与存储，磁盘上的离线会话由装配根读改写并保存；存储写成
+  `ForcePermCeilingHot` 立即换活值与存储，磁盘上的离线会话由装配根读改写并保存
+  （界面保存路径在后台串行扫描，只落最近一次上限；启动预检同步扫描）；存储写成
   新上限，逐会话记 `kind=session` 审计（`permission`，`actor=system`，`client=permissions.max`），
   上限变更本身记 `kind=config`（键 `permissions.max`）。启动时对上限非空的配置同样扫描磁盘
   会话收口。

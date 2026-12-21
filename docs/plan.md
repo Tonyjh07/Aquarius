@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-21 @ fcb55a5 -->
+<!-- docs-sync: 2026-12-21 @ 66b13fb -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -122,10 +122,10 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 
 **原排 2.0 的两个理由，现在怎么算**：① 工具面词表在 PLGFACE（1.9）之后才稳定——第一批只用
 今天的 `Spec.Risk` 两档（`computer_read`=Safe、`computer_act`=Confirm），不新增权限语义，
-PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 的语义在 PERM（1.8）才立住——
-第一批的判定形状就是「静态风险档 + 现有矩阵」，等 PERM 落地再谈分档细化，那时改的是判定表
-不是工具面。**已知返工点**：S4 的治理（间隙闸、held inputs）要等 PERM 的判定形状，因此不进
-第一批。
+PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 的判定形状已在 PERM（1.8，
+D412）立住——第一批的判定形状就是「静态风险档 + 现有矩阵」，分档细化留 CU 第三批，改的
+是判定表不是工具面。**已知返工点**：S4 的治理（间隙闸、held inputs）按 D412 的判定形状
+设计，仍不进第一批。
 
 **两个工具，不是一个。** `computer_read`（Safe：列窗口、读元素树、截图）与 `computer_act`
 （Confirm：invoke、setValue、点击、键入、按键、滚动）。拆开是因为 `Spec.Risk` 是静态的，

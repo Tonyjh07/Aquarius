@@ -4,6 +4,7 @@ package uigui
 // 采集用的判等与换算见 settings_fields.go，配置侧的管理动作见 settings_admin_actions.go。
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -67,6 +68,7 @@ func (u *UI) commitSettings(f *settingsForm, p SettingsPatch) {
 	f.err = false
 	f.status = savedStatus(p, f.snap, f.snapChain)
 	f.snap = nextSnapshot(p, f.snap)
+	f.permMax.setValue(f.snap.PermMax) // raw JSON 改上限时，选择器基准与快照同步
 	f.snapChain = append([]FallbackLink(nil), p.Fallback...)
 }
 
@@ -192,6 +194,23 @@ func langOf(v string) string {
 	return v
 }
 
+// permMaxOfRaw 从高级页整文件 JSON 取 permissions.max；没有该段 = 不设上限（空串）。
+// 解析失败返回 ok=false，调用方保留旧基准，不因坏 JSON 把基准清空。
+func permMaxOfRaw(raw string) (string, bool) {
+	var probe struct {
+		Permissions *struct {
+			Max string `json:"max"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(raw), &probe); err != nil {
+		return "", false
+	}
+	if probe.Permissions == nil {
+		return "", true
+	}
+	return strings.ToLower(strings.TrimSpace(probe.Permissions.Max)), true
+}
+
 // nextSnapshot 保存后的快照基准：文本键直接取 patch，密钥形态按 patch 的新值与旧形态
 // 推出（值不回显，界面只记「已存 / 明文 / 引用名」），联网提供商按 kind 对齐地重算。
 func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
@@ -296,8 +315,19 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 	if p.KeysSet {
 		keySend, keySteer, keyNewline = p.KeySend, p.KeySteer, p.KeyNewline
 	}
+	// 权限上限（PERM）：上限选择器在本页保存时写回基准；只改高级页 raw JSON 时从新
+	// JSON 的 permissions.max 读基准——否则基准停在旧值，之后再改 raw 会把表单旧值
+	// 一起发上去，把 raw 里的新上限静默覆盖（或让选择器显示与磁盘不一致）。
+	permMax := snap.PermMax
+	if p.PermMaxSet {
+		permMax = p.PermMax
+	} else if p.RawJSON != "" {
+		if v, ok := permMaxOfRaw(p.RawJSON); ok {
+			permMax = v
+		}
+	}
 	return SettingsSnapshot{
-		Permission: p.Permission, PermMax: snap.PermMax, Model: p.Model, Think: p.Think, Effort: p.Effort,
+		Permission: p.Permission, PermMax: permMax, Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Hotkey: p.Hotkey, Theme: p.Theme, Lang: p.Lang,
 		Scale: p.Scale, FontSize: p.FontSize,
 		WindowWidth: p.WindowWidth, WindowHeight: p.WindowHeight,

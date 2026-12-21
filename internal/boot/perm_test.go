@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
@@ -181,6 +182,53 @@ func TestChangePermCeilingScansOffline(t *testing.T) {
 	if got := rig.load(t, legacy.ID).Settings.Permission; got != "strict" {
 		t.Fatalf("放宽后被压住的存储 = %q, want strict（钉回旧生效档）", got)
 	}
+}
+
+// TestChangePermCeilingDeferredScansOffline 界面保存路径：活值同步换，离线会话扫描
+// 在后台收口；连续变更只按最后一次口径写盘（旧目标的后台扫描自动跳过）。
+func TestChangePermCeilingDeferredScansOffline(t *testing.T) {
+	t.Parallel()
+	rig := newHostRig(t)
+	rig.w.defLevel = newLevelHolder(perm.Permissive)
+	rig.w.permCeiling = newLevelHolder("")
+	ctx := context.Background()
+
+	wide := conversation.New(conversation.NewID(), "wide")
+	wide.Settings.Permission = string(perm.FullAccess)
+	if err := rig.w.store.Save(ctx, wide); err != nil {
+		t.Fatalf("seed save: %v", err)
+	}
+	rig.w.changePermCeilingDeferred(ctx, perm.Strict)
+	if got := rig.w.permCeilingNow(); got != perm.Strict {
+		t.Fatalf("活值 = %q, want strict（活值应同步生效）", got)
+	}
+	// 后台写盘与读取可能撞上 Windows 的文件占用，读失败视为本次未就绪继续轮询。
+	waitPerm := func(id conversation.ID, want string) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if c, err := rig.w.store.Load(ctx, id); err == nil && c.Settings.Permission == want {
+				return
+			}
+			if time.Now().After(deadline) {
+				c, err := rig.w.store.Load(ctx, id)
+				t.Fatalf("离线会话未收口到 %q：got=%+v err=%v", want, c, err)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	waitPerm(wide.ID, "strict")
+
+	// 连续两次放宽：strict → permissive → 不设上限。存量 full-access 会话在收紧期内被
+	// 压到 strict/permissive，放宽不自动变宽，最终应停在 permissive（第二次的旧生效档）。
+	legacy := conversation.New(conversation.NewID(), "legacy")
+	legacy.Settings.Permission = string(perm.FullAccess)
+	if err := rig.w.store.Save(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	rig.w.changePermCeilingDeferred(ctx, perm.Permissive)
+	rig.w.changePermCeilingDeferred(ctx, "")
+	waitPerm(legacy.ID, "permissive")
 }
 
 // newCeilingSettingsRig 最小设置窗装配：真 config 文件 + 文本键写回所需字段。

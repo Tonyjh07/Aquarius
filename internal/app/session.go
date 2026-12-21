@@ -364,6 +364,10 @@ type Session struct {
 	// permCeiling 部署级权限上限（`permissions.max`）的原子镜像；"" = 不设上限。
 	// PERM 起上限可在运行期收紧：界面线程经 ForcePermCeilingHot 换值，工具判定立即读新档。
 	permCeiling atomic.Value // perm.Level
+	// settingsMu 串行化设置热路径的读改写（界面线程 Force/SetSessionSettingsHot 与会话
+	// goroutine 的排空落盘）：几处都是「读 live → 算新值 → 写 live+pending」，不串行会
+	// 互相覆盖（多端同时改设置时可能丢掉其中一次）。
+	settingsMu sync.Mutex
 	// settingsLive 当前会话级设置的原子快照（CFGSC）：界面读、主循环写，与 pendingMode
 	// 同一套并发规则。落盘仍走 s.cur.Settings（只在会话 goroutine 里写）。
 	settingsLive atomic.Pointer[conversation.Settings]

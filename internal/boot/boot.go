@@ -377,6 +377,10 @@ type wiring struct {
 	// permCeiling 部署级档位上限（CFGSC/PERM）的活值；"" = 不设上限。运行期可收紧或放开，
 	// 会话侧持有镜像原子读；改动统一走 changePermCeiling。
 	permCeiling *levelHolder
+	// permScanMu / permScanSeq 串行化并合并离线会话上限扫描：只让最近一次上限变更落盘，
+	// 旧目标的后台扫描自动跳过，避免连点设置后被过期上限写回。
+	permScanMu  sync.Mutex
+	permScanSeq atomic.Uint64
 	policy      *policyHolder
 	unattended  *unattendedHolder
 	persist     *cfgWriter
