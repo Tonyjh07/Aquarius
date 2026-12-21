@@ -307,6 +307,15 @@ var enCmdTexts = map[string]string{
 	"cmd.doctor.disk_err":           "Cannot read free space of the volume holding {path}",
 	"cmd.doctor.disk_fix":           "Free some space on the disk holding {dir} — a full disk makes saving conversations fail",
 
+	// /signal (BUS)
+	"cmd.signal.desc":              "Signals: topics this conversation subscribes to plus the recent signal history and dead letters",
+	"cmd.signal.usage":             "[limit]",
+	"cmd.signal.p1.name":           "limit",
+	"cmd.signal.p1.desc":           "how many recent entries to show (default 20, max 200)",
+	"cmd.signal.err.not_connected": "the signal bus is not connected in this build",
+	"cmd.signal.err.limit":         "limit must be an integer between 1 and 200",
+	"cmd.signal.err.history":       "cannot read the signal history",
+
 	// /watch
 	"cmd.watch.desc":    "Watchers: declarative timed observations the model can declare (watch a command, file or page and report hits); list or stop them",
 	"cmd.watch.usage":   "[list|stop <id>]",

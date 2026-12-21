@@ -74,6 +74,8 @@ type Deps struct {
 	Delegates port.Delegate
 	// DelegateAgents 可用代理的装配期快照（工具描述里列出；PATH 不随运行变）。
 	DelegateAgents []port.DelegateInfo
+	// SignalHistory 信号流水查询（BUS）：nil = 不声明 signal_history（未启用 signals 配置）。
+	SignalHistory port.SignalHistory
 	// Host 宿主说明的事实来源（HOST-2）。DataDir 为空 = 本构建没有可说的，host_help 不注册
 	// （与 delegate 同规则：不给必然失败的入口）。
 	Host HostFacts
@@ -135,6 +137,10 @@ func allTools(d Deps) []port.Tool {
 		&skillTool{skills: d.Skills},
 	}
 	base = append(base, computerTools(d)...)
+	if d.SignalHistory != nil {
+		// signal_history 只在启用信号配置时声明：默认用户的工具表不进项。
+		base = append(base, &signalHistoryTool{hist: d.SignalHistory})
+	}
 	return append(append(base, hostTools(d)...), delegateTools(d)...)
 }
 

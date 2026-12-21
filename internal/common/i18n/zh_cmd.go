@@ -309,6 +309,15 @@ var zhCmdTexts = map[string]string{
 	"cmd.doctor.disk_err":           "取不到 {path} 所在卷的余量",
 	"cmd.doctor.disk_fix":           "清一点 {dir} 所在盘的空间——写满时会话保存会失败",
 
+	// /signal（BUS）
+	"cmd.signal.desc":              "信号：本会话订阅的话题与最近的信号流水/死信记录",
+	"cmd.signal.usage":             "[limit]",
+	"cmd.signal.p1.name":           "limit",
+	"cmd.signal.p1.desc":           "最多展示多少条最近流水（缺省 20，上限 200）",
+	"cmd.signal.err.not_connected": "信号总线未接入（本构建未启用信号）",
+	"cmd.signal.err.limit":         "limit 必须是 1 到 200 的整数",
+	"cmd.signal.err.history":       "读取信号流水失败",
+
 	// /watch
 	"cmd.watch.desc":    "观察器：模型的声明式定时观察（看命令/文件/网页命中什么），查看或叫停",
 	"cmd.watch.usage":   "[list|stop <id>]",

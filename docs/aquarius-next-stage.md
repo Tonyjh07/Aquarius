@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-21 @ fcb55a5 -->
+<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -269,8 +269,16 @@ agent 是订阅者，不是所有者。
 | Hub（进程级一个） | 路由、线程状态、定时器、全局配额、dead letter | 不持 `*Session`，持 `SessionID → Sink` 注册表；不是包级单例；不做一把大锁 |
 | Inbox（每会话一个） | 本会话的判据、合并窗、落树、决定起不起轮 | 只有会话 goroutine 改树 |
 
-**包位置**：值放 `internal/port`，Hub 放 `internal/signal`，app 只认 `port.Bus`。
-判据是 `internal/signal` 不出现在 app 的 import 列表里。
+**包位置**：值放 `internal/port`，Hub 放 `internal/app/signal`（D406 之后顶层只允许八类目录，
+不再新增顶层 `internal/signal`；app 主包只认 `port.SignalHub` / `port.SignalHistory`，不
+import 该子包）。
+判据与该子包不出现在 app 主包的 import 列表里。
+
+> 1.8 首批实现（D414）只做：定向/广播投递、自动订阅四类 + 显式 `signals.agent` 订阅
+> （`mode=auto` 投、缺省 `observe` 只记流水）、全局流水与 dead letter、订阅清单进 system
+> （`context.disabled` 的 `signals` 位可关）、`/signal` 与 `signal_history`、job/watch/delegate
+> 三条生产者接总线；判据过滤器、合并窗、配额与预算闸、定时起轮留给 AUTO，`plugin.*` /
+> `peer.*` 生产随 PLGIN / MA4。
 
 三条否决理由，记下来免得重新论证：
 

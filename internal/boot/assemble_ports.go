@@ -44,6 +44,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/vitstts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/zhconv"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	appsignal "github.com/Tonyjh07/Aquarius/internal/app/signal"
 	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
@@ -56,6 +57,14 @@ import (
 // assembleStores 装配存储面：会话树 store、附件库与记忆（全部落 profile 内，
 // D110 修订①）。
 func (w *wiring) assembleStores(ctx context.Context) error {
+	// 信号总线（BUS）：进程级一个，流水与 dead letter 落 <profile>/signals；未打开会话的
+	// 缺省订阅按配置的显式订阅算（与 Session 同一口径）。放在存储装配最前，各生产者与
+	// 会话装配时都已可引用。
+	w.signals = appsignal.New(appsignal.Options{
+		Dir:         filepath.Join(w.profileDir, "signals"),
+		Log:         w.logFrom,
+		DefaultSubs: func() []port.SignalSubscription { return w.cfg.signalDefaultSubs() },
+	})
 	convDir := filepath.Join(w.profileDir, "conversations")
 	store, err := storejson.NewWithKeep(convDir, w.cfg.backupKeep())
 	if err != nil {
@@ -749,6 +758,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	w.jobWatch = app.NewJobWatcher(app.JobWatcherOptions{
 		Jobs:     jobs,
 		Injector: w.injector,
+		Bus:      w.signals,
 		Wake:     w.uiWake,
 		// D264：报告送达并写入磁盘后才销账。销早了，退出时那一段「已结束、报告在路上」
 		// 就成了既没有报告、也没有对账的静默丢失。
@@ -772,6 +782,7 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 	w.watcher = app.NewWatcher(app.WatcherOptions{
 		Prober:   prober,
 		Injector: w.injector,
+		Bus:      w.signals,
 		Wake:     w.uiWake,
 		Log:      w.logFrom,
 	})
@@ -845,19 +856,27 @@ func (w *wiring) assembleTools(ctx context.Context, confirmer port.Confirmer, as
 				h.NoteJobWait(sid, callID, j, waiting)
 			}
 		},
-		Secrets:        w.modelSecrets(),
-		SecretAdmin:    w.modelSecretAdmin(),
-		SecretAudit:    w.audit,
-		Sandbox:        w.sandboxDir,
-		Blobs:          w.blobs,
-		Vision:         w.cfg.Model.chainCaps().Vision,
-		Computer:       computerAdapter(w.cfg.computerEnabled()),
-		Asker:          asker,
-		Watches:        w.watcher,
-		WebSearch:      webSearch,
-		WebFetch:       webFetch,
-		WebCount:       w.cfg.Web.Search.Count,
-		WebMaxChars:    w.cfg.Web.Fetch.MaxChars,
+		Secrets:     w.modelSecrets(),
+		SecretAdmin: w.modelSecretAdmin(),
+		SecretAudit: w.audit,
+		Sandbox:     w.sandboxDir,
+		Blobs:       w.blobs,
+		Vision:      w.cfg.Model.chainCaps().Vision,
+		Computer:    computerAdapter(w.cfg.computerEnabled()),
+		Asker:       asker,
+		Watches:     w.watcher,
+		WebSearch:   webSearch,
+		WebFetch:    webFetch,
+		WebCount:    w.cfg.Web.Search.Count,
+		WebMaxChars: w.cfg.Web.Fetch.MaxChars,
+		// SignalHistory 信号流水查询（BUS）：只在配置了 signals.agent 时交给工具，默认
+		// 不声明 signal_history（不给既有用户的工具表凭空多一项）。
+		SignalHistory: func() port.SignalHistory {
+			if w.cfg.signalsEnabled() {
+				return w.signals
+			}
+			return nil
+		}(),
 		Skills:         skills,      // D201：skill 工具（nil 时工具明确报「本构建未提供」）
 		Delegates:      w.delegates, // §5.18：零可用代理时这三个工具不注册
 		DelegateAgents: w.delegateAgents,
@@ -990,6 +1009,7 @@ func (w *wiring) assembleDelegates(ctx context.Context, confirmer port.Confirmer
 	w.delegateWatch = app.NewDelegateWatcher(app.DelegateWatcherOptions{
 		Delegates: mgr,
 		Injector:  w.injector,
+		Bus:       w.signals,
 		Wake:      w.uiWake,
 		Settle:    mgr.Settle,
 		Log:       logf,

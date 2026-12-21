@@ -277,6 +277,15 @@ type SessionDeps struct {
 	EnvAudit EnvBindAudit
 	// ConfirmJournal 待确认标记 sidecar（SRV4b）；nil = 不做跨重启收尾。
 	ConfirmJournal port.ConfirmJournal
+	// Signals 信号总线（BUS）：nil = 未接入（不注册订阅、不接收投递，请求体不变）。
+	Signals port.SignalHub
+	// SignalTopics 显式订阅的话题（config `signals.agent.topics`）；空 = 只有自动订阅。
+	SignalTopics []string
+	// SignalAuto 主动模式 auto（`signals.agent.mode`）；false（缺省 observe）= 显式订阅
+	// 只记流水不投递。
+	SignalAuto bool
+	// SignalLog 流水查询面（/signal 命令；nil 时命令报未接入）。
+	SignalLog port.SignalHistory
 	// Actor / Client 留痕里的「谁改的、从哪个端」（`user` + `gui`/`tui`/`repl`）。
 	Actor, Client string
 }
@@ -389,6 +398,13 @@ type Session struct {
 	envLive  atomic.Pointer[port.EnvBinding]
 	// confirmJournal 待确认标记 sidecar；nil = 不启用跨重启收尾。
 	confirmJournal port.ConfirmJournal
+	// signals / signalTopics / signalAuto 信号总线（BUS）：会话的订阅集与投递落点；
+	// signals 为 nil 时不注册、不接投递（测试与未接总线的装配保持旧行为）。
+	signals      port.SignalHub
+	signalTopics []string
+	signalAuto   bool
+	// signalLog 流水查询面（/signal 命令读它）。
+	signalLog port.SignalHistory
 	// treeEdit 树编辑会话（D258）：非 nil 时改父只改内存、退出时统一写入磁盘；
 	// nil = 不在模式里。状态只在这里存一份，UI 经 TreeEditActive 读。
 	treeEdit *treeEditSession
@@ -586,6 +602,8 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 	}
 	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
 	d.Agent.setPending(s.pendingQ)
+	// 信号总线（BUS）：会话作订阅者登记；订阅清单进 system（nil = 未接入、不声明）。
+	s.bindSignals(d)
 	// 轮内注入桥（INJECT）：Agent 在模型请求边界取 steer 注入并回调持久化/回执。
 	d.Agent.setInjectBridge(s)
 	// 任何 steer 项入队即让位：唤回本会话当前 Turn 里仍阻塞等待的前台任务（不杀进程）。

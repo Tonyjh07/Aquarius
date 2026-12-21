@@ -1,12 +1,12 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-21 @ fcb55a5 -->
+<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
 > 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。
 
-- 固定文案：146 条（`internal/common/modeltext.Catalog()`）
-- 内置工具声明：35 个（遍历真实注册结果）
+- 固定文案：147 条（`internal/common/modeltext.Catalog()`）
+- 内置工具声明：36 个（遍历真实注册结果）
 
 固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；
 `格式串` 标出含 `fmt` 占位符的条目。参考译文与「何时写入 / 为何写入」只供人读，不进运行时。
@@ -737,6 +737,27 @@ This turn stopped before the next model request because today's %s budget %s was
 
 - **何时写入**：每日花费预算到达软线或硬线、在模型请求边界被拦下时，以 `Source=budget`、`Trust=host` 的 `RoleInject` 节点写入会话树并随响应广播；正文含档位（全局/会话日预算）、软线/硬线与金额。
 - **为何写入**：让用户和后续上下文看清这一轮为何在请求前停住、是哪一档限制，并明确禁止模型自动重试。
+
+### signal（signal）
+
+#### `signal.subscriptions`
+
+- **类别**：`signal`
+- **类型**：格式串（含 `fmt` 占位符）
+- **原文**：
+
+```text
+This conversation is subscribed to these signals: %s. Subscribed signals arrive as their own injected entries, never inside this system prompt, and topics not listed here never arrive. Use the signal_history tool to look up earlier signals when you need them.
+```
+
+- **参考译文**：
+
+```text
+本会话订阅了这些信号：%s。已订阅的信号会作为各自的注入条目到达，不会写进这段 system 提示；未列在这里的话题不会到达。需要查看更早的信号时使用 signal_history 工具。
+```
+
+- **何时写入**：接入信号总线（BUS）且本会话有可投递的订阅时，在首条 system 尾部写入；`context.disabled` 含 `signals` 时整段不出现。
+- **为何写入**：只声明本会话能收到哪些话题，让模型知道信号从哪来、去哪查更早的记录；事件内容与订阅清单分开，避免每轮变化破坏前缀缓存。
 
 ### 注入围栏（fence）
 
@@ -3983,6 +4004,38 @@ id 只对打印它的那份快照有效。如果窗口变了，调用会以快�
 				"value": {"type": "string", "description": "new text, for action=setValue"}
 			},
 			"required": ["snapshot", "element", "action"]
+		}
+```
+
+
+### `signal_history`
+
+- **风险档（Risk）**：`safe`
+- **描述原文**：
+
+```text
+Look up the recent signal history: signals that arrived for subscribed topics such as job.done, job.failed, watch.match and delegate.done. The system prompt only lists subscribed topics, never events. Results are process-wide and newest first; filter by exact topic, recent minutes, or a substring of the summary.
+```
+
+- **参考译文**：
+
+```text
+查看最近的信号流水：已订阅话题（如 job.done、job.failed、watch.match、delegate.done）到达过的信号。system 提示只列出订阅的话题、不含事件内容。结果按进程级保存、最新的在前；可按确切话题、最近分钟数或摘要子串过滤。
+```
+
+- **何时写入**：配置了 `signals` 段（启用显式信号订阅）且本轮发送工具面时，随工具声明进入每轮请求。
+- **为何写入**：让模型能在需要时查回更早到达的信号（事件内容不进 system，靠查不靠记）。
+- **参数 Schema**：
+
+```json
+{
+			"type": "object",
+			"properties": {
+				"topic": {"type": "string", "description": "exact topic to filter by (optional)"},
+				"since_minutes": {"type": "integer", "minimum": 1, "maximum": 43200, "description": "only signals from the last N minutes (default: last 7 days)"},
+				"query": {"type": "string", "description": "case-insensitive substring of the summary, source or topic (optional)"},
+				"limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "maximum entries, newest first (default 20)"}
+			}
 		}
 ```
 

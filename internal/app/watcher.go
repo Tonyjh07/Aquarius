@@ -42,9 +42,12 @@ const (
 type Watcher struct {
 	prober port.WatchProber
 	inject func() port.Injector
-	wake   func()
-	log    port.Log
-	sleep  func(ctx context.Context, d time.Duration) bool
+	// bus 信号总线（BUS）：非 nil 时命中/失败/结束报告经总线发布（watch.match）；nil 保持
+	// 旧直接注入路径（测试与未接总线的装配）。
+	bus   port.SignalBus
+	wake  func()
+	log   port.Log
+	sleep func(ctx context.Context, d time.Duration) bool
 
 	root   context.Context
 	cancel context.CancelFunc
@@ -103,6 +106,8 @@ type WatcherOptions struct {
 	Prober port.WatchProber
 	// Injector 延迟取（会话在工具装配之后才建好）；返回 nil = 正在退出。
 	Injector func() port.Injector
+	// Bus 信号总线（BUS）：非 nil 时报告走总线（订阅、流水）；nil 走旧注入。
+	Bus port.SignalBus
 	// Wake 命中注入后的空闲唤醒；nil = 只注入不唤醒（测试/无 UI）。
 	Wake func()
 	// Log 运行日志（D276）：上下文固定 job；nil = 丢弃。
@@ -123,6 +128,7 @@ func NewWatcher(opts WatcherOptions) *Watcher {
 	return &Watcher{
 		prober: opts.Prober,
 		inject: opts.Injector,
+		bus:    opts.Bus,
 		wake:   opts.Wake,
 		log:    opts.Log,
 		sleep:  sleep,
@@ -420,7 +426,22 @@ func (w *Watcher) writeOutput(b *strings.Builder, e *watchEntry, out string) {
 
 // deliver 投递一条 poller: 注入；trigger 为 nil 时按来源默认（起一轮）。
 func (w *Watcher) deliver(ctx context.Context, e *watchEntry, text string, trigger *bool) {
-	if w.inject == nil || ctx.Err() != nil {
+	if ctx.Err() != nil {
+		return
+	}
+	if w.bus != nil {
+		sig := port.Signal{
+			Topic:   port.SignalWatchMatch,
+			Source:  "poller:" + string(e.id),
+			Trust:   port.TrustHost, // 命中次数/间隔/状态是宿主事实；探针正文已单独围栏
+			Parts:   []conversation.Part{{Kind: conversation.PartText, Text: text}},
+			Trigger: trigger,
+			Session: e.session,
+		}
+		w.publishSignal(ctx, e.id, sig)
+		return
+	}
+	if w.inject == nil {
 		return
 	}
 	inj := w.inject()
@@ -446,6 +467,30 @@ func (w *Watcher) deliver(ctx context.Context, e *watchEntry, text string, trigg
 	if !ok && err != nil {
 		w.logf(port.LogWarn, "log.job.watch_report_failed", "log.act.dropped", "id", e.id, "err", err)
 	}
+}
+
+// publishSignal 经总线发布一条观察器信号（有限重试，耗尽记运行日志）。
+func (w *Watcher) publishSignal(ctx context.Context, id port.WatchID, sig port.Signal) bool {
+	var err error
+	for attempt := 0; attempt < injectAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return false
+		}
+		err = w.bus.Publish(ctx, sig)
+		if err == nil {
+			return true
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		if attempt+1 < injectAttempts && !w.sleep(ctx, time.Duration(attempt+1)*injectRetryStep) {
+			return false
+		}
+	}
+	if err != nil {
+		w.logf(port.LogWarn, "log.job.watch_report_failed", "log.act.dropped", "id", id, "err", err)
+	}
+	return false
 }
 
 // logf 一条运行日志：上下文固定 job（观察器与任务收尾是同一类流水）。

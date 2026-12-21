@@ -150,6 +150,18 @@ var zhSessionTexts = map[string]string{
 	"session.usage.budget_sep":          "；",
 	"session.budget.record_failed":      "预算台账写入失败：{err}",
 
+	// /signal：订阅清单与全局流水（BUS）
+	"session.signal.subs":             "订阅话题：{topics}",
+	"session.signal.subs_none":        "没有订阅任何信号话题",
+	"session.signal.observe":          "只观察（不投递）：{topics}",
+	"session.signal.empty":            "暂无信号流水",
+	"session.signal.records":          "最近信号（{n} 条）：",
+	"session.signal.record_delivered": "投递 {delivered}/{hits}",
+	"session.signal.record_observe":   "仅观察",
+	"session.signal.record":           "{at} {topic} [{source}] {state} · {text}",
+	"session.signal.dead":             "投递失败（最近 {n} 条）：",
+	"session.signal.deadline":         "{at} {topic} [{source}] {err} · {text}",
+
 	// /lore：世界书激活（只读，与装配同一份判定）
 	"session.lore.none":     "这个会话没有绑定角色卡，没有世界书。",
 	"session.lore.missing":  "这张卡已经不在目录里，世界书取不到（人格快照仍在）。",

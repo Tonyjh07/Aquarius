@@ -146,6 +146,18 @@ var enSessionTexts = map[string]string{
 	"session.usage.budget_sep":          "; ",
 	"session.budget.record_failed":      "failed to record today's budget ledger: {err}",
 
+	// /signal: subscriptions and global history (BUS)
+	"session.signal.subs":             "Subscribed topics: {topics}",
+	"session.signal.subs_none":        "No signal topics are subscribed",
+	"session.signal.observe":          "Observe only (not delivered): {topics}",
+	"session.signal.empty":            "No signals recorded yet",
+	"session.signal.records":          "Recent signals ({n}):",
+	"session.signal.record_delivered": "delivered {delivered}/{hits}",
+	"session.signal.record_observe":   "observed only",
+	"session.signal.record":           "{at} {topic} [{source}] {state} · {text}",
+	"session.signal.dead":             "Delivery failures (latest {n}):",
+	"session.signal.deadline":         "{at} {topic} [{source}] {err} · {text}",
+
 	// /lore: lorebook activation (read-only, same decision the assembly makes)
 	"session.lore.none":     "This conversation is not bound to a character card, so there is no lorebook.",
 	"session.lore.missing":  "That card is no longer in the catalog, so the lorebook cannot be read (the persona snapshot remains).",

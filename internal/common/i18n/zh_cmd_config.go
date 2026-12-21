@@ -112,6 +112,12 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.config.err.budget_currency": `budget.currency "{cur}" 不是三字母币种代码（如 USD / CNY）`,
 	"cmd.config.err.budget_negative": `budget.daily / budget.session_daily 不可为负数`,
 	"cmd.config.err.budget_soft":     `budget.soft_ratio 必须在 0 到 1 之间（0 < r <= 1；1 表示到硬上限才停）：{ratio}`,
+	// signals（BUS/AUTO）：显式订阅、模式与配额/预算形状
+	"cmd.config.err.signal_mode":           `signals.agent.mode 只能是 observe 或 auto，当前为 "{value}"`,
+	"cmd.config.err.signal_topic":          `signals.agent.topics 含未知话题 "{value}"（可用：job.done / job.failed / watch.match / delegate.done 等主动性话题，不能订阅交互两类）`,
+	"cmd.config.err.signal_quota_missing":  `signals.agent.quota.{key} 必须显式给出（0 表示明确不要；主动性会花钱，上限必须写清）`,
+	"cmd.config.err.signal_quota_negative": `signals.agent.quota.per_hour / per_day_unanswered 不可为负数`,
+	"cmd.config.err.signal_budget":         `signals.budget_global_per_day_usd / signals.agent.budget.per_day_usd 不可为负数`,
 	"cmd.config.err.no_model_enabled": `model.providers[{i}] ({provider}) 的模型全部未启用；` +
 		`至少启用一个（enabled: false 只是清单占位，不参与选型）`,
 	"cmd.config.err.primary_missing":      `model.primary "{name}" 不在 model.providers 内`,

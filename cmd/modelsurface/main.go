@@ -18,6 +18,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"flag"
@@ -161,10 +162,11 @@ func repoRoot() (string, error) {
 // 这里以一个占位代理让该段形状可见。
 func collectTools() []toolDoc {
 	deps := toolbuiltin.Deps{
-		Computer:  docComputer{},
-		Host:      toolbuiltin.HostFacts{DataDir: "/data"},
-		Delegates: docDelegate{},
-		Skills:    docSkills{},
+		Computer:      docComputer{},
+		Host:          toolbuiltin.HostFacts{DataDir: "/data"},
+		Delegates:     docDelegate{},
+		Skills:        docSkills{},
+		SignalHistory: docSignal{},
 		DelegateAgents: []port.DelegateInfo{
 			{Name: "example-agent", Title: "Example ACP agent"},
 		},
@@ -185,6 +187,17 @@ func collectTools() []toolDoc {
 	cs := app.CompactTool(nil).Spec()
 	add(toolSpecLike{Name: cs.Name, Risk: cs.Risk.String(), Description: cs.Description, Schema: cs.Schema})
 	return out
+}
+
+// docSignal 信号流水查询面的占位（BUS）：仅为了让 signal_history 的声明进入披露清单。
+type docSignal struct{}
+
+func (docSignal) History(context.Context, port.SignalQuery) ([]port.SignalRecord, error) {
+	return nil, nil
+}
+
+func (docSignal) DeadLetters(context.Context, int) ([]port.SignalDeadLetter, error) {
+	return nil, nil
 }
 
 // toolSpecLike 把 tool.Spec 压成披露所需字段，避免本文件依赖 domain/tool 的类型名。

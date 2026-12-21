@@ -111,6 +111,12 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.config.err.budget_currency": `budget.currency "{cur}" is not a three-letter currency code (e.g. USD / CNY)`,
 	"cmd.config.err.budget_negative": `budget.daily / budget.session_daily cannot be negative`,
 	"cmd.config.err.budget_soft":     `budget.soft_ratio must be between 0 and 1 (0 < r <= 1; 1 means stop only at the hard limit): {ratio}`,
+	// signals (BUS/AUTO): explicit subscriptions, mode and quota/budget shape
+	"cmd.config.err.signal_mode":           `signals.agent.mode must be observe or auto, got "{value}"`,
+	"cmd.config.err.signal_topic":          `signals.agent.topics contains an unknown topic "{value}" (proactive topics such as job.done / job.failed / watch.match / delegate.done; interactive ones cannot be subscribed)`,
+	"cmd.config.err.signal_quota_missing":  `signals.agent.quota.{key} must be set explicitly (0 means a deliberate no-limit; proactive work costs money so the caps must be stated)`,
+	"cmd.config.err.signal_quota_negative": `signals.agent.quota.per_hour / per_day_unanswered cannot be negative`,
+	"cmd.config.err.signal_budget":         `signals.budget_global_per_day_usd / signals.agent.budget.per_day_usd cannot be negative`,
 	"cmd.config.err.no_model_enabled": `model.providers[{i}] ({provider}): no model is enabled; ` +
 		`enable at least one (enabled: false only keeps the entry, it is not selectable)`,
 	"cmd.config.err.primary_missing":      `model.primary "{name}" is not in model.providers`,

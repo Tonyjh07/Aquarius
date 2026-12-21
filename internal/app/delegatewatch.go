@@ -23,10 +23,12 @@ import (
 type DelegateWatcher struct {
 	delegates port.DelegateRunner
 	inject    func() port.Injector
-	wake      func()
-	settleFn  func(ctx context.Context, id port.DelegateID) error
-	log       port.Log
-	sleep     func(ctx context.Context, d time.Duration) bool
+	// bus 信号总线（BUS）：非 nil 时终态报告经总线发布（delegate.done）；nil 保持旧注入。
+	bus      port.SignalBus
+	wake     func()
+	settleFn func(ctx context.Context, id port.DelegateID) error
+	log      port.Log
+	sleep    func(ctx context.Context, d time.Duration) bool
 
 	root   context.Context
 	cancel context.CancelFunc
@@ -119,6 +121,8 @@ type DelegateWatcherOptions struct {
 	Delegates port.DelegateRunner
 	// Injector 延迟取注入端口（会话在工具装配之后才建好）；返回 nil = 正在退出，丢弃。
 	Injector func() port.Injector
+	// Bus 信号总线（BUS）：非 nil 时终态报告经总线发布（订阅、流水）；nil 走旧注入。
+	Bus port.SignalBus
 	// Wake 报告送达后的空闲唤醒；nil = 只注入不唤醒。
 	Wake func()
 	// Settle 报告已送到会话：抹掉台账条目（nil = 不记台账，测试与嵌入式装配）。
@@ -139,6 +143,7 @@ func NewDelegateWatcher(opts DelegateWatcherOptions) *DelegateWatcher {
 	return &DelegateWatcher{
 		delegates: opts.Delegates,
 		inject:    opts.Injector,
+		bus:       opts.Bus,
 		wake:      opts.Wake,
 		settleFn:  opts.Settle,
 		log:       opts.Log,
@@ -278,6 +283,22 @@ func (w *DelegateWatcher) run(ctx context.Context, id port.DelegateID, e *delega
 	} else {
 		text = port.DelegateReportText(id, run)
 	}
+	if w.bus != nil {
+		// 总线路径（BUS）：按话题 delegate.done 发布；订阅与流水由总线负责，会话侧送达
+		// 后自行唤醒。
+		sig := port.Signal{
+			Topic:   port.SignalDelegateDone,
+			Source:  "delegate:" + e.agent,
+			Trust:   port.TrustExternal, // 正文是外部代理写的，不是宿主事实（D170）
+			Parts:   []conversation.Part{{Kind: conversation.PartText, Text: text}},
+			Session: e.session,
+		}
+		if !w.publishSignal(ctx, id, sig) {
+			return
+		}
+		w.settle(id)
+		return
+	}
 	in := port.Injection{
 		Source:  "delegate:" + e.agent,
 		Trust:   port.TrustExternal, // 正文是外部代理写的，不是宿主事实（D170）
@@ -317,6 +338,30 @@ func (w *DelegateWatcher) deliver(ctx context.Context, id port.DelegateID, in po
 			"id", id, "err", err)
 	}
 	return ok
+}
+
+// publishSignal 经总线发布一条转交收尾信号（有限重试，耗尽记运行日志）。
+func (w *DelegateWatcher) publishSignal(ctx context.Context, id port.DelegateID, sig port.Signal) bool {
+	var err error
+	for attempt := 0; attempt < injectAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return false
+		}
+		err = w.bus.Publish(ctx, sig)
+		if err == nil {
+			return true
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		if attempt+1 < injectAttempts && !w.sleep(ctx, time.Duration(attempt+1)*injectRetryStep) {
+			return false
+		}
+	}
+	if err != nil {
+		w.logf(port.LogWarn, "log.delegate.report_failed", "log.act.dropped", "id", id, "err", err)
+	}
+	return false
 }
 
 // delegateFailureText 转交失败的报告正文（英文：进模型上下文）。该报告必须实现——否则

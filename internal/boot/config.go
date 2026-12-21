@@ -58,6 +58,8 @@ type fileConfig struct {
 	// `date_note`，`manage` 选 none / truncate / compact。开关只作用于之后新加进来的
 	// 内容，已入树的节点不回溯清理。
 	Context contextConfig `json:"context"`
+	// Signals 信号总线与主动性（BUS/AUTO）：显式订阅、模式与配额/预算形状；缺块 = 只有自动订阅。
+	Signals signalsConfig `json:"signals"`
 	// Memory 记忆注入的来源（D372）：`source` 取 off / builtin / plugin:<名>，
 	// 键缺失且恰好一个记忆插件已启用时视为选中它（升级前后行为一致）。
 	Memory memoryConfig `json:"memory"`
@@ -224,6 +226,8 @@ func (c *fileConfig) contextOff() (app.ContextOff, error) {
 			off.BranchNote = true
 		case "unattended":
 			off.Unattended = true
+		case "signals":
+			off.Signals = true
 		default:
 			return app.ContextOff{}, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_part", "value", raw))
 		}

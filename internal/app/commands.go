@@ -94,6 +94,7 @@ func buildCommandTable() []commandEntry {
 	var table []commandEntry
 	table = append(table, sessionCommands()...)
 	table = append(table, runtimeCommands()...)
+	table = append(table, signalCommands()...)
 	table = append(table, configCommands()...)
 	// host 命令也挂真实命名空间前缀（D358）：主名 = `host:<名>`，裸名降级为短名别名
 	// （补全与分派都认）。将来用户自定义优先级把 host 从裸名上顶掉时，主名形态不受影响；
@@ -346,6 +347,18 @@ func runtimeCommands() []commandEntry {
 				{Name: "cmd.character.p4.name", Kind: port.ParamText, Desc: "cmd.character.p4.desc"},
 			},
 			Run: argsOnly((*Session).execCharacter)},
+	}
+}
+
+// signalCommands 信号总线（BUS）命令段：单独成段只为控制 runtimeCommands 的长度，
+// 不改 /help 的行序（接在运行类命令之后、配置类命令之前）。
+func signalCommands() []commandEntry {
+	return []commandEntry{
+		{Names: []string{"signal"}, Usage: "cmd.signal.usage", Desc: "cmd.signal.desc",
+			Params: []port.CommandParam{
+				{Name: "cmd.signal.p1.name", Kind: port.ParamText, Desc: "cmd.signal.p1.desc"},
+			},
+			Run: argsOnly((*Session).execSignal)},
 	}
 }
 

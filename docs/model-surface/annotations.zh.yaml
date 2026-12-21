@@ -1039,3 +1039,14 @@ entries:
       把本对话的历史压缩为一个摘要节点；该点之上的轮次不再回传。上下文过长或你想主动丢弃对话中段细节时调用。
     when: "工具面开启且未在 none 档时，随工具声明进入每轮请求（与固定文案里的同一句同源）。"
     why: "让模型能自我管理上下文；描述与 `tool.context_compact.description` 同源，避免两处漂移。"
+  signal.subscriptions:
+    source: "sha256:966fe2be6412adec38b1a5d975d13f6f0510563b85440fc687571f1f536a1518"
+    zh: "本会话订阅了这些信号：%s。已订阅的信号会作为各自的注入条目到达，不会写进这段 system 提示；未列在这里的话题不会到达。需要查看更早的信号时使用 signal_history 工具。"
+    when: "接入信号总线（BUS）且本会话有可投递的订阅时，在首条 system 尾部写入；`context.disabled` 含 `signals` 时整段不出现。"
+    why: "只声明本会话能收到哪些话题，让模型知道信号从哪来、去哪查更早的记录；事件内容与订阅清单分开，避免每轮变化破坏前缀缓存。"
+  tool_spec.signal_history.description:
+    source: "sha256:33f2538df159de238a54ea1467ac3c53d796c408b7e275cfce9fd15c8d8810d5"
+    zh: |-
+      查看最近的信号流水：已订阅话题（如 job.done、job.failed、watch.match、delegate.done）到达过的信号。system 提示只列出订阅的话题、不含事件内容。结果按进程级保存、最新的在前；可按确切话题、最近分钟数或摘要子串过滤。
+    when: "配置了 `signals` 段（启用显式信号订阅）且本轮发送工具面时，随工具声明进入每轮请求。"
+    why: "让模型能在需要时查回更早到达的信号（事件内容不进 system，靠查不靠记）。"

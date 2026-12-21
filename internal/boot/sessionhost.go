@@ -416,6 +416,11 @@ func (r *sessionRunner) retire() {
 			ctx := context.Background()
 			_ = r.sess.FlushMode(ctx)
 			_ = r.sess.FlushSettings(ctx)
+			// 总线注销（BUS）：退休的槽不再接收信号；删除会话后该 ID 没有活订阅者，定向
+			// 信号按缺省订阅判断后由活槽代收或落 dead letter，不会投进已退出的队列。
+			if r.host != nil && r.host.w != nil && r.host.w.signals != nil {
+				r.host.w.signals.Unregister(r.sess)
+			}
 			return
 		}
 	}

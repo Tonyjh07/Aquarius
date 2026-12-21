@@ -23,6 +23,7 @@ const (
 	CategoryMemory   Category = "memory"
 	CategorySkill    Category = "skill"
 	CategoryWatch    Category = "watch"
+	CategorySignal   Category = "signal"
 )
 
 // Entry 一条模型面文案的登记项：Key 是稳定标识，Text 是原文或格式串。
@@ -84,6 +85,7 @@ var catalog = []Entry{
 	{Key: "note.unattended_session", Category: CategoryNote, Text: UnattendedSessionNote},
 	{Key: "note.config_changed", Category: CategoryNote, Text: ConfigChangedNote},
 	{Key: "note.budget_stop", Category: CategoryNote, Text: budgetStopNoteFmt, Format: true},
+	{Key: "signal.subscriptions", Category: CategorySignal, Text: signalSubscriptionsNoteFmt, Format: true},
 	{Key: "fence.open", Category: CategoryFence, Text: injectFenceOpenFmt, Format: true},
 	{Key: "fence.close", Category: CategoryFence, Text: InjectFenceClose},
 	{Key: "fence.note", Category: CategoryFence, Text: InjectFenceNote},

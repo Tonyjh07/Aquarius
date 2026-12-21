@@ -100,6 +100,14 @@ func (a *Agent) attachSystemNotes(ctx context.Context, c *conversation.Conversat
 		marks = append(marks, sectionMark{Msg: 0, Part: len(msgs[0].Content), Kind: labelNote})
 		msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + modeltext.EnvStaticRule})
 	}
+	// BUS：订阅清单进 system、事件内容不进。只列可投递的话题（稳定排序，不改前缀缓存）；
+	// 关闭位 `context.disabled` 含 signals 时整段不出现，也不记标签。
+	if !a.cfg.ContextOff.Signals && a.signalSubs != nil {
+		if note := modeltext.SignalSubscriptionsNote(signalNoteTopics(a.signalSubs())); note != "" {
+			marks = append(marks, sectionMark{Msg: 0, Part: len(msgs[0].Content), Kind: labelNote})
+			msgs[0].Content = append(msgs[0].Content, port.PromptPart{Kind: port.PromptText, Text: "\n\n" + note})
+		}
+	}
 	return msgs, marks
 }
 

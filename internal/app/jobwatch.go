@@ -28,6 +28,9 @@ const (
 type JobWatcher struct {
 	jobs   port.JobReader
 	inject func() port.Injector
+	// bus 信号总线（BUS）：非 nil 时终态报告经总线发布（按订阅投递、写流水，Await 等写盘
+	// 回执）；nil 时保持旧直接注入路径（测试与未接总线的装配）。
+	bus    port.SignalBus
 	wake   func()
 	landed func(port.JobID)
 	log    port.Log
@@ -102,6 +105,8 @@ type JobWatcherOptions struct {
 	Jobs port.JobReader
 	// Injector 延迟取注入端口（会话在工具装配之后才建好）；返回 nil = 正在退出，丢弃。
 	Injector func() port.Injector
+	// Bus 信号总线（BUS）：非 nil 时终态报告经总线发布（订阅、流水、dead letter）；nil 走旧注入。
+	Bus port.SignalBus
 	// Wake 完成报告注入后的空闲唤醒（D167）；nil = 只注入不唤醒（测试/无 UI）。
 	Wake func()
 	// Landed 报告已送达并写入磁盘后的回调（D264）：装配根用该回调从台账销账。nil = 不销账
@@ -126,6 +131,7 @@ func NewJobWatcher(opts JobWatcherOptions) *JobWatcher {
 	return &JobWatcher{
 		jobs:    opts.Jobs,
 		inject:  opts.Injector,
+		bus:     opts.Bus,
 		wake:    opts.Wake,
 		landed:  opts.Landed,
 		log:     opts.Log,
@@ -299,10 +305,28 @@ func (p *JobWatcher) report(ctx context.Context, id port.JobID, j port.Job, sess
 	if ctx.Err() != nil {
 		return // 关停已撤销 watcher：报告不再实现
 	}
+	parts := []conversation.Part{{Kind: conversation.PartText, Text: b.String()}}
+	if p.bus != nil {
+		// 总线路径（BUS）：按任务终态发 job.done / job.failed；Await 等写盘回执再销账。
+		sig := port.Signal{
+			Topic:   jobSignalTopic(j.Status),
+			Source:  source,
+			Trust:   port.TrustHost, // 状态/退出码/耗时是宿主事实（D170）；日志段已在正文里单独围栏
+			Parts:   parts,
+			At:      ended,
+			Session: session,
+			Await:   true,
+		}
+		if !p.publishSignal(ctx, id, sig) {
+			return
+		}
+		p.settle(id)
+		return
+	}
 	in := port.Injection{
 		Source:  source,
 		Trust:   port.TrustHost, // 状态/退出码/耗时是宿主事实（D170）；日志段已在正文里单独围栏
-		Parts:   []conversation.Part{{Kind: conversation.PartText, Text: b.String()}},
+		Parts:   parts,
 		Session: session,
 	}
 	if !p.deliver(ctx, id, in) {
@@ -353,6 +377,39 @@ func (p *JobWatcher) deliver(ctx context.Context, id port.JobID, in port.Injecti
 		p.logf(port.LogWarn, "log.job.report_failed", "log.act.dropped", "id", id, "err", err)
 	}
 	return ok
+}
+
+// jobSignalTopic 任务终态对应的话题：正常完成 job.done，其余（失败/被终止）job.failed。
+func jobSignalTopic(status port.JobStatus) string {
+	if status == port.JobDone {
+		return port.SignalJobDone
+	}
+	return port.SignalJobFailed
+}
+
+// publishSignal 经总线发布一条任务收尾信号：投递失败按既有次数与步进退避重试，耗尽记
+// 运行日志（与旧注入路径同一个日志键，消费方不用改）。
+func (p *JobWatcher) publishSignal(ctx context.Context, id port.JobID, sig port.Signal) bool {
+	var err error
+	for attempt := 0; attempt < injectAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return false
+		}
+		err = p.bus.Publish(ctx, sig)
+		if err == nil {
+			return true
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		if attempt+1 < injectAttempts && !p.sleep(ctx, time.Duration(attempt+1)*injectRetryStep) {
+			return false
+		}
+	}
+	if err != nil {
+		p.logf(port.LogWarn, "log.job.report_failed", "log.act.dropped", "id", id, "err", err)
+	}
+	return false
 }
 
 // logf 一条运行日志：上下文固定 job（任务观察者只管任务收尾）。

@@ -34,6 +34,9 @@ func (a *Agent) contextOffNames() []string {
 	if a.cfg.ContextOff.Unattended {
 		out = append(out, "unattended")
 	}
+	if a.cfg.ContextOff.Signals {
+		out = append(out, "signals")
+	}
 	return out
 }
 

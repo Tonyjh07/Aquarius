@@ -160,6 +160,9 @@ type ContextOff struct {
 	// Unattended 无人值守尾部说明（modeltext.UnattendedSessionNote）：关掉后即使
 	// 会话处于无人值守，请求末尾也不追加这一段，`/context` 不留段。
 	Unattended bool
+	// Signals 信号订阅清单（modeltext.SignalSubscriptionsNote）：关掉后首条 system 不再
+	// 声明本会话订阅了哪些信号话题（事件内容本来就不进 system）。
+	Signals bool
 }
 
 // Agent Turn 循环：一次"模型生成 + 0..n 次工具执行"（§7.1，内核唯一的编排）。
@@ -173,10 +176,13 @@ type Agent struct {
 	memory    port.MemorySource
 	dayBudget port.Budget // BUDGET：每日花费预算闸门（nil = 不启用）
 	cfg       Config
-	model     atomic.Value // string：当前生成模型（/model 热切换，D32；取代 cfg.Model 读取）
-	think     atomic.Pointer[bool]
-	clockMode atomic.Value // string：时间感知档位（clock.mode，D317；/clock 会话内切换）
-	modeTier  atomic.Value // string：工作档位（prompts.mode，MODE-1；/mode 会话内切换）
+	// signalSubs 本会话信号订阅清单（BUS）：nil = 未接入总线，system 不声明订阅。
+	// 由 Session 构造时接上（订阅随会话，不随 Agent 的配置快照）。
+	signalSubs func() []port.SignalSubscription
+	model      atomic.Value // string：当前生成模型（/model 热切换，D32；取代 cfg.Model 读取）
+	think      atomic.Pointer[bool]
+	clockMode  atomic.Value // string：时间感知档位（clock.mode，D317；/clock 会话内切换）
+	modeTier   atomic.Value // string：工作档位（prompts.mode，MODE-1；/mode 会话内切换）
 	// unattended 当前会话是否无人值守（由 Session.applyResolved 写入；下一轮装配据此
 	// 在尾部追加无人值守说明）。只影响这一段尾部说明，不改变任何权限判定。
 	unattended atomic.Bool

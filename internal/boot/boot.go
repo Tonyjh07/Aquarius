@@ -45,6 +45,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/upgrade"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	appsignal "github.com/Tonyjh07/Aquarius/internal/app/signal"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
@@ -424,6 +425,8 @@ type wiring struct {
 	jobMgr     *jobproc.Manager // 具体实现：关停时等已结束任务的收尾写完
 	jobWatch   *app.JobWatcher
 	watcher    *app.Watcher
+	// signals 信号总线（BUS）：进程级 Hub，流水与 dead letter 落 <profile>/signals。
+	signals *appsignal.Hub
 	// 外部代理转交（§5.18/D244）：delegates 是套了收尾观察者装饰器的面（工具与命令共用），
 	// delegateMgr 保留具体实现只为关停时终止进程组；delegateAgents 是可用清单快照。
 	delegates      port.Delegate
@@ -927,6 +930,10 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 		EnvDirectory:     w.envDirectory(), // SRV4b：服务器角色启用；本地模式 nil
 		EnvAudit:         envBindAudit{w: w},
 		ConfirmJournal:   w.confirmJournal,
+		Signals:          w.signals,
+		SignalTopics:     w.cfg.signalTopics(),
+		SignalAuto:       w.cfg.signalAuto(),
+		SignalLog:        w.signals,
 	}
 }
 
