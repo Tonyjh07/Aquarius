@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
@@ -36,7 +37,12 @@ var clientIdentity = &mcp.Implementation{Name: "aquarius", Version: "0.1.0"}
 // 本仓没有工作区概念，服务端真要 roots 只能拿到空表或错误。声明一个自己没有的能力，
 // 等于请对方发一个注定失败的请求；两边都不体面。清空后只保留「会说 JSON-RPC」这件事，
 // sampling 与 elicitation 也不声明，服务端据此不会把交互推回来（判据见 §6.3）。
-var clientOptions = &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}}
+var clientOptions = &mcp.ClientOptions{
+	Capabilities: &mcp.ClientCapabilities{},
+	// 旧协议（initialize）下靠定期 ping 感知对端消失；新协议（2026-07-28）SDK 不启动
+	// keepalive，那一路由业务调用失败判活（见 observeCallError）。
+	KeepAlive: 30 * time.Second,
+}
 
 // Server 一个已连接的 MCP server（plugin.Session 实现）。
 type Server struct {
@@ -48,6 +54,12 @@ type Server struct {
 	// blobs 附件库（§4.2）：工具返回的图片落这里再回填引用，与内置工具同一条口子。
 	// nil = 该构建没有附件库（图片退回一行说明，不阻断调用）。
 	blobs port.AttachmentStore
+
+	deadOnce  sync.Once
+	dead      chan error
+	closeOnce sync.Once
+	closeErr  error
+	closed    chan struct{}
 
 	mu    sync.Mutex
 	stats plugin.Stats
@@ -78,7 +90,10 @@ func Dial(ctx context.Context, secrets port.Secrets, blobs port.AttachmentStore,
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.Tf("mcp.err.connect", "name", d.Name), err)
 	}
-	s := &Server{name: d.Name, risk: d.ToolRisk(), cli: cli, cs: cs, blobs: blobs}
+	s := &Server{
+		name: d.Name, risk: d.ToolRisk(), cli: cli, cs: cs, blobs: blobs,
+		dead: make(chan error, 1), closed: make(chan struct{}),
+	}
 	// prompts 快照：尽力而为（未声明 prompts 能力的 server 合法，留空即可）。
 	if list, err := cs.ListPrompts(ctx, nil); err == nil {
 		s.prompts = list.Prompts
@@ -174,10 +189,69 @@ func (t *headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // Wait 阻塞至连接终止（宿主崩溃检测入口）。
-func (s *Server) Wait() error { return s.cs.Wait() }
+//
+// 除 sdk 的 Wait（stdio 进程退出 / legacy keepalive 失败）外，还接业务调用判活：
+// streamable-http 新协议没有长连接可断，服务端消失时 sdk 的 Wait 不返回，由
+// observeCallError → markDead 把连接失败转成这里返回的错误，宿主据此重启重连。
+func (s *Server) Wait() error {
+	done := make(chan error, 1)
+	go func() { done <- s.cs.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case err := <-s.dead:
+		return err
+	case <-s.closed:
+		return errors.New("MCP session closed")
+	}
+}
 
-// Close 优雅关闭（sdk 终止 stdio 子进程/断开 HTTP）。
-func (s *Server) Close() error { return s.cs.Close() }
+// Close 优雅关闭（sdk 终止 stdio 子进程/断开 HTTP）；可重复调用。
+func (s *Server) Close() error {
+	s.closeOnce.Do(func() {
+		close(s.closed)
+		s.closeErr = s.cs.Close()
+	})
+	return s.closeErr
+}
+
+// markDead 报告连接已失效（只记第一次失败原因，供 Wait 返回给宿主）。
+func (s *Server) markDead(err error) {
+	if err == nil {
+		err = errors.New("MCP connection lost")
+	}
+	s.deadOnce.Do(func() { s.dead <- err })
+}
+
+// observeCallError 按业务调用失败判活：连接级/传输级失败记死，JSON-RPC 业务错
+// （对端还在，只是拒绝了这次请求）、调用方取消或超时不判死。
+func (s *Server) observeCallError(ctx context.Context, err error) {
+	if err == nil {
+		return
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	// JSON-RPC 业务错（对端还在，只是拒绝了这次请求）不判死；但传输层拒绝
+	// （HTTP 503/405 之类，sdk 包成 -32005）与连接关闭（-32004）属于连接失效。
+	const (
+		codeConnClosing     = -32004
+		codeTransportReject = -32005
+	)
+	var wireErr *jsonrpc.Error
+	if errors.As(err, &wireErr) {
+		if wireErr.Code != codeConnClosing && wireErr.Code != codeTransportReject {
+			return
+		}
+	}
+	if _, ok := inputRequiredError(err); ok {
+		return
+	}
+	s.markDead(err)
+}
 
 // Memory resources 只读投影（§6.3）。
 func (s *Server) Memory() port.MemoryStore { return resourceStore{s: s} }

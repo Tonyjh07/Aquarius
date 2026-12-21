@@ -35,6 +35,7 @@ func (s *Server) RenderPrompt(ctx context.Context, name string, args []string) (
 	}
 	res, err := s.cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: name, Arguments: arguments})
 	if err != nil {
+		s.observeCallError(ctx, err)
 		return "", fmt.Errorf("prompts/get %s (plugin %s): %w", name, s.name, err)
 	}
 	var b strings.Builder

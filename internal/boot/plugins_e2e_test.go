@@ -27,7 +27,9 @@ func newMCPFixture2() *mcp.Server {
 
 func newMCPServer(name string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: name, Version: "0.1.0"}, nil)
-	mcp.AddTool(s, &mcp.Tool{Name: "echo", Description: "echo text"},
+	// 显式标只读：缺注解按 fail-closed 投影为 Confirm，会让这条链路停在确认门。
+	mcp.AddTool(s, &mcp.Tool{Name: "echo", Description: "echo text",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
 		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 			Text string `json:"text"`
 		}) (*mcp.CallToolResult, map[string]string, error) {

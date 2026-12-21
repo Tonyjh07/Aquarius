@@ -360,16 +360,16 @@ func (h *Host) grant(ctx context.Context, d Decl) bool {
 // connect 拉起一个 server 并挂崩溃观察（§6.4 #4）；已就绪则短路（幂等）。
 // 拨号带超时（防"能建连但不回握手"的 server 挂死启动，§10 软启动哲学）；
 // 拨号返回后的临界区复检启停状态——停用/关闭期间的在途拨号一律收掉（审查修复）。
-func (h *Host) connect(ctx context.Context, name string) {
+func (h *Host) connect(ctx context.Context, name string) bool {
 	h.mu.Lock()
 	d, ok := h.decls[name]
 	if !ok || !h.states[name].IsEnabled() { // 退避醒来时复检（disable 不得被重启翻案）
 		h.mu.Unlock()
-		return
+		return false
 	}
 	if m := h.managed[name]; m != nil && m.session != nil && m.status == StatusReady {
 		h.mu.Unlock()
-		return // 已连接
+		return true // 已连接
 	}
 	h.mu.Unlock()
 
@@ -381,7 +381,7 @@ func (h *Host) connect(ctx context.Context, name string) {
 		h.logf(port.LogError, "log.plugin.start_failed", "log.act.plugin_off",
 			"name", name, "err", err)
 		h.setStatus(name, StatusFailed, err.Error())
-		return
+		return false
 	}
 	h.mu.Lock()
 	m := h.managed[name]
@@ -393,7 +393,7 @@ func (h *Host) connect(ctx context.Context, name string) {
 		// 等待期间被停用/关闭（状态可能在拨号期间变化）。
 		h.mu.Unlock()
 		_ = s.Close()
-		return
+		return false
 	}
 	old := m.session // 并发 connect（退避 vs 手动启用）：换新前摘旧，防泄漏
 	m.session = s
@@ -407,6 +407,7 @@ func (h *Host) connect(ctx context.Context, name string) {
 
 	go h.watch(name, s, base)
 	h.changed()
+	return true
 }
 
 // watch 阻塞至会话终止；非主动关闭则按限次 + 退避重启（§6.4 #4）。
@@ -424,38 +425,67 @@ func (h *Host) watch(name string, s Session, base context.Context) {
 		return
 	}
 	m.session = nil
-	if m.restarts >= maxRestarts {
-		msg := i18n.Tf("plugin.host.crash_limit", "n", maxRestarts, "err", werr)
-		m.status = StatusCrashed
-		m.lastErr = msg
-		h.mu.Unlock()
-		h.logf(port.LogError, "log.plugin.crash_limit", "log.act.gave_up",
-			"name", name, "n", maxRestarts, "err", werr)
-		h.changed()
-		return
-	}
-	m.restarts++
-	restart := m.restarts
-	m.status = StatusRestarting
-	m.lastErr = fmt.Sprintf("%v", werr)
-	wait := h.backoff(restart)
 	h.mu.Unlock()
-	h.logf(port.LogWarn, "log.plugin.restarting", "log.act.restart",
-		"name", name, "err", werr, "wait", wait, "n", restart, "max", maxRestarts)
-	h.changed() // 崩溃即刷新：退避期间摘掉指向死会话的工具与动态命令，重连后再挂回
-
-	select {
-	case <-time.After(wait):
-	case <-h.closed:
-		return
-	}
+	// 业务失败判活提前唤醒 Wait 时底层会话可能还挂着；先收掉再退避重启（也回收 sdk Wait 协程）。
+	_ = s.Close()
 	if base == nil {
 		base = context.Background()
 	}
-	if base.Err() != nil || h.isClosing() || !h.isEnabled(name) {
-		return // 退避期间被停用：不得"翻案"重启（审查修复）
+	h.restart(name, base, werr)
+}
+
+// restart 限次 + 退避重连：拨号失败也占一次重启预算，下一轮继续退避重试，
+// 直到连上、被停用/关闭，或次数用尽置 crashed（一次拨号暂时失败不等同于放弃）。
+func (h *Host) restart(name string, base context.Context, cause error) {
+	if cause == nil {
+		cause = errors.New("session ended")
 	}
-	h.connect(base, name)
+	for {
+		h.mu.Lock()
+		m := h.managed[name]
+		if h.closing || m == nil || m.stopping || !h.states[name].IsEnabled() {
+			h.mu.Unlock()
+			return
+		}
+		if m.restarts >= maxRestarts {
+			msg := i18n.Tf("plugin.host.crash_limit", "n", maxRestarts, "err", cause)
+			m.status = StatusCrashed
+			m.lastErr = msg
+			h.mu.Unlock()
+			h.logf(port.LogError, "log.plugin.crash_limit", "log.act.gave_up",
+				"name", name, "n", maxRestarts, "err", cause)
+			h.changed()
+			return
+		}
+		m.restarts++
+		restart := m.restarts
+		m.status = StatusRestarting
+		m.lastErr = fmt.Sprintf("%v", cause)
+		wait := h.backoff(restart)
+		h.mu.Unlock()
+		h.logf(port.LogWarn, "log.plugin.restarting", "log.act.restart",
+			"name", name, "err", cause, "wait", wait, "n", restart, "max", maxRestarts)
+		h.changed() // 崩溃即刷新：退避期间摘掉指向死会话的工具与动态命令，重连后再挂回
+
+		select {
+		case <-time.After(wait):
+		case <-h.closed:
+			return
+		}
+		if base.Err() != nil || h.isClosing() || !h.isEnabled(name) {
+			return // 退避期间被停用：不得"翻案"重启（审查修复）
+		}
+		if h.connect(base, name) {
+			return
+		}
+		h.mu.Lock()
+		if cur := h.managed[name]; cur != nil && cur.lastErr != "" {
+			cause = errors.New(cur.lastErr)
+		} else {
+			cause = errors.New("reconnect failed")
+		}
+		h.mu.Unlock()
+	}
 }
 
 // isClosing 宿主是否在关闭（锁内读）。

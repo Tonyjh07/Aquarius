@@ -61,11 +61,12 @@ func (f *fakeSession) closedCount() int {
 
 // fakeDial 记录拨号次数并维护存活会话列表（崩溃测试逐个击落最新会话）。
 type fakeDial struct {
-	mu      sync.Mutex
-	calls   int
-	live    []*fakeSession
-	dialErr error
-	tools   []port.Tool // 每个新会话的 tools/list 回执
+	mu       sync.Mutex
+	calls    int
+	live     []*fakeSession
+	dialErr  error
+	failNext int         // 接下来 N 次拨号失败（测重连退避期间暂时失败）
+	tools    []port.Tool // 每个新会话的 tools/list 回执
 }
 
 func (d *fakeDial) dialer() Dialer {
@@ -73,6 +74,10 @@ func (d *fakeDial) dialer() Dialer {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.calls++
+		if d.failNext > 0 {
+			d.failNext--
+			return nil, errors.New("dial temporarily down")
+		}
 		if d.dialErr != nil {
 			return nil, d.dialErr
 		}
@@ -87,6 +92,12 @@ func (d *fakeDial) callCount() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.calls
+}
+
+func (d *fakeDial) setFailNext(n int) {
+	d.mu.Lock()
+	d.failNext = n
+	d.mu.Unlock()
 }
 
 func (d *fakeDial) latest() *fakeSession {
@@ -375,6 +386,36 @@ func TestHostCrashRestarts(t *testing.T) {
 		wantCrashLimit := i18n.Tf("plugin.host.crash_limit", "n", maxRestarts, "err", "")
 		if info.Name == "web" && (info.Restarts != maxRestarts || !strings.Contains(info.LastErr, wantCrashLimit)) {
 			t.Fatalf("info = %+v, want 重启计满 + 超限报因", info)
+		}
+	}
+}
+
+// TestHostReconnectRetriesAfterDialFailure 重连退避：崩溃后的拨号暂时失败也占一次
+// 重启预算，下一轮继续按退避重试，直到连上；不能一次失败就停在 failed 不再重试。
+func TestHostReconnectRetriesAfterDialFailure(t *testing.T) {
+	dial := &fakeDial{}
+	h := New(Deps{
+		Dial:          dial.dialer(),
+		ConfigServers: map[string]MCPServer{"web": stdioDecl()},
+	})
+	h.backoff = func(int) time.Duration { return time.Millisecond }
+	h.Start(context.Background())
+	defer h.Close()
+	waitFor(t, func() bool { return statusOf(h, "web") == StatusReady }, "首连就绪")
+	if dial.callCount() != 1 {
+		t.Fatalf("dial = %d, want 1", dial.callCount())
+	}
+
+	dial.setFailNext(2)
+	dial.latest().crash()
+	waitFor(t, func() bool { return dial.callCount() == 4 && statusOf(h, "web") == StatusReady },
+		"两次拨号失败后第三次重连成功")
+	if got := statusOf(h, "web"); got == StatusCrashed {
+		t.Fatal("暂时拨号失败不应直接判死")
+	}
+	for _, info := range h.List() {
+		if info.Name == "web" && info.Restarts != maxRestarts {
+			t.Fatalf("restarts = %d, want %d", info.Restarts, maxRestarts)
 		}
 	}
 }

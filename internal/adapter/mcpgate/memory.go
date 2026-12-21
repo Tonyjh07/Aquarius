@@ -22,6 +22,7 @@ var _ port.MemoryStore = resourceStore{}
 func (r resourceStore) Index(ctx context.Context) ([]port.MemoryIndexEntry, error) {
 	list, err := r.s.cs.ListResources(ctx, nil)
 	if err != nil {
+		r.s.observeCallError(ctx, err)
 		return nil, fmt.Errorf("resources/list (plugin %s): %w", r.s.name, err)
 	}
 	out := make([]port.MemoryIndexEntry, 0, len(list.Resources))
@@ -48,6 +49,7 @@ func (r resourceStore) Index(ctx context.Context) ([]port.MemoryIndexEntry, erro
 func (r resourceStore) Read(ctx context.Context, name string) (port.MemoryDoc, error) {
 	res, err := r.s.cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: name})
 	if err != nil {
+		r.s.observeCallError(ctx, err)
 		return port.MemoryDoc{}, fmt.Errorf("read resource %s (plugin %s): %w", name, r.s.name, err)
 	}
 	if len(res.Contents) == 0 {

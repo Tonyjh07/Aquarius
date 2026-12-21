@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-21 @ 56d822e -->
+<!-- docs-sync: 2026-12-21 @ 2e6235a -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、CONNFIX、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX 已完成） |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
@@ -83,7 +83,6 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | BUDGET（1.8） | 用量分项与阈值：`/usage` 分项、超额前提早停 | 一轮的输入输出分项可查；逼近阈值时先停并落一条可见记录，不撞死在硬上限上；重启后不清零 |
 | BUS（1.8） | 信号总线：订阅制投递、落树、进上下文，加进程级流水与 `signal_history` | 订阅者收到信号并进下一轮上下文；未订阅者 Inbox、树、上下文三处都没有；订阅清单进 system、事件内容不进；流水可按时间查回 |
 | AUTO（1.8） | 主动性：定时器与信号驱动的自起轮，起轮受档位与预算约束 | 到点自己起一轮并落树；档位或预算不许时不起轮且记因；没有在线界面端也能跑完；判成 `ask` 的调用挂起等人，不替人裁决 |
-| CONNFIX（1.8） | MCP 四条实测缺陷：工具表翻页取全、注解比声明严、业务调用失败判活并重连、读 `StructuredContent` | 页大小 2、共 5 个工具时 5 个都在；声明 safe 但 `destructiveHint=true` 的工具投影为危险；对端消失后靠业务失败判活并重连；只给结构化输出的调用有正文 |
 | PLGIN（1.8） | 插件入站四通道：`input`（提交前链式改写，3 秒、失败放行）、`prompt`（静态段加每请求尾注）、Host 扩展 `Injector`（`Source=plugin:<名>`、`Trust=External`、`Trigger` 恒 false）与 `SignalEmitter`（`plugin.<名>.<topic>`，随 BUS）；`Manifest.Inbound` 声明、逐通道静音与 `context.disabled` 的 `plugin_prompt`（设计 16.1） | 改写后落树与发给模型的同一份、未改或超时按原文；关掉 `plugin_prompt` 后请求体逐字节不变；未声明 `Inbound` 拿不到扩展；注入与信号守配额、未订阅会话三处都没有 |
 | PLGDEP（1.8） | 插件依赖声明与编排：`Manifest.Version` / `Depends`（硬依赖与 `Optional` 软依赖，`MinVersion`）；仅硬依赖成图——拓扑排序、环检测、级联停用与按原意图恢复、`input`/`prompt` 链按硬拓扑序；意图与运行态分开（设计 16.3） | 硬依赖缺失、版本不足或成环拒启用并给出原因；停用被依赖者级联停用、再启用后恢复；互为软依赖合法且不参与排序；重启后「等待依赖」可见 |
 | PLGDX（1.8） | 插件作者面补齐：接线 `Host.Notify` / 带 ctx 的 `NoticePoster`（随 NOTIFY）、面板重绘扩展、模型错误类型映射（`ErrTransient` / 配额）、设置页密码字段、`pluginapi/plugintest` 假 Host 与清单自检（设计 16.2） | 插件通知可达且可关；面板后台变化可请求重绘；插件模型 429 走内核重试与密钥池；密钥字段掩码不回显；假 Host 可独立测试插件 |
@@ -624,19 +623,6 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 
 ### 已知未修项（留档，等条件成熟再排）
 
-> 前四条（MCP 的四条实测缺陷）已转为在排：1.8 的 CONNFIX。这里保留实测记录，不再当「等条件」。
-
-- **MCP 工具的注解在投影时丢掉，档位反了**（实测）：wire 上 `readOnlyHint` / `destructiveHint` /
-  `openWorldHint` 都在，且缺省值恰好是 fail-closed 要的那一档；`mcpgate` 取 `Risk` 时只看声明，
-  于是一个在声明 safe 的 server 上标了 `destructiveHint=true` 的工具仍显示 `Safe`。连接器批之前必须
-  按「注解比声明严」取一次，否则「装即信任」这句话在工具面上不成立。
-- **`Wait` 对 HTTP 插件不构成掉线检测**（实测）：对端消失后 `Wait` 不返回（旧协议加 `KeepAlive`
-  才靠 DELETE 失败返回，而新协议走 discover 分支直接 `return`，永远起不了 keepalive）。`Host.watch`
-  的崩溃重启对 HTTP 插件现在等于没接。连接器批之前要改成「业务调用失败判活 + 重连退避」。
-- **MCP 工具表只取第一页**（实测）：`Tools()` 不看 `NextCursor`，页大小 2、共 5 个工具时只见 2 个。
-  第三方 server 的页大小各不相同，连接器批之前必须翻页。
-- **结构化输出未读**（实测）：只给 `StructuredContent` 的调用，`contentParts` 返回空正文，
-  模型看到的工具结果是一句话都没有。
 - ~~**Anthropic 侧没有开前缀缓存**~~（已修：D393 / D394，随 1.4 发布）：原先
   `anthropicRequest.System` 是一串不带 `cache_control` 的文本块，而 Messages API 必须显式标注
   断点，不标就是零缓存、每轮全价重算。现在打两个断点（首段 system 末尾 + 对话尾最后一条可标
