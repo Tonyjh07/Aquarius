@@ -17,6 +17,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/asrwhisper"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/audioplay"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/blobfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/budget"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/characterfs"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/ctl"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
@@ -62,6 +63,13 @@ func (w *wiring) assembleStores(ctx context.Context) error {
 	}
 	w.store = store
 	w.sessionDir = convDir // /doctor 的会话一项要逐个解码（List 静默跳过坏文件，D306）
+	// 每日花费预算台账（BUDGET）：与会话 JSON 同目录的 quota-YYYY-MM-DD.json；
+	// 多会话共享同一份，重启从当天文件续账。文件损坏启动即报，不静默清零。
+	if bg, berr := budget.New(convDir, systemClock{}, w.cfg.budgetLimits()); berr != nil {
+		return berr
+	} else {
+		w.budget = bg
+	}
 	// 回收站（D311）：/rmconv 的删除落点；启动清扫超 30 天的条目（失败只告警，与附件 GC 同一姿态）。
 	w.trashDir = filepath.Join(w.profileDir, "trash")
 	w.runTrashGC(ctx, store)

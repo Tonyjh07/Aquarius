@@ -109,6 +109,9 @@ var zhCmdConfigTexts = map[string]string{
 		`cost_in / cost_out / cost_cache_* 不可为负数`,
 	"cmd.config.err.cost_currency": `model.providers[{i}] ({provider}) 的模型 "{name}" 的 ` +
 		`currency "{cur}" 不是三字母币种代码（如 USD / CNY）`,
+	"cmd.config.err.budget_currency": `budget.currency "{cur}" 不是三字母币种代码（如 USD / CNY）`,
+	"cmd.config.err.budget_negative": `budget.daily / budget.session_daily 不可为负数`,
+	"cmd.config.err.budget_soft":     `budget.soft_ratio 必须在 0 到 1 之间（0 < r <= 1；1 表示到硬上限才停）：{ratio}`,
 	"cmd.config.err.no_model_enabled": `model.providers[{i}] ({provider}) 的模型全部未启用；` +
 		`至少启用一个（enabled: false 只是清单占位，不参与选型）`,
 	"cmd.config.err.primary_missing":      `model.primary "{name}" 不在 model.providers 内`,

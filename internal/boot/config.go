@@ -38,6 +38,8 @@ type fileConfig struct {
 	Audio        audioConfig       `json:"audio"` // 语音识别与合成（D179）
 	Web          webConfig         `json:"web"`   // 联网搜索与抓取（D197）
 	Limits       limitsConfig      `json:"limits"`
+	// Budget 每日花费预算（BUDGET）：全局/会话日上限、预算币种与软线；0 = 不设。
+	Budget budgetConfig `json:"budget"`
 	// Tasks 任务行为开关（TASK）：notify 控制后台完成注入，auto_background 控制等待到点是否
 	// 自动转后台；键缺失都按开处理（与既有行为一致）。
 	Tasks tasksConfig `json:"tasks"`

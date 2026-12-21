@@ -35,4 +35,5 @@ var enPortTexts = map[string]string{
 	"port.src.diagram":        "diagram repair",
 	"port.src.branch":         "rewound tree",
 	"port.src.config_changed": "deployment config change",
+	"port.src.budget":         "budget stop",
 }

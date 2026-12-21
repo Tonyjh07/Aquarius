@@ -34,9 +34,12 @@ func (a *Agent) finishCanceled(ctx context.Context, c *conversation.Conversation
 // 返回 cont=true = 还有调用或刚切了段，Run 继续下一轮；false = Run 返回 err（可能为 nil）。
 func (a *Agent) settleRound(ctx context.Context, c *conversation.Conversation, mid *conversation.MessageID, buf **turnBuffer, calls []tool.Call, recvErr, toolErr error, sentEstimate int) (bool, error) {
 	// 服务端实测 usage 回校估算（D26①→③）：raw 与 actual 必须同请求，逐轮校准。
-	if ru := (*buf).round; ru.InputTokens > 0 {
+	ru := (*buf).round
+	if ru.InputTokens > 0 {
 		a.est.Calibrate(sentEstimate, ru.InputTokens)
 	}
+	// BUDGET：每轮生成结束把本轮用量记进当日台账（异常/取消轮有实测用量也照记）。
+	a.recordDayBudget(ctx, c.ID, ru)
 	(*buf).sealRound()
 
 	switch {

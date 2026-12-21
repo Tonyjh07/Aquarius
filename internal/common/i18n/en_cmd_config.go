@@ -108,6 +108,9 @@ var enCmdConfigTexts = map[string]string{
 		`negative cost_in / cost_out / cost_cache_*`,
 	"cmd.config.err.cost_currency": `model.providers[{i}] ({provider}): model "{name}" has a ` +
 		`currency "{cur}" that is not a three-letter code (e.g. USD / CNY)`,
+	"cmd.config.err.budget_currency": `budget.currency "{cur}" is not a three-letter currency code (e.g. USD / CNY)`,
+	"cmd.config.err.budget_negative": `budget.daily / budget.session_daily cannot be negative`,
+	"cmd.config.err.budget_soft":     `budget.soft_ratio must be between 0 and 1 (0 < r <= 1; 1 means stop only at the hard limit): {ratio}`,
 	"cmd.config.err.no_model_enabled": `model.providers[{i}] ({provider}): no model is enabled; ` +
 		`enable at least one (enabled: false only keeps the entry, it is not selectable)`,
 	"cmd.config.err.primary_missing":      `model.primary "{name}" is not in model.providers`,

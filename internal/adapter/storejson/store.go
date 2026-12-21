@@ -262,6 +262,12 @@ func (s *Store) loadBackup(id conversation.ID) (*conversation.Conversation, bool
 	return nil, false
 }
 
+// isQuotaLedgerFile 预算台账文件（`quota-YYYY-MM-DD.json`）：与会话同目录存放，
+// 但不是会话树，List 与 Audit 都跳过它（BUDGET）。
+func isQuotaLedgerFile(name string) bool {
+	return strings.HasPrefix(name, "quota-") && strings.HasSuffix(name, ".json")
+}
+
 // List 列出全部会话摘要：置顶在前（D313），组内按 UpdatedAt 降序（最新在前），同分按 ID 降序。
 // 单个损坏文件跳过不致命（由 Load 显式暴露），.bak/.tmp 不计入；
 // M0 旧格式会话（D19）不静默跳过——聚合报因列出具体 ID，避免升级后旧数据隐形、
@@ -280,6 +286,9 @@ func (s *Store) List(ctx context.Context) ([]port.ConversationSummary, error) {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".json") {
 			continue
+		}
+		if isQuotaLedgerFile(name) {
+			continue // 预算台账与服务目录同放，但不是会话文件（BUDGET）
 		}
 		id := conversation.ID(strings.TrimSuffix(name, ".json"))
 		data, err := os.ReadFile(filepath.Join(s.dir, name))
@@ -371,6 +380,9 @@ func AuditDir(ctx context.Context, dir string) (total int, broken []BrokenFile, 
 		}
 		if !strings.HasSuffix(name, ".json") {
 			continue
+		}
+		if isQuotaLedgerFile(name) {
+			continue // 预算台账不是会话：不计数也不报损坏（BUDGET）
 		}
 		total++
 		id := conversation.ID(strings.TrimSuffix(name, ".json"))

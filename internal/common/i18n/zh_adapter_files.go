@@ -152,4 +152,12 @@ var zhAdapterFilesTexts = map[string]string{
 	"char.save.archive":      "原压缩包留档失败：{err}",
 	"char.save.avatar_skip":  "头像跳过：{err}",
 	"char.save.avatar_write": "头像写盘失败：{err}",
+
+	// budget 适配器（BUDGET）：按日台账读写出错
+	"budget.err.read":    "读预算台账 {path} 失败",
+	"budget.err.parse":   "解析预算台账 {path} 失败",
+	"budget.err.version": "预算台账 {path} 的版本 {v} 高于当前支持",
+	"budget.err.day":     "预算台账 {path} 的日期是 {day}，与文件名 {want} 不符",
+	"budget.err.encode":  "编码预算台账失败",
+	"budget.err.write":   "写预算台账 {path} 失败",
 }

@@ -31,7 +31,7 @@ var ErrNoHistoryAbove = errors.New("agent: no history above target")
 // ID 落节点，UI 才能把流内草稿替换成定稿。
 // 至多两次生成：输出为空或缺模板小节时发 NoticeEvent 并带提醒重试一次；两次都不合格按失败
 // 返回（调用方不写入会话树）。返回（摘要正文, 两次生成的累计用量, 错误）。
-func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, history []port.PromptMessage, existing bool) (string, conversation.Usage, error) {
+func (a *Agent) generateSummary(ctx context.Context, sessionID conversation.ID, id conversation.MessageID, history []port.PromptMessage, existing bool) (string, conversation.Usage, error) {
 	// 自定义提示词整体替换内置模板（不区分首次/链式：用户给的是一份完整提示）。
 	// 小节校验是自家模板的形状，跟着一起跳过；空输出重试与摘要前置包装不是模板
 	// 的一部分，照旧保留。
@@ -77,8 +77,10 @@ func (a *Agent) generateSummary(ctx context.Context, id conversation.MessageID, 
 		}
 		// 流式过程只进 UI；失败不提交（树无损）。
 		if _, err := a.consume(ctx, stream, buf, id); err != nil {
+			a.recordDayBudget(ctx, sessionID, buf.round)
 			return "", usage, fmt.Errorf("generate summary: %w", err)
 		}
+		a.recordDayBudget(ctx, sessionID, buf.round)
 		usage = usage.Add(buf.round)
 		text = strings.TrimSpace(buf.text.String())
 		if text != "" && (custom || modeltext.HasSummarySection(text)) {
@@ -140,7 +142,7 @@ func (a *Agent) SummarizeBefore(ctx context.Context, c *conversation.Conversatio
 		return conversation.Message{}, fmt.Errorf("assemble summary input: %w", err)
 	}
 	mid := a.ids.MessageID() // 预分配：流事件关联 ID 与入树节点 ID 同一
-	text, usage, err := a.generateSummary(ctx, mid, history, watermarkIdx >= 0)
+	text, usage, err := a.generateSummary(ctx, c.ID, mid, history, watermarkIdx >= 0)
 	if err != nil {
 		return conversation.Message{}, err
 	}

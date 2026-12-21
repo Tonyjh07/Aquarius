@@ -81,6 +81,10 @@ func InjectSourceLabel(source string) string {
 	if source == "config.changed" {
 		return i18n.T("port.src.config_changed")
 	}
+	// 每日预算到线后的可见记录（BUDGET）：宿主事实，没有可细分的余下部分。
+	if source == "budget" {
+		return i18n.T("port.src.budget")
+	}
 	name, rest, ok := splitInjectSource(source)
 	if !ok {
 		return source

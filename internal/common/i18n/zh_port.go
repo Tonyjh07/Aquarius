@@ -41,4 +41,5 @@ var zhPortTexts = map[string]string{
 	"port.src.diagram":        "图重写",
 	"port.src.branch":         "树回退",
 	"port.src.config_changed": "部署配置变更",
+	"port.src.budget":         "预算停止",
 }

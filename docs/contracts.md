@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-21 @ 3941729 -->
+<!-- docs-sync: 2026-12-21 @ fcb55a5 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2046,6 +2046,21 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 需要批准的调用立即被拒、`ask_user` 返回用户不在、别重试并列出待批事项），不披露权限档位；
 关掉后既不追加也不在 `/context` 留段，只进已关闭列表。`/context` 将其记为 `unattended` 段，
 不计入前缀稳定性口径（同 `mode`）。
+
+**每日花费预算闸门**（BUDGET，D413）：`port.Budget` 的实现在 `internal/adapter/budget`，日台账
+是与会话同目录的 `quota-YYYY-MM-DD.json`（按币种分桶，原子写；跨日自动切新文件，旧文件保留；
+文件损坏启动失败）。所有会话槽共享一份台账，每轮模型生成结束（含异常/取消轮、摘要生成与压缩）
+把本轮 `Usage` 记入；`CostUSD == 0`、`CostMixed` 不记账，只有配置币种计入日上限，其他币种
+单列今日金额与排除次数、不换算。Agent 在每个模型请求边界（每轮循环顶部以及自动压缩之后、
+主请求发出之前）调用 `Budget.Check`：已花达到上限（hard）或达到上限 × `soft_ratio`（soft，缺省
+0.8）就停止本轮——有未提交缓冲先按 done 提交，再 `AppendCommitted` 一条 `RoleInject`、
+`Source="budget"`、`Trust=host`、`Trigger=false` 的节点（正文 `modeltext.BudgetStopNote`，写明
+全局/会话日预算、软/硬线与已花/上限），广播 `HistoryEvent`，返回哨兵 `ErrBudgetBlocked`；
+`Session.runTurn` 把它与上下文预算闸同样视为正常结束（不报错、不续跑待发队列，节点与记录随
+Save 落盘）。台账自身出错按普通错误上抛；记账写盘失败只发 Attention 提示、不打断回答。
+`/usage` 的预算行与闸门读取同一份 `BudgetStatus`（今日各币种金额、全局/会话上限与占比、软线、
+排除次数）。1.8 只实现全局日预算与会话日预算两档和「到软线即停」；模型面预算注记、交接工具与
+目标/任务级预算留给 1.9 的 CTXBUD 及后续批次。
 
 **跨日期的日期说明**（D292）：persona 里的日期是会话创建当天，跨过午夜就成了过期事实。内核在
 **用户消息入树之前**比一次日历日（当前 Head 的日期 vs 今天）：不同就落一条 `Role=inject`、

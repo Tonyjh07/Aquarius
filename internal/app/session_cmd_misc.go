@@ -231,6 +231,11 @@ func (s *Session) execUsage(ctx context.Context, cmd port.Command) (string, erro
 				"on", len(rep.Lore.Entries), "tok", rep.Lore.Tokens))
 		}
 	}
+	// BUDGET：每日预算行只在接了台账且（设了上限或今日已有花费）时出现。
+	if line := budgetUsageLine(rep.Budget); line != "" {
+		b.WriteByte('\n')
+		b.WriteString(line)
+	}
 	return b.String(), nil
 }
 

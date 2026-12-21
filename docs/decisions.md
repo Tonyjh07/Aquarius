@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-21 @ 3941729 -->
+<!-- docs-sync: 2026-12-21 @ fcb55a5 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -433,6 +433,7 @@
 | [D410](#d410) | 用户协议与隐私政策各自记版本：正文落 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，只改一份不牵动另一份；隐私政策 v2（2026-12-19 生效）写入版本检查默认开启与一键更新默认关闭、`update.json` 与更新暂存文件、版本查询/下载两行接收方与境外说明；同意记录拆为 `ui.consent_terms` / `ui.consent_privacy`，旧 `ui.consent_version` 兼容读取并在写回时删除 | 生效（1.7 开发中） |
 | [D411](#d411) | 服务器角色接入运行端（SRV4b）：运行端经 `/runtime/` 反向登记 + SSE 收 `runtime.call`（强制 `path_style`、构建漂移记 warn），`file_*` 与整组 `job_*` 原位替换为 `envhub.ProxyTool`，`job_run` 策略与服务器侧密钥解析随调用下发；全量端本地模式不启环境子系统；会话绑定存 `Environment`/`EnvChosen`，`/bind` 只在 turn 边界换绑，环境注记独立成 `RoleInject`+`TrustHost` 节点（按正文判变化）且 system 前缀仅追加静态规则句（note 位可关）；断线/未知环境报 `env_offline` 不漂移；确认请求/裁决带环境，待答在快照与握手按会话过滤；工具/命令/插件/外部代理确认与 `ask_user` 等待前写 `pending-confirms.json` 标记，只有确认返回答案才清、取消保留，重启后对 Head 未前进的会话追加 `pending confirm lost after restart` 错误节点并审计 | 生效（1.8 开发中） |
 | [D412](#d412) | 部署级权限上限运行期生效（PERM）：`permissions.max` 可经设置窗「常规」页或高级页 raw JSON 热更；收紧时所有越档会话强制降档并把存储的 `permission` 写成显式上限（含磁盘离线会话与启动扫描），逐会话记 `kind=session`（`actor=system`、`client=permissions.max`）、上限变更记 `kind=config`；放宽只换上限，不自动放宽任何会话，旧上限压住的存储值钉回原生效档；在跑且实际被降档的会话收到 `Source=config.changed`、`Trust=host`、`Delivery=steer`、`Trigger=false` 的注入（英文模型文案，不带新旧值）；会话提交越档档位时存储直接钳成上限；插件工具走同一张判定矩阵，不按档裁剪工具面 | 生效（1.8 开发中） |
+| [D413](#d413) | 每日花费预算（BUDGET）：按本机自然日把用量记入 `conversations/quota-YYYY-MM-DD.json`（币种分桶、原子写、跨日切文件、重启续账、坏文件启动报错）；配置 `budget.{currency,daily,session_daily,soft_ratio}` 绑单一币种不换算，只有预算币种计上限，其他币种只计排除次数并在 `/usage` 展示；模型请求边界（含自动压缩之后）到软线（默认 80%）或硬线即停，先提交已有缓冲再落 `RoleInject`/`Source=budget`/`Trust=host`/`Trigger=false` 记录并广播 `HistoryEvent`，`ErrBudgetBlocked` 在会话层静默收场不续跑队列；ledger 文件由 storejson 的 List/Audit 跳过；记账写盘失败只提示不打断回答；1.8 不做模型面预算注记、交接工具与目标/任务级预算 | 生效（1.8 开发中） |
 
 ## 记录
 
@@ -6525,3 +6526,50 @@
   `PermMaxSet`、只改 raw 时不覆盖上限）；`toolrun`（插件命名空间工具按档确认/免确认/拒答）；
   `decorate`（`kind=config` 行与 nil 安全）；`go test ./...`、`go vet ./...`、`gofmt -l .`、
   `go run ./cmd/docsync`。
+
+<a id="d413"></a>
+
+### D413 · 每日花费预算（BUDGET）
+
+- **背景**：1.8 的 BUDGET 要求 `/usage` 有分项、逼近阈值时在模型请求前先停并落一条可见记录、
+  重启后额度不清零。会话树里的 `Usage` 可被删改/导入导出，不能充当额度台账；`/cost` 读树汇总
+  也不适合做闸门。`docs/aquarius-next-stage.md` §7 的四级预算与模型面交接是完整目标，本轮先落
+  1.8 验收所需的最小闭环（全局日预算 + 会话日预算，软线即停）。
+- **决策**：
+  1. **台账独立于会话树**：`internal/adapter/budget` 实现 `port.Budget`，日文件
+     `<profile>/conversations/quota-YYYY-MM-DD.json` 按币种存 `{total,calls,sessions}`，版本 1，
+     原子写；跨日自动加载新一天文件并保留旧文件；坏 JSON、版本过高或日期与文件名不符启动失败，
+     不静默清零。台账与 `.conv.json` 同目录，storejson 的 `List`/`AuditDir` 跳过 `quota-*.json`。
+  2. **配置**：`budget.{currency,daily,session_daily,soft_ratio}` 写在 config.json，启动时归一
+     （币种空 = USD 并校验三字母；负上限拒绝；软线 0 = 默认 0.8，范围 `(0,1]`），启动生效；
+     当前不提供设置窗项与热更。预算绑单一币种、不换算：`CostUSD == 0` 与 `CostMixed` 不入账，
+     其他币种仍落今日桶并在 `/usage` 拼排除次数，但不计上限。
+  3. **闸门在模型请求边界**：Agent 每轮循环顶部及自动压缩之后（摘要生成已记账）查
+     `Budget.Check`，取全局/会话两档中比例最高者（同比例 hard 优先、会话优先）。触发时先把未提交
+     缓冲按 done 提交（只有注入则退回队列），再落一条 `RoleInject`、`Source="budget"`、
+     `Trust=host`、`Trigger=false` 节点（`modeltext.BudgetStopNote` 英文正文，含作用域、软/硬线、
+     已花与上限），广播 `HistoryEvent`，返回 `ErrBudgetBlocked`。会话层把它按正常结束处理：保存、
+     不报错、不续跑待发队列；下一轮用户输入会再次检查并再落一条记录。
+  4. **记账与展示**：主 Turn 每轮结束（`settleRound`）、摘要/压缩生成每轮结束都把本轮 `Usage`
+     记入台账，写盘失败回滚内存桶并发 Attention 提示、不打断回答。`UsageReport` 带上
+     `BudgetStatus`，`/usage` 在既有各行之后追加「今日用量」预算行；未设上限且今日无花费时不显示。
+  5. **本轮不做**：§7 的模型末尾预算注记、`budget_handoff` / `budget_request` 工具、目标与任务级
+     预算、自主轮的预算下限、GUI 设置与运行期热更；这些留给 1.9 CTXBUD 与 GOAL/AUTO 批次。
+- **否决**：
+  1. **从会话树重算当日花费当闸门**：树可删改、可导入导出、可回退分支，额度会随树变动或归零。
+  2. **到硬线才停**：单轮或工具循环中的一次调用就可能越过上限，等到 100% 已经撞墙；软线即停
+     留出余量，并在记录里说明是软线还是硬线。
+  3. **跨币种按汇率折算进同一上限**：没有可信汇率，且会让展示金额与用户配置的币种对不上。
+  4. **把闸门做进 LLM 装饰器**：装饰器不知道会话与 Turn 缓冲，无法提交半轮并落可见记录；放在
+     Agent 请求边界才能既停请求又把原因留在树里。
+  5. **台账写盘失败静默继续**：额度会少记并在下次重启后与实际花费对不上；回滚内存并提示，
+     不打断已经生成的回答。
+- **落点**：`internal/port/budget.go`；`internal/adapter/budget/budget.go`；`internal/boot/{config_budget.go,config.go,bootstrap_profile.go,assemble_ports.go,boot.go}`；
+  `internal/app/{budget.go,budgetview.go,agent.go,runsettle.go,agent_summary.go,agent_compact.go,session.go,session_cmd_misc.go}`；
+  `internal/adapter/storejson/store.go`；`internal/common/modeltext/{budget.go,catalog.go}`、`internal/port/inject.go`、`internal/common/i18n`；
+  本决策与 contracts §7.1、configuration.md、storage.md、usage.md。
+- **验证**：`adapter/budget`（持久化跨重启、软硬阈值、全局/会话取最紧、跨币种排除、跨日切桶、
+  默认归一、坏台账拒启动、写盘失败回滚）；`app`（请求前停止与可见记录、工具轮后记账并在下一
+  请求前停、`/usage` 预算行、无上限行为、会话层静默收场、台账错误上浮、记账失败提示）；
+  `boot`（budget 配置归一与非法值）；`storejson`（`quota-*.json` 被 List/Audit 跳过）；
+  `go test ./...`、`go vet ./...`、`gofmt -l .`、`go run ./cmd/modelsurface`、`go run ./cmd/docsync`。

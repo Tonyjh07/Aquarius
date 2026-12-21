@@ -88,7 +88,7 @@ func (a *Agent) Compact(ctx context.Context, c *conversation.Conversation) (conv
 	// 提示词两态：水位存在 = 已有旧摘要 → 合并更新，否则首次压缩（compact_prompt.go）。
 	// 生成/重试/模板校验与 /summary 共用（agent_summary.go）。
 	mid := a.ids.MessageID() // 预分配关联 ID（重试复用，作流事件关联 ID；随后即节点 ID）
-	text, usage, err := a.generateSummary(ctx, mid, history, watermarkIdx >= 0)
+	text, usage, err := a.generateSummary(ctx, c.ID, mid, history, watermarkIdx >= 0)
 	if err != nil {
 		return conversation.Message{}, 0, err
 	}

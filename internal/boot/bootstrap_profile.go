@@ -136,6 +136,9 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 	if err := cfg.normalizeSkills(); err != nil {
 		return err
 	}
+	if err := cfg.normalizeBudget(); err != nil {
+		return err
+	}
 	// 模型辅助决策（D290）：未知 mode 与越界阈值在这里就拦下；端点缺失留到装配根。
 	if opts, err := cfg.decideOptions(); err != nil {
 		return err

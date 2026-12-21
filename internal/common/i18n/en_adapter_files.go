@@ -152,4 +152,12 @@ var enAdapterFilesTexts = map[string]string{
 	"char.save.archive":      "cannot keep the original archive: {err}",
 	"char.save.avatar_skip":  "avatar skipped: {err}",
 	"char.save.avatar_write": "cannot write the avatar: {err}",
+
+	// budget adapter (BUDGET): daily ledger read/write failures
+	"budget.err.read":    "cannot read the budget ledger {path}",
+	"budget.err.parse":   "cannot parse the budget ledger {path}",
+	"budget.err.version": "the budget ledger {path} has version {v}, newer than supported",
+	"budget.err.day":     "the budget ledger {path} is dated {day}, which does not match {want}",
+	"budget.err.encode":  "cannot encode the budget ledger",
+	"budget.err.write":   "cannot write the budget ledger {path}",
 }

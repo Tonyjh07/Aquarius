@@ -67,6 +67,8 @@ type Deps struct {
 	// Characters 角色卡目录（§5.17）：会话绑了卡时按 slug 取世界书条目（D294）。
 	// nil = 没有世界书，装配与查询都不做这件事。
 	Characters port.CharacterCatalog
+	// Budget 每日花费预算台账（BUDGET）：nil = 不设预算闸门（直接构造 Agent 的测试路径保持旧行为）。
+	Budget port.Budget
 }
 
 // Config Agent 行为配置。
@@ -169,6 +171,7 @@ type Agent struct {
 	tools     port.ToolRunner
 	blobs     port.AttachmentStore
 	memory    port.MemorySource
+	dayBudget port.Budget // BUDGET：每日花费预算闸门（nil = 不启用）
 	cfg       Config
 	model     atomic.Value // string：当前生成模型（/model 热切换，D32；取代 cfg.Model 读取）
 	think     atomic.Pointer[bool]
@@ -289,6 +292,7 @@ func New(d Deps, cfg Config) (*Agent, error) {
 		tools:         d.Tools,
 		blobs:         d.Blobs,
 		memory:        d.Memory,
+		dayBudget:     d.Budget,
 		cfg:           cfg,
 		persona:       persona,
 		maxTurns:      maxTurns,
@@ -479,6 +483,10 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 	buf.turnStart = a.clock.Now() // D317：时钟段的「已跑多久」从 Turn 起点起算
 
 	for turn := 0; turn < a.maxTurns; turn++ {
+		// 请求边界先过每日预算闸门（BUDGET）：到线就在发请求前停，收场并落可见记录。
+		if berr := a.budgetGateChecked(ctx, c, buf); berr != nil {
+			return berr
+		}
 		// 工具批之后、下一次请求之前：这里取引导（D273）。有引导才真的切——切了就是
 		// 「当前段提交成 assistant 节点 + 引导按到达序写成 user 节点 + 新缓冲」。
 		if turn > 0 {
@@ -524,6 +532,11 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 		}
 		if tried {
 			autoTried = true
+		}
+		// 自动压缩会先花一次摘要生成的钱（BUDGET 已入账）：发出主请求前再查一次台账，
+		// 避免压缩本身把额度推过线后仍把主请求发出去。
+		if berr := a.budgetGateChecked(ctx, c, buf); berr != nil {
+			return berr
 		}
 		// 留档在压缩之后：`/context last` 要看的是「真正发出去的那份」，
 		// 压缩前后的差异正是最容易被误读的地方。
@@ -698,6 +711,8 @@ type UsageReport struct {
 	SumSafety     int // Path 内累计审核 tokens（独立计费，不含在 SumIn/SumOut 里）
 	// Lore 本轮世界书激活情况（D294）：条数、token 与被预算挡掉的条数。
 	Lore LoreActivation
+	// Budget 当日花费与预算状态（BUDGET）：nil = 未接预算台账（直接构造的 Agent）。
+	Budget *port.BudgetStatus
 }
 
 // CachePct 输入侧的缓存命中占比（0–100 的整数，四舍五入）；没有输入时返回 0。
@@ -747,6 +762,11 @@ func (a *Agent) UsageReport(ctx context.Context, c *conversation.Conversation) (
 		rep.LastIn, rep.LastOut = m.Usage.InputTokens, m.Usage.OutputTokens
 	}
 	rep.Money = moneyOf(money)
+	if a.dayBudget != nil {
+		if st, berr := a.dayBudget.Status(c.ID); berr == nil {
+			rep.Budget = &st
+		}
+	}
 	return rep, nil
 }
 
