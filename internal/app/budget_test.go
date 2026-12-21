@@ -141,6 +141,42 @@ func TestBudgetRecordsRoundAndStopsBeforeNextRequest(t *testing.T) {
 	}
 }
 
+// TestBudgetStopDropsInjectOnlyBuffer 压缩后二次预算检查命中的边界：缓冲里只有 steer
+// 注入时退回队列、不提交空的 assistant 节点，预算记录仍挂在当前 Head 之后。
+func TestBudgetStopDropsInjectOnlyBuffer(t *testing.T) {
+	g := newBudgetGuard(t, port.BudgetLimits{Currency: "USD", Daily: 10, SoftRatio: 0.8})
+	if err := g.Record(conversation.ID("conv"), usdUsage(8)); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	a := newAgent(t, &scriptLLM{t: t}, rec, Deps{Budget: g}, Config{})
+	c := newConv(t)
+	before := len(c.Path())
+
+	buf := newTurnBuffer(a.ids.MessageID())
+	buf.addInjects([]pendingInjection{{
+		source: "tool", trust: conversation.TrustHost,
+		parts: []conversation.Part{{Kind: conversation.PartText, Text: "injected"}},
+	}})
+	_, stop, err := g.Check(c.ID)
+	if err != nil || stop == nil {
+		t.Fatalf("check = %v, %+v", err, stop)
+	}
+	if err := a.stopForBudget(context.Background(), c, buf, stop); !errors.Is(err, ErrBudgetBlocked) {
+		t.Fatalf("stopForBudget err = %v, want ErrBudgetBlocked", err)
+	}
+	path := c.Path()
+	if len(path) != before+1 {
+		t.Fatalf("只应追加一条预算记录，路径 %d -> %d", before, len(path))
+	}
+	if last := path[len(path)-1]; last.Role != conversation.RoleInject || last.Source != "budget" {
+		t.Fatalf("末节点 = %+v, want budget 注入记录", last)
+	}
+	if !buf.empty() {
+		t.Fatal("仅注入的缓冲应被退回清空，不留在缓冲里")
+	}
+}
+
 // toolPartOfOK 读取节点第一个工具分片（带结果）以确认工具轮完整提交。
 func toolPartOfOK(m conversation.Message, idx int) (conversation.Part, error) {
 	n := 0

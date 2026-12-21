@@ -12,9 +12,10 @@ import "github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 type BudgetLimits struct {
 	// Currency 预算绑定的币种（大写三字母，空 = USD）。只有该币种的模型调用计入上限。
 	Currency string
-	// Daily 全局日预算上限（<=0 = 不设）。到达软线即在下一次请求前停。
+	// Daily 全局日预算上限（0 = 不设；负数在配置校验阶段拒绝）。
 	Daily float64
-	// SessionDaily 单会话日预算上限（<=0 = 不设）。与全局上限取最紧的一档。
+	// SessionDaily 单会话日预算上限（0 = 不设；负数在配置校验阶段拒绝）。
+	// 与全局上限同时设置时取更紧的一档。
 	SessionDaily float64
 	// SoftRatio 软线比例（0<r<=1；缺省 0.8）。花费达到上限的该比例即提前停。
 	SoftRatio float64
@@ -39,7 +40,7 @@ type BudgetStatus struct {
 	SessionSpent float64 // 预算币种今日本会话已花
 	// Today 今日各币种支出（金额降序，金额为 0 的币种不列）。
 	Today []UsageMoney
-	// ExcludedCalls 今日其他币种调用次数（未计入预算）。
+	// ExcludedCalls 今日其他币种调用次数（未计入预算；按写入轮次计数）。
 	ExcludedCalls int
 }
 

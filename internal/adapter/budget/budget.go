@@ -95,8 +95,11 @@ func (g *Guard) Status(session conversation.ID) (port.BudgetStatus, error) {
 }
 
 // Record 记录一次模型生成的用量：金额非零才入账；非预算币种也落桶（展示与排除计数用）。
+//
+// CostMixed 的标量只覆盖 CostCurrency 那一种币（另一种没有折算进来），仍按该币种记入
+// 它自己的桶，至少不把这次花费整笔漏掉。
 func (g *Guard) Record(session conversation.ID, usage conversation.Usage) error {
-	if usage.CostUSD == 0 || usage.CostMixed {
+	if usage.CostUSD == 0 {
 		return nil
 	}
 	g.mu.Lock()

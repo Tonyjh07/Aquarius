@@ -142,7 +142,7 @@ var enSessionTexts = map[string]string{
 	"session.usage.budget_session_none": "no session cap",
 	"session.usage.budget_soft":         "stops at the {pct}% soft threshold",
 	"session.usage.budget_no_caps":      "no budget cap",
-	"session.usage.budget_excluded":     "{n} calls priced in other currencies were not counted",
+	"session.usage.budget_excluded":     "{n} rounds priced in other currencies were not counted",
 	"session.usage.budget_sep":          "; ",
 	"session.budget.record_failed":      "failed to record today's budget ledger: {err}",
 

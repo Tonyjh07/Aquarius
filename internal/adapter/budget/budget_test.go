@@ -57,7 +57,8 @@ func TestGuardPersistsAcrossRestart(t *testing.T) {
 	if err := g.Record("C1", conversation.Usage{InputTokens: 1, CostUSD: 0}); err != nil {
 		t.Fatalf("record zero-cost: %v", err)
 	}
-	if err := g.Record("C1", conversation.Usage{CostUSD: 9, CostCurrency: "USD", CostMixed: true}); err != nil {
+	// 混合币种仍把 CostCurrency 那一份标量入账（另一种未折算、无法计入），不整轮丢弃。
+	if err := g.Record("C1", conversation.Usage{InputTokens: 1, CostUSD: 0.5, CostCurrency: "USD", CostMixed: true}); err != nil {
 		t.Fatalf("record mixed: %v", err)
 	}
 	if err := g.Record("C2", usd(2.75)); err != nil {
@@ -74,14 +75,14 @@ func TestGuardPersistsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	if st.GlobalSpent != 4.5 || st.SessionSpent != 1.75 {
-		t.Fatalf("spent global=%.2f session=%.2f, want 4.50 / 1.75", st.GlobalSpent, st.SessionSpent)
+	if st.GlobalSpent != 5.0 || st.SessionSpent != 2.25 {
+		t.Fatalf("spent global=%.2f session=%.2f, want 5.00 / 2.25", st.GlobalSpent, st.SessionSpent)
 	}
 	if stop != nil {
 		t.Fatalf("4.5/10 未到软线，不该停：%+v", stop)
 	}
-	if len(st.Today) != 1 || st.Today[0].Currency != "USD" || st.Today[0].Amount != 4.5 {
-		t.Fatalf("today = %+v, want USD 4.50", st.Today)
+	if len(st.Today) != 1 || st.Today[0].Currency != "USD" || st.Today[0].Amount != 5.0 {
+		t.Fatalf("today = %+v, want USD 5.00", st.Today)
 	}
 	path := filepath.Join(dir, "quota-2026-12-21.json")
 	if _, err := os.Stat(path); err != nil {

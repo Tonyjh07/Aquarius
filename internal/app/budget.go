@@ -59,7 +59,11 @@ func (a *Agent) budgetGateChecked(ctx context.Context, c *conversation.Conversat
 // stopForBudget 预算到线时收场：先把已有半轮以 done 提交（有内容才提交），再挂一条
 // 可见的预算记录节点（RoleInject、TrustHost、不触发新轮）并通知界面。
 func (a *Agent) stopForBudget(ctx context.Context, c *conversation.Conversation, buf *turnBuffer, stop *port.BudgetStop) error {
-	if !buf.empty() {
+	if buf.onlyInjects() {
+		// 只有 steer 注入、还没有任何生成内容：退回队列不提交空 assistant 节点
+		// （与上下文预算阻断同一口径）。
+		a.dropInjectsNoCommit(buf)
+	} else if !buf.empty() {
 		if _, err := a.finishTurn(ctx, c, buf, conversation.OutcomeDone); err != nil {
 			return fmt.Errorf("%s: %w", i18n.T("agent.err_commit"), err)
 		}

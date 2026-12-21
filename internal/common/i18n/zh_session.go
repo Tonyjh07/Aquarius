@@ -146,7 +146,7 @@ var zhSessionTexts = map[string]string{
 	"session.usage.budget_session_none": "本会话未设上限",
 	"session.usage.budget_soft":         "达 {pct}% 软线即停",
 	"session.usage.budget_no_caps":      "未设预算",
-	"session.usage.budget_excluded":     "另有 {n} 次其他币种调用未计入预算",
+	"session.usage.budget_excluded":     "另有 {n} 轮其他币种未计入预算",
 	"session.usage.budget_sep":          "；",
 	"session.budget.record_failed":      "预算台账写入失败：{err}",
 
