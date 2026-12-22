@@ -87,6 +87,47 @@ func TestContextManageWriteBack(t *testing.T) {
 	}
 }
 
+// TestContextDisabledPreservesUnmanaged 保存设置不得抹掉未进设置页的关闭位（如 signals）。
+func TestContextDisabledPreservesUnmanaged(t *testing.T) {
+	t.Parallel()
+	cfgPath := writeTemplate(t)
+	// 预置手写的 signals 位。
+	cfg := readRaw(t, cfgPath)
+	ctxSec, _ := cfg["context"].(map[string]any)
+	if ctxSec == nil {
+		ctxSec = map[string]any{}
+		cfg["context"] = ctxSec
+	}
+	ctxSec["disabled"] = []any{"signals"}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := os.WriteFile(cfgPath, data, 0o644); err != nil {
+		t.Fatalf("写预置配置: %v", err)
+	}
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
+		Theme: "system", ContextSet: true, ContextMode: "truncate", ContextStrategy: "oldest",
+		ContextOffNote: true,
+	}); err != nil {
+		t.Fatalf("写回: %v", err)
+	}
+	got, _ := readRaw(t, cfgPath)["context"].(map[string]any)["disabled"].([]any)
+	if len(got) != 2 || got[0] != "signals" || got[1] != "note" {
+		t.Fatalf("disabled = %v，want [signals note]", got)
+	}
+	// 四个开关全开：只留下 signals。
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
+		Theme: "system", ContextSet: true, ContextMode: "truncate", ContextStrategy: "oldest",
+	}); err != nil {
+		t.Fatalf("二次写回: %v", err)
+	}
+	got, _ = readRaw(t, cfgPath)["context"].(map[string]any)["disabled"].([]any)
+	if len(got) != 1 || got[0] != "signals" {
+		t.Fatalf("全开时 disabled = %v，want [signals]", got)
+	}
+}
+
 // TestDiagramRepairWriteBack 关掉写显式 off，打开删键（auto 是缺省）。
 func TestDiagramRepairWriteBack(t *testing.T) {
 	t.Parallel()

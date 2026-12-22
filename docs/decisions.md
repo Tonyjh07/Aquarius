@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
+<!-- docs-sync: 2026-12-22 @ fde1372 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -6588,44 +6588,53 @@
   1. **端口与落位**：值类型与接口在 `internal/port/signal.go`；Hub 在 `internal/app/signal`。
      设计稿原写 `internal/signal`，但 D406 拍板 `internal/` 顶层只允许八类目录（domain / port /
      app / plugin / adapter / boot / common / arch），新能力按依赖归位、不加顶层类别，故落为
-     app 层子包（可 import domain/port/common，独立小包与 `-race` 秒级）；app 主包只经
-     `port.SignalHub` / `port.SignalHistory` 使用，不 import `internal/app/signal`。设计稿 §2.5
-     同步修订。
+     app 层子包（可 import domain/port/common，独立小包与 `-race` 秒级）；app 主包生产代码只经
+     `port.SignalHub` / `port.SignalHistory` 使用，不 import `internal/app/signal`（测试替身可直连）。
+     设计稿 §2.5 同步修订。
   2. **订阅面 = 投递面**：`SignalSink`（`app.Session` 实现）提供 `SignalSession`（原子镜像
      `LiveID`）、`SignalSubscriptions`（现取快照）、`DeliverSignal`（非阻塞入队）。自动订阅
      四类（`job.done` / `job.failed` / `watch.match` / `delegate.done`）保持既有生产者行为
      （旧开关在生产者侧判定）；显式订阅来自 config `signals.agent.topics`，`mode=auto` 才真投，
      缺省 `observe` 只记流水。未订阅的会话不被调用、不计命中；只被 observe 命中记
-     `Observe=true, Delivered=0`。同时命中自动与 observe 时自动优先。
+     `Observe=true, Delivered=0`。同时命中自动与 observe 时自动优先。会话在 `openConversation`
+     成功之后才登记为订阅者（构造失败不留空槽；runner 重复槽被丢弃时注销刚造好的槽；退休时注销）。
   3. **定向优先，保留异地落盘**：1.8 的生产者都是定向信号（`Signal.Session` 非空），只投目标
-     会话；目标未打开（没有活槽）时按缺省订阅集判定并交给任一活槽代收——`Session.DeliverSignal`
-     复用既有注入队列，`landElsewhere` 写目标会话磁盘（D261 语义）；没有任何活槽才落 dead
-     letter 并返回错误。广播（`Session` 空）逐订阅者投递（§2.9）。
+     会话；目标未打开（没有活槽）时按缺省订阅集判定并交给任一 `SignalSession() != ""` 的活槽
+     代收（未绑定 LiveID 的槽不能代收）——`Session.DeliverSignal` 复用既有注入队列，
+     `landElsewhere` 写目标会话磁盘（D261 语义）；没有任何活槽才落 dead letter 并返回错误。
+     广播（`Session` 空）逐订阅者投递（§2.9）。
   4. **翻译复用既有注入**：`Session.DeliverSignal` 只把 Signal 的 Source / Trust / Parts /
      Trigger / Session 原样装进 `port.Injection`，投递档位与触发默认仍走既有来源前缀表
      （`resolveInjectDelivery` / `resolveInjectTrigger`）；`Await=true` 走 `InjectAndWait`
      （写盘回执），否则 `Inject` 后调会话 `wake()` 空闲唤醒。既有注入管线与排空点不动。
   5. **生产者首批迁移**：`JobWatcher`（`Await=true`，写盘后才 `settle` 台账）、`Watcher`、
-     `DelegateWatcher` 的 Options 新增 `Bus`；注入时改经 `Bus.Publish`（本地有限重试沿用
-     `injectAttempts` / `injectRetryStep`），`Bus == nil` 时保留旧直接注入路径（单测与未接总线
-     的嵌入式装配零改动）。任务主题按终态映射：`JobDone → job.done`，其余（失败/被终止）
-     `job.failed`。
+     `DelegateWatcher` 的 Options 新增 `Bus`；注入时改经 `Bus.Publish`，重试与 dead letter
+     只由 Hub 单层负责（外层不再叠加 `injectAttempts` 重试，避免 9 次投递与重复 dead letter）；
+     `Bus == nil` 时保留旧直接注入路径（单测与未接总线
+     的嵌入式装配零改动，仍按 `injectAttempts` / `injectRetryStep` 重试）。任务主题按终态映射：
+     `JobDone → job.done`，其余（失败/被终止）`job.failed`。
   6. **流水与 dead letter**：`<profile>/signals/YYYY-MM-DD.jsonl` 与 `deadletter.jsonl`，
      append-only JSONL；启动清 30 天前流水，单日 50000 行封顶（超出停写并记一次 warn），
-     写盘失败只记日志不阻断发布。`History` 默认 7 天/200 条（上限 30 天/1000 条），按时间
-     倒序；`DeadLetters` 取最近若干条；流水不进任何会话上下文。
+     写盘失败只记日志不阻断发布；`Dir` 为空时两者都不落盘（不碰文件系统）。`History` 默认
+     7 天/200 条（上限 30 天/1000 条），按时间倒序；`DeadLetters` 取最近若干条；流水不进任何
+     会话上下文。超限文本截断到 rune 边界，装不下完整 rune 时不追加空分片；ctx 取消时
+     dead letter 保留最后一次真实投递错误。
   7. **订阅清单进 system，内容不进**：`modeltext.SignalSubscriptionsNote` 只列可投递话题
-     （去重、字典序，observe 不列、不含事件）；新增 `ContextOff.Signals` 对应
-     `context.disabled` 的 `signals` 位（词表外仍启动报错），`/context` 的「已关闭」列同步；
-     未接总线时 `Agent.signalSubs` 为 nil，不注入这一段、请求体逐字节不变。
+     （去重、字典序，observe 不列、不含事件）；`signal_history` 查询提示句仅在工具真声明
+     （配置 `signals.agent`、`Agent.cfg.SignalTool`）时追加，默认配置不指向不存在的工具；
+     新增 `ContextOff.Signals` 对应 `context.disabled` 的 `signals` 位（词表外仍启动报错），
+     `/context` 的「已关闭」列同步；设置窗保存只重写四个受管开关位，原列表里的其它值
+     （如 `signals`）原样保留，不被保存无关设置抹掉；未接总线时 `Agent.signalSubs` 为 nil，
+     不注入这一段、请求体逐字节不变。
   8. **配置 `signals`**：`budget_global_per_day_usd`、`agent{mode, topics, quota{per_hour,
      per_day_unanswered}, budget{per_day_usd}}`。启动校验：mode 缺省 `observe`、只收
      `observe|auto`；topics 须为 `SubscribableSignalTopic`（拒 `user.message` / `confirm.reply`）；
      `agent` 块存在时两个 quota 必须显式给出（缺失报错、`0` 合法）且 ≥0；预算 ≥0。BUS 消费
      topics 与 mode；quota/budget 由 AUTO 消费（形状先立住，避免 AUTO 返工解析）。
-  9. **用户面与模型面**：`/signal [limit]` 命令展示订阅、最近流水（含 observe 标记）与
-     dead letter；`signal_history` 内置工具（Safe）仅在配置了 `signals.agent` 时声明（缺省
-     工具表与 prompt 不变），只读流水，不读会话树、不触发投递。
+  9. **用户面与模型面**：`/signal [limit]` 命令展示订阅（去重分列可投递与只观察）、最近
+     流水（含 observe 标记）与 dead letter；`signal_history` 内置工具（Safe）仅在配置了
+     `signals.agent` 时声明（缺省工具表与 prompt 不变），参数 `limit` 缺省显式落 20（与
+     schema/文案一致，不透给流水层取 200），只读流水，不读会话树、不触发投递。
 - **否决**：
   1. **新建顶层 `internal/signal`**：违反 D406 的白名单，不为一件事破一次分类；`app/signal`
      子包同样独立可测。
@@ -6643,13 +6652,14 @@
 - **落点**：`internal/port/signal.go`、`internal/port/signal_test.go`；`internal/app/signal/{hub.go,record.go,hub_test.go}`；
   `internal/app/{session.go,session_signal.go,session_signal_test.go,signal_publish_test.go,agent.go,lore_wire.go,contextrender.go,commands.go,session_cmd_signal.go}`；
   `internal/app/{jobwatch.go,watcher.go,delegatewatch.go}`；`internal/adapter/toolbuiltin/{toolbuiltin.go,signalhistory.go,signalhistory_test.go}`；
-  `internal/boot/{config.go,config_signal.go,config_signal_test.go,bootstrap_profile.go,assemble_ports.go,boot.go}`；
+  `internal/boot/{config.go,config_signal.go,config_signal_test.go,bootstrap_profile.go,assemble_ports.go,boot.go,settings.go,settings_context_test.go,sessionhost.go}`；
   `internal/common/modeltext/{prompt.go,catalog.go}`、`internal/common/i18n`、`internal/boot/logging/logging.go`；
   `cmd/modelsurface/main.go`；本决策与 `contracts.md` §5.26、`configuration.md`、`usage.md`、`storage.md`、`aquarius-next-stage.md` §2.5。
-- **验证**：`internal/app/signal`（定向/广播、未订阅零命中、observe、自动优先、代收与缺省
-  订阅、无活槽 dead letter、重试后成功/耗尽、64KiB 截断（UTF-8 边界）、hop 丢弃、流水过滤
-  与排序、并发发布 `-race`）；`app`（会话登记/订阅集、投递落树与 observe 不投递、Await
-  写盘回执、system 订阅清单与 `signals` 关闭位、/signal 输出与未接报错、三个 watcher 总线
-  发布与重试）；`toolbuiltin`（signal_history 仅在启用时声明、参数与输出）；`boot`（signals
-  配置归一/非法值、context.disabled 的 signals 位）；`go test ./...`、`go test -race`、
-  `go vet ./...`、`gofmt -l .`、`go run ./cmd/modelsurface`、`go run ./cmd/docsync`。
+- **验证**：`internal/app/signal`（定向/广播、未订阅零命中、observe、自动优先、空 LiveID 不代收、
+  代收与缺省订阅、无活槽 dead letter、重试后成功/耗尽、64KiB 截断（UTF-8 边界与装不下首字不留
+  空分片）、hop 丢弃、流水过滤与排序、并发发布 `-race`）；`app`（会话登记/订阅集、构造失败
+  不登记、投递落树与 observe 不投递、Await 写盘回执、system 订阅清单与 `signals` 关闭位及工具
+  提示条件、/signal 去重输出与未接报错、三个 watcher 总线只调用一次 Publish）；`toolbuiltin`
+  （signal_history 仅在启用时声明、缺省 limit=20、参数与输出）；`boot`（signals 配置归一/
+  非法值、context.disabled 的 signals 位、设置保存保留手写 signals 位）；`go test ./...`、
+  `go test -race`、`go vet ./...`、`gofmt -l .`、`go run ./cmd/modelsurface`、`go run ./cmd/docsync`。

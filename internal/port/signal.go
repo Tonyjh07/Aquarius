@@ -67,7 +67,8 @@ type Signal struct {
 	Authority string
 	// Parts 载荷分片（与注入同一套分片规则：只许 text/image/audio/doc）。
 	Parts []conversation.Part
-	// At 事件发生时间（零值 = 发布时刻）。渲染与流水都以它为准，不用「当前时间」。
+	// At 事件发生时间（零值 = 发布时刻）。流水与 dead letter 以它为准，不用「当前时间」；
+	// 落树节点的 CreatedAt 仍由会话时钟记录（事件时间渲染随后续批）。
 	At time.Time
 	// Session 定向目标会话（job/watch/delegate 这类归属明确的信号必填）；空 = 广播给
 	// 所有订阅了该 topic 的会话（1.8 的生产者都走定向）。
@@ -80,6 +81,12 @@ type Signal struct {
 	// Await 等送达并写入磁盘再返回（任务收尾报告销账要用，D264）：投递走带回执的
 	// 路径；false 时入队即返回。
 	Await bool
+}
+
+// AutoSignalTopics 自动订阅的话题（既有生产者迁移后的缺省投递面：任务终态、观察命中、
+// 转交完成）；Hub 的缺省订阅与 Session 的订阅集共用这一份清单。
+func AutoSignalTopics() []string {
+	return []string{SignalJobDone, SignalJobFailed, SignalWatchMatch, SignalDelegateDone}
 }
 
 // SignalSubscription 一个会话对某个 topic 的订阅状态。

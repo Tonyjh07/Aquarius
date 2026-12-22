@@ -20,9 +20,9 @@ import (
 
 var _ port.SignalSink = (*Session)(nil)
 
-// autoSignalTopics 自动订阅的话题（顺序即订阅清单展示序）。
+// autoSignalTopics 自动订阅的话题（顺序即订阅清单展示序；清单与 Hub 缺省订阅共用 port 定义）。
 func autoSignalTopics() []string {
-	return []string{port.SignalJobDone, port.SignalJobFailed, port.SignalWatchMatch, port.SignalDelegateDone}
+	return port.AutoSignalTopics()
 }
 
 // SignalSession 实现 port.SignalSink：当前会话 ID（原子镜像，跨 goroutine 读安全）。
@@ -43,16 +43,23 @@ func (s *Session) SignalSubscriptions() []port.SignalSubscription {
 // setSignalSubs 接上订阅清单来源（newSession 调用；仅接总线时设置）。
 func (a *Agent) setSignalSubs(fn func() []port.SignalSubscription) { a.signalSubs = fn }
 
-// bindSignals 接上信号总线（newSession 调用）：拷贝订阅配置、登记会话为订阅者，
-// 并让 Agent 的 system 段声明订阅清单。d.Signals 为 nil 时只存空值（请求体不变）。
+// bindSignals 接上信号总线（newSession 调用）：拷贝订阅配置并让 Agent 的 system 段
+// 声明订阅清单（登记订阅者放在 openConversation 成功之后——构造失败不留空槽）。
+// d.Signals 为 nil 时只存空值（请求体不变）。
 func (s *Session) bindSignals(d SessionDeps) {
 	s.signals = d.Signals
 	s.signalTopics = append([]string(nil), d.SignalTopics...)
 	s.signalAuto = d.SignalAuto
 	s.signalLog = d.SignalLog
 	if s.signals != nil {
-		s.signals.Register(s)
 		d.Agent.setSignalSubs(s.SignalSubscriptions)
+	}
+}
+
+// registerSignals 会话成功打开后登记为总线订阅者（LiveID 已就位；失败路径不调用）。
+func (s *Session) registerSignals() {
+	if s.signals != nil {
+		s.signals.Register(s)
 	}
 }
 

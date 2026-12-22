@@ -66,6 +66,9 @@ func (h *Hub) pruneRecords() {
 
 // appendRecord 追加一条流水到当天的文件；超过当日上限后当日不再写（记一次日志）。
 func (h *Hub) appendRecord(rec port.SignalRecord) {
+	if h.opts.Dir == "" {
+		return // 未配置落盘目录：只保留内存/接口行为，不碰文件系统
+	}
 	line, err := json.Marshal(rec)
 	if err != nil {
 		return
@@ -134,6 +137,9 @@ func (h *Hub) logRecordError(path string, err error) {
 
 // appendDeadLetter 追加一条 dead letter 记录（投递失败：不缓存、不重放，只留证据）。
 func (h *Hub) appendDeadLetter(dl port.SignalDeadLetter) {
+	if h.opts.Dir == "" {
+		return
+	}
 	line, err := json.Marshal(dl)
 	if err != nil {
 		return
@@ -161,9 +167,14 @@ func (h *Hub) appendDeadLetter(dl port.SignalDeadLetter) {
 }
 
 // History 实现 port.SignalHistory：按时间倒序读全局流水（只读；缺目录 = 空）。
-func (h *Hub) History(_ context.Context, q port.SignalQuery) ([]port.SignalRecord, error) {
+func (h *Hub) History(ctx context.Context, q port.SignalQuery) ([]port.SignalRecord, error) {
 	if h == nil || h.opts.Dir == "" {
 		return nil, nil
+	}
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	limit := q.Limit
 	if limit <= 0 {
@@ -192,6 +203,11 @@ func (h *Hub) History(_ context.Context, q port.SignalQuery) ([]port.SignalRecor
 	topic := strings.TrimSpace(q.Topic)
 	out := make([]port.SignalRecord, 0, 16)
 	for _, name := range names { // 新日期在前
+		if ctx != nil {
+			if err := ctx.Err(); err != nil {
+				return out, err
+			}
+		}
 		day := strings.TrimSuffix(name, ".jsonl")
 		if day < cutoffDay {
 			continue
@@ -258,9 +274,14 @@ func (h *Hub) dayFiles() ([]string, error) {
 }
 
 // DeadLetters 实现 port.SignalHistory：最近 limit 条投递失败记录（时间倒序）。
-func (h *Hub) DeadLetters(_ context.Context, limit int) ([]port.SignalDeadLetter, error) {
+func (h *Hub) DeadLetters(ctx context.Context, limit int) ([]port.SignalDeadLetter, error) {
 	if h == nil || h.opts.Dir == "" {
 		return nil, nil
+	}
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	if limit <= 0 {
 		limit = historyLimitDefault
@@ -329,10 +350,12 @@ func truncateParts(parts []conversation.Part, limit int) ([]conversation.Part, b
 			for n > 0 && !utf8.RuneStart(p.Text[n]) {
 				n--
 			}
-			cp := p
-			cp.Text = p.Text[:n]
-			out = append(out, cp)
-			used += n
+			if n > 0 {
+				cp := p
+				cp.Text = p.Text[:n]
+				out = append(out, cp)
+				used += n
+			}
 			cut = true
 			continue
 		}

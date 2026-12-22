@@ -31,20 +31,17 @@ func (s *Session) execSignal(ctx context.Context, args []string) (string, error)
 		limit = n
 	}
 	var b strings.Builder
-	var live, observe []string
-	for _, sub := range s.SignalSubscriptions() {
-		if sub.Observe {
-			observe = append(observe, sub.Topic)
-		} else {
-			live = append(live, sub.Topic)
-		}
-	}
+	live, observe := signalTopicsByMode(s.SignalSubscriptions())
 	if len(live) == 0 && len(observe) == 0 {
 		b.WriteString(i18n.T("session.signal.subs_none"))
 	} else {
-		b.WriteString(i18n.Tf("session.signal.subs", "topics", strings.Join(append(append([]string(nil), live...), observe...), ", ")))
+		if len(live) > 0 {
+			b.WriteString(i18n.Tf("session.signal.subs", "topics", strings.Join(live, ", ")))
+		}
 		if len(observe) > 0 {
-			b.WriteByte('\n')
+			if b.Len() > 0 {
+				b.WriteByte('\n')
+			}
 			b.WriteString(i18n.Tf("session.signal.observe", "topics", strings.Join(observe, ", ")))
 		}
 	}
@@ -81,4 +78,34 @@ func (s *Session) execSignal(ctx context.Context, args []string) (string, error)
 		}
 	}
 	return b.String(), nil
+}
+
+// signalTopicsByMode 把订阅集拆成「可投递」与「只观察」两列（各自去重、保持原序）；
+// 同一话题既有自动订阅（可投递）又有 observe 订阅时只列在可投递里。
+func signalTopicsByMode(subs []port.SignalSubscription) (live, observe []string) {
+	liveSeen := map[string]bool{}
+	obsSeen := map[string]bool{}
+	for _, sub := range subs {
+		if sub.Topic == "" {
+			continue
+		}
+		if sub.Observe {
+			if !obsSeen[sub.Topic] {
+				obsSeen[sub.Topic] = true
+				observe = append(observe, sub.Topic)
+			}
+			continue
+		}
+		if !liveSeen[sub.Topic] {
+			liveSeen[sub.Topic] = true
+			live = append(live, sub.Topic)
+		}
+	}
+	out := observe[:0]
+	for _, topic := range observe {
+		if !liveSeen[topic] {
+			out = append(out, topic)
+		}
+	}
+	return live, out
 }

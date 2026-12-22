@@ -291,6 +291,61 @@ func contextStrategyText(v *string) string {
 	return "oldest"
 }
 
+// writeContextDisabled 写 context.disabled：设置页管四个开关位（note / date_note /
+// branch_note / unattended），其余未进表单的值（如 signals）从原列表原样保留——否则
+// 保存任何无关设置都会把用户手写的关闭位抹掉。四项全开且无保留值时删键回到缺省形状。
+func writeContextDisabled(ctxSec map[string]any, p uiapi.SettingsPatch) {
+	var off []any
+	for _, raw := range contextDisabledValue(ctxSec["disabled"]) {
+		name, ok := raw.(string)
+		if ok && contextOffManaged(name) {
+			continue
+		}
+		off = append(off, raw)
+	}
+	if p.ContextOffNote {
+		off = append(off, "note")
+	}
+	if p.ContextOffDate {
+		off = append(off, "date_note")
+	}
+	if p.ContextOffBranch {
+		off = append(off, "branch_note")
+	}
+	if p.ContextOffUnattended {
+		off = append(off, "unattended")
+	}
+	if len(off) == 0 {
+		delete(ctxSec, "disabled")
+		return
+	}
+	ctxSec["disabled"] = off
+}
+
+// contextDisabledValue 取现有 disabled 列表（JSON 解码一般是 []any，测试可能给 []string）。
+func contextDisabledValue(v any) []any {
+	switch list := v.(type) {
+	case []any:
+		return list
+	case []string:
+		out := make([]any, 0, len(list))
+		for _, s := range list {
+			out = append(out, s)
+		}
+		return out
+	}
+	return nil
+}
+
+// contextOffManaged 设置页四个开关位之一（大小写与空白不敏感，与启动解析同口径）。
+func contextOffManaged(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "note", "date_note", "branch_note", "unattended":
+		return true
+	}
+	return false
+}
+
 // contextPartOff context.disabled 是否含某个名字（大小写不敏感、去空白，与启动期同一套
 // 归一；拼错的名字启动就报错，设置页看到的仍是磁盘里那份原文）。
 func contextPartOff(list []string, want string) bool {
@@ -637,25 +692,8 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 		if p.ContextKeepTurns != nil {
 			tr["keep_recent_turns"] = *p.ContextKeepTurns
 		}
-		// 常驻注入：两项都开 = 删键（回到「键缺失 = 全开」的缺省形状）。
-		var off []any
-		if p.ContextOffNote {
-			off = append(off, "note")
-		}
-		if p.ContextOffDate {
-			off = append(off, "date_note")
-		}
-		if p.ContextOffBranch {
-			off = append(off, "branch_note")
-		}
-		if p.ContextOffUnattended {
-			off = append(off, "unattended")
-		}
-		if len(off) == 0 {
-			delete(ctxSec, "disabled")
-		} else {
-			ctxSec["disabled"] = off
-		}
+		// 常驻注入：设置页只管四个开关位；手写的其它位（如 signals）原样保留。
+		writeContextDisabled(ctxSec, p)
 	}
 	applyManageExtras(generic, p)
 	// 备份轮转（D254）：留空（0）= 保持 config 现值，只在填了值时才写键。

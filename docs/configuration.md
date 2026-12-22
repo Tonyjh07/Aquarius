@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
+<!-- docs-sync: 2026-12-22 @ fde1372 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -391,7 +391,9 @@ Confirm 仅 full-access 免）。**执行接入已生效**；插件能力授权�
 信号总线把「世界发生的事」（任务完成、观察命中、转交完成等）按会话订阅投递进上下文，并写一份
 进程级全局流水（`/signal` 看，详见 [storage.md](storage.md)）。不配这一段时只有自动订阅：
 后台任务完成/失败、观察器命中、外部代理转交完成仍照旧送达（等价既有行为），显式订阅为空，
-`signal_history` 工具不声明。配置写在 `profiles/<name>/config.json`，**启动生效**；字段写错
+`signal_history` 工具不声明。接入总线的构建仍会在首条 system 末尾声明本会话自动订阅的话题
+（不含任何事件内容；不想看到它可把 `context.disabled` 置为 `["signals"]`），但不配
+`signals.agent` 时不会提示模型使用 `signal_history`。配置写在 `profiles/<name>/config.json`，**启动生效**；字段写错
 一律启动报错（不静默当没写）。
 
 | 字段 | 类型 | 默认 | 说明 |

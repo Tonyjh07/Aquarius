@@ -387,29 +387,19 @@ func jobSignalTopic(status port.JobStatus) string {
 	return port.SignalJobFailed
 }
 
-// publishSignal 经总线发布一条任务收尾信号：投递失败按既有次数与步进退避重试，耗尽记
-// 运行日志（与旧注入路径同一个日志键，消费方不用改）。
+// publishSignal 经总线发布一条任务收尾信号：投递失败由 Hub 内部按 Attempts 有限重试并写
+// dead letter，这里只调用一次并记运行日志（与旧注入路径同一个日志键，消费方不用改）。
 func (p *JobWatcher) publishSignal(ctx context.Context, id port.JobID, sig port.Signal) bool {
-	var err error
-	for attempt := 0; attempt < injectAttempts; attempt++ {
-		if ctx.Err() != nil {
-			return false
-		}
-		err = p.bus.Publish(ctx, sig)
-		if err == nil {
-			return true
-		}
-		if ctx.Err() != nil {
-			return false
-		}
-		if attempt+1 < injectAttempts && !p.sleep(ctx, time.Duration(attempt+1)*injectRetryStep) {
-			return false
-		}
+	if ctx.Err() != nil {
+		return false
 	}
-	if err != nil {
-		p.logf(port.LogWarn, "log.job.report_failed", "log.act.dropped", "id", id, "err", err)
+	if err := p.bus.Publish(ctx, sig); err != nil {
+		if ctx.Err() == nil {
+			p.logf(port.LogWarn, "log.job.report_failed", "log.act.dropped", "id", id, "err", err)
+		}
+		return false
 	}
-	return false
+	return true
 }
 
 // logf 一条运行日志：上下文固定 job（任务观察者只管任务收尾）。

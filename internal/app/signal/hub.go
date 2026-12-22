@@ -201,7 +201,11 @@ func (h *Hub) prepare(sig *port.Signal) (rec port.SignalRecord, drop bool, err e
 func (h *Hub) publishTargeted(ctx context.Context, sig port.Signal, sinks []port.SignalSink, rec *port.SignalRecord) error {
 	var target, relay port.SignalSink
 	for _, s := range sinks {
-		if s.SignalSession() == sig.Session {
+		id := s.SignalSession()
+		if id == "" {
+			continue // 尚未绑定会话 ID 的槽不能代收（会投进没人排空的队列）
+		}
+		if id == sig.Session {
 			target = s
 			break
 		}
@@ -272,18 +276,23 @@ func (h *Hub) publishBroadcast(ctx context.Context, sig port.Signal, sinks []por
 }
 
 // deliver 把信号交给一个订阅者，队列满等即时失败按 §2.8 的有限重试退避再试。
+// ctx 取消/超时不再重试；若这次失败本身带回了真实错误就保留它（dead letter 记真因，
+// 不只剩 context canceled）。
 func (h *Hub) deliver(ctx context.Context, sink port.SignalSink, sig port.Signal) error {
 	var err error
 	for attempt := 0; attempt < h.opts.Attempts; attempt++ {
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if cerr := ctx.Err(); cerr != nil {
+			if err != nil {
+				return err
+			}
+			return cerr
 		}
 		err = sink.DeliverSignal(ctx, sig)
 		if err == nil {
 			return nil
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return err
 		}
 		if attempt+1 < h.opts.Attempts && !h.opts.Sleep(ctx, time.Duration(attempt+1)*h.opts.Step) {
 			return err
@@ -323,11 +332,9 @@ func matchSubscriptions(subs []port.SignalSubscription, topic string) (matched, 
 
 // defaultSubs 未打开会话的缺省订阅集：自动订阅四类 + 装配根给的显式订阅。
 func (h *Hub) defaultSubs() []port.SignalSubscription {
-	subs := []port.SignalSubscription{
-		{Topic: port.SignalJobDone},
-		{Topic: port.SignalJobFailed},
-		{Topic: port.SignalWatchMatch},
-		{Topic: port.SignalDelegateDone},
+	subs := make([]port.SignalSubscription, 0, len(port.AutoSignalTopics())+1)
+	for _, t := range port.AutoSignalTopics() {
+		subs = append(subs, port.SignalSubscription{Topic: t})
 	}
 	if h.opts.DefaultSubs != nil {
 		subs = append(subs, h.opts.DefaultSubs()...)

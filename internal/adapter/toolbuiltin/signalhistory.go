@@ -52,11 +52,16 @@ func (t *signalHistoryTool) Execute(ctx context.Context, call tool.Call) (tool.R
 			return tool.Result{}, fmt.Errorf("signal_history: invalid arguments: %w", err)
 		}
 	}
+	const maxLimit = 200
 	if a.SinceMinutes < 0 || a.SinceMinutes > 30*24*60 {
 		return tool.Result{}, fmt.Errorf("signal_history: since_minutes must be 1-%d", 30*24*60)
 	}
-	if a.Limit < 0 || a.Limit > 200 {
-		return tool.Result{}, fmt.Errorf("signal_history: limit must be 1-200")
+	// 文案/schema 承诺缺省 20 条：不传（0）时显式落 20，不能把 0 透给流水层取成 200。
+	if a.Limit == 0 {
+		a.Limit = 20
+	}
+	if a.Limit < 1 || a.Limit > maxLimit {
+		return tool.Result{}, fmt.Errorf("signal_history: limit must be 1-%d", maxLimit)
 	}
 	q := port.SignalQuery{
 		Topic: strings.TrimSpace(a.Topic),

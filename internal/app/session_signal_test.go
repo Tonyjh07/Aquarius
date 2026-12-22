@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -153,12 +154,23 @@ func TestAgentSignalSubscriptionsNote(t *testing.T) {
 		return b.String()
 	}
 	out, _ := a.attachSystemNotes(ctx, c, baseMsgs(), nil)
-	want := modeltext.SignalSubscriptionsNote([]string{"job.done", "watch.match"})
+	want := modeltext.SignalSubscriptionsNote([]string{"job.done", "watch.match"}, false)
 	if !strings.Contains(sysText(out), want) {
 		t.Fatalf("system 缺订阅清单：%q\nwant 含 %q", sysText(out), want)
 	}
 	if strings.Contains(sysText(out), "file.changed") {
 		t.Fatal("observe 订阅不应出现在清单里")
+	}
+	if strings.Contains(sysText(out), "signal_history") {
+		t.Fatalf("未声明工具时不应提示 signal_history：%q", sysText(out))
+	}
+
+	// 配置了 signals.agent（工具已声明）才追加查询提示句。
+	a.cfg.SignalTool = true
+	out, _ = a.attachSystemNotes(ctx, c, baseMsgs(), nil)
+	if !strings.Contains(sysText(out), modeltext.SignalSubscriptionsNote([]string{"job.done", "watch.match"}, true)) ||
+		!strings.Contains(sysText(out), "signal_history") {
+		t.Fatalf("工具已声明时应提示 signal_history：%q", sysText(out))
 	}
 
 	a.cfg.ContextOff.Signals = true
@@ -166,6 +178,7 @@ func TestAgentSignalSubscriptionsNote(t *testing.T) {
 	if strings.Contains(sysText(out), "subscribed to these signals") {
 		t.Fatalf("关闭 signals 位后仍注入了订阅清单：%q", sysText(out))
 	}
+	a.cfg.SignalTool = false
 
 	// 未接总线（signalSubs nil）：不加这一段。
 	plain := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{})
@@ -229,5 +242,62 @@ func TestExecSignal(t *testing.T) {
 	}
 	if _, err := s2.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "signal"}}); err == nil {
 		t.Fatal("未接信号流水时 /signal 应报错")
+	}
+}
+
+// TestExecSignalDedupesTopics 订阅清单去重：显式 observe 订阅与自动订阅同话题时只列在
+// 可投递一列，observe 行不再重复出现同一话题。
+func TestExecSignalDedupesTopics(t *testing.T) {
+	rec := &recorder{}
+	a := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{})
+	s, err := NewSession(context.Background(), SessionDeps{
+		Store: newMemStore(), Agent: a, IDs: &seqIDs{}, Clock: fixedClock{testTime},
+		SignalTopics: []string{"job.done", "file.changed"}, SignalLog: &fakeSignalHistory{},
+	})
+	if err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	out, err := s.Handle(context.Background(), port.UserInput{Command: &port.Command{Name: "signal"}})
+	if err != nil {
+		t.Fatalf("signal cmd: %v", err)
+	}
+	if n := strings.Count(out, "job.done"); n != 1 {
+		t.Fatalf("job.done 应只出现一次（可投递列），出现 %d 次：\n%s", n, out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "file.changed") {
+			if strings.Contains(line, "job.done") {
+				t.Fatalf("observe 行不应重复列出 job.done：%q", line)
+			}
+			break
+		}
+	}
+}
+
+// TestSessionSignalRegistrationSkipsFailedOpen 打开会话失败时不登记订阅者：不会留下
+// 空 LiveID 的 sink 当别人的代收槽。
+func TestSessionSignalRegistrationSkipsFailedOpen(t *testing.T) {
+	ctx := context.Background()
+	rec := &recorder{}
+	a := newAgent(t, &scriptLLM{t: t}, rec, Deps{}, Config{})
+	hub := newSignalHub(t)
+	_, err := NewSessionFor(ctx, "missing", SessionDeps{
+		Store: newMemStore(), Agent: a, IDs: &seqIDs{}, Clock: fixedClock{testTime},
+		Signals: hub, SignalLog: hub,
+	})
+	if !errors.Is(err, port.ErrConversationNotFound) {
+		t.Fatalf("打开不存在的会话应报 NotFound，得到 %v", err)
+	}
+	// 没有活槽：定向信号应报错并落 dead letter，而不是交给未成功构造的会话。
+	sig := port.Signal{
+		Topic: port.SignalJobDone, Source: "job:j1", Trust: port.TrustHost,
+		Parts: []conversation.Part{{Kind: conversation.PartText, Text: "done"}}, Session: "missing",
+	}
+	if err := hub.Publish(ctx, sig); err == nil {
+		t.Fatal("没有成功打开的会话时定向发布应返回错误")
+	}
+	dls, err := hub.DeadLetters(ctx, 5)
+	if err != nil || len(dls) != 1 {
+		t.Fatalf("dead letters = %+v err=%v", dls, err)
 	}
 }

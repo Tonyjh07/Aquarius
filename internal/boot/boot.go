@@ -751,7 +751,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		Sampling:    w.cfg.Model.Sampling.toSampling(),
 		SamplingFor: w.samplingFor,
 		// SRV4b：服务器角色常驻环境规则句；全量端本地模式 false，请求零变化。
-		EnvRule: w.envHub != nil,
+		EnvRule: w.envHub != nil, SignalTool: w.cfg.signalsEnabled(), // BUS：与工具表同口径
 	}
 
 	// 插件宿主（M4，§6.4）：面刷新先备好（host 与 session 互依，经闭包后绑定）。

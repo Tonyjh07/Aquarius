@@ -340,28 +340,18 @@ func (w *DelegateWatcher) deliver(ctx context.Context, id port.DelegateID, in po
 	return ok
 }
 
-// publishSignal 经总线发布一条转交收尾信号（有限重试，耗尽记运行日志）。
+// publishSignal 经总线发布一条转交收尾信号（重试与 dead letter 由 Hub 负责，外层不叠加）。
 func (w *DelegateWatcher) publishSignal(ctx context.Context, id port.DelegateID, sig port.Signal) bool {
-	var err error
-	for attempt := 0; attempt < injectAttempts; attempt++ {
-		if ctx.Err() != nil {
-			return false
-		}
-		err = w.bus.Publish(ctx, sig)
-		if err == nil {
-			return true
-		}
-		if ctx.Err() != nil {
-			return false
-		}
-		if attempt+1 < injectAttempts && !w.sleep(ctx, time.Duration(attempt+1)*injectRetryStep) {
-			return false
-		}
+	if ctx.Err() != nil {
+		return false
 	}
-	if err != nil {
-		w.logf(port.LogWarn, "log.delegate.report_failed", "log.act.dropped", "id", id, "err", err)
+	if err := w.bus.Publish(ctx, sig); err != nil {
+		if ctx.Err() == nil {
+			w.logf(port.LogWarn, "log.delegate.report_failed", "log.act.dropped", "id", id, "err", err)
+		}
+		return false
 	}
-	return false
+	return true
 }
 
 // delegateFailureText 转交失败的报告正文（英文：进模型上下文）。该报告必须实现——否则

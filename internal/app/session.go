@@ -602,7 +602,7 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 	}
 	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
 	d.Agent.setPending(s.pendingQ)
-	// 信号总线（BUS）：会话作订阅者登记；订阅清单进 system（nil = 未接入、不声明）。
+	// 信号总线（BUS）：先接字段与订阅清单，打开会话成功后再登记为订阅者（失败不留空槽）。
 	s.bindSignals(d)
 	// 轮内注入桥（INJECT）：Agent 在模型请求边界取 steer 注入并回调持久化/回执。
 	d.Agent.setInjectBridge(s)
@@ -614,6 +614,7 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 	if err := s.openConversation(ctx, want); err != nil {
 		return nil, err
 	}
+	s.registerSignals()
 	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
 	s.publishFacts(ctx) // D82/§7.6：事实快照同组发布（恢复会话首帧 tooltip 即可用）
 	s.publishSessions(ctx)

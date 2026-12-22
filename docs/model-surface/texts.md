@@ -1,11 +1,11 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
+<!-- docs-sync: 2026-12-22 @ fde1372 -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
 > 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。
 
-- 固定文案：147 条（`internal/common/modeltext.Catalog()`）
+- 固定文案：148 条（`internal/common/modeltext.Catalog()`）
 - 内置工具声明：36 个（遍历真实注册结果）
 
 固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；
@@ -747,17 +747,36 @@ This turn stopped before the next model request because today's %s budget %s was
 - **原文**：
 
 ```text
-This conversation is subscribed to these signals: %s. Subscribed signals arrive as their own injected entries, never inside this system prompt, and topics not listed here never arrive. Use the signal_history tool to look up earlier signals when you need them.
+This conversation is subscribed to these signals: %s. Subscribed signals arrive as their own injected entries, never inside this system prompt, and topics not listed here never arrive.
 ```
 
 - **参考译文**：
 
 ```text
-本会话订阅了这些信号：%s。已订阅的信号会作为各自的注入条目到达，不会写进这段 system 提示；未列在这里的话题不会到达。需要查看更早的信号时使用 signal_history 工具。
+本会话订阅了这些信号：%s。已订阅的信号会作为各自的注入条目到达，不会写进这段 system 提示；未列在这里的话题不会到达。
 ```
 
 - **何时写入**：接入信号总线（BUS）且本会话有可投递的订阅时，在首条 system 尾部写入；`context.disabled` 含 `signals` 时整段不出现。
-- **为何写入**：只声明本会话能收到哪些话题，让模型知道信号从哪来、去哪查更早的记录；事件内容与订阅清单分开，避免每轮变化破坏前缀缓存。
+- **为何写入**：只声明本会话能收到哪些话题，让模型知道信号从哪来；事件内容与订阅清单分开，避免每轮变化破坏前缀缓存。
+
+#### `signal.history_hint`
+
+- **类别**：`signal`
+- **类型**：常量
+- **原文**：
+
+```text
+ Use the signal_history tool to look up earlier signals when you need them.
+```
+
+- **参考译文**：
+
+```text
+需要查看更早的信号时使用 signal_history 工具。
+```
+
+- **何时写入**：紧接订阅清单句追加，且仅在本构建声明了 `signal_history` 工具（配置了 `signals.agent`）时出现；未配置时不指向不存在的工具。
+- **为何写入**：让模型知道可以查回更早到达的信号（事件内容不进 system，靠查不靠记），同时避免默认配置引用未声明的工具。
 
 ### 注入围栏（fence）
 

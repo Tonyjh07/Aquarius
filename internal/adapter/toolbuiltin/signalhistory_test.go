@@ -75,10 +75,14 @@ func TestSignalHistoryExecute(t *testing.T) {
 		t.Fatalf("查询参数 = %+v", h.q)
 	}
 
-	empty := &signalHistoryTool{hist: &fakeHistory{}}
+	emptyHist := &fakeHistory{}
+	empty := &signalHistoryTool{hist: emptyHist}
 	res, err = empty.Execute(context.Background(), tool.Call{})
 	if err != nil || res.Output != "(no signals)" {
 		t.Fatalf("空结果 = %+v err=%v", res, err)
+	}
+	if emptyHist.q.Limit != 20 {
+		t.Fatalf("缺省 limit 应显式落 20（schema/文案口径），得到 %d", emptyHist.q.Limit)
 	}
 
 	bad := &signalHistoryTool{hist: &fakeHistory{err: errors.New("io")}}

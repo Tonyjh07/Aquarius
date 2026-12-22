@@ -142,6 +142,9 @@ type Config struct {
 	// EnvRule 服务器角色（接入运行环境子系统）时为 true：首条 system 追加固定环境规则句，
 	// 不含具体环境信息（换绑不改 system 前缀）。零值 false：全量端本地模式请求零变化。
 	EnvRule bool
+	// SignalTool 本构建是否声明了 signal_history 工具（配置了 signals.agent 时为 true）：
+	// 订阅清单句只在工具真在工具表里时才提示模型去用它。
+	SignalTool bool
 }
 
 // ContextOff 关闭的上下文注入位（config `context.disabled` 的词表见装配根）。

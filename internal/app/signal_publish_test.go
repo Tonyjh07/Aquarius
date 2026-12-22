@@ -10,16 +10,18 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// fakeBus 总线替身：记下发布的信号；可让前 N 次失败（-1 = 永远失败）。
+// fakeBus 总线替身：记下发布的信号与调用次数；可让前 N 次失败（-1 = 永远失败）。
 type fakeBus struct {
-	mu   sync.Mutex
-	got  []port.Signal
-	fail int
+	mu    sync.Mutex
+	got   []port.Signal
+	fail  int
+	calls int
 }
 
 func (f *fakeBus) Publish(_ context.Context, sig port.Signal) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	if f.fail != 0 {
 		if f.fail > 0 {
 			f.fail--
@@ -36,10 +38,16 @@ func (f *fakeBus) published() []port.Signal {
 	return append([]port.Signal(nil), f.got...)
 }
 
+func (f *fakeBus) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
 func busSleepNow(context.Context, time.Duration) bool { return true }
 
 // TestWatcherDeliverViaBus 观察器接总线后：命中报告以 watch.match 发布，保留来源与
-// trigger 覆盖；失败前两次后第三次成功（有限重试）。
+// trigger 覆盖；总线重试由 Hub 负责，外层只调用一次（失败不叠加重试）。
 func TestWatcherDeliverViaBus(t *testing.T) {
 	bus := &fakeBus{}
 	w := &Watcher{bus: bus, sleep: busSleepNow}
@@ -51,8 +59,8 @@ func TestWatcherDeliverViaBus(t *testing.T) {
 	noTrigger := false
 	w.deliver(context.Background(), e, "watch hit", &noTrigger)
 	got := bus.published()
-	if len(got) != 1 {
-		t.Fatalf("publish 次数 = %d，期望 1", len(got))
+	if len(got) != 1 || bus.callCount() != 1 {
+		t.Fatalf("publish 次数 = %d/%d，期望 1", len(got), bus.callCount())
 	}
 	sig := got[0]
 	if sig.Topic != port.SignalWatchMatch || sig.Source != "poller:w1" || sig.Session != "S1" ||
@@ -63,11 +71,11 @@ func TestWatcherDeliverViaBus(t *testing.T) {
 		t.Fatalf("载荷 = %+v", sig.Parts)
 	}
 
-	bus2 := &fakeBus{fail: 2}
-	w2 := &Watcher{bus: bus2, sleep: busSleepNow}
+	fail := &fakeBus{fail: -1}
+	w2 := &Watcher{bus: fail, sleep: busSleepNow}
 	w2.deliver(context.Background(), e, "retry hit", nil)
-	if got := bus2.published(); len(got) != 1 {
-		t.Fatalf("重试 3 次后应成功发布：%d", len(got))
+	if fail.callCount() != 1 || len(fail.published()) != 0 {
+		t.Fatalf("外层不应重试：calls=%d published=%d", fail.callCount(), len(fail.published()))
 	}
 }
 
@@ -89,15 +97,18 @@ func TestJobPublishSignalViaBus(t *testing.T) {
 		t.Fatal("publishSignal 应成功")
 	}
 	got := bus.published()
-	if len(got) != 1 || !got[0].Await || got[0].Source != "job:j1" {
-		t.Fatalf("发布的信号 = %+v", got)
+	if len(got) != 1 || bus.callCount() != 1 || !got[0].Await || got[0].Source != "job:j1" {
+		t.Fatalf("发布的信号 = %+v calls=%d", got, bus.callCount())
 	}
 
-	// 持续失败：三次后放弃。
+	// 持续失败：只调用一次（重试由 Hub 负责），返回 false。
 	fail := &fakeBus{fail: -1}
 	p2 := &JobWatcher{bus: fail, sleep: busSleepNow}
 	if p2.publishSignal(context.Background(), "j2", port.Signal{Topic: port.SignalJobDone}) {
 		t.Fatal("持续失败应返回 false")
+	}
+	if fail.callCount() != 1 {
+		t.Fatalf("外层不应重试：calls=%d", fail.callCount())
 	}
 }
 
@@ -112,7 +123,7 @@ func TestDelegatePublishSignalViaBus(t *testing.T) {
 		t.Fatal("publishSignal 应成功")
 	}
 	got := bus.published()
-	if len(got) != 1 || got[0].Topic != port.SignalDelegateDone || got[0].Trust != port.TrustExternal {
-		t.Fatalf("发布的信号 = %+v", got)
+	if len(got) != 1 || bus.callCount() != 1 || got[0].Topic != port.SignalDelegateDone || got[0].Trust != port.TrustExternal {
+		t.Fatalf("发布的信号 = %+v calls=%d", got, bus.callCount())
 	}
 }

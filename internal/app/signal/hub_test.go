@@ -239,6 +239,37 @@ func TestPublishRelayUsesDefaultSubs(t *testing.T) {
 	}
 }
 
+// TestPublishTargetedSkipsEmptyRelay 未绑定 LiveID 的 sink 不能当代收槽（投进去没人排空）。
+func TestPublishTargetedSkipsEmptyRelay(t *testing.T) {
+	h, _ := newTestHub(t)
+	empty := &fakeSink{id: ""}
+	empty.setSubs(port.SignalSubscription{Topic: port.SignalJobDone})
+	relay := &fakeSink{id: "C1"}
+	relay.setSubs(port.SignalSubscription{Topic: port.SignalJobDone})
+	h.Register(empty)
+	h.Register(relay)
+
+	sig := textSig(port.SignalJobDone, "job finished")
+	sig.Session = "C9" // 目标未打开
+	if err := h.Publish(context.Background(), sig); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if len(empty.received()) != 0 || len(relay.received()) != 1 {
+		t.Fatalf("应由有 LiveID 的槽代收：empty=%d relay=%d", len(empty.received()), len(relay.received()))
+	}
+}
+
+// TestTruncatePartsSkipsEmptyRemainder 剩余字节装不下一个完整 rune 时不追加空分片。
+func TestTruncatePartsSkipsEmptyRemainder(t *testing.T) {
+	out, cut := truncateParts([]conversation.Part{
+		{Kind: conversation.PartText, Text: "长"},
+		{Kind: conversation.PartText, Text: "后面"},
+	}, 1)
+	if !cut || len(out) != 0 {
+		t.Fatalf("截断到装不下首字应丢空分片：out=%+v cut=%v", out, cut)
+	}
+}
+
 func TestPublishNoSinkWritesDeadLetter(t *testing.T) {
 	h, _ := newTestHub(t)
 	sig := textSig(port.SignalJobDone, "job finished")

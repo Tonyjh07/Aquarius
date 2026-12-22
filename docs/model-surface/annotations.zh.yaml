@@ -1040,10 +1040,15 @@ entries:
     when: "工具面开启且未在 none 档时，随工具声明进入每轮请求（与固定文案里的同一句同源）。"
     why: "让模型能自我管理上下文；描述与 `tool.context_compact.description` 同源，避免两处漂移。"
   signal.subscriptions:
-    source: "sha256:966fe2be6412adec38b1a5d975d13f6f0510563b85440fc687571f1f536a1518"
-    zh: "本会话订阅了这些信号：%s。已订阅的信号会作为各自的注入条目到达，不会写进这段 system 提示；未列在这里的话题不会到达。需要查看更早的信号时使用 signal_history 工具。"
+    source: "sha256:d84a2d3d2c3b2544fc062634990a615ad46323b29e033ef195d36205c7c21e66"
+    zh: "本会话订阅了这些信号：%s。已订阅的信号会作为各自的注入条目到达，不会写进这段 system 提示；未列在这里的话题不会到达。"
     when: "接入信号总线（BUS）且本会话有可投递的订阅时，在首条 system 尾部写入；`context.disabled` 含 `signals` 时整段不出现。"
-    why: "只声明本会话能收到哪些话题，让模型知道信号从哪来、去哪查更早的记录；事件内容与订阅清单分开，避免每轮变化破坏前缀缓存。"
+    why: "只声明本会话能收到哪些话题，让模型知道信号从哪来；事件内容与订阅清单分开，避免每轮变化破坏前缀缓存。"
+  signal.history_hint:
+    source: "sha256:0acab980fba04f57f036f73eacccb16069cc663c462943e1125112e9f53bd9c2"
+    zh: "需要查看更早的信号时使用 signal_history 工具。"
+    when: "紧接订阅清单句追加，且仅在本构建声明了 `signal_history` 工具（配置了 `signals.agent`）时出现；未配置时不指向不存在的工具。"
+    why: "让模型知道可以查回更早到达的信号（事件内容不进 system，靠查不靠记），同时避免默认配置引用未声明的工具。"
   tool_spec.signal_history.description:
     source: "sha256:33f2538df159de238a54ea1467ac3c53d796c408b7e275cfce9fd15c8d8810d5"
     zh: |-

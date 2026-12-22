@@ -150,6 +150,9 @@ func (h *sessionHost) open(ctx context.Context, want conversation.ID) (*sessionR
 	if other := h.runners[r.id]; other != nil && other != r {
 		// 同一会话已经有一份：留先来的，扔掉刚造好的（它没跑过任何东西）。
 		h.mu.Unlock()
+		if h.w != nil && h.w.signals != nil {
+			h.w.signals.Unregister(r.sess) // 丢掉的新槽已登记过总线：摘掉，否则留下空 LiveID 订阅者
+		}
 		return other, nil
 	}
 	h.runners[r.id] = r

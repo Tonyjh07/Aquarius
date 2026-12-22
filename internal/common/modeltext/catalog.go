@@ -86,6 +86,7 @@ var catalog = []Entry{
 	{Key: "note.config_changed", Category: CategoryNote, Text: ConfigChangedNote},
 	{Key: "note.budget_stop", Category: CategoryNote, Text: budgetStopNoteFmt, Format: true},
 	{Key: "signal.subscriptions", Category: CategorySignal, Text: signalSubscriptionsNoteFmt, Format: true},
+	{Key: "signal.history_hint", Category: CategorySignal, Text: signalHistoryHint},
 	{Key: "fence.open", Category: CategoryFence, Text: injectFenceOpenFmt, Format: true},
 	{Key: "fence.close", Category: CategoryFence, Text: InjectFenceClose},
 	{Key: "fence.note", Category: CategoryFence, Text: InjectFenceNote},

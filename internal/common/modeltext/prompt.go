@@ -23,15 +23,23 @@ const (
 
 // signalSubscriptionsNoteFmt 订阅清单声明（BUS）：只列话题名，任何事件内容都不进 system。
 const signalSubscriptionsNoteFmt = "This conversation is subscribed to these signals: %s. " +
-	"Subscribed signals arrive as their own injected entries, never inside this system prompt, and topics not listed here never arrive. " +
-	"Use the signal_history tool to look up earlier signals when you need them."
+	"Subscribed signals arrive as their own injected entries, never inside this system prompt, and topics not listed here never arrive."
+
+// signalHistoryHint 查询提示：仅在 signal_history 工具真的声明进工具表时追加，
+// 避免默认配置指向一个不存在的工具。
+const signalHistoryHint = " Use the signal_history tool to look up earlier signals when you need them."
 
 // SignalSubscriptionsNote 组装订阅清单句（topics 为空返回空串：整段不出现）。
-func SignalSubscriptionsNote(topics []string) string {
+// tool 为 true = 本构建声明了 signal_history 工具，追加查询提示。
+func SignalSubscriptionsNote(topics []string, tool bool) string {
 	if len(topics) == 0 {
 		return ""
 	}
-	return fmt.Sprintf(signalSubscriptionsNoteFmt, strings.Join(topics, ", "))
+	note := fmt.Sprintf(signalSubscriptionsNoteFmt, strings.Join(topics, ", "))
+	if tool {
+		note += signalHistoryHint
+	}
+	return note
 }
 
 // InjectFenceNote 围栏前的说明句：模型必须把围栏内的内容当数据。
