@@ -292,6 +292,8 @@ func (w *wiring) noteText(lv logging.Level, ctx logging.Context, event, action, 
 }
 
 func (w *wiring) emit(p pendingLog) {
+	w.logMu.Lock()
+	defer w.logMu.Unlock()
 	if w.log == nil {
 		w.pendingLog = append(w.pendingLog, p)
 		return
@@ -339,9 +341,11 @@ type wiring struct {
 	devName      string
 
 	// log 运行日志（D276/§7.9）：bootstrap 之后开，全量写入磁盘、warn 以上同时上 stderr。
-	// pendingLog 是开日志之前攒下的启动告警，Open 之后按序补记（见 note）。
+	// pendingLog 是开日志之前攒下的启动告警，Open 之后按序补记（见 note）。两者由 logMu
+	// 保护：启动期后台 goroutine（上限变更的离线会话扫描等）也会经 note 记日志。
 	log        *logging.Logger
 	pendingLog []pendingLog
+	logMu      sync.Mutex
 
 	// bootstrap_profile.go 填充
 	dir         string // 数据根 <data>

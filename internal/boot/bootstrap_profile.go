@@ -296,12 +296,15 @@ func (w *wiring) openLog(levelFlag, formatFlag string) error {
 	if w.cfg.UI.Kind == "gui" && consoleVisible() {
 		opts.Echo = stdoutProxy{w: w}
 	}
-	w.log = logging.Open(opts)
+	l := logging.Open(opts)
+	w.logMu.Lock()
+	w.log = l
 	// bootstrap 段攒下的启动告警（级别刚从同一份配置里读出来）：按原顺序补记，只有够格的
 	// 才会上 stderr——顺序与「就地打一行」时一致。
 	for _, p := range w.pendingLog {
-		w.log.Write(p.level, p.ctx, p.event, p.action, p.msg, p.kv...)
+		l.Write(p.level, p.ctx, p.event, p.action, p.msg, p.kv...)
 	}
 	w.pendingLog = nil
+	w.logMu.Unlock()
 	return nil
 }
