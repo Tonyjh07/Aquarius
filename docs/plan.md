@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-22 @ 0c56cf7 -->
+<!-- docs-sync: 2026-12-22 @ d5bfef8 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -50,7 +50,7 @@
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
 | 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY 已完成） |
-| 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
+| 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | SCRIPT 脚本化自动化；MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
 
@@ -101,6 +101,7 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | BACKUP（1.8） | 备份增量与加密：归档只写变更块，口令加密。定时不在本批（等 SCHED 拍板） | 增量归档显著小于全量；无口令解不开、有口令能完整恢复；旧归档仍可读 |
 | EXPORT（1.8） | 导出文件输出器：每条回答镜像到一个文件（`OutputAdapter` 形态） | 开启后每条回答追加到指定文件；工具内部数据不进；关闭即停；写失败不影响主流程 |
 | THEME（1.8） | 多颜色主题预设：在现有令牌系统上加 3–4 套纯数据预设（浅深各一版）。**不做会话背景**——窗口是自绘异形圆角，背景图会露出裁切边缘，每处自绘都要单独处理，收益不抵 | 切预设即时生效、重启记得住；每套都覆盖全部令牌；不留任何一格未定义颜色 |
+| SCRIPT（1.9） | 脚本化自动化（设计定稿 2026-12-22）：`<profile>/scripts/*.aqs` 行式命令脚本，一行一条不带斜杠的命令（既有命令按原名调用 + 内置 `set`/`send`/`wait`/`cancel`/`sleep`/`echo`/`notify`），`$名`/`${名}` 插值与只读预定义变量（`date`/`time`/`profile`/`script`/`current`），通用步骤选项 `--var`（捕获主值）/`--session`/`--timeout`/`--on-error continue`；脚本自有当前会话（`new`/`switch` 只改脚本指针，不切界面焦点、不清屏回放），运行结束界面按 Head 刷新被改的当前会话；两个入口——运行中实例（`/script list\|run\|stop\|status\|logs\|check`，`run` 异步启动；`ctl -i <profile>` 增加 `script run\|stop\|status`）与一次性无头实例（`aquarius script run`，完整装配但不开窗、不恢复最近会话不回放、初始当前会话为空需 `--session`）；`aquarius script run` 缺省自动选入口：探活该 profile 默认实例 ctl socket → 有则转发、无则取运行目录一次性槽锁（OS 文件锁）后复核，被另一个一次性脚本占用则退 3 不并跑，`--where auto\|instance\|local` 强制与 `--wait <时长>` 轮询可覆盖；确认口径——命令二次确认默认拒绝、`--confirm deny\|allow` 放行并进审计，脚本发起的轮不弹确认（矩阵外按无人可问拒绝）；脚本正常结束等所有未 `wait` 的轮落树（轮失败也判运行失败）；运行记录落 `<profile>/scripts/runs/<时间戳>-<脚本>.jsonl`（保留 30 天，不进会话树）；退出码 `0` 成功、`1` 步失败、`2` 参数/解析错、`3` 忙、`130` 中断 | 一条脚本可建会话、发消息、等回复、导出并通知，变量/引号/Windows 反斜杠路径按定稿工作；既有命令在脚本里与界面同源同权限，不切焦点、不清屏；两入口的结果、退出码、确认口径、未 `wait` 轮收尾一致，只差界面可见性；同 profile 有活实例走 ctl、无实例自动一次性、被占退 3；破坏性二次确认默认拒绝、`--confirm allow` 才放行并进审计；同一会话仍守单执行槽；v1 不做条件/循环/函数/子脚本/并行/持久变量/回滚/shell 直通/界面点击模拟/模型与插件自动触发，`wait` 只等回合句柄（信号等待留后续，SCHED/AUTO 复用 `script run` 入口另授权） |
 | TTSW（1.9） | 语音流式合成：`Synthesizer` 端口交出音频流，边收边放 | 长回答第一句先响；中断即停；失败回落整段合成 |
 | MEM（1.9） | 记忆第二提供者 `layered`：四层 + `src` 追溯 + 提案写入 + 按需召回（设计 14.2） | `memory.source=layered` 可写可召回；`src` 指回原消息；`superseded` 不进常驻；切回 `doc` 一行配置、两套数据不混 |
 | JOB（1.9） | 后台任务持久化：任务表落本地，跨重启可见可续 | 重启后未完成任务仍在并能继续；删会话连带清理；不引入 cgo |
