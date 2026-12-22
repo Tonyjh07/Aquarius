@@ -72,7 +72,12 @@ type platformAPI interface {
 	ShutdownShell()
 	DropTray()
 	ReloadHotkey()
+	// PostMenu(kind)
 	PostMenu(kind platform.MenuKind)
+	// Notify 托盘气泡/系统 toast（进程内，无子进程）；tag 点击时经 Host 回传。
+	Notify(title, body, tag string) error
+	// NotifySupported 平台是否有进程内系统通知能力（非 Windows 为 false）。
+	NotifySupported() bool
 	RequestFileDialog()
 	// RequestPathPick 专用选择框（技能导入，D203）：kind 区分文件/文件夹，结果经
 	// Host.SkillPathPicked 回传；与附件槽的多选语义分开。

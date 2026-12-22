@@ -154,14 +154,7 @@ func (p *Plat) ShutdownShell() {
 func (p *Plat) shellWndProc(hwnd, uMsg, wParam, lParam uintptr) uintptr {
 	switch uMsg {
 	case trayCallback:
-		switch lParam & 0xFFFF {
-		case wmLButtonUp:
-			if p.host != nil {
-				p.host.ToggleShow()
-			}
-		case wmRButtonUp:
-			p.showTrayMenu(hwnd)
-		}
+		p.trayEvent(hwnd, lParam)
 		return 0
 	case wmHotkey:
 		if p.host != nil {
@@ -197,6 +190,21 @@ func (p *Plat) shellWndProc(hwnd, uMsg, wParam, lParam uintptr) uintptr {
 	}
 	r, _, _ := procDefWindowProcW.Call(hwnd, uMsg, wParam, lParam)
 	return r
+}
+
+// trayEvent 托盘回调（lParam 低 16 位 = 通知码，高 16 位 = 图标 ID）：左键显隐、
+// 右键菜单、点击气泡（打开对应会话）。从 shellWndProc 分出，便于单测点击分发。
+func (p *Plat) trayEvent(hwnd, lParam uintptr) {
+	switch lParam & 0xFFFF {
+	case wmLButtonUp:
+		if p.host != nil {
+			p.host.ToggleShow()
+		}
+	case wmRButtonUp:
+		p.showTrayMenu(hwnd)
+	case ninBalloonUserClick:
+		p.notifyClicked()
+	}
 }
 
 // SubclassCloseToHide 子类化主窗过程：吞 WM_CLOSE → 隐藏（关窗 = 隐藏，§15.1）；

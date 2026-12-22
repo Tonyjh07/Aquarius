@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
+<!-- docs-sync: 2026-12-22 @ 0c56cf7 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY 已完成） |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |

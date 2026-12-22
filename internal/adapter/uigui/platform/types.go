@@ -150,6 +150,9 @@ type Host interface {
 	HotkeySetting() string
 	// Notice 降级提示（缺失能力告知用户；平台层不直接碰 UI）。
 	Notice(msg string)
+	// NotificationClicked 用户点击了托盘气泡（tag = 最近一条 Notify 传入的标记，空 =
+	// 无标记）：由宿主决定呼出窗口/切回对应会话。
+	NotificationClicked(tag string)
 	// SkillPathPicked 专用选择框结果（kind 区分文件/文件夹/角色卡；空路径 = 取消）。
 	// 与 FilesPicked 分开：附件槽是「多选 + 直投附件」，用途与语义都不同（D203 规则四）。
 	SkillPathPicked(kind PickKind, path string)

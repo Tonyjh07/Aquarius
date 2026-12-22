@@ -304,7 +304,6 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.asm.mcp.param_desc": `Arguments for this prompt, in the order the server declares`,
 
 	"cmd.asm.err.output_deliver": `Output adapter {name}`,
-	"cmd.asm.err.start_process":  `Starting {cmd}`,
 
 	"cmd.asm.err.write_back_config": `Write back config`,
 	"cmd.asm.err.env_unset":         `Environment variable {name} is not set (the config's api_key refers to it)`,

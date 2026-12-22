@@ -19,11 +19,13 @@ func TestName(t *testing.T) {
 // TestDeliverSendsPreview 提取文本、压平换行、截断预览后送出。
 func TestDeliverSendsPreview(t *testing.T) {
 	var gotTitle, gotBody string
-	a := New(func(title, body string) error {
-		gotTitle, gotBody = title, body
+	var gotSession conversation.ID
+	a := New(func(title, body string, session conversation.ID) error {
+		gotTitle, gotBody, gotSession = title, body, session
 		return nil
 	})
 	req := port.OutputRequest{
+		Session: "C42",
 		Message: conversation.Message{Role: conversation.RoleAssistant},
 		Parts: []conversation.Part{
 			{Kind: conversation.PartText, Text: "第一段回答\n带换行"},
@@ -39,12 +41,15 @@ func TestDeliverSendsPreview(t *testing.T) {
 	if gotBody != "第一段回答 带换行 第二段" {
 		t.Fatalf("body = %q", gotBody)
 	}
+	if gotSession != "C42" {
+		t.Fatalf("session = %q, want C42（点击通知据此回到会话）", gotSession)
+	}
 }
 
 // TestDeliverSkipsThinking D42：思考分片不进通知——通知只摘正文（PartText）。
 func TestDeliverSkipsThinking(t *testing.T) {
 	var got string
-	a := New(func(_, body string) error { got = body; return nil })
+	a := New(func(_, body string, _ conversation.ID) error { got = body; return nil })
 	if err := a.Deliver(context.Background(), port.OutputRequest{
 		Parts: []conversation.Part{
 			{Kind: conversation.PartThinking, Text: "内部推理不外发"},
@@ -61,7 +66,7 @@ func TestDeliverSkipsThinking(t *testing.T) {
 // TestDeliverPreviewTruncates 超长文本截断加省略号。
 func TestDeliverPreviewTruncates(t *testing.T) {
 	var got string
-	a := New(func(_, body string) error { got = body; return nil })
+	a := New(func(_, body string, _ conversation.ID) error { got = body; return nil })
 	long := strings.Repeat("字", 300)
 	if err := a.Deliver(context.Background(), port.OutputRequest{
 		Parts: []conversation.Part{{Kind: conversation.PartText, Text: long}},
@@ -76,7 +81,7 @@ func TestDeliverPreviewTruncates(t *testing.T) {
 // TestDeliverSkipsEmpty 无文本不打扰；未配置发送器/取消均报因。
 func TestDeliverSkipsEmpty(t *testing.T) {
 	called := false
-	a := New(func(string, string) error { called = true; return nil })
+	a := New(func(string, string, conversation.ID) error { called = true; return nil })
 	if err := a.Deliver(context.Background(), port.OutputRequest{}); err != nil {
 		t.Fatalf("empty deliver: %v", err)
 	}
@@ -101,7 +106,7 @@ func TestDeliverSkipsEmpty(t *testing.T) {
 // 只传 Message）。
 func TestDeliverFallsBackToMessageContent(t *testing.T) {
 	var got string
-	a := New(func(_, body string) error { got = body; return nil })
+	a := New(func(_, body string, _ conversation.ID) error { got = body; return nil })
 	if err := a.Deliver(context.Background(), port.OutputRequest{
 		Message: conversation.Message{
 			Role:    conversation.RoleAssistant,
@@ -117,7 +122,7 @@ func TestDeliverFallsBackToMessageContent(t *testing.T) {
 
 // TestDeliverPropagatesSendError 发送失败原样返回（装饰器据此记日志）。
 func TestDeliverPropagatesSendError(t *testing.T) {
-	a := New(func(string, string) error { return errors.New("无桌面会话") })
+	a := New(func(string, string, conversation.ID) error { return errors.New("无桌面会话") })
 	err := a.Deliver(context.Background(), port.OutputRequest{
 		Parts: []conversation.Part{{Kind: conversation.PartText, Text: "x"}},
 	})
@@ -143,7 +148,7 @@ func TestPreviewStripsControlChars(t *testing.T) {
 	}
 	// Deliver 同路径生效。
 	var sent string
-	a := New(func(_, body string) error { sent = body; return nil })
+	a := New(func(_, body string, _ conversation.ID) error { sent = body; return nil })
 	if err := a.Deliver(context.Background(), port.OutputRequest{
 		Parts: []conversation.Part{{Kind: conversation.PartText, Text: "前\x00后"}},
 	}); err != nil {

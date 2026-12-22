@@ -282,7 +282,6 @@ var zhCmdConfigTexts = map[string]string{
 	"cmd.asm.mcp.param_desc": `这个 prompt 的参数，按服务端声明的顺序填`,
 
 	"cmd.asm.err.output_deliver": `输出器 {name}`,
-	"cmd.asm.err.start_process":  `启动 {cmd}`,
 
 	"cmd.asm.err.write_back_config": `写回 config`,
 	"cmd.asm.err.env_unset":         `环境变量 {name} 未设置（config 的 api_key 引用了这个变量）`,

@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-22 @ fde1372 -->
+<!-- docs-sync: 2026-12-22 @ 0c56cf7 -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -150,7 +150,7 @@
 | D114 | 双击静默启动改 FreeConsole：Windows Terminal 时代 SW_HIDE 失效（修订 D108，§15.1） | 生效 |
 | D115 | 主窗揭示期不透明加固：梯次补提交 + 强制新帧（修订 D88，§15.1/D62） | 生效 |
 | D116 | 原生菜单呈现期主窗降出 topmost 带（右键菜单被窗体遮挡修复，§15.1） | 生效 |
-| D117 | 通知子进程静默隐藏：`CREATE_NO_WINDOW` + `HideWindow`（D114 连带回归修复，§7.2） | 生效 |
+| D117 | 通知子进程静默隐藏：`CREATE_NO_WINDOW` + `HideWindow`（D114 连带回归修复，§7.2） | 被 D415 取代（外部命令路径已移除） |
 | D118 | MCP server 与后台作业的控制台窗压制：`CREATE_NO_WINDOW` 单旗（D114 连带回归第二批，§6.3/§4.3） | 生效 |
 | [D119](#d119) | 非 Windows 门禁规则：WSL 原生 Linux 工具链 + `cmd/linuxgate`（Gio Linux 必须 cgo，单命令交叉编译不可达） | 生效 |
 | D120 | 会话树关系图形态规格：结构根/锚点拆分 + 层级即色深度色带 + 投影后置布局 + 左栏会话/右图（实现前定案，[relation-map-design.md](design/relation-map-design.md)） | 生效 |
@@ -435,6 +435,7 @@
 | [D412](#d412) | 部署级权限上限运行期生效（PERM）：`permissions.max` 可经设置窗「常规」页或高级页 raw JSON 热更；收紧时所有越档会话强制降档并把存储的 `permission` 写成显式上限（含磁盘离线会话与启动扫描），逐会话记 `kind=session`（`actor=system`、`client=permissions.max`）、上限变更记 `kind=config`；放宽只换上限，不自动放宽任何会话，旧上限压住的存储值钉回原生效档；在跑且实际被降档的会话收到 `Source=config.changed`、`Trust=host`、`Delivery=steer`、`Trigger=false` 的注入（英文模型文案，不带新旧值）；会话提交越档档位时存储直接钳成上限；插件工具走同一张判定矩阵，不按档裁剪工具面 | 生效（1.8 开发中） |
 | [D413](#d413) | 每日花费预算（BUDGET）：按本机自然日把用量记入 `conversations/quota-YYYY-MM-DD.json`（币种分桶、原子写、跨日切文件、重启续账、坏文件启动报错）；配置 `budget.{currency,daily,session_daily,soft_ratio}` 绑单一币种不换算，只有预算币种计上限，其他币种只计排除次数并在 `/usage` 展示；模型请求边界（含自动压缩之后）到软线（默认 80%）或硬线即停，先提交已有缓冲再落 `RoleInject`/`Source=budget`/`Trust=host`/`Trigger=false` 记录并广播 `HistoryEvent`，`ErrBudgetBlocked` 在会话层静默收场不续跑队列；ledger 文件由 storejson 的 List/Audit 跳过；记账写盘失败只提示不打断回答；1.8 不做模型面预算注记、交接工具与目标/任务级预算 | 生效（1.8 开发中） |
 | [D414](#d414) | 信号总线（BUS）：端口 `Signal`/`SignalBus`/`SignalHub`/`SignalSink`/`SignalHistory` 与 topic 词表（band 0 两类不可订阅）；Hub 落 `internal/app/signal`（D406 之后不允许新顶层包，app 主包只认 port 接口），`Publish` 校验 → 64KiB 截断 → hop>5 丢弃 → 定向（目标未打开由活槽代收异地落盘 D261，无活槽落 dead letter）或广播逐订阅者 → 全局流水 `signals/YYYY-MM-DD.jsonl`（保留 30 天/单日 5 万行）与 `deadletter.jsonl`；会话订阅 = 自动四类（job.done/job.failed/watch.match/delegate.done）+ 显式 `signals.agent.topics`（`mode=auto` 真投、缺省 observe 只记流水）；订阅清单进 system（`context.disabled` 新增 `signals` 位可关，事件内容不进）；JobWatcher/Watcher/DelegateWatcher 改经总线发信号（Bus 注入时，Await 等写盘回执才销账），其余直接注入不变；配置 `signals` 段启动校验（mode/topics/必须显式 quota），quota/budget 闸留给 AUTO；新增 `/signal` 命令与 `signal_history` 工具（仅配置 signals 时声明） | 生效（1.8 开发中） |
+| [D415](#d415) | 通知改进程内气泡（NOTIFY）：弃外部命令（PowerShell / notify-send / osascript）与子进程，改由界面实现 `port.Notifier`——Windows 托盘 `Shell_NotifyIconW`（`NIF_INFO`，Win10+ 呈现为系统 toast），`port.OutputRequest` 带 `Session`、点击气泡经 `/switch` 呼出主窗并回到对应会话；界面/平台无能力（repl/TUI/服务器、非 Windows）时启动记一行并跳过；发送失败只记日志不打断主流程；`output.notify` 开关语义不变 | 生效（1.8 开发中） |
 
 ## 记录
 
@@ -6663,3 +6664,52 @@
   （signal_history 仅在启用时声明、缺省 limit=20、参数与输出）；`boot`（signals 配置归一/
   非法值、context.disabled 的 signals 位、设置保存保留手写 signals 位）；`go test ./...`、
   `go test -race`、`go vet ./...`、`gofmt -l .`、`go run ./cmd/modelsurface`、`go run ./cmd/docsync`。
+
+<a id="d415"></a>
+
+### D415 · 通知改进程内气泡（NOTIFY）：托盘气泡、点击回到会话
+
+- **背景**：旧 `output.notify` 经外部命令发系统通知（Windows 用 PowerShell NotifyIcon 脚本、
+  Linux `notify-send`、macOS `osascript`）：每次拉起子进程（Windows 冷启动约 1 秒、脚本停留
+  约 6 秒），D117 只是把子进程窗口藏起来。1.8 要求复用已有托盘基建在进程内发气泡（Windows
+  10+ 由系统呈现为 toast），点击通知回到对应会话，全程无子进程；多会话之后「后台会话完成」
+  必须能点回它，而不只是弹出一条不知从哪来的摘要。
+- **决策**：
+  1. **通知口归前端**：`port.Notifier` 两个方法——`CanNotify()`（装配期决定挂不挂通知输出器）
+     与 `Notify(title, body, session)`（发送，会话 ID 供点击回切）。`uigui.UI` 实现它；装配根经
+     `desktopNotifierFrom` 取（包级可注入，测试不真弹气泡），`output.notify=true` 且能力可用时
+     才挂 `notify.Adapter`。`port.OutputRequest` 增加 `Session`（输出器扇出点从 `CommittedEvent`
+     填），通知适配器只把正文压成单行摘要（预览 120 rune、控制字符剔除口径不变）再交给前端。
+  2. **Windows 进程内气泡**：复用 uigui 平台层已有的托盘图标与消息窗口，`Notify` 调
+     `Shell_NotifyIconW(NIM_MODIFY, NIF_INFO)`（不新增托盘、不起子进程，也不需要 WinRT/COM）；
+     标题/正文转为 UTF-16 并按 Win32 缓冲上限截断（63 / 255 码元，剔除内嵌 NUL、不劈开代理对）；
+     托盘未就绪返回 `ErrNotifyUnavailable`。托盘回调识别 `NIN_BALLOONUSERCLICK`，把最近一条
+     通知的标记经 `platform.Host.NotificationClicked` 交回 `uigui`：先呼出主窗，再经与点会话行
+     相同的 `/switch` 命令通道切回该会话（空标记只呼出窗口）。该控制命令在焦点会话忙于跑轮时
+     也立即生效。
+  3. **不支持就跳过，不回退外部命令**：非 Windows 平台的 `Notify` 返回 `ErrNotifyUnsupported`、
+     `CanNotify=false`；repl / TUI / 服务器角色不实现 `port.Notifier`。这些情形下
+     `output.notify=true` 只在启动记一行警告（`log.ui.notify_unavailable`）并跳过，不挂会反复
+     报错的输出器，也不保留旧外部命令路径。触发口径保持原样（`Outcome=done` 的 assistant 提交
+     都发，不按窗口是否可见抑制）；关掉 `output.notify` 即不挂输出器、一条都不出；发送失败
+     由 `outputsPresenter` 记日志，不打断主流程。
+  4. **D117 退场**：通知不再有子进程，窗口隐藏那套 `CREATE_NO_WINDOW`/`HideWindow` 一并删除。
+- **否决**：
+  1. **WinRT toast + 完整 COM 封装**：需要包身份/注册与一大块 WinRT 绑定；托盘 `NIF_INFO` 气泡
+     在 Windows 10+ 已被系统呈现为 toast，复用现有消息泵与图标即可。
+  2. **非 Windows 保留 `notify-send` / `osascript` 兜底**：违反「全程无子进程」的验收口径，且把
+     两套通知路径同时留在装配根；平台不支持即明确跳过。
+  3. **给 TUI/repl 另起一套独立托盘气泡**：没有可点击回切的窗口，语义不完整，还要再养一个
+     托盘生命周期；等真有非 GUI 通知需求再设计。
+- **落点**：`internal/port/{notifier.go,ingest.go}`；`internal/adapter/notify/{notify.go,notify_test.go}`；
+  `internal/adapter/uigui/{notify.go,notify_test.go,platform_host.go,fakeplat_test.go}`；
+  `internal/adapter/uigui/platform/{notify.go,types.go,plat.go,tray_windows.go,shell_windows.go,shell_other.go,notify_windows_test.go,notify_other_test.go}`；
+  `internal/boot/{notify.go,notify_test.go,assemble_ports.go,main_test.go,welcome_setup.go}`；
+  `internal/common/i18n/{zh_log.go,en_log.go}`；删除 `internal/boot/{notify_windows.go,notify_other.go,notify_windows_test.go}`；
+  本决策与 `contracts.md` §7.2、`configuration.md`、`guide.md`、`plan.md`。
+- **验证**：`notify`（会话 ID 透传、预览/控制字符/空文本跳过与错误上抛）；`uigui`（前端通知口
+  透传、无能力标记、点击气泡呼出并投 `/switch`、空标记只呼出）；`platform` Windows（气泡
+  结构字段、63/255 截断、NUL 剔除与代理对边界、点击回传标记、托盘未就绪报错）与非 Windows
+  （报不支持）；`boot`（output.notify 触发与带会话 ID、发送失败只记日志、键缺失不装配、界面
+  无能力时跳过并记警告）；`go test ./...`、`go test -race`、`go vet ./...`、`gofmt -l .`、
+  `go run ./cmd/docsync`。

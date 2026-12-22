@@ -26,6 +26,12 @@ func (p *Plat) ShutdownShell() {}
 // DropTray 无托盘图标可清。
 func (p *Plat) DropTray() {}
 
+// Notify 非 Windows 无进程内托盘气泡（D415）：报不支持，由装配根跳过通知输出器。
+func (p *Plat) Notify(string, string, string) error { return ErrNotifyUnsupported }
+
+// NotifySupported 非 Windows 无进程内系统通知能力。
+func (p *Plat) NotifySupported() bool { return false }
+
 // PostMenu 无原生菜单：首次请求发一条降级提示，此后静默（避免每次右键都刷转写区）。
 func (p *Plat) PostMenu(MenuKind) {
 	p.noticeOnce(&p.menuNotice, unsupported(i18n.T("ui.platform.feature.menu")))

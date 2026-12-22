@@ -5,6 +5,10 @@
 package platform
 
 import (
+	"fmt"
+	"strings"
+	"unicode/utf16"
+
 	"github.com/Tonyjh07/Aquarius/internal/port"
 	"syscall"
 	"unsafe"
@@ -23,10 +27,17 @@ const (
 	trayCallback = wmApp + 1 // 托盘回调消息
 
 	nimAdd    = 0x00000000
+	nimModify = 0x00000001
 	nimDelete = 0x00000002
 	nifIcon   = 0x00000002
 	nifTip    = 0x00000004
 	nifMsg    = 0x00000001
+	nifInfo   = 0x00000010
+
+	niifInfo = 0x00000001
+
+	// ninBalloonUserClick 用户点击气泡时的托盘回调通知码（lParam 低 16 位）。
+	ninBalloonUserClick = 0x0405
 
 	idIApplication = 32512 // IDI_APPLICATION（图标解析失败的系统回退）
 
@@ -96,6 +107,70 @@ func (p *Plat) DropTray() {
 	nid.uID = 1
 	procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&nid)))
 	shellHWND.Store(0)
+}
+
+// Notify 在托盘图标上弹系统气泡（Windows 10+ 由系统呈现为 toast）：进程内调用
+// Shell_NotifyIconW，无子进程。title/body 按 Win32 上限截断（标题 63、正文 255 个
+// UTF-16 码元，留一个 NUL 位）；tag 原样记住，用户点击气泡时经 Host 回传。
+// 失败只返回错误（托盘未就绪 / 调用失败），由调用方记日志。
+func (p *Plat) Notify(title, body, tag string) error {
+	if strings.TrimSpace(body) == "" {
+		return nil
+	}
+	h := shellHWND.Load()
+	if h == 0 {
+		return ErrNotifyUnavailable
+	}
+	nid := balloonNID(h, title, body)
+	p.notifyMu.Lock()
+	p.notifyTag = tag
+	p.notifyMu.Unlock()
+	if r, _, err := procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid))); r == 0 {
+		return fmt.Errorf("notify: %w", err)
+	}
+	return nil
+}
+
+// NotifySupported Windows 具备托盘气泡能力（是否已起托盘由 Notify 的返回决定）。
+func (p *Plat) NotifySupported() bool { return true }
+
+// balloonNID 组装 NIM_MODIFY + NIF_INFO 的托盘数据结构（纯构造，便于断言字段与截断）。
+func balloonNID(hwnd uintptr, title, body string) notifyIconData {
+	var nid notifyIconData
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	nid.hWnd = hwnd
+	nid.uID = 1
+	nid.uFlags = nifInfo
+	nid.dwInfoFlags = niifInfo
+	copy(nid.szInfoTitle[:], utf16Clip(title, len(nid.szInfoTitle)-1))
+	copy(nid.szInfo[:], utf16Clip(body, len(nid.szInfo)-1))
+	return nid
+}
+
+// utf16Clip 转 UTF-16 并截到 max 个码元（不劈开代理对）；NUL 直接剔除（Win32 串以 NUL
+// 结尾，内嵌 NUL 会截断文案）。
+func utf16Clip(s string, max int) []uint16 {
+	s = strings.ReplaceAll(s, "\x00", "")
+	u := utf16.Encode([]rune(s))
+	if len(u) > max {
+		u = u[:max]
+		// 截点落在代理对中间时只留高半（0xD800–0xDBFF）：去掉它，不留半个字符。
+		if n := len(u); n > 0 && u[n-1] >= 0xD800 && u[n-1] <= 0xDBFF {
+			u = u[:n-1]
+		}
+	}
+	return u
+}
+
+// notifyClicked 托盘气泡被点击：把最近一条通知的标记交回宿主（空 = 只呼出窗口）。
+func (p *Plat) notifyClicked() {
+	if p.host == nil {
+		return
+	}
+	p.notifyMu.Lock()
+	tag := p.notifyTag
+	p.notifyMu.Unlock()
+	p.host.NotificationClicked(tag)
 }
 
 // showTrayMenu 托盘右键菜单呈现（§15.1：显示/隐藏、置顶开关、功能窗入口（§15.7，随各窗

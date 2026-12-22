@@ -85,3 +85,14 @@ func (h *platHost) Notice(msg string) {
 	}
 	h.u.post(sayMsg{text: msg})
 }
+
+// NotificationClicked 用户点击托盘气泡（D415）：呼出主窗并切回通知所属会话（经与会话
+// 行点击同一条 /switch 命令通道，后台会话正在跑也能立即换焦点）；标记为空只呼出窗口。
+// 从托盘线程回调，showMain 与 postCommand 都是跨线程安全的。
+func (h *platHost) NotificationClicked(tag string) {
+	h.u.showMain()
+	if tag == "" {
+		return
+	}
+	postCommand(h.u, uiCmdSwitch, tag)
+}

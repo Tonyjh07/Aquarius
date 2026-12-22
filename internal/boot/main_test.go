@@ -130,7 +130,7 @@ func writeConfig(t *testing.T, dir, baseURL, name string) {
 
 // swapSetupWindowRunner 换向导窗宿主并返回还原函数（D141）：首跑/缺密钥路径的测试
 // 不得真开窗（真宿主 = uiapi.RunSetupWindow，会阻塞在事件循环上）。仓库先例：
-// messageBox / notifySenderImpl 的包级可注入实现。
+// messageBox / desktopNotifierFrom 的包级可注入实现。
 func swapSetupWindowRunner(fake func(uiapi.SetupRequest) (uiapi.SetupOutcome, error)) func() {
 	prev := setupWindowRunner
 	setupWindowRunner = fake

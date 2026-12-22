@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-22 @ fde1372 -->
+<!-- docs-sync: 2026-12-22 @ 0c56cf7 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2409,6 +2409,13 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
       —— 扇出点在装配根的 Presenter 装饰器上（D28/D14）：包装实际 UI，仅对
       Outcome=done 的 assistant 提交文本 Deliver；app 与 UI 适配器均不感知输出器。
 ```
+
+- **通知输出器（`output.notify`，D415）**：已提交且 `Outcome=done` 的 assistant 回答经界面
+  提供的进程内通知口（`port.Notifier`）发系统通知；Windows 图形界面走托盘
+  `Shell_NotifyIconW` 气泡（Windows 10+ 由系统呈现为 toast），**不拉子进程**。
+  `port.OutputRequest` 带 `Session`，点击通知经 `/switch` 呼出主窗并切回对应会话（空会话
+  ID 只呼出）。当前界面或平台没有该能力（repl / TUI / 服务器、非 Windows）时启动记一行
+  警告并跳过，不挂反复报错的输出器；发送失败由装饰器记日志，不打断主流程。
 
 - **多附件（D186）**：一次输入可带多个附件（`RawInput.Attachments`，`File` 为单附件简写）。
   `Ingestor` 逐个摄取、合并分片，**允许部分成功**：失败项写进 `IngestReport.Note`

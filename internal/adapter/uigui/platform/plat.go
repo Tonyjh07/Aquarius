@@ -36,6 +36,11 @@ type Plat struct {
 	dlgBusy atomic.Bool
 	// dlgNotice 非 Windows 的「无文件框命令」提示已发标记（一次性，见 filedlg_other.go）。
 	dlgNotice atomic.Bool
+
+	// notifyMu 保护 notifyTag（最近一条气泡通知的点击标记）：托盘线程点击时读，任意
+	// goroutine 发送时写。
+	notifyMu  sync.Mutex
+	notifyTag string
 }
 
 // dlgRequest 通用文件框请求（打开与保存共用一个槽：同一时刻只可能有一个框在等）。

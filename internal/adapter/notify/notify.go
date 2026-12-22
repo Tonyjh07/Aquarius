@@ -1,9 +1,9 @@
 // Package notify 实现系统通知输出器（port.OutputAdapter，§7.2 输出管线）。
 //
-// 扇出点在装配根的 Presenter 装饰器（D28/D14）：本包只负责"把一条已提交的
-// 回答文本送出去"。平台发送经注入的 send 实现（装配根提供外部命令，如
-// PowerShell 气泡 / notify-send / osascript），失败由装饰器记日志、不打断
-// 主流程（§5.7 输出器语义）。
+// 扇出点在装配根的 Presenter 装饰器（D28/D14）：本包只负责「把一条已提交的回答文本
+// 整理成单行摘要交出去」。发送经注入的进程内通知口（D415：界面实现 port.Notifier，
+// Windows 走托盘气泡/系统 toast，不拉子进程），请求带的会话 ID 用于「点击通知回到该
+// 会话」；失败由装饰器记日志、不打断主流程（§5.7 输出器语义）。
 package notify
 
 import (
@@ -23,14 +23,17 @@ var _ port.OutputAdapter = (*Adapter)(nil)
 // defaultPreview 通知正文预览长度（rune）：通知是摘要，完整回答在对话里。
 const defaultPreview = 120
 
+// Sender 进程内发送实现：title/body 已压成单行摘要；session 供点击通知回到该会话。
+type Sender func(title, body string, session conversation.ID) error
+
 // Adapter 通知输出器。
 type Adapter struct {
-	send    func(title, body string) error
+	send    Sender
 	preview int
 }
 
-// New 创建通知输出器（send 为平台发送实现，装配根注入；nil 时 Deliver 报错）。
-func New(send func(title, body string) error) *Adapter {
+// New 创建通知输出器（send 为界面注入的进程内发送实现；nil 时 Deliver 报错）。
+func New(send Sender) *Adapter {
 	return &Adapter{send: send, preview: defaultPreview}
 }
 
@@ -49,7 +52,7 @@ func (a *Adapter) Deliver(ctx context.Context, req port.OutputRequest) error {
 	if text == "" {
 		return nil
 	}
-	return a.send("Aquarius", text)
+	return a.send("Aquarius", text, req.Session)
 }
 
 // MessageText 抽取输出请求的文本（优先交付分片，回退消息内容），

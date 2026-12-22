@@ -17,7 +17,7 @@ import (
 )
 
 // setupWindowRunner 装配前向导窗宿主：默认 = uigui.RunSetupWindow（真窗）；测试换假实现
-// ——首跑/缺密钥路径的测试不得真开窗（仓库既有先例：messageBox / notifySenderImpl）。
+// ——首跑/缺密钥路径的测试不得真开窗（仓库既有先例：messageBox / desktopNotifierFrom）。
 var setupWindowRunner = uigui.RunSetupWindow
 
 // needsConsent 任一份文档的已同意版本落后于当前正文（旧单版本键按两份同版读取）。

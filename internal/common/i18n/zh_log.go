@@ -119,6 +119,7 @@ var zhLogTexts = map[string]string{
 	// 输出与回执
 	"log.ui.tts_output_unavailable": "语音播报输出装不起来：{err}",
 	"log.ui.output_failed":          "回执投递失败：{err}",
+	"log.ui.notify_unavailable":     "当前界面或平台不支持进程内系统通知，通知输出已跳过",
 
 	// 窗口外壳、图标与首帧（D288：过去直写 stdout 的那批诊断）
 	"log.ui.shell_window_failed":      "托盘消息窗口创建失败：{err}",

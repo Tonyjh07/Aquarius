@@ -42,6 +42,10 @@ type fakePlat struct {
 	ClipImage []byte
 	// ClipErr ClipboardImage 的读取错误（模拟剪贴板被别的程序占用）。
 	ClipErr error
+	// NotifySupportedNow NotifySupported 返回值（缺省 true，模拟 Windows 托盘气泡能力）。
+	NotifySupportedNow bool
+	// NotifyErr Notify 返回的错误（模拟托盘未就绪）。
+	NotifyErr error
 
 	// —— 调用钩子（nil = 仅记账）——
 	OnPresent  func(x, y, w, h int32, bits []byte, alpha byte) bool
@@ -51,6 +55,8 @@ type fakePlat struct {
 	OnTopMost  func(on bool)
 	OnNotice   func(msg string)
 	OnMenuPost func(kind platform.MenuKind)
+	// OnNotify 发通知时的钩子（便于断言标签/模拟托盘未就绪）。
+	OnNotify func(title, body, tag string)
 	// OnOpenRequest / OnSaveRequest 文件框请求钩子：返回 (路径, true) = 假装用户选了文件
 	// （平台线程会把结果回传给宿主）；返回 "", false = 用户取消。
 	OnOpenRequest func(req platform.OpenRequest) (string, bool)
@@ -87,18 +93,26 @@ type fakePlat struct {
 	// OpenPaths 请求用默认程序打开的本地路径（日志页「打开目录」）；OpenPathErr 同上。
 	OpenPaths   []string
 	OpenPathErr error
+	// Notifies 进程内系统通知记账（D415）：标题 / 正文 / 点击标记原样记录。
+	Notifies []notifyCall
+}
+
+// notifyCall 一条进程内通知的记账形状。
+type notifyCall struct {
+	Title, Body, Tag string
 }
 
 // newFakePlat 构造假平台：缺省对齐「Windows 实测档」的可用语义（自管窗口、可见、置顶、
 // 提交成功），个别用例按需覆盖——与旧槽注入的缺省行为一致。
 func newFakePlat() *fakePlat {
 	return &fakePlat{
-		Native:     true,
-		MainScore:  1.0,
-		VisibleNow: true,
-		TopNow:     true,
-		PresentOK:  true,
-		Fonts:      []string{},
+		Native:             true,
+		MainScore:          1.0,
+		VisibleNow:         true,
+		TopNow:             true,
+		PresentOK:          true,
+		Fonts:              []string{},
+		NotifySupportedNow: true,
 		// 缺省虚拟屏（0,0)-(1920,1080)：夹取/停靠用例要确定性几何，不随开发机显示器变；
 		// MonitorAt 缺省 false = 工作区外无屏（与单显示器实机同款：接缝边可停靠）。
 		Work:   platform.Rect{Left: 0, Top: 0, Right: 1920, Bottom: 1080},
@@ -331,4 +345,24 @@ func (f *fakePlat) OpenPath(path string) error {
 
 func (f *fakePlat) FocusWindow(h platform.Handle, _ platform.RunFunc) {
 	f.Focuses = append(f.Focuses, h)
+}
+
+// —— 进程内系统通知（D415）——
+
+func (f *fakePlat) Notify(title, body, tag string) error {
+	f.mu.Lock()
+	f.Notifies = append(f.Notifies, notifyCall{Title: title, Body: body, Tag: tag})
+	err := f.NotifyErr
+	hook := f.OnNotify
+	f.mu.Unlock()
+	if hook != nil {
+		hook(title, body, tag)
+	}
+	return err
+}
+
+func (f *fakePlat) NotifySupported() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.NotifySupportedNow
 }

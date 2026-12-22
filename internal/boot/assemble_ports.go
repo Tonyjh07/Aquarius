@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -465,7 +464,14 @@ func (w *wiring) buildPresenter() {
 	}
 	var outs []port.OutputAdapter
 	if w.cfg.Output.Notify {
-		outs = append(outs, notify.New(notifySenderImpl(runtime.GOOS)))
+		// 通知走界面提供的进程内通知口（D415）：Windows GUI 是托盘气泡/系统 toast，无子进程。
+		// 当前界面或平台没有该能力（repl/TUI/服务器、非 Windows）→ 跳过并记一行，不挂
+		// 只会反复报错的输出器。
+		if n := desktopNotifierFrom(w.ui); n != nil && n.CanNotify() {
+			outs = append(outs, notify.New(n.Notify))
+		} else {
+			w.note(logging.LevelWarn, logging.UI, "log.ui.notify_unavailable", "log.act.skip")
+		}
 	}
 	if w.cfg.Output.TTS && w.ttsSynth != nil {
 		out, err := outputtts.New(outputtts.Config{

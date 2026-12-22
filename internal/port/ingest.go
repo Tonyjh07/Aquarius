@@ -74,6 +74,9 @@ type Ingestor interface {
 // Parts 取自已提交节点的 Content，**可能含思考分片（PartThinking，D42）**——
 // 通知/TTS/导出属"对外播报正文"，适配器须自行筛选正文分片（notify 只取 PartText）。
 type OutputRequest struct {
+	// Session 这条回答所属的会话（多实例寻址）：通知类输出器据此让「点击通知」回到
+	// 对应会话；空值 = 不属于任何会话（只呼出窗口、不切会话）。
+	Session conversation.ID
 	Message conversation.Message
 	Parts   []conversation.Part
 }

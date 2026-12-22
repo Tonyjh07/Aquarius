@@ -116,6 +116,7 @@ var enLogTexts = map[string]string{
 	// 输出与回执
 	"log.ui.tts_output_unavailable": "speech playback output could not be built: {err}",
 	"log.ui.output_failed":          "failed to deliver a receipt: {err}",
+	"log.ui.notify_unavailable":     "in-process desktop notifications are unavailable in this UI; notification output skipped",
 
 	// 窗口外壳、图标与首帧（D288：过去直写 stdout 的那批诊断）
 	"log.ui.shell_window_failed":      "failed to create the tray message window: {err}",
