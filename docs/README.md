@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-23 @ 05c615d -->
+<!-- docs-sync: 2026-12-23 @ a46df87 -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -61,7 +61,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | [design/workbench-design.md](design/workbench-design.md) | 工作台形态规格：三态语义（Web 与 Gio 共用）与 Web 全量（桌面三栏、移动单栏、右栏面板、会话级设置、单会话退回） | Web 工作台形态的唯一规格；MA3b 的直接输入；Gio 三态标示见 gui-design.md §15.10 |
 | [design/plugin-design.md](design/plugin-design.md) | Tier-1 插件的内核侧实现规格：v1 与内核类型的边界（防腐映射）、内核侧装配与记忆接管、界面事件在宿主侧的落地、构建期注入的机制、验收 | 内核侧的唯一规格；作者面在 [plugin-guide.md](plugin-guide.md) |
 | [design/dynamic-plugin-design.md](design/dynamic-plugin-design.md) | Tier-3 动态插件实现规格：yaegi 装载、信任边界、发现与启停、能力边界 | 运行期装载插件的唯一规格（D357 取代 wasm 路线） |
-| [aquarius-next-stage.md](aquarius-next-stage.md) | 2.0 的整体设计：信号总线、主动性、常驻目标、插件面、多 agent、预算感知、权限与安全、服务器/客户端拆分、运行环境与沙盒、连接器、控制台 | **规划与实现参考，不是权威**；2.0 完成后删除，结论沉进 contracts 与 decisions。排期不在本文，见 [plan.md](plan.md) |
+| [aquarius-next-stage.md](aquarius-next-stage.md) | 2.0 的整体设计：主动性、常驻目标、插件面、多 agent、预算感知、权限与安全、服务器/客户端拆分、运行环境与沙盒、连接器、控制台 | **规划与实现参考，不是权威**；2.0 完成后删除，结论沉进 contracts 与 decisions。排期不在本文，见 [plan.md](plan.md) |
 | [AGENTS.md](../AGENTS.md) | 硬性规则、文档纪律、常用命令、提交要求、本机环境该记什么 | **规则的唯一处**（development.md 是汇编，冲突以本文为准） |
 | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方组件的版本与许可证 | 再分发合规依据 |
 

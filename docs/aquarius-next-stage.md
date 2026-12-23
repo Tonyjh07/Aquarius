@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-23 @ e4cfe4f -->
+<!-- docs-sync: 2026-12-23 @ a46df87 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -25,7 +25,7 @@
 
 | 面 | 解决什么 | 章节 |
 |---|---|---|
-| 信号总线 | 世界发生的事怎么进到会话 | 2 |
+| 信号总线 | 世界发生的事怎么进到会话 | 已落地，见 [contracts.md](contracts.md)「信号总线（BUS）」 |
 | 主动性 | 什么时候可以自己起一轮 | 3 |
 | 常驻目标 | 没有人在时按什么推进 | 4 |
 | 插件面 | 插件能不能替用户说话、能不能发信号 | 5 |
@@ -216,176 +216,9 @@ band 1 的 `config.changed`（只注入、不唤醒），写「哪一类被收�
 
 ---
 
-## 2. 信号总线
+## 2. 信号总线（已落地）
 
-### 2.1 三段结构
-
-`Signal`（世界发生什么）→ 四道闸 → 投递。`Injection` 降为投递形态之一，不废弃。
-
-Signal 到 Injection 的翻译发生在**会话侧**，因为只有会话知道自己的树、路径与待发清单。
-
-入站统一走一条路。统一的是**身份与判据**，不是时序：`user.message` 与 `confirm.reply`
-不进缓冲队列，保持同步抢占。
-
-### 2.2 三个带
-
-| 带 | 含义 | 规则 |
-|---|---|---|
-| band 0 interactive | 用户输入 | 恒放行；不判据、不合并、不排队；主动性不许碰 |
-| band 1 reactive | 有明确因果：任务终态、观察命中、对端来信 | 进队列，过判据与配额 |
-| band 2 ambient | 定时、文件变化、MCP 通知 | 合并窗最宽、配额最紧、默认只落树 |
-
-主动性只能加在 band 1 与 band 2。
-
-### 2.3 topic 与缺省行为
-
-| topic | 谁发 | Trust | Authority | 进树 | 缺省投递 | 抢占 |
-|---|---|---|---|---|---|---|
-| `user.message` | 界面端、插件命令 | Host | command | user 节点 | 起轮 | 是 |
-| `confirm.reply` | 界面端 | Host | command | 不进树 | 恢复挂起 | 是 |
-| `job.done` / `job.failed` | 任务收割者 | Host | statement | inject | 起轮 | 否 |
-| `delegate.done` | 转交观察者 | External | statement | inject + 围栏 | 起轮 | 否 |
-| `watch.match` | 观察器 | Host | statement | inject | 起轮 | 否 |
-| `schedule.fire` | 定时器 | Host | statement | inject | 按声明 | 否 |
-| `goal.heartbeat` | 宿主定时检查后 | Host | statement | inject | 起轮（仅 active） | 否 |
-| `peer.*`（parent / child / free） | 另一个 agent | External | request | inject + 围栏 | 按声明 | 否 |
-| `file.changed` / `mcp.notify` | 外部 | External | data | inject（合并后） | 只落树 | 否 |
-| `task.done` / `task.failed` | 任务运行器（§3） | Host | statement | 按订阅 | 按订阅（任务触发） | 否 |
-
-### 2.4 四道闸
-
-顺序固定：判据 → 合并窗 → 配额 → 预算。
-
-**只降级不丢弃。** 降到「只落树」仍进上下文。真正丢弃只有两处：hop 超限、TTL 过期，
-两处都记审计。
-
-**闸只对订阅者执行**：未订阅的会话不跑判据、不占配额，「只落树」也只落在订阅了它的那个会话里。
-
-### 2.5 归属：一个 Hub，一个会话一个 Inbox
-
-agent 是订阅者，不是所有者。
-
-| 组件 | 职责 | 约束 |
-|---|---|---|
-| Hub（进程级一个） | 路由、线程状态、定时器、全局配额、dead letter | 不持 `*Session`，持 `SessionID → Sink` 注册表；不是包级单例；不做一把大锁 |
-| Inbox（每会话一个） | 本会话的判据、合并窗、落树、决定起不起轮 | 只有会话 goroutine 改树 |
-
-**包位置**：值放 `internal/port`，Hub 放 `internal/app/signal`（D406 之后顶层只允许八类目录，
-不再新增顶层 `internal/signal`；app 主包只认 `port.SignalHub` / `port.SignalHistory`，不
-import 该子包）。
-判据与该子包不出现在 app 主包的 import 列表里。
-
-> 1.8 首批实现（D414）只做：定向/广播投递、自动订阅四类 + 显式 `signals.agent` 订阅
-> （`mode=auto` 投、缺省 `observe` 只记流水）、全局流水与 dead letter、订阅清单进 system
-> （`context.disabled` 的 `signals` 位可关）、`/signal` 与 `signal_history`、job/watch/delegate
-> 三条生产者接总线；判据过滤器、合并窗、配额与预算闸、定时起轮留给 AUTO（任务 `.aqt` 与任务事件，§3），`plugin.*` /
-> `peer.*` 生产随 PLGIN / MA4。
-
-三条否决理由，记下来免得重新论证：
-
-1. **不放 domain**：domain 不许 import port（`allowedTargets[layerDomain]` 只有 domain 与 i18n）。
-   Hub 要投递就得把 port 塞进 domain，方向反了。信号也没有要守的不变量。
-2. **不放 app**：app 现在全进程只有一个活的 `*Session`，Hub 必须进程级一个——全局日预算、
-   线程计数、定时器、dead letter 不能随切会话丢。挂上去，多会话并存一做完就废。
-   另外 app 已有 170 多个 .go，总线的竞态要用 `-race -count=100` 反复跑，独立包是秒级。
-3. **不全放 port**：port 是几十个接口文件、零状态。Hub 有 goroutine、定时器与计数器，
-   塞进契约层等于接口层长 goroutine。
-
-### 2.6 订阅制：投递面 = 订阅面
-
-**结论**：Hub 只把信号投进订阅了该 topic 的会话的 Inbox。未订阅的会话既不进 Inbox、不落树、
-不进上下文。
-
-理由是三个层次必须分开：
-
-| 层 | 是什么 | 未订阅的会话 |
-|---|---|---|
-| 投递 | 进会话 Inbox（内存队列） | 没有 |
-| 落树 | 写成会话历史里的节点 | 没有 |
-| 进上下文 | 成为下一轮模型输入 | 没有 |
-
-用「上下文里恰好有」保证「用户三小时后问起时答得出」是错的。正确反应是「答不出就去查」。
-上下文还会被裁剪与压缩，靠它记住的那天，没人知道是哪天。
-
-跨会话「能回答」靠查，不靠记。三件配套：
-
-- **全局信号流水**：进程级 append-only，不是 Inbox。每条记 topic、时间、来源、载荷摘要、
-  命中几条订阅、花费。只服务 `/signal`、dead letter 定位、预算对账，**不进任何会话上下文**。
-- **按需查**：模型侧给 `signal_history(topic, since, query)` 工具，只在信号系统启用时声明。
-  用户侧就是已有的 `/signal`。
-- **订阅清单进 system、事件内容不进**：清单稳定，几十字，声明「本会话可以查什么」；
-  事件每轮都变，进 system 会让 prompt 缓存轮轮失配。
-
-订阅是**功能配置，不是安全边界**。漏配的后果是「这个会话不被叫醒」，随时能补；
-它不属于「欠维护的权限表」那类问题。
-
-缺省订阅**空**，与主动性 opt-in 一致。三处自动产生订阅：`goal` 带 `goal.heartbeat`；
-声明监控源（`fs.watch`、`schedule`、MCP `subscriptions/listen`）时产生对应订阅。
-
-band 1 的 peer 信号本就是拓扑内定向投递，不受这条影响。
-
-### 2.7 三维：Trust / Authority / Origin
-
-| 维 | 管什么 | 取值 |
-|---|---|---|
-| Trust | 围栏（内容是否可能被污染） | 两档：Host / External |
-| Authority | 能不能照做 | command / request / statement / data |
-| Origin | 署名、路由、审计 | 结构化 `{Kind, ID, Name}`，不拼串 |
-
-**agent 永不获得 `command` 权威**，不可配置。关系（父子、兄弟）只给优先级与免配额，不进 trust。
-
-peer 消息一律 `External`，套围栏。协作余地靠 `Authority=request` 给，不靠放松围栏。
-理由：对端上下文可能被污染，给它 Host 权限等于造一个跨会话的 confused deputy。
-
-### 2.8 失败、迟到与上限
-
-三条都是不变量，写在 `port` 的文档注释里，不只写在实现里。
-
-- **投递失败进 dead letter**：判据通过但会话已关闭或已删除时，落文件（与会话存储同目录、
-  同一套原子写），`/signal` 可查，可见区记一条。**不缓存、不重放**——重放会造出迟到轮，
-  比漏掉一轮更危险。
-- **载荷上限 64 KiB**：超出截断，标 `truncated: true` 与原始大小。判据执行业务外层 `recover`，
-  panic 视为「判据不通过」并记审计。判据 panic 不能拖死会话循环。
-- **注入写事件发生时间，不写当前时间**：两者不同时补一句「已延迟 N 分钟」。渲染只在一处做——
-  分散到各注入点就会有一半忘记标。这与 D317 是同一个坑的两种形状。
-
-判据过滤器只做 **key 集合 + 前缀匹配**，不做正则。正则要编译、要防回溯，收益不明显。
-匹配器与 11.3 的宿主侧兜底共用一份实现。
-
-### 2.9 多会话广播的归属
-
-一条文件变化被 3 个会话订阅，语义上是**每订阅者各一条**：各有判据、配额、计数。
-
-去重键 `(topic, payload 哈希, tick)` 只用于抑制同一 tick 内重复执行判据，**不合并投递**。
-
-花费归真正起轮的那个会话。没起轮的注入只记注入 token，同样归该会话的日桶。
-未订阅的会话不产生任何花费与计数，它只出现在全局流水的「命中订阅数」里。
-
-### 2.10 hop 与自由对话上限
-
-hop 不可配置：自主轮产生的信号 hop 加一；`hop >= 3` 只落树；`hop >= 5` 丢弃并审计。
-
-自由对话（线程）的三层上限各软硬成对：消息数、轮次、预算。两个维度（消息数与 token）取先到者。
-
-- `soft < hard`，否则启动报错。不能运行期才发现「提示还没发就中止了」。
-- 软上限两个载体：`peer_send` 回执附一行「本线程已用 12/16，剩 4」（同轮立刻可见）；
-  注入到下一条 peer 信号（跨轮）。只靠注入会来不及——典型形状是一个 turn 内连调好几次。
-- 软上限分段提示：12 条提示一次，之后每加 2 条再提示一次，避免提示自己变成噪音。
-- 硬上限顺序固定：**关线程闸 → 短路在飞的工具 → 取消 ctx**。反了会漏。
-  已投递的不追回（追回会造成「我发了但对方没收到」的事实不一致）。短路返回 `OK=false`
-  的工具失败，不是 error——复用 `settleRound` 既有路径。
-- `on_hard: both`：只中止一边会留下等回复的 agent，重试更乱。
-- `cooldown: permanent`：触发硬上限说明协作设计有问题，自动重开等于没有刹车。
-- 硬上限必须存在，可 `enabled: false` 表示不用，但不许配成无限。
-- 审计：软触发 `peer.soft`，硬触发 `peer.abort`，都记线程、已用与上限。
-
-### 2.11 预留
-
-`TrustPeer` 枚举暂不加。它大概率投影与 External 相同——那是新 Origin，不是新 Trust。
-`InjectTrust` 是字符串加 `omitempty`，随时可加、零迁移。
-
-`Signal.Origin` 结构化、`Signal.ReplyTo`（线程与因果）、topic 命名空间
-`peer.parent` / `peer.child` / `peer.free` 现在只写进类型，不写实现。加关系改表不改代码。
+规格见 [contracts.md](contracts.md)「信号总线（BUS）」一节；决策见 D414。
 
 ---
 
@@ -2569,7 +2402,7 @@ type Signal struct {
 ```
 
 - 只能发自己命名空间下的 topic，不能冒用宿主 topic（`job.done`、`schedule.fire` 等）。
-- 走总线（§2）：band 2、External、data；只有订阅该 topic 的会话进 Inbox、树、上下文；四道闸
+- 走总线（规格见 [contracts.md](contracts.md)「信号总线（BUS）」）：band 2、External、data；只有订阅该 topic 的会话进 Inbox、树、上下文；四道闸
   照走；未订阅会话三处都没有。
 - 想叫醒某会话：发信号加会话订阅，再由 AUTO 任务的档位与预算决定起不起轮（§3）——不走 Inject 的 Trigger。
 - 开关同 `inject`（`Inbound` 声明 `signal`）。
