@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-22 @ 0c56cf7 -->
+<!-- docs-sync: 2026-12-23 @ e4cfe4f -->
 
 > **权威文档之一**：决策节于 2026-09 独立成篇，与 [contracts.md](contracts.md) 同级同权威
 > （该节 2026-10 从总设计文档删除，不再占节号）。编号**跨文件不变**
@@ -436,6 +436,7 @@
 | [D413](#d413) | 每日花费预算（BUDGET）：按本机自然日把用量记入 `conversations/quota-YYYY-MM-DD.json`（币种分桶、原子写、跨日切文件、重启续账、坏文件启动报错）；配置 `budget.{currency,daily,session_daily,soft_ratio}` 绑单一币种不换算，只有预算币种计上限，其他币种只计排除次数并在 `/usage` 展示；模型请求边界（含自动压缩之后）到软线（默认 80%）或硬线即停，先提交已有缓冲再落 `RoleInject`/`Source=budget`/`Trust=host`/`Trigger=false` 记录并广播 `HistoryEvent`，`ErrBudgetBlocked` 在会话层静默收场不续跑队列；ledger 文件由 storejson 的 List/Audit 跳过；记账写盘失败只提示不打断回答；1.8 不做模型面预算注记、交接工具与目标/任务级预算 | 生效（1.8 开发中） |
 | [D414](#d414) | 信号总线（BUS）：端口 `Signal`/`SignalBus`/`SignalHub`/`SignalSink`/`SignalHistory` 与 topic 词表（band 0 两类不可订阅）；Hub 落 `internal/app/signal`（D406 之后不允许新顶层包，app 主包只认 port 接口），`Publish` 校验 → 64KiB 截断 → hop>5 丢弃 → 定向（目标未打开由活槽代收异地落盘 D261，无活槽落 dead letter）或广播逐订阅者 → 全局流水 `signals/YYYY-MM-DD.jsonl`（保留 30 天/单日 5 万行）与 `deadletter.jsonl`；会话订阅 = 自动四类（job.done/job.failed/watch.match/delegate.done）+ 显式 `signals.agent.topics`（`mode=auto` 真投、缺省 observe 只记流水）；订阅清单进 system（`context.disabled` 新增 `signals` 位可关，事件内容不进）；JobWatcher/Watcher/DelegateWatcher 改经总线发信号（Bus 注入时，Await 等写盘回执才销账），其余直接注入不变；配置 `signals` 段启动校验（mode/topics/必须显式 quota），quota/budget 闸留给 AUTO；新增 `/signal` 命令与 `signal_history` 工具（仅配置 signals 时声明） | 生效（1.8 开发中） |
 | [D415](#d415) | 通知改进程内气泡（NOTIFY）：弃外部命令（PowerShell / notify-send / osascript）与子进程，改由界面实现 `port.Notifier`——Windows 托盘 `Shell_NotifyIconW`（`NIF_INFO`，Win10+ 呈现为系统 toast），`port.OutputRequest` 带 `Session`、点击气泡经 `/switch` 呼出主窗并回到对应会话；界面/平台无能力（repl/TUI/服务器、非 Windows）时启动记一行并跳过；发送失败只记日志不打断主流程；`output.notify` 开关语义不变 | 生效（1.8 开发中） |
+| [D416](#d416) | 配置驱动的主动任务（AUTO）：每任务一个 `<profile>/tasks/<id>.aqt`（YAML frontmatter + Markdown 正文，文件名即 id，`aqt: 1`，严格解码，`extensions` 命名空间扩展）；`triggers` 为 `schedule` 预设 / 5 段 `cron`（最小间隔 15 分钟） / `signal`+`source_prefix` 三选一列表，配 `jitter`；顶层 `tz`/`window`、`action`（`prompt`/`script`/`notify`）、`gate` 预检（`.aqs`）、`session`（`fresh`/`reuse`）、`perm`（受 `permissions.max` 降档，拒 `always-ask`）、`model`、`overlap`/`missed`、`limits`（`timeout`/`max_per_hour`/`max_per_day`/`budget_per_run_usd`/`budget_per_day_usd`/`max_failures`/`until`）、`notify`（`when: findings\|always\|failure\|never`、`quiet_hours`）；`${}` 插值与 `${task_dir}`/`${signal}`、`TASK_QUIET` 静默协议；闸门顺序 `window`→暂停/到期→配额→任务与全局日预算→`overlap`→全局并发（`tasks.max_concurrent` 缺省 2）→`gate`；任务发起轮一律非交互、矩阵外即拒；失败排除 `never` 必通知，连续失败达 `max_failures` 自动暂停；`task.done`/`task.failed` 供任务 `signal` 触发接力，链深上限 3，不做 `needs`/DAG；状态 `tasks/state.json`、流水 `tasks/runs/<id>/`（30 天）、数据 `tasks/data/<id>/`；新命令 `/task list\|show\|check\|run\|pause\|resume\|stop\|reload\|logs` 与 ctl 同名动词组；原 SCHED 提醒并入 `action: notify` 的 `once` 任务；`signals.agent.quota`/`budget` 只管会话订阅触发的自动轮，全局日预算共用 | 已排期（1.8 AUTO） |
 
 ## 记录
 
@@ -6713,3 +6714,68 @@
   （报不支持）；`boot`（output.notify 触发与带会话 ID、发送失败只记日志、键缺失不装配、界面
   无能力时跳过并记警告）；`go test ./...`、`go test -race`、`go vet ./...`、`gofmt -l .`、
   `go run ./cmd/docsync`。
+
+<a id="d416"></a>
+
+### D416 · 配置驱动的主动任务（AUTO）：`.aqt` 任务文件、静默协议与完成事件
+
+- **背景**：1.8 的 AUTO 原稿（`aquarius-next-stage.md` §3 旧版）以 `signals.agent` 四条配额 +
+  定时器 + 会话订阅驱动自起轮，缺任务粒度的定义文件，也缺「无事不打扰」、成本治理与任务间
+  接力的明确口径；SCHED 的「提醒」还悬着「发提醒还是自跑一轮」的拍板。2026-12-23 定稿：
+  把主动执行改成**一个任务一个配置文件**的 `.aqt`，用户直接写文件，模型、插件、脚本不能创建
+  或修改任务；原 SCHED 并入（`action: notify` 的 `once` 任务）。
+- **决策**：
+  1. **文件与身份**：`<profile>/tasks/<id>.aqt`，文件名去后缀即 id；YAML frontmatter +
+     Markdown 正文，`aqt: 1` 版本门；YAML 严格解码（未知核心键、重复键报错并带 `文件:行:列`），
+     `extensions.<插件命名空间>.*` 为核心不解读的唯一扩展位且不得越过 `perm`/`limits`；正文随
+     `action`：`prompt` 必填、`notify` 是文案、`script` 必须为空。单文件非法不阻断其他任务，
+     该文件不调度；`/task reload` 显式重读，不做文件监听。
+  2. **触发**：`triggers` 列表（1–16 项）每项 `schedule` 预设（`every`/`hourly`/`daily`/`weekly`/
+     `monthly`/`once`，最小间隔 15 分钟）、5 段 `cron`（最小间隔 15 分钟、不认宏）或 `signal`
+     （可带 `source_prefix`）三选一；顶层 `tz`（缺省部署时区）与 `window`（窗口外自动触发记
+     `skipped(out_of_window)` 不起轮）；`jitter` 仅定时类；`missed: skip|once` 只补最近一次；
+     `overlap: skip|queue` 只排 1 条；`once` 过期为 `expired`、跑完为 `done`。
+  3. **动作与权限**：`action` 为 `prompt` / `script`（复用 `.aqs` 核心，固定 `--confirm deny`）/
+     `notify`（进程内通知，不建会话、不花钱）；`gate` 在动作前跑 `.aqs` 预检（退出 0 才继续，
+     否则 `skipped(gated)`，不起模型轮）；`session.mode` 为 `fresh`（缺省）或 `reuse`（专用会话 ID
+     存 state，被删则重建）；`perm` 取 `read-only|strict|permissive|full-access`（缺省 `read-only`，
+     拒 `always-ask`，高于 `permissions.max` 自动取更严者并标降档），每次运行前对齐任务会话并
+     审计；`model` 可覆盖，须已配置。任务发起的轮一律非交互：不弹确认、不挂起，矩阵外当场拒绝。
+  4. **闸门与成本**：顺序 `window` → `enabled`/`paused`/`until`/`done` → 任务小时/日配额 →
+     任务日预算与全局日预算 → `overlap` → 全局并发 `tasks.max_concurrent`（缺省 2）→ `gate`；
+     任一不过不起轮并写原因码。任务配额与任务日预算记在 `tasks/state.json`；全局日预算沿用
+     `signals.budget_global_per_day_usd`；`signals.agent` 只保留会话订阅与随之而来的 `quota`/
+     `budget` 闸，不再承担任务起轮。
+  5. **静默、通知与失败**：`prompt` 成功且正文最后一条非空行恰为 `TASK_QUIET` → 标 `quiet`，
+     `notify.when: findings`（缺省）不推送但照常落会话与记录；`when` 取 `findings|always|failure|
+     never`，失败除 `never` 外始终通知；`quiet_hours` 内不推送并记 `suppressed`；连续失败达
+     `max_failures`（缺省 3）自动 `paused` 并通知一次，`/task resume` 清零；`/task stop` 取消
+     在跑轮并清空待跑；`tasks/data/<id>/`（`${task_dir}`）存任务自有持久状态。
+  6. **任务间接力，不做 DAG**：每个实际执行完的 run 发布 `task.done`（`quiet` 仍发）或
+     `task.failed`，`Source=task:<id>`、`Trust=Host`、`Authority=statement`，载荷含
+     `{task, run_id, status, quiet, session, summary}`；下游用 `signal` 触发器 + `source_prefix`
+     订阅，摘要经 `${signal}` 进入提示词/脚本；链深上限 3（超限 `skipped(depth)`）；不做
+     `needs`、扇入 join、条件分支、并行 DAG、重试退避。
+  7. **管理面与记录**：`/task list|show|check|run|pause|resume|stop|reload|logs`（用户命令，
+     模型与插件不可调用）与 ctl 同名动词组；`/task run` 可 `--dry-run`/`--session`，跳过自动触发
+     的各闸但守 `perm`/`timeout`/`budget_per_run_usd`；记录落 `tasks/state.json`、
+     `tasks/runs/<id>/<YYYY-MM-DD>.jsonl`（保留 30 天）与 `tasks/data/<id>/`；`.aqt` 只读不回写。
+- **备选与否决**：
+  1. **保留旧 `signals.agent` 驱动的定时器/心跳**：没有任务粒度文件与静默协议，巡检会变成
+     「每 30 分钟报一次平安」，且 `observe` 与定时器两套语义并存；改为任务文件 + `TASK_QUIET` +
+     `window` / `quiet_hours` 后，巡检与定点产出共用一套机制。
+  2. **`needs:` 依赖图 / 扇入 join**：会带来 join 策略、失败传播、run 关联与幂等重跑、环检测、
+     补跑等整摊工作流引擎语义；个人助手尺度用 `.aqs` 串行 + `task.done`/`task.failed` 事件足够，
+     主流个人 agent 产品也未做任务间 DAG。
+  3. **任务文件里开放确认放行或允许模型创建任务**：`.aqt` 由用户写，任务轮非交互、矩阵外拒绝；
+     给配置文件「自动放行」开关等于把配置变成提权入口；模型/插件不能越过用户写任务定义。
+  4. **按任务 `workdir` / 项目**：违反「无工作区概念」；路径类能力沿用会话现有路径权限与绑定。
+  5. **`always-ask` 作为任务权限档**：无人值守下所有调用都要确认，等于全部失败；加载时拒绝并
+     提示改用 `read-only` 起步。
+  6. **信号触发载荷结构化过滤**：v1 只支持 `source_prefix`；键集合/前缀过滤器等 BUS 判据落地
+     后再开，不先长一半字段。
+- **落点**：设计仅落文档，代码尚未实现——`docs/aquarius-next-stage.md` §3（整节替换）、
+  `docs/plan.md` 的 AUTO 行与 SCHED 条目并入、`docs/decisions.md` D416；AUTO 批开工时再按
+  `contracts.md`、`configuration.md`、`usage.md`、`storage.md`、`guide.md` 更新对应当前为真/用户面
+  文档（`tasks/` 目录、`/task` 命令、`tasks.max_concurrent` 配置与 `.aqt` 字段表）。
+- **验证**：本次仅文档（`go run ./cmd/docsync -check`）；实现批的验收按 `plan.md` AUTO 行。

@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-21 @ f0a4b43 -->
+<!-- docs-sync: 2026-12-23 @ e4cfe4f -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -237,7 +237,7 @@ Signal 到 Injection 的翻译发生在**会话侧**，因为只有会话知道�
 
 主动性只能加在 band 1 与 band 2。
 
-### 2.3 九类 topic 与缺省行为
+### 2.3 topic 与缺省行为
 
 | topic | 谁发 | Trust | Authority | 进树 | 缺省投递 | 抢占 |
 |---|---|---|---|---|---|---|
@@ -250,6 +250,7 @@ Signal 到 Injection 的翻译发生在**会话侧**，因为只有会话知道�
 | `goal.heartbeat` | 宿主定时检查后 | Host | statement | inject | 起轮（仅 active） | 否 |
 | `peer.*`（parent / child / free） | 另一个 agent | External | request | inject + 围栏 | 按声明 | 否 |
 | `file.changed` / `mcp.notify` | 外部 | External | data | inject（合并后） | 只落树 | 否 |
+| `task.done` / `task.failed` | 任务运行器（§3） | Host | statement | 按订阅 | 按订阅（任务触发） | 否 |
 
 ### 2.4 四道闸
 
@@ -277,7 +278,7 @@ import 该子包）。
 > 1.8 首批实现（D414）只做：定向/广播投递、自动订阅四类 + 显式 `signals.agent` 订阅
 > （`mode=auto` 投、缺省 `observe` 只记流水）、全局流水与 dead letter、订阅清单进 system
 > （`context.disabled` 的 `signals` 位可关）、`/signal` 与 `signal_history`、job/watch/delegate
-> 三条生产者接总线；判据过滤器、合并窗、配额与预算闸、定时起轮留给 AUTO，`plugin.*` /
+> 三条生产者接总线；判据过滤器、合并窗、配额与预算闸、定时起轮留给 AUTO（任务 `.aqt` 与任务事件，§3），`plugin.*` /
 > `peer.*` 生产随 PLGIN / MA4。
 
 三条否决理由，记下来免得重新论证：
@@ -388,80 +389,212 @@ hop 不可配置：自主轮产生的信号 hop 加一；`hop >= 3` 只落树；
 
 ---
 
-## 3. 主动性
+## 3. 主动性：配置驱动的任务（AUTO）
 
-### 3.1 一句话规则
+> 2026-12-23 定稿（D416）。原稿的「`signals.agent` 四条配额 + 定时器」由本节取代：任务文件存在即
+> opt-in，不依赖 `signals.agent` 块；`signals.agent` 只负责会话订阅总线信号，其 `quota` / `budget`
+> 约束订阅触发的自动轮。`signals.budget_global_per_day_usd` 仍是任务与会话自动轮共用的全局日预算。
+> 原 SCHED 的「提醒」并入任务：`action: notify` 的 `once` 任务。
 
-**没有配置块，这个功能就不存在。** 不区分「块缺失」与 `enabled: false`，少一个状态。
+### 3.1 文件与身份
 
-四档命令面塌成「一个块 + topics 白名单」：不来 = 块缺失；只通知 = 块在但 topics 空；
-更主动只是白名单更长。**不设缺省风险档**——给个「默认中等主动」等于替用户承诺风险分界。
-（`mode` 的缺省是 `observe`，它不花注意力也不花钱，见 3.6。）
+- 位置 `<profile>/tasks/<id>.aqt`；**文件名去后缀即任务 id**（允许中文、`-`、`_`；不允许空白、
+  `.` 开头、路径分隔符），文件内不写 `id` 字段。
+- 格式 = YAML frontmatter + Markdown 正文，`aqt: 1` 为版本门。YAML 严格解码：未知核心键与重复键
+  报错，错误带 `文件:行:列` 与字段路径；`extensions:` 是唯一扩展位（`extensions.<插件命名空间>.*`
+  核心不解读，未装该插件时忽略；扩展不得越过核心 `perm` / `limits`）。
+- 正文随 `action`：`prompt` 必填作提示词；`notify` 作通知文案；`script` 必须为空（非空报错，
+  防止改了正文却以为改了行为）。
+- 单文件非法不阻断其他任务：该文件不调度，`/task list` 与 `/task check` 显示错误；改文件后
+  `/task reload` 或重启生效，不做文件监听。
 
-### 3.2 配置形状
+### 3.2 语法示例
 
-```yaml
-signals:
-  budget_global_per_day_usd: 5.0      # 部署级
-  agent:                              # 块缺失 = 不启用
-    mode: observe                     # 缺省 observe（只记录）；auto 才投递与起轮
-    topics: [job.done, watch.match]   # 空 = 只落树
-    quota: { per_hour: 2, per_day_unanswered: 2 }
-    budget: { per_day_usd: 2.0 }
+```markdown
+---
+aqt: 1
+name: 收件箱巡检
+description: 工作时段每 30 分钟看一次新邮件
+enabled: true
+tz: Asia/Shanghai
+window: "08:00-22:00"
+
+triggers:
+  - schedule: every 30m
+    jitter: 2m
+  - signal: task.done
+    source_prefix: "task:每日日报"
+
+action: prompt
+gate: 巡检预检.aqs
+session:
+  mode: reuse
+  title: "收件箱巡检"
+perm: read-only
+model: cheap-model
+overlap: skip
+missed: skip
+
+limits:
+  timeout: 3m
+  max_per_hour: 2
+  max_per_day: 20
+  budget_per_run_usd: 0.05
+  budget_per_day_usd: 0.9
+  max_failures: 3
+  until: 2027-01-31
+
+notify:
+  when: findings
+  quiet_hours: "23:00-08:00"
+
+extensions:
+  example-plugin:
+    foo: bar
+---
+
+读取 ${task_dir}/last-seen.json 与当前收件箱，只汇报需要我处理的新邮件；
+把本次水位写回 ${task_dir}/last-seen.json。
+无事时最后一行只输出 TASK_QUIET。
 ```
 
-四条数值：`per_hour: 2`、`per_day_unanswered: 2`、`per_day_usd: 2.0`、
-`budget_global_per_day_usd: 5.0`。`per_day_unanswered` 是防骚扰的主闸，比 `per_hour` 更关键。
+### 3.3 字段
 
-**`0` 是合法值，「没写」不是。** `per_hour` 缺失时启动报错并点名到字段，附一句
-「主动性会花钱，上限必须显式给出」；`per_hour: 0` 合法，表示明确不要。
+| 字段 | 取值 | 缺省 | 说明 |
+|---|---|---|---|
+| `aqt` | 必填整数 `1` | — | 版本门；缺失或不支持报错 |
+| `name` / `description` | 字符串 | id / 空 | 仅展示 |
+| `enabled` | bool | `true` | `false` 不自动触发；手动 `/task run` 仍可试跑 |
+| `tz` | IANA 时区 | 部署时区 | 作用于全部 `schedule` / `cron` 与配额窗口 |
+| `window` | `"HH:MM-HH:MM"` | 不设 | 自动触发窗口外记 `skipped(out_of_window)`，不起轮、不花钱；支持跨午夜；手动不受限 |
+| `triggers` | 列表 1–16 项 | — | 每项 `schedule` / `cron` / `signal` 三选一；`jitter` 仅定时类，`source_prefix` 仅 signal |
+| `action` | `prompt` / `script` / `notify` | `prompt` | `script` 必填 `script`；`prompt` / `notify` 正文必填 |
+| `script` | 脚本名或绝对路径 | — | `action: script` 时必填；脚本名在 `<profile>/scripts/` 下找 |
+| `gate` | 脚本名或绝对路径 | 不设 | 过闸后、动作前执行 `.aqs`；强制 `--confirm deny`，退出 0 才继续，否则记 `skipped(gated)`，不起模型轮 |
+| `session.mode` | `fresh` / `reuse` | `fresh` | `fresh` 每次新建会话；`reuse` 任务专用会话，ID 存 state，被删则重建并记录 |
+| `session.title` | 字符串 | `${task}` | 仅新建会话时使用，支持插值 |
+| `perm` | `read-only` / `strict` / `permissive` / `full-access` | `read-only` | 拒 `always-ask`；高于部署 `permissions.max` 时取更严者，在 `check` 与运行记录标「降档」 |
+| `model` | 模型名 | profile 默认 | 须已在配置中声明，未知则加载报错 |
+| `overlap` | `skip` / `queue` | `skip` | 同任务上次未完：跳过并记 `skipped(busy)`；`queue` 只排 1 条 |
+| `missed` | `skip` / `once` | `skip` | 进程不在期间错过的定时点：只补最近一次，仍受 `until`、窗口、配额约束 |
+| `limits.timeout` | 时长，`0` = 不限 | `10m` | 超时取消本轮并记失败 |
+| `limits.max_per_hour` / `max_per_day` | 正整数 | 不设 | 按 `tz` 的自然小时 / 自然日计数，持久化 |
+| `limits.budget_per_run_usd` / `budget_per_day_usd` | ≥ 0，`0` = 不设 | 不设 | 与全局日预算共用花费账 |
+| `limits.max_failures` | 正整数，`0` = 不自动停 | `3` | 连续失败达数自动暂停并通知一次，`/task resume` 清零 |
+| `limits.until` | `YYYY-MM-DD[ HH:MM]` | 永久 | 到期后不触发，列表显示「已到期」 |
+| `notify.when` | `findings` / `always` / `failure` / `never` | `findings` | 见 §3.5；失败始终可见（除 `never`） |
+| `notify.quiet_hours` | `"HH:MM-HH:MM"` | 不设 | 窗口内不推送，记录标 `suppressed`；支持跨午夜 |
+| `extensions` | 命名空间映射 | — | 插件私有 |
 
-配额按会话分桶，预算全局封顶，取先到者。否则 N 个会话各 2 美元，实际能烧 N 倍。
+**插值**：`${date}` `${time}` `${profile}` `${task}` `${trigger}` `${run}` `${signal}` `${task_dir}`；
+`$${` 表示字面 `${`；未知变量加载时报错；`${task_dir}` 指向 `tasks/data/<id>/`（自动创建）；
+`${signal}` 在非信号触发时为空。**时长语法**：`<n>s|m|h|d`。
 
-### 3.3 定时
+### 3.4 触发与调度
 
-`schedule` 只收离散档位：15 分钟、30 分钟、1 小时、6 小时、1 天、每周几、每月几日。
-**不收任意 cron**——自由 cron 会造出「每小时醒一次但 `per_hour: 2`」这种自相矛盾。
+| 写法 | 含义 |
+|---|---|
+| `schedule: every <n><m\|h>` | 固定间隔，最短 15 分钟 |
+| `schedule: hourly` | 每小时整点 |
+| `schedule: daily 09:00` | 每天该点 |
+| `schedule: weekly mon 09:00` | 每周（`mon`…`sun`） |
+| `schedule: monthly 1 09:00` | 每月 1–28 日 |
+| `schedule: once 2026-12-25 09:00` | 一次性；加载时已过标 `expired` 不报错，跑完标 `done` |
+| `cron: "0 9 * * 1-5"` | 5 段 cron，不认宏；相邻两次触发间隔 < 15 分钟加载报错 |
+| `signal: <topic>`（可选 `source_prefix`） | topic 须可订阅；按来源前缀过滤；`${signal}` 携带事件摘要 |
 
-必带 `until`，缺省 30 天或 12 次触发。到期落一条**可见**记录，不静默消失：僵尸定时任务会一直花钱。
+- `jitter` 仅对定时类触发器生效（[0, jitter) 随机延迟，0 ≤ jitter < 间隔且 ≤ 1h）；`window` 对
+  schedule / cron / signal 一律生效，窗口外收到信号不补跑。
+- `/task show` 打印解析后的时区与未来 3 次触发时间（对齐 `systemd-analyze calendar` /
+  `systemctl list-timers`）。
+- 同一任务同时至多一个在跑；不同任务可并行；每个会话仍守单执行槽；部署级
+  `tasks.max_concurrent`（缺省 2）限制同时运行的任务数，满则排队等槽。
 
-### 3.4 自主轮的行为
+### 3.5 运行语义
 
-- **不新增权限规则**，用所属会话当前的权限档。非 `full-access` 档下，无人值守使它实际收敛为只读：
-  越界即拒，写操作降级为「落树提议」（inject 节点写清想做什么），等用户下一轮批准，不挂起确认。
-  `full-access` 档下与交互轮权限完全相同，**自主轮可以写**。
-- 每轮落一条 trace（inject 节点，不进模型上下文）：因何而起、看了什么、结论（含「没发现」）。
-  **沉默 = 不推送，不是不留痕。** Grok Bot 那次事故的教训就在这里：check-in 不进聊天记录，
-  关通知不等于关检查，5 天 31 次未授权读取，事后自己都说不清。
-- 空转轮：模型调 `goal_update{status: idle}` 收场，不落节点，只在元信息记 `last_idle_at`。
-  但**只有没调过环境工具的轮才允许静默**——读了文件、跑了命令就必须说一句。
-- 连续 3 次自主轮只落树、没起轮也没产出，间隔翻倍（1 小时到 2 小时到 4 小时），有产出即重置。
-  配额管「别烧钱」，这条管「别吵」——信噪比比额度更常被诟病。
-- 共用 `signals.agent` 的配额与预算，不新开第二本账。
+**闸门顺序**：`window` → `enabled` / `paused` / `until` / `done` → 任务配额（小时 / 日）→ 任务日预算与
+全局日预算 → 同任务 `overlap` → 全局并发槽 → `gate` → 动作。任一不过不起模型轮，写运行记录与
+原因码：`out_of_window` / `disabled` / `paused` / `expired` / `quota_hour` / `quota_day` /
+`budget_task` / `budget_global` / `busy` / `gated` / `depth`。
 
-### 3.5 可见性
+- **动作**：
+  - `prompt`：在任务会话里由宿主起一轮，提示词 = 正文插值；结果落会话树；每次运行前把会话权限
+    对齐到任务 `perm`（钳到 `permissions.max`）并审计。
+  - `script`：复用 SCRIPT 核心（`.aqs`）；脚本当前会话 = 任务会话；固定 `--confirm deny`；传入
+    `${task}` `${trigger}` `${run}` `${task_dir}` 变量。
+  - `notify`：直接发桌面通知（沿用 NOTIFY），不建会话、不花模型钱；`quiet_hours` 照常生效。
+  - 手动 `/task run` 跳过 `enabled` / `paused` / `window` / 配额 / 重叠 / 错过闸，仍受 `perm`、
+    `timeout` 与 `budget_per_run_usd` 约束；`--dry-run` 只打印展开后的提示词 / 脚本与生效配置。
+- **不新增权限规则**：任务发起的轮一律非交互，不弹确认、不挂起；矩阵内自动执行，矩阵外当场拒绝，
+  模型可据此收尾并列待办。`full-access` 档与交互轮相同。脚本动作的破坏性二次确认固定拒绝，
+  任务文件不提供放行字段。
+- **静默协议**：`prompt` 成功结束且正文最后一条非空行恰为 `TASK_QUIET` → 本轮标 `quiet`；
+  `notify.when: findings`（缺省）下不推送，结果仍落会话与运行记录。「沉默 ≠ 不留痕」。
+- **通知口径**：`when: findings` = 成功且有非空结果且非 `TASK_QUIET` 才通知，**失败始终通知**；
+  `always` = 每次结束都通知；`failure` = 仅失败（含失败 / 取消 / 超时）；`never` = 不通知。
+  `quiet_hours` 内不推送，记录 `suppressed`；通知能力缺失时记录并跳过，不判失败。
+- **失败与暂停**：失败 / 取消 / 超时记 `failed` / `cancelled`；连续失败达 `max_failures` 自动
+  `paused`（原因写 state 并按通知口径通知一次）；`/task resume` 清零；`/task stop` 取消在跑的轮
+  并清空待跑；`/task reload` 或删除文件只停未来触发，不打断已开始的轮。
+- **任务数据目录**：`tasks/data/<id>/`（`${task_dir}`）是任务自己的持久小账本（水位、已报 ID 等），
+  系统不清理；与系统独占的 `state.json` 分开。
 
-`/signal` 分两段：配额在上，**自主轮流水**在下（topic、时间、一句结论、花费、是否被降级）。
+### 3.6 任务间关系：不做通用 DAG
 
-它回答「它昨晚干了什么」。用户抱怨最多的一点不是做错，是查不到。
+- **步骤级流水线**用单个任务的 `action: script`（`.aqs` 的 `send` / `wait` / `--var` / `export` /
+  `notify`），不拆成多个任务。
+- **任务级接力**靠完成事件：每个实际执行完的 run 发布 `task.done`（`quiet` 仍发，载荷带
+  `quiet=true`）或 `task.failed`（失败 / 取消 / 超时），`Source=task:<id>`、`Trust=Host`、
+  `Authority=statement`，载荷 `{task, run_id, status, quiet, session, summary(截断)}`；
+  `skipped` / `gated` 不发。下游用 `signal: task.done` / `task.failed` + `source_prefix: "task:<上游>"`
+  订阅，事件摘要经 `${signal}` 进入提示词或脚本变量。
+- **链深护栏**：任务事件触发的运行携带 `depth+1`，超过 3 记 `skipped(depth)` 不执行，防环路与风暴；
+  再叠任务配额、预算与并发槽。
+- **不做** `needs`、扇入 join、条件分支、并行 DAG、重试退避。文档要写明：**不要用「A 6:00、B 6:30」
+  的时间错位表达依赖**，需要上游结果就用完成事件或在 `.aqs` 里串行。
 
-被降级比被触发更值得展示——它解释「为什么没反应」。
+### 3.7 状态、记录与预算
 
-UI 不展示「主动性已关闭」：不启用是常态，不是异常。
+| 路径 | 内容 | 生命周期 |
+|---|---|---|
+| `<profile>/tasks/state.json` | 系统独占：`reuse` 会话 ID、`paused` 原因、连续失败数、各触发器上次 / 下次、上次状态、小时 / 日配额计数、日已花预算；原子写，`.aqt` 不回写 | 持久 |
+| `<profile>/tasks/runs/<id>/<YYYY-MM-DD>.jsonl` | 每次触发 / 跳过一行：`run_id`、触发类型、`depth`、会话、动作、起止时间、`status(ok/failed/cancelled/skipped)`、`quiet`、原因码、错误、花费、摘要截断、通知结果（sent / suppressed） | 保留 30 天，启动清理 |
+| `<profile>/tasks/data/<id>/` | 任务私有数据（`${task_dir}`） | 用户自管 |
 
-### 3.6 新规则先观察再放行
+预算：任务日预算记在 state；全局日预算沿用 `signals.budget_global_per_day_usd` 与现有预算账；
+`signals.agent.quota` / `budget` 只管会话订阅触发的自动轮，与任务互不记账。
 
-配置块带 `mode: observe | auto`，**缺省 `observe`**。这不与 3.1 的「不设缺省档位」冲突：
-那个档位说的是该不该花用户的注意力和钱，而 `observe` 两样都不花——它只记录「按这条规则，本会
-做什么」，不投递、不起轮、不落树。
+### 3.8 管理面
 
-- **记录去哪**：进 `/signal` 的流水段（标 `observe`）与进程级信号流水，**不进会话树、不进上下文**。
-  「本会做什么」不是发生过的事，落树会把没发生的历史写成事实。
-- **判据照跑**：判据是确定性的过滤，跑一遍的成本可以忽略；花在这上面的钱进该会话的日桶，
-  否则观察期的账会失真。
-- **怎么切 auto**：改配置，或 `/signal mode auto`。切换留一条审计记录，写明观察到多少次。
-- **为什么缺省是它**：主动规则的错法有两种——该叫醒没叫醒（可恢复）、不该叫醒叫醒了（不可恢复，
-  用户会关掉整个功能）。先观察一轮，等于用最小的代价把第二种错法挡在门外。
+新内核命令 `/task`（用户面；模型与插件不能调用；ctl 增加同名 `task` 动词组，复用同一套解析与
+执行路径）：
+
+| 命令 | 行为 |
+|---|---|
+| `/task list` | 启用 / 暂停 / 到期 / 错误、触发器摘要、下次触发、上次结果与原因、运行中 / 排队 |
+| `/task show <id>` | 解析后的定义、生效权限档（含降档）、生效模型、未来 3 次触发 |
+| `/task check [id]` | 只校验语法、触发、脚本 / gate 存在、模型存在、权限上限；不执行 |
+| `/task run <id> [--dry-run] [--session <id>]` | 立即试跑（标 manual），可临时指定已有会话 |
+| `/task pause <id>` / `/task resume <id>` | 运行态暂停 / 恢复（不改文件） |
+| `/task stop <id>` | 取消在跑的轮并清空待跑 |
+| `/task reload` | 全量校验后原子切换；无效文件不调度并报错，不沿用旧定义；在跑轮不打断 |
+| `/task logs <id> [--limit n]` | 查看运行记录 |
+
+`enabled` 只改文件；暂停 / 恢复用运行态命令，不改 `.aqt`。
+
+### 3.9 否决与边界
+
+- **否决「依赖图」**：`needs:` 一加就要面对 join、失败传播、run 关联、幂等重跑、补跑与环检测，
+  是工作流引擎的活；个人助手尺度用 `.aqs` + 完成事件已覆盖绝大多数需求。主流个人 agent 产品
+  （ChatGPT Tasks、Claude Routines、OpenClaw、Hermes）也没有任务间 DAG。
+- **否决「任务心跳模式」**：巡检用 `schedule: every 30m` + `notify.when: findings` + `TASK_QUIET`
+  + `window` / `quiet_hours` 即可，不新增第二套 heartbeat 机制。
+- **否决「按任务 `workdir` / 项目」**：违反「无工作区概念」；路径类操作沿用会话现有路径权限。
+- **否决「`observe` 模式移到任务层」**：任务文件存在即 opt-in；观察用 `enabled: false` 或
+  `/task run --dry-run`；`signals.agent.mode` 继续只管会话订阅。
+- **v1 不做**：条件 / 循环 / 分支、任意 shell 直通、脚本动作的确认放行开关、`needs` / DAG /
+  扇入 join、多机或云端调度、自定义通知目的地、重试退避、信号载荷结构化过滤（仅 `source_prefix`）、
+  文件监听、模型或插件创建任务。
 
 ---
 
@@ -2416,7 +2549,7 @@ type Injection struct {
 ```
 
 - 复用内核注入管道（D150 / D403）：`Source=plugin:<name>`、`Trust=External` 固定；`Delivery`
-  可选；**`Trigger` 固定 false**——插件只加内容，起轮权归 AUTO 与总线的档位和预算。
+  可选；**`Trigger` 固定 false**——插件只加内容，起轮权归 AUTO 任务与总线的档位和预算。
 - 目标会话 = ctx 里的会话（跨会话注入留到 2.0）。上限：单条 ≤64KiB，每插件每轮 ≤8 条，每会话
   每分钟有限额；超限拒绝并记 warn 与审计；队列满立即报错。
 - 呈现：转写区显示「插件 X 注入」块；steer 项落当前 assistant 节点的 `PartInject`，规则与
@@ -2438,7 +2571,7 @@ type Signal struct {
 - 只能发自己命名空间下的 topic，不能冒用宿主 topic（`job.done`、`schedule.fire` 等）。
 - 走总线（§2）：band 2、External、data；只有订阅该 topic 的会话进 Inbox、树、上下文；四道闸
   照走；未订阅会话三处都没有。
-- 想叫醒某会话：发信号加会话订阅，再由 AUTO 的档位与预算决定起不起轮——不走 Inject 的 Trigger。
+- 想叫醒某会话：发信号加会话订阅，再由 AUTO 任务的档位与预算决定起不起轮（§3）——不走 Inject 的 Trigger。
 - 开关同 `inject`（`Inbound` 声明 `signal`）。
 
 #### 16.1.5 明确不做（入站）

@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-22 @ d5bfef8 -->
+<!-- docs-sync: 2026-12-23 @ e4cfe4f -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -79,7 +79,7 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
-| AUTO（1.8） | 主动性：定时器与信号驱动的自起轮，起轮受档位与预算约束 | 到点自己起一轮并落树；档位或预算不许时不起轮且记因；没有在线界面端也能跑完；判成 `ask` 的调用挂起等人，不替人裁决 |
+| AUTO（1.8） | 配置驱动的主动任务（设计定稿 2026-12-23）：每个任务一个 `<profile>/tasks/<id>.aqt` 文件（YAML frontmatter + Markdown 正文，`aqt: 1` 版本门，文件名即 id，未知核心键与重复键报错，`extensions` 按插件命名空间扩展）；`triggers` 支持 `schedule` 预设（`every`/`hourly`/`daily`/`weekly`/`monthly`/`once`）、可选 5 段 `cron`（最小间隔 15 分钟）与 `signal` + `source_prefix`，带 `jitter`；顶层 `tz`、`window`、`action`（`prompt`/`script`/`notify`）、`gate`（先跑 `.aqs` 预检，不起模型轮）、`session`（`fresh`/`reuse`）、`perm`（受 `permissions.max` 降档）、`model`、`overlap`/`missed`、`limits`（`timeout`/`max_per_hour`/`max_per_day`/`budget_per_run_usd`/`budget_per_day_usd`/`max_failures`/`until`）、`notify`（`when: findings\|always\|failure\|never`、`quiet_hours`）；`${date}`/`${time}`/`${profile}`/`${task}`/`${trigger}`/`${run}`/`${signal}`/`${task_dir}` 插值，`TASK_QUIET` 静默协议；闸门顺序 `window` → 暂停/到期 → 任务配额 → 任务与全局日预算 → `overlap` → 全局并发（`tasks.max_concurrent` 缺省 2）→ `gate`；失败/超时/取消默认可见，连续失败达 `max_failures` 自动暂停；完成事件 `task.done`/`task.failed` 供下游 `signal` 订阅、链深上限 3，不做 `needs`/DAG/扇入 join；状态落 `tasks/state.json`、`tasks/runs/<id>/`（保留 30 天）与 `tasks/data/<id>/`；命令 `/task list\|show\|check\|run\|pause\|resume\|stop\|reload\|logs` 与 ctl 同名动词组（模型与插件不可调用）；原 SCHED 提醒并入 `action: notify` 的 `once` 任务；`signals.agent.quota`/`budget` 只管会话订阅触发的自动轮，任务共享 `signals.budget_global_per_day_usd` | 到点或信号触发按任务配置在任务会话起轮并落树；窗口外/暂停/到期/配额/预算不许时不起轮且运行记录写明原因；没有在线界面端也能跑完；权限矩阵外调用当场拒绝、不挂起；`TASK_QUIET` 不推送但留记录，失败始终可见；连续失败达上限自动暂停并通知一次，`/task resume` 恢复；上游 `task.done` 可触发下游，链深超限记 `skipped(depth)`；非法文件不调度并报 `文件:行:列`，`/task reload` 原子生效不打断在跑轮；`/task run --dry-run` 只打印不执行；v1 不做条件/循环/任意 shell/`needs`/DAG/扇入 join/重试退避/脚本确认放行开关/模型或插件创建任务 |
 | PLGIN（1.8） | 插件入站四通道：`input`（提交前链式改写，3 秒、失败放行）、`prompt`（静态段加每请求尾注）、Host 扩展 `Injector`（`Source=plugin:<名>`、`Trust=External`、`Trigger` 恒 false）与 `SignalEmitter`（`plugin.<名>.<topic>`，随 BUS）；`Manifest.Inbound` 声明、逐通道静音与 `context.disabled` 的 `plugin_prompt`（设计 16.1） | 改写后落树与发给模型的同一份、未改或超时按原文；关掉 `plugin_prompt` 后请求体逐字节不变；未声明 `Inbound` 拿不到扩展；注入与信号守配额、未订阅会话三处都没有 |
 | PLGDEP（1.8） | 插件依赖声明与编排：`Manifest.Version` / `Depends`（硬依赖与 `Optional` 软依赖，`MinVersion`）；仅硬依赖成图——拓扑排序、环检测、级联停用与按原意图恢复、`input`/`prompt` 链按硬拓扑序；意图与运行态分开（设计 16.3） | 硬依赖缺失、版本不足或成环拒启用并给出原因；停用被依赖者级联停用、再启用后恢复；互为软依赖合法且不参与排序；重启后「等待依赖」可见 |
 | PLGDX（1.8） | 插件作者面补齐：接线 `Host.Notify` / 带 ctx 的 `NoticePoster`（随 NOTIFY）、面板重绘扩展、模型错误类型映射（`ErrTransient` / 配额）、设置页密码字段、`pluginapi/plugintest` 假 Host 与清单自检（设计 16.2） | 插件通知可达且可关；面板后台变化可请求重绘；插件模型 429 走内核重试与密钥池；密钥字段掩码不回显；假 Host 可独立测试插件 |
@@ -98,10 +98,10 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | 批次 | 做什么 | 验收 |
 |---|---|---|
 | NOTIFY（1.8） | 通知改自家进程气泡：弃外部命令，复用托盘基建在进程内发，顺带升级系统 toast | 后台完成时出气泡、点击回到该会话；全程无子进程；关掉通知后不出；发送失败不打断主流程 |
-| BACKUP（1.8） | 备份增量与加密：归档只写变更块，口令加密。定时不在本批（等 SCHED 拍板） | 增量归档显著小于全量；无口令解不开、有口令能完整恢复；旧归档仍可读 |
+| BACKUP（1.8） | 备份增量与加密：归档只写变更块，口令加密。定时不在本批（由 `.aqt` 任务 `action: script` 驱动） | 增量归档显著小于全量；无口令解不开、有口令能完整恢复；旧归档仍可读 |
 | EXPORT（1.8） | 导出文件输出器：每条回答镜像到一个文件（`OutputAdapter` 形态） | 开启后每条回答追加到指定文件；工具内部数据不进；关闭即停；写失败不影响主流程 |
 | THEME（1.8） | 多颜色主题预设：在现有令牌系统上加 3–4 套纯数据预设（浅深各一版）。**不做会话背景**——窗口是自绘异形圆角，背景图会露出裁切边缘，每处自绘都要单独处理，收益不抵 | 切预设即时生效、重启记得住；每套都覆盖全部令牌；不留任何一格未定义颜色 |
-| SCRIPT（1.9） | 脚本化自动化（设计定稿 2026-12-22）：`<profile>/scripts/*.aqs` 行式命令脚本，一行一条不带斜杠的命令（既有命令按原名调用 + 内置 `set`/`send`/`wait`/`cancel`/`sleep`/`echo`/`notify`），`$名`/`${名}` 插值与只读预定义变量（`date`/`time`/`profile`/`script`/`current`），通用步骤选项 `--var`（捕获主值）/`--session`/`--timeout`/`--on-error continue`；脚本自有当前会话（`new`/`switch` 只改脚本指针，不切界面焦点、不清屏回放），运行结束界面按 Head 刷新被改的当前会话；两个入口——运行中实例（`/script list\|run\|stop\|status\|logs\|check`，`run` 异步启动；`ctl -i <profile>` 增加 `script run\|stop\|status`）与一次性无头实例（`aquarius script run`，完整装配但不开窗、不恢复最近会话不回放、初始当前会话为空需 `--session`）；`aquarius script run` 缺省自动选入口：探活该 profile 默认实例 ctl socket → 有则转发、无则取运行目录一次性槽锁（OS 文件锁）后复核，被另一个一次性脚本占用则退 3 不并跑，`--where auto\|instance\|local` 强制与 `--wait <时长>` 轮询可覆盖；确认口径——命令二次确认默认拒绝、`--confirm deny\|allow` 放行并进审计，脚本发起的轮不弹确认（矩阵外按无人可问拒绝）；脚本正常结束等所有未 `wait` 的轮落树（轮失败也判运行失败）；运行记录落 `<profile>/scripts/runs/<时间戳>-<脚本>.jsonl`（保留 30 天，不进会话树）；退出码 `0` 成功、`1` 步失败、`2` 参数/解析错、`3` 忙、`130` 中断 | 一条脚本可建会话、发消息、等回复、导出并通知，变量/引号/Windows 反斜杠路径按定稿工作；既有命令在脚本里与界面同源同权限，不切焦点、不清屏；两入口的结果、退出码、确认口径、未 `wait` 轮收尾一致，只差界面可见性；同 profile 有活实例走 ctl、无实例自动一次性、被占退 3；破坏性二次确认默认拒绝、`--confirm allow` 才放行并进审计；同一会话仍守单执行槽；v1 不做条件/循环/函数/子脚本/并行/持久变量/回滚/shell 直通/界面点击模拟/模型与插件自动触发，`wait` 只等回合句柄（信号等待留后续，SCHED/AUTO 复用 `script run` 入口另授权） |
+| SCRIPT（1.9） | 脚本化自动化（设计定稿 2026-12-22）：`<profile>/scripts/*.aqs` 行式命令脚本，一行一条不带斜杠的命令（既有命令按原名调用 + 内置 `set`/`send`/`wait`/`cancel`/`sleep`/`echo`/`notify`），`$名`/`${名}` 插值与只读预定义变量（`date`/`time`/`profile`/`script`/`current`），通用步骤选项 `--var`（捕获主值）/`--session`/`--timeout`/`--on-error continue`；脚本自有当前会话（`new`/`switch` 只改脚本指针，不切界面焦点、不清屏回放），运行结束界面按 Head 刷新被改的当前会话；两个入口——运行中实例（`/script list\|run\|stop\|status\|logs\|check`，`run` 异步启动；`ctl -i <profile>` 增加 `script run\|stop\|status`）与一次性无头实例（`aquarius script run`，完整装配但不开窗、不恢复最近会话不回放、初始当前会话为空需 `--session`）；`aquarius script run` 缺省自动选入口：探活该 profile 默认实例 ctl socket → 有则转发、无则取运行目录一次性槽锁（OS 文件锁）后复核，被另一个一次性脚本占用则退 3 不并跑，`--where auto\|instance\|local` 强制与 `--wait <时长>` 轮询可覆盖；确认口径——命令二次确认默认拒绝、`--confirm deny\|allow` 放行并进审计，脚本发起的轮不弹确认（矩阵外按无人可问拒绝）；脚本正常结束等所有未 `wait` 的轮落树（轮失败也判运行失败）；运行记录落 `<profile>/scripts/runs/<时间戳>-<脚本>.jsonl`（保留 30 天，不进会话树）；退出码 `0` 成功、`1` 步失败、`2` 参数/解析错、`3` 忙、`130` 中断 | 一条脚本可建会话、发消息、等回复、导出并通知，变量/引号/Windows 反斜杠路径按定稿工作；既有命令在脚本里与界面同源同权限，不切焦点、不清屏；两入口的结果、退出码、确认口径、未 `wait` 轮收尾一致，只差界面可见性；同 profile 有活实例走 ctl、无实例自动一次性、被占退 3；破坏性二次确认默认拒绝、`--confirm allow` 才放行并进审计；同一会话仍守单执行槽；v1 不做条件/循环/函数/子脚本/并行/持久变量/回滚/shell 直通/界面点击模拟/模型与插件自动触发，`wait` 只等回合句柄（信号等待留后续；AUTO 任务以 `action: script` 调用脚本随 AUTO 批接入） |
 | TTSW（1.9） | 语音流式合成：`Synthesizer` 端口交出音频流，边收边放 | 长回答第一句先响；中断即停；失败回落整段合成 |
 | MEM（1.9） | 记忆第二提供者 `layered`：四层 + `src` 追溯 + 提案写入 + 按需召回（设计 14.2） | `memory.source=layered` 可写可召回；`src` 指回原消息；`superseded` 不进常驻；切回 `doc` 一行配置、两套数据不混 |
 | JOB（1.9） | 后台任务持久化：任务表落本地，跨重启可见可续 | 重启后未完成任务仍在并能继续；删会话连带清理；不引入 cgo |
@@ -335,22 +335,6 @@ SRV4b 先落，否则 1.8 收口前文档不能承诺多机巡检；CFGSC 是 MA
 > 取舍，或者只是想清楚要什么。条件到了就挑走，做完即删；没到就留在本节，不再重复讨论。
 > 顺序按「离能动手有多近」排，不按价值排。
 
-### 定时任务与提醒（SCHED，L，动手前拍板）
-
-来源：本仓有 jobproc 与后台任务，没有调度器。原先挂在 1.5 顺延，1.5 发版时一并移到这里。个人助手的常见用法——「每天 9 点汇总昨天的
-日志」「两小时后提醒我」——目前只能靠人记得。
-
-**先拍板语义**：到点是「发一条提醒」还是「自动跑一轮提示词」？验收完全不同：前者只需要
-通知与一条消息，后者要走完整生成链路、结果落进会话树，还牵出「会话还在不在、跑在哪个会话」。
-建议第一版只做提醒，自动执行留到有真实用例再排。
-
-做法（按提醒版）：任务表存本地（时间、文案、重复规则、启停），调度器随主进程起；到点走既有
-通知面；设置页可增删改；错过的时间点在启动时补发一次并标注「错过了」。
-
-验收：设一个两分钟后的提醒，到点弹出；重启后任务仍在；重复规则按天生效；错过补发只发一次。
-
-明确不做：cron 表达式、跨设备同步、自动执行提示词（待拍板）。
-
 ### 生态兼容与轻度角色扮演
 
 > 定位：个人 AI 助手 = 日常工作 + 轻度编码 + 轻度 RP + 兼容现有 AI 生态。
@@ -557,8 +541,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - MCP 插件主动健康检查与按需懒加载（当前：启动即连接 + 被动 `Wait` 感知，[contracts.md](contracts.md) §6.4 #4）。
   MCP 管理界面随 v1.2.0 交付后，这条不再是「可选优化」：`Wait` 判不出 HTTP 插件的死活，连接器批先按「已知未修项」改判活，
   再谈主动检查
-- **备份的定时化**：增量与归档加密已排 1.8（BACKUP）；定时要等 SCHED 的语义拍板（「到点发
-  提醒」还是「自动跑一轮」），密钥库那条仍是另一件事
+- **备份的定时化**：增量与归档加密已排 1.8（BACKUP）；定时由 AUTO 的任务文件（`.aqt` 的 `action: script`）驱动，密钥库那条仍是另一件事
 - **GUI 后续（M5/D43 之外，[gui-design.md](design/gui-design.md) 预留）**：悬浮球本体转常规窗口形态（D43 只预留设计
   不实现；功能窗用独立常规窗已入正册 D60）、多颜色主题预设（M5 只做品牌色
   `#00AEEF` + 深/浅两版）；转写气泡内嵌图片缩略图仍留在此处
