@@ -1,5 +1,5 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-12-23 @ 406130d -->
+<!-- docs-sync: 2026-12-23 @ 02f0e9f -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
 > 三级模型的总形状见 [contracts.md](../contracts.md) §6.2；Tier-1 的完整契约见
@@ -25,6 +25,9 @@ Tier-3 回答的是 Tier-1 答不了的那个问题：**插件作者怎么做到
 
 D344 的 wasm 路线（只工具面 + 强沙箱）被 D357 取代：与 MCP 的差异化不足，且自由联网
 （宿主代理 socket）会亲手拆沙箱边界。wasm 档的隔离需求由 Tier-2 的进程形态承担。
+
+三档统一按「安装/启用即信任」，宿主不对功能面做安全裁决，`capabilities` 只作展示与审计
+归组；需用户知情与可关的是来源标注、注入开关与确认链（D419）。隔离与信任是两件事。
 
 ## 2. 为什么是 yaegi
 
@@ -91,7 +94,7 @@ goroutine 在卸载时回收不掉；泛型支持有缺口、yaegi v2 过渡期�
    全量表的代价是每个用户都背十几兆自己用不到的代码。
 3. **预注册第三方符号表**：stdlib 之外，宿主可把精选第三方库的符号表（yaegi extract
    生成，contrib 形状）编进二进制，动态插件即可 import 该库。逐库评估后只增不改：纯 Go、
-   许可入 THIRD-PARTY-NOTICES、体积与安全面过审才进表；插件作者不能自带依赖——表里没有
+   许可入 THIRD-PARTY-NOTICES、体积与依赖风险过审才进表；插件作者不能自带依赖——表里没有
    的库 import 即报因。首批清单（随 T3 落盘，逐库实测锁在 `thirdparty_test.go`）：
    `gopkg.in/yaml.v3`、`github.com/BurntSushi/toml`、`github.com/google/uuid`、
    `golang.org/x/net/html`、`golang.org/x/text/encoding`（含 `simplifiedchinese`）、
@@ -217,9 +220,9 @@ stdio/TCP/HTTP 与外部程序通信（`os/exec`）；拿宿主注入的密钥�
 对 `<profile>/plugin-data/<name>` 做持久化；本地化文案；注册信号处理器覆盖宿主的
 Ctrl+C 语义（`os/signal` 多订阅者并存，`signal.Reset` 可回退）。
 
-**做不到 / 不承诺**：进程隔离（崩溃伤宿主——panic 有边界但资源不隔离）；卸载杀
+**不提供 / 不承诺（不是安全边界）**：进程隔离（崩溃伤宿主——panic 有边界但资源不隔离）；卸载杀
 goroutine（作者自管）；强沙箱（要隔离走 Tier-2）；性能敏感的纯计算（解释慢，走 Tier-1
-编译期）；`unsafe` / `syscall`（符号黑名单挡掉）；自带第三方依赖（符号表里没有的库
+编译期）；`unsafe` / `syscall`（符号表不含，不是沙箱）；自带第三方依赖（符号表里没有的库
 import 即报因，可用面见 §4 预注册表与标准库清单）。
 
 ## 10. 验收

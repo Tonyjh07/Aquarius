@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-12-23 @ 406130d -->
+<!-- docs-sync: 2026-12-23 @ 02f0e9f -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -259,6 +259,8 @@ needed」）；副本、go.sum、overlay.json 与可执行文件全部落在插�
    D357（取代 D344 的 wasm 路线）。
 9. 记忆由插件完全拥有：契约只留 `Memory.Recall` 注入挂载点，`provides: memory` 独占，
    迁移走 `LegacyMemoryHost` 一次性快照（D337）。
+10. 信任模型统一为安装/启用即信任（D419）：功能面不做安全裁决，`capabilities` 只作展示；
+    内核不变量、用户主权与失败隔离的边界见 contracts §6.2。
 
 ## 8. 插件依赖编排（tierone 与装配根，D418）
 
