@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-23 @ af2b14a -->
+<!-- docs-sync: 2026-12-23 @ 4949e76 -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -148,7 +148,7 @@ Root(实节点, ID=会话ID, role=root)
 | `pluginapi/v1` | 对外稳定契约（独立 go.mod，版本号独立于宿主；与 port 类型互不引用） |
 | `docs/` | 文档（本目录）：地图见 [README.md](README.md) |
 
-内置适配器（完整清单见 AGENTS.md 目录速查）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
+部分内置适配器举例（完整清单见 AGENTS.md 目录速查）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
 `ingestfile`/`ingestclip`（摄取管线）/ `notify`（通知输出器）/ `atomicfile`（原子写入原语）/
 `decorate`（横切装饰器）/ `mcpgate`（MCP → port 投影）/ `uitui`（bubbletea TUI）/
 `uigui`（Gio 悬浮球 GUI，D43/§15）/ `yaeplug`（动态插件装载器，解释执行插件目录里的 Go 源码）/

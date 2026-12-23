@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-23 @ 188f0fe -->
+<!-- docs-sync: 2026-12-23 @ 4949e76 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -97,7 +97,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 
 ## 字段全表
 
-字段表只列当前生效键。未知键解析时忽略，**写回时原样保留**（provider 条目内的未知键同样保留——编辑器按原名合并）。
+字段表只列当前生效键。未知键解析时忽略，**写回时原样保留**（provider 条目内的未知键同样保留——编辑器按原名合并）。旧形状字段（单值 `api_key`、字符串数组 `models`、provider 上的 `vision`、名字数组 `fallback`）不做自动迁移：启动报错退出并打印改写示例，改法见文末「旧形状的配置」。
 
 ### model（v2：provider 承载「怎么连」，模型承载「能做什么」）
 
@@ -543,6 +543,10 @@ DECIDE_ENDPOINT=http://127.0.0.1:11434 go test ./internal/adapter/decide -run Te
 纯内置场景就截断。挂了很多 MCP 时可以调小；写 `0` 是「只给命名空间行 + pinned，其余全靠
 `tools.search`」的激进档。`pinned` 缺省是每轮都要用的那组：
 `file_read` / `file_write` / `file_edit` / `job_run` / `job_wait` / `file_grep`。
+
+旧任务工具名会在加载时迁移并写回：`permissions.overrides`、`tools.disabled`、`tools.defer` 里的
+`term_exec` 与 `job_start` 改为 `job_run`，`job_status` 改为 `job_list`（禁用列表去重、defer 显式
+新名优先、权限例外同规则合并取更严档位），旧配置不会静默失效。
 
 目录没列全时，`run_code` 的描述会写明「列了几个、共几个」并提示先 `tools.search`；
 列全时说「目录完整，按名字用」。两种文案都不另发消息，就在描述里。
@@ -1185,3 +1189,16 @@ profile 配置 `<data>/profiles/default/config.json`：
   插件管理；「联网」页 = 搜索与抓取两组提供商（有序列表，可增删与上下移）。本地抓取参数（条数、正文上限、代理、UA、robots、超时）也在这一页。每条可自己填端点与密钥。也可以选「借用」再点「填入」，把某个 `model.providers` 条目的端点与密钥引用抄过来（永不抄值）。密钥框只写不回显（留空 = 保持原引用）；保存前按启动同一套规则校验，写坏的组合进不了盘，原文件不动。
 - 「语音」页 = 识别与合成两份独立配置（服务、端点、密钥、模型）+ 音色/音色描述/风格/标签 + 试听。同样支持「借用」+「填入」；密钥框只写不回显，填明文会先收进本机密钥库（识别存 `AQUARIUS_ASR_API_KEY`、合成存 `AQUARIUS_TTS_API_KEY`）。服务与模型的改动重启生效，音色与风格对此后的播报立即生效。
 - 「高级」页 = config.json **原文整文件编辑**（保存前 JSON 校验，解析失败原文件不动；未知键天然保留）。编辑区随窗口高度撑满，不设固定高度。
+
+## 旧形状的配置
+
+启动检测到下列任一形状就**报错退出并打印改写示例**，原文件不动；不做自动迁移。对照（`model.providers` 条目上）：
+
+| 旧形状 | 改成 |
+|---|---|
+| `"api_key": "secret:K"`（provider 上单值） | `"keys": [ { "api_key": "secret:K" } ]`（多把即密钥池） |
+| `"models": ["m1","m2"]`（字符串数组） | `"models": [ { "name": "m1" }, { "name": "m2" } ]` |
+| `"vision": true`（provider 上） | 挪到对应模型：`"models": [ { "name": "m1", "caps": ["tools","vision"] } ]` |
+| `"fallback": ["b"]`（provider 名字数组） | `"fallback": [ { "provider": "b", "model": "mb" } ]`（省略 `model` = 该 provider 首个启用的模型） |
+
+上下文窗口由 `models[].context_window` 设定；省略或 `0` = 不声明，预算只看全局 `limits.max_context_tokens`（见下方字段表）。

@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-12-23 @ af2b14a -->
+<!-- docs-sync: 2026-12-23 @ 4949e76 -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -25,16 +25,15 @@ tag 依赖同一路径。
 补丁号 `pluginapi/v1.<N>.<M+1>`；契约无变化（只改注释、测试、`go.mod`）→ 不打 tag。发版
 预检（`cmd/release`）用最新 `pluginapi/v1.x.y` tag 对比工作区导出面：删改已有导出符号 /
 字段 / 接口方法直接拒发版；有新增时打印该打的 tag 命令；无变化时明示不打。当前契约 tag 是
-`pluginapi/v1.0.0`（初版冻结）与 `pluginapi/v1.1.0`（补入 Tier-3 入口）；此前随宿主同号
-打出的空 tag 已清理。真正的契约破坏性变更开 `pluginapi/v2/` 独立目录模块（module path
+`pluginapi/v1.1.0`（含动态插件入口；初版 `pluginapi/v1.0.0` 仍在）。真正的契约破坏性变更开
+`pluginapi/v2/` 独立目录模块（module path
 `github.com/Tonyjh07/Aquarius/pluginapi/v2`，tag 前缀 `pluginapi/v2/v2.x.y`）与 v1 并存，
 与宿主是否到 2.0 无关；该 tag 之后的增量在下一个 release 前用 `replace` 指到本地仓库。
 
-**冻结状态**：v1.0.0 起，本模块按「只增不改」冻结——不改已有字段的语义与类型、新字段只加
-末尾并注释零值语义、新方法只加新接口、签名冻结；破坏性变更开 v2 并存。v1.0.0 冻结范围是
-Tier-1 用到的契约（`Host` 在其内，Tier-1 插件同样拿 `Host` 句柄）；Tier-3 的入口形态
-（`faces.go` 的 `FaceSet`、`New(*Host) (FaceSet, error)`）随后作为 v1.1.0 的只增项补入。
-冻结前的两个缺口（D345 的工具面信号、D355 的迁移快照带名）已补齐，见 decisions.md。
+**冻结状态**：v1 系列按「只增不改」冻结——不改已有字段的语义与类型、新字段只加
+末尾并注释零值语义、新方法只加新接口、签名冻结；破坏性变更开 v2 并存。冻结范围是
+内核与进程内插件用到的契约（`Host` 在内）及动态插件入口形态（`faces.go` 的 `FaceSet`、
+`New(*Host) (FaceSet, error)`；`v1.1.0` 起）。
 
 方向规则只有一条：接口里的每个类型都是 v1 自己定义的。v1 不 import `internal/port`，
 `internal/port` 也不 import v1。内核侧的依赖规则由 arch 测试守着（`layerPluginAPI`

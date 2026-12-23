@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-23 @ af2b14a -->
+<!-- docs-sync: 2026-12-23 @ 4949e76 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1802,7 +1802,7 @@ type Computer interface {
 - **会话侧**（`app/session_signal.go`）：自动订阅四类 `job.done` / `job.failed` / `watch.match` / `delegate.done`（既有生产者语义，旧开关在生产者侧已判）；显式订阅来自 `signals.agent.topics`，`mode=auto` 真投、缺省/`observe` 标 `Observe=true`。`DeliverSignal` 把 Signal 翻译为 `port.Injection`（Source/Trust/Parts/Trigger/Session 原样，投递档位与触发默认仍按既有来源前缀表）；`Await=true` 走 `InjectAndWait` 等写盘回执，否则 `Inject` 后 `wake()` 空闲唤醒（落树节点的 `CreatedAt` 仍由会话时钟记录；`Signal.At` 用于流水与 dead letter）。会话在 `openConversation` 成功之后才登记为 sink（构造失败不登记；runner 重复槽被丢弃时注销刚造好的槽；退休时注销；`SessionDeps.Signals` nil 时不登记、`Agent` 不声明订阅、请求体不变）。
 - **订阅清单进 system**：`modeltext.SignalSubscriptionsNote(topics, tool)` 只列可投递话题（去重、字典序），不列 observe、不含任何事件内容；`tool=true`（配置了 `signals.agent`、`signal_history` 工具真在工具表里）时追加查询提示句，默认配置不指向未声明的工具。受 `context.disabled` 新位 `signals` 控制（关掉后整段不出现、`/context` 的「已关闭」里列 `signals`、不记标签）；设置窗保存其它项时保留该手写位不被重写。事件内容只在落树（`RoleInject` 节点）与 `signal_history` 里出现。
 - **流水与 dead letter**：`<profile>/signals/YYYY-MM-DD.jsonl` 与 `deadletter.jsonl`（append-only，JSONL，每行一个 `SignalRecord` / `SignalDeadLetter`）；保留 30 天（启动清旧）、单日 50000 行封顶。`History` 按时间倒序读（默认 7 天/200 条，上限 30 天/1000 条），按 topic 精确、`Since`、子串（摘要/来源/topic 大小写不敏感）过滤；`DeadLetters` 取最近若干条。不进任何会话上下文。
-- **配置 `signals`**（`internal/boot/config_signal.go`，启动校验）：`budget_global_per_day_usd` ≥ 0；`agent{mode, topics, quota{per_hour, per_day_unanswered}, budget{per_day_usd}}`。`mode` 缺省 `observe`、只收 `observe|auto`；`topics` 须为 `SubscribableSignalTopic`（去空白去重）；`agent` 块存在时两个 quota 必须**显式给出**（缺键报错，`0` 合法）且 ≥ 0；`budget.per_day_usd` ≥ 0。BUS 消费 `topics` 与 `mode`；quota/budget 的闸门由 AUTO 消费。
+- **配置 `signals`**（`internal/boot/config_signal.go`，启动校验）：`budget_global_per_day_usd` ≥ 0；`agent{mode, topics, quota{per_hour, per_day_unanswered}, budget{per_day_usd}}`。`mode` 缺省 `observe`、只收 `observe|auto`；`topics` 须为 `SubscribableSignalTopic`（去空白去重）；`agent` 块存在时两个 quota 必须**显式给出**（缺键报错，`0` 合法）且 ≥ 0；`budget.per_day_usd` ≥ 0。BUS 消费 `topics` 与 `mode`；`quota` 与 `budget` 只校验并归一，尚无消费方。
 - **命令与工具**：`/signal [limit]`（当前订阅去重分列可投递与只观察、最近流水含 observe 标记、dead letter；`SignalHistory` 未接时命令报错）；`signal_history` 内置工具（Risk=Safe，仅配置了 `signals.agent` 时声明到工具表；参数 `topic`/`since_minutes`/`query`/`limit`（缺省 20、上限 200），只读流水，不读会话树、不触发投递）。
 - **生产者**：`JobWatcher`（`job.done` / `job.failed`，`Source=job:<id>`、`Trust=Host`、`Await=true`，送达并写盘后才 `settle` 台账）、`Watcher`（`watch.match`，`Source=poller:<id>`、`Trust=Host`，保留 `Trigger` 覆盖）、`DelegateWatcher`（`delegate.done`，`Source=delegate:<agent>`、`Trust=External`）。三者接 `Bus`（装配根注入 w.signals）；`Bus == nil` 时保留旧 `port.Injector` 直接注入路径（测试与未接总线装配，仍按 `injectAttempts`/`injectRetryStep` 重试）。总线路径每条信号只调用一次 `Bus.Publish`（重试与 dead letter 由 Hub 单层负责，外层不叠加重复 dead letter），失败记原日志键。
 - **职责边界**：总线只负责订阅命中后的投递与 hop 护栏；判据过滤、合并窗、配额与预算闸、定时与自主起轮不在总线内。会话订阅来自部署级配置，随会话构造重建，不跨重启持久化。
