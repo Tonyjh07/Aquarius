@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-23 @ 2ee4f41 -->
+<!-- docs-sync: 2026-12-23 @ 05c615d -->
 
 > **权威文档之一**：决策与 [contracts.md](contracts.md) 同级同权威。编号**跨文件不变**
 > （D69 实施后已撤销），编号范围以本文件**索引表**为准；全仓的 `Dn` 引用都指本文件。
@@ -466,3 +466,4 @@
 | [D414](decisions-records.md#d414) | 信号总线（BUS）：订阅制投递、全局流水与首批生产者 | 生效 |
 | [D415](decisions-records.md#d415) | 通知改进程内气泡（NOTIFY）：托盘气泡、点击回到会话 | 生效 |
 | [D416](decisions-records.md#d416) | 配置驱动的主动任务（AUTO）：`.aqt` 任务文件、静默协议与完成事件 | 待实现 |
+| [D417](decisions-records.md#d417) | 文档按角色分时间态：当前为真一律现在时、不写批次/未来/沿革；用户面与插件作者面禁内部编号与 Tier 叫法；全仓文档不引用 temp/ 与 plan 节号；由 docs_test.go 守卫 | 生效 |

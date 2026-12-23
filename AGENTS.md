@@ -57,7 +57,9 @@
     `internal/boot/comments_test.go` 守着这条：连续注释去掉编号后不足 12 个可见字符即失败。
 11. **文档按地图落位，一个事实只在一处成文**：写之前先在 [docs/README.md](docs/README.md) 找到那篇
     的职责；同一件事别在第二处复述一遍（复述的那份迟早和权威处对不上）。分工与流程见
-    [文档纪律](#文档纪律)。
+    [文档纪律](#文档纪律)。文档按 [docs/README.md](docs/README.md) 的角色表写，当前为真一律现在时——
+    不写批次、版本、未来与沿革；理由进 decisions，未来进 plan 与 next-stage，过去进 roadmap 与 releases。
+    用户面与插件作者面文档同样受第 10 条约束，不出现内部编号与术语。
 12. **程序加进模型上下文的每一样东西，用户都应当能关掉**：时间注记、环境与宿主信息、工作档位、
     人格尾注入等，凡是程序替用户塞进 system 或请求的内容，都要有明确的关闭入口（配置键、
     `context.disabled`、`prompts.mode_form=off`、`[[none]]` 之类）；关掉之后既不注入，也不在
@@ -157,6 +159,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # 依赖漏洞体检（D
 | 决策索引：一行结论 + 状态；规则与预算在 [docs/decisions.md](docs/decisions.md) | [docs/decisions.md](docs/decisions.md)；展开记录在 [docs/decisions-records.md](docs/decisions-records.md) | 规格复述、实现步骤、状态与排期 |
 | 内核**现在为真**的规格 | [docs/contracts.md](docs/contracts.md) | 演化史、否决理由 |
 | 用户怎么做 / 字段与权限 / 磁盘形状 | guide · configuration · usage · storage | 内部编号、设计推演 |
+| 当前为真文档的现时态、角色边界、禁内部编号与临时材料引用 | [docs/README.md](docs/README.md)「文档角色与现时态」、[internal/boot/docs_test.go](internal/boot/docs_test.go) | 批次、版本、沿革、内部编号、plan 指针 |
 
 - **一个事实一处权威**，别处只留一句结论加指向。同一件事不要在两篇里各写一遍——尤其别在 plan 里
   复述决策、在 decisions 里复述规格、在 roadmap 里写待办。

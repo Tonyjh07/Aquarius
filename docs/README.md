@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-23 @ 2ee4f41 -->
+<!-- docs-sync: 2026-12-23 @ 05c615d -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -70,6 +70,18 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 具体配成了什么样属于那台机器——否则换个人 clone 下来读到的全是别人的路径。AGENTS.md 的
 「本机环境」一节列了那份文件该记哪几项。
 
+## 文档角色与现时态
+
+每篇文档按 [internal/boot/docs_test.go](../internal/boot/docs_test.go) 的清单归入一档；清单是真源，本节只说明角色与写法。
+
+- **当前为真**（用户面、插件作者面、参考与规格、`design/*`）：一律现在时。写「支持 X、不接受 Y」，不写「新增 X」「本版只……」「后续版本会……」「旧形状不再兼容」「1.8 只实现……」。未来归 [plan.md](plan.md) 或 [aquarius-next-stage.md](aquarius-next-stage.md)，过去归 [roadmap.md](roadmap.md) 与 [releases/](releases/)，理由归 [decisions-records.md](decisions-records.md)。
+- **流程说明**（[AGENTS.md](../AGENTS.md)、本文件、[development.md](development.md)）：可以提 [plan.md](plan.md) 与 [decisions.md](decisions.md) 作为流程和索引，同样不写版本态与沿革，不引用仓库外的临时材料。
+- **未来**（[plan.md](plan.md)、[aquarius-next-stage.md](aquarius-next-stage.md)）：只写尚未落地的批次与设计。落地后规格进 [contracts.md](contracts.md) 或 [configuration.md](configuration.md)，设计从 `aquarius-next-stage.md` 删除，同批完成。
+- **过去**（[roadmap.md](roadmap.md)、[releases/](releases/)、[archive/](archive/)）：只记已经发生的事，不随当前事实修订。
+- 用户面（`guide`、`usage`、`configuration`、`storage`、`stability` 与根目录 `README.md`）和插件作者面（[plugin-guide.md](plugin-guide.md)）不出现决策编号、设计节号、形态分层叫法与开发阶段代号。作者面统一按「进程内编译期 Go 插件」「MCP server」「动态插件」称呼，不解释内部叫法。
+- 仓库文档一律不引用不入库的临时目录（换机即失效），也不引用 [plan.md](plan.md) 的节号（工作稿随时重排）；当前为真文档不指向 [plan.md](plan.md)。引用只写稳定的文件名、标题或代码路径。
+- 已知例外：`plan.md` 与 `contracts.md` 的历史节号对照（本文件「[节号对照](#节号对照)」）保留；`design/` 内的代码注释式决策编号与内部节号仍可用，但去掉编号后须是一句能读懂的话。
+
 ## 分工的边界
 
 - **契约 vs 实现规格**：内核规格（领域模型、端口、应用层、权限与安全、并发）在
@@ -98,7 +110,6 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | `§8` | [storage.md](storage.md)（磁盘形状）与 [configuration.md](configuration.md)（配置语义） |
 | `§11` | [development.md](development.md)（测试策略与门禁） |
 | `§12` | [roadmap.md](roadmap.md) 附录「早期开发期里程碑」（已停用） |
-| `§14` | [plan.md](plan.md)（等触发的 backlog，其中「暂缓清单」一节） |
 | `§15` | [gui-design.md](design/gui-design.md)（GUI 形态规格） |
 
 D<n> 编号不在此表内，唯一索引见 [decisions.md](decisions.md)，展开记录见 [decisions-records.md](decisions-records.md)。
