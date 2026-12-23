@@ -188,6 +188,14 @@ var enAdapterGateTexts = map[string]string{
 	"plugin.t1.view_unsupported":     "plugin \"{name}\" declares no panel",
 	"plugin.t1.settings_unsupported": "plugin \"{name}\" declares no settings",
 	"plugin.t1.swap_static":          "plugin \"{name}\" is compiled into the binary and cannot be reloaded or removed",
+	"plugin.t1.bad_version":          "plugin \"{name}\" version \"{version}\" is not a MAJOR.MINOR.PATCH numeric triple",
+	"plugin.t1.dep_bad_name":         "plugin \"{name}\" declares dependency \"{dep}\" with an invalid name",
+	"plugin.t1.dep_bad_version":      "plugin \"{name}\" requires dependency \"{dep}\" at minimum version \"{version}\", which is not a MAJOR.MINOR.PATCH numeric triple",
+	"plugin.t1.dep_duplicate":        "plugin \"{name}\" declares dependency \"{dep}\" more than once",
+	"plugin.t1.dep_missing":          "plugin \"{name}\" depends on \"{dep}\", which is not installed; install or enable it first",
+	"plugin.t1.dep_disabled":         "plugin \"{name}\" needs dependency \"{dep}\" enabled first",
+	"plugin.t1.dep_version":          "plugin \"{name}\" needs dependency \"{dep}\" version ≥ {need}, but the current version is {have}; enable a matching version first",
+	"plugin.t1.dep_cycle":            "plugin \"{name}\" has a hard-dependency cycle: {chain}",
 
 	// ---- plugin/tierone: the Tier-1 state machine (validation, enable/disable, exclusivity). ----
 

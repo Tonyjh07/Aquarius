@@ -1,5 +1,5 @@
 # Tier-3 动态插件（运行期装载）设计规格
-<!-- docs-sync: 2026-12-18 @ f3b5621 -->
+<!-- docs-sync: 2026-12-23 @ 406130d -->
 
 > 定位：第三种插件形态——**进程内解释装载普通 Go 源码、运行期从目录扫描、不用重编宿主**。
 > 三级模型的总形状见 [contracts.md](../contracts.md) §6.2；Tier-1 的完整契约见
@@ -177,6 +177,7 @@ func New(cfg *v1.Host) (v1.FaceSet, error) {
 - `capabilities` 沿用 Tier-2 的展示语义（`network` 等），只进 `/plugin` 展示与
   审计归组，不触发授权。
 - `locales` 是插件自带的 UI 文案语种，进 `v1.Manifest.Locales`，缺省 = 无 UI 文案。
+- `version` 可选，填语义化版本 `MAJOR.MINOR.PATCH`，进 `v1.Manifest.Version`。`depends` 可选数组，每项字段为 `name` / `min_version` / `optional`，进 `v1.Manifest.Depends`。语法、版本下限与依赖图校验统一由 tierone 的清单校验执行，本包只做 JSON 解析与字段映射。
 - `api` 字段**没有**：进程内只有一份 pluginapi，契约版本由宿主单方面决定（§8.3），
   插件用了 v1 没有的符号 = 解释报因，自然暴露版本差。
 - `risk` 缺省按发现源默认 **Confirm**（同 D328 的 plugins 目录规则）。
@@ -192,7 +193,8 @@ func New(cfg *v1.Host) (v1.FaceSet, error) {
    语义：目录还在的插件停掉活实例、重新解释、换上新工厂与清单（tierone 的 Swap）；
    目录已删除的插件停掉并摘除条目（tierone 的 Unregister）；新目录照常注册。之后全部
    动态插件按 config 恢复启停（与启动扫描同一语义，不写盘）。编译期插件不参与重扫。
-3. 启用/停用走 tierone 既有状态机，全程不重启进程。
+   动态插件有活跃硬依赖方时，停掉、换装或卸载按级联停用处理。依赖方被停用并标出阻塞原因。重新注册或换装完成后，按依赖方持久化的启用意图恢复；依赖方意图不改写。
+3. 启用、停用走 tierone 状态机，全程不重启进程。清单校验、硬依赖拓扑与意图见 contracts §6.6。级联启停与等待依赖记日志和审计。
 4. 运行期故障（panic / 拒载）→ 实例标记死亡并在下次启用时重建；重建限次 + 退避，
    数值沿用 Tier-2 的常量（3 次、1 秒起）。
 5. `/plugin list` 里显示 `source: plugins`、`transport: dynamic`；审计口径与 Tier-1

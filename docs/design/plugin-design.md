@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-12-23 @ 4949e76 -->
+<!-- docs-sync: 2026-12-23 @ 406130d -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -259,3 +259,29 @@ needed」）；副本、go.sum、overlay.json 与可执行文件全部落在插�
    D357（取代 D344 的 wasm 路线）。
 9. 记忆由插件完全拥有：契约只留 `Memory.Recall` 注入挂载点，`provides: memory` 独占，
    迁移走 `LegacyMemoryHost` 一次性快照（D337）。
+
+## 8. 插件依赖编排（tierone 与装配根，D418）
+
+契约口径在 [contracts.md](../contracts.md) §6.6；本节只记内核侧落点。
+
+**版本与清单校验**
+
+- `internal/plugin/tierone/semver.go` 严格解析 `MAJOR.MINOR.PATCH`：三段非负整数，拒绝空段、前导零、溢出与额外段。比较只做三段数值的 `≥`。`displayVersion` 把空版本显示为 `0.0.0`。空声明版本不满足任何非空 `MinVersion`，包括 `0.0.0`。
+- `validateManifest` 有四类新报因：`plugin.t1.bad_version`、`plugin.t1.dep_bad_name`、`plugin.t1.dep_bad_version`、`plugin.t1.dep_duplicate`。依赖名复用 `validatePluginName`。动态插件的 `decl.manifest()` 把 `version` 与 `depends`（`name` / `min_version` / `optional`）映射进 `v1.Manifest`，自身不重复校验。
+
+**状态机（`tierone.Registry`）**
+
+- `entry` 区分持久化意图 `desired` 与运行态 `state`，等待态为 `StateWaiting`。`Record` 暴露 `Version`、`Desired`、`Waiting`、`Depends`、`Dependents` 与 `HardDependents`。`Dependents` 含硬加软，`HardDependents` 只含硬依赖方。等待态不是错误：`Err` 只放真实启动或关闭错误。
+- `Toggle(ctx, name, on)` 在启用前做 `depCheck`。它先 DFS 查硬依赖环，再逐项查缺失、非 `active`、版本下限。失败直接返回且不改 `desired`。成功后 `reconcile` 按拓扑序拉起目标与意图为真的依赖方。停用先写 `desired=false`，按逆拓扑停目标与活跃硬依赖闭包，再 `refreshWaiting` 给依赖方标等待原因。依赖方 `desired` 保留。级联关闭自身出错不阻断其余项，错误用 `errors.Join` 返回。
+- `Restore(ctx, intents)` 供启动与动态重载共用。只应用 `intents` 中出现的条目。意图为假且仍在运行的条目走级联停用。之后刷新等待态，并按拓扑序拉起可启动条目。已有真实错误或校验失败的条目不会自动重试。返回 `Started`（按启动顺序）与 `Refused`（按登记序）。
+- `DisablePlan(name)` 返回随目标停用的活跃硬依赖闭包。顺序为逆拓扑序：依赖方在前，目标最后。`Swap` / `Unregister` 先按同样规则级联停用活跃硬依赖方，再换装或移除工厂。之后 `refreshWaiting` 将依赖方标为等待该目标。直接调用 registry API 的调用方需要自己摘除运行面；装配根的 `reloadTierOne` 已先摘净。
+- `ActiveOrder()` 按硬依赖 Kahn 拓扑序返回 `active` 条目，同层按登记序。环内剩余节点按登记序追加。正常状态不会出现环内 `active`。
+- 日志：进入等待、级联启停分别走 `log.plugin.t1_waiting`（动作 `log.act.wait_deps`）、`log.plugin.t1_cascade_on`（`cascade_on`）、`log.plugin.t1_cascade_off`（`cascade_off`）。状态或原因变化时打一次。
+
+**装配根（`internal/boot/pluginhost.go`）**
+
+- `startTierOne` 按配置构造全部条目的 `intents` 并调 `Restore`。它按 `Started` 顺序挂载运行面并重建命令；`Refused` 逐个记 `log.plugin.t1_refused`。
+- 启用 `enableTierOne`：调用 `Toggle(true)`，按 `Started` 顺序 `attachTierOneRuntime`，再重建命令。有其它被一起拉起的插件时记 `t1_cascade_on`。需要持久化时，目标按 `user` / `enable` 记审计，其余按 `system` / `auto-enable`。最后只写目标意图。
+- 停用 `disableTierOne`：先取 `DisablePlan`，逐个 `detachTierOneRuntime`。目标按用户停用处理，记忆插件写回选中；级联项只注销路由。随后调 `Toggle(false)`，兜底摘除未在计划内但实际停止的条目，再重建命令。有其它被一起停下的插件时记 `t1_cascade_off`。需要持久化时，目标记 `user` / `disable`，其余记 `system` / `auto-disable`。最后只写目标意图。
+- `reloadTierOne` 在删除或换装动态插件前，把 `active` / `draining` 条目经 `setTierOne(false, false)` 摘净。`Unregister` / `Swap` / `Register` 后，为动态条目构造 `intents` 调 `Restore`。它挂载全部 `Started`（含被依赖换装停下的静态等待依赖方）并重建命令；失败项逐个记 `log.plugin.t1_refused`。
+- 审计经 `Audit.Plugin(name, action, actor, client, ok, errMsg)` 写 `kind=plugin` 行，`client` 固定为 `plugin`。未接线时静默。`/plugin` 与设置页读同一份管理面投影：`PluginInfo` / `uiapi.PluginState` 的 `Enabled` 取 `Desired`，`Status` 取运行态字符串，`Err` 只放真实错误，`Waiting` 放等待原因。

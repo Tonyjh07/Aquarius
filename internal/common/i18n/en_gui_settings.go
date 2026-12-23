@@ -279,4 +279,9 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.page.plugins.state.stopped":  "Disabled",
 	"ui.page.plugins.state.draining": "Stopping",
 	"ui.page.plugins.state.pending":  "Not started",
+	"ui.page.plugins.state.waiting":  "Waiting for dependencies",
+	"ui.page.plugins.version":        "v{version}",
+	"ui.page.plugins.blocked":        "Waiting for dependencies: {reason}",
+	"ui.page.plugins.depends":        "Depends: {list}",
+	"ui.page.plugins.dependents":     "Used by: {list}",
 }

@@ -25,6 +25,15 @@ type decl struct {
 	Capabilities []string  `json:"capabilities,omitempty"`
 	Locales      []string  `json:"locales,omitempty"`
 	Risk         string    `json:"risk,omitempty"`
+	Version      string    `json:"version,omitempty"`
+	Depends      []depDecl `json:"depends,omitempty"`
+}
+
+// depDecl plugin.json 里的一条依赖声明，字段名用 snake_case 与其余键一致。
+type depDecl struct {
+	Name       string `json:"name"`
+	MinVersion string `json:"min_version,omitempty"`
+	Optional   bool   `json:"optional,omitempty"`
 }
 
 // entryDecl 工厂函数所在包与函数名。
@@ -73,12 +82,22 @@ func readDecl(dir, dirName string) (d decl, rerr error, skip bool) {
 
 // manifest 清单 → v1.Manifest：API 由宿主单方面定为当前版本（§8.3）。
 func (d decl) manifest() v1.Manifest {
+	deps := make([]v1.Dependency, 0, len(d.Depends))
+	for _, dep := range d.Depends {
+		deps = append(deps, v1.Dependency{
+			Name:       dep.Name,
+			MinVersion: dep.MinVersion,
+			Optional:   dep.Optional,
+		})
+	}
 	return v1.Manifest{
 		Name:         d.Name,
 		API:          v1.APIVersion,
 		Provides:     append([]string(nil), d.Provides...),
 		Capabilities: append([]string(nil), d.Capabilities...),
 		Locales:      append([]string(nil), d.Locales...),
+		Version:      d.Version,
+		Depends:      deps,
 	}
 }
 

@@ -680,12 +680,24 @@ type PluginAdmin interface {
 // PluginState 一个插件在界面上的样子。
 type PluginState struct {
 	Name string
-	// State 注册表状态串（active / stopped / draining …）。**原样**给到界面，
+	// State 注册表状态串（active / stopped / draining / waiting …）。**原样**给到界面，
 	// 展示名由 pluginStateLabel 换，不在数据面翻译。
-	State    string
-	Enabled  bool
-	Provides []string // 供给面清单（memory / tool / command / view / settings …）
-	Err      string   // 最近一次失败原因；空 = 没有记录
+	State          string
+	Enabled        bool     // 用户意图（持久化 enabled），等待依赖时仍可能为真
+	Provides       []string // 供给面清单（memory / tool / command / view / settings …）
+	Err            string   // 最近一次失败原因；空 = 没有记录
+	Version        string
+	Depends        []PluginDependency
+	Dependents     []string
+	HardDependents []string
+	Waiting        string // 等待依赖的原因（非错误）；空 = 不在等待态
+}
+
+// PluginDependency 插件声明的一条依赖（界面展示用）。
+type PluginDependency struct {
+	Name       string
+	MinVersion string
+	Optional   bool
 }
 
 // SecretEntry 一条密钥的展示项（值永不回显）。

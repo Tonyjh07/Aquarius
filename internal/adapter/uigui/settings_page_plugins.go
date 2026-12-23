@@ -23,7 +23,9 @@ package uigui
 
 import (
 	"context"
+	"image/color"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"gioui.org/layout"
@@ -272,10 +274,20 @@ func (f *settingsForm) pluginItemRow(gtx layout.Context, th *material.Theme, i i
 		toggle = i18n.T("ui.common.enable")
 	}
 	meta := pluginStateLabel(p.State)
+	if p.Version != "" {
+		meta += " · " + i18n.Tf("ui.page.plugins.version", "version", p.Version)
+	}
 	if len(p.Provides) > 0 {
 		meta += " · " + joinComma(p.Provides)
 	}
 	pp := paperOf()
+	line := func(text string, clr color.NRGBA) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			l := material.Body2(th, text)
+			l.Color = clr
+			return l.Layout(gtx)
+		}
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -284,10 +296,18 @@ func (f *settingsForm) pluginItemRow(gtx layout.Context, th *material.Theme, i i
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return material.Body1(th, p.Name).Layout(gtx)
 						}),
+						layout.Rigid(line(meta, pp.text3)),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							l := material.Body2(th, meta)
-							l.Color = pp.text3
-							return l.Layout(gtx)
+							if len(p.Depends) == 0 {
+								return layout.Dimensions{}
+							}
+							return line(i18n.Tf("ui.page.plugins.depends", "list", uiDependencyList(p.Depends)), pp.text3)(gtx)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if len(p.Dependents) == 0 {
+								return layout.Dimensions{}
+							}
+							return line(i18n.Tf("ui.page.plugins.dependents", "list", joinComma(p.Dependents)), pp.text3)(gtx)
 						}),
 					)
 				}),
@@ -305,12 +325,16 @@ func (f *settingsForm) pluginItemRow(gtx layout.Context, th *material.Theme, i i
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if p.Waiting == "" {
+				return layout.Dimensions{}
+			}
+			return line(i18n.Tf("ui.page.plugins.blocked", "reason", p.Waiting), pp.text3)(gtx)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if p.Err == "" {
 				return layout.Dimensions{}
 			}
-			l := material.Body2(th, p.Err)
-			l.Color = pp.danger
-			return l.Layout(gtx)
+			return line(p.Err, pp.danger)(gtx)
 		}),
 	)
 }
@@ -337,10 +361,32 @@ func pluginStateLabel(state string) string {
 		return i18n.T("ui.page.plugins.state.stopped")
 	case "draining":
 		return i18n.T("ui.page.plugins.state.draining")
+	case "waiting":
+		return i18n.T("ui.page.plugins.state.waiting")
 	case "registered", "validated":
 		return i18n.T("ui.page.plugins.state.pending")
 	}
 	return state
+}
+
+// uiDependencyList 依赖清单展示：名字后标最低版本与硬/软属性。
+func uiDependencyList(deps []PluginDependency) string {
+	parts := make([]string, 0, len(deps))
+	for _, dep := range deps {
+		var key string
+		switch {
+		case dep.Optional && dep.MinVersion != "":
+			key = "plugin.dep.soft_min"
+		case dep.Optional:
+			key = "plugin.dep.soft"
+		case dep.MinVersion != "":
+			key = "plugin.dep.hard_min"
+		default:
+			key = "plugin.dep.hard"
+		}
+		parts = append(parts, i18n.Tf(key, "name", dep.Name, "version", dep.MinVersion))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // pluginRow 一行参数：控件按插件声明的种类选，说明灰字挂在控件下方。

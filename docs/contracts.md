@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-23 @ 4949e76 -->
+<!-- docs-sync: 2026-12-23 @ 406130d -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1937,7 +1937,7 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 1. **发现**：扫描 `plugins/*/plugin.json` + config 启停（启停与授权状态统一存 config `plugins.<name>`，两种发现源共用，D31）；Tier-1 由 main 注册。
    声明也可在**运行期增删改**（设置窗「工具与 MCP」页）：config 来源的条目由界面写入 `mcpServers`
    并立即登记、连接、断开，工具面无须重启；`plugins/` 目录来源只读（它由磁盘文件定义）。
-2. **校验**：manifest schema、API 版本协商、provides 自检。
+2. **校验**：manifest schema、API 版本协商、provides 自检；插件版本、依赖声明与硬依赖图校验见 §6.6。
 3. **授权（grant）**：`capabilities` 首次使用弹确认 → 写入 config `plugins.<name>.granted`（D31）；
    `risk=confirm` 工具逐次走 `Confirmer`；
    **无人值守开着时信任门与能力授权都不问也不放行**（不启动、不落状态，日志说明原因，下次
@@ -1977,6 +1977,16 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 
 启停顺序照记忆接管的骨架（D340：撤面 → 启用 → 挂面 → 同步，停用严格反序，失败还原）；
 单面挂载失败只 warn 不拖垮插件。
+
+### 6.6 插件版本与依赖（D418）
+
+- **清单字段**：`pluginapi.Manifest` 带 `Version` 与 `Depends []Dependency`。`Version` 是语义化版本 `MAJOR.MINOR.PATCH`，三段非负整数，不接受前导零、额外段或 `v` 前缀。空串合法，展示为 `0.0.0`。`Depends` 的每项含 `Name`、`MinVersion` 与 `Optional`。`MinVersion` 为空表示不限版本，非空时同样必须是合法三元组。空版本不能满足任何非空 `MinVersion`（包括 `0.0.0`）。版本比较只按三段数值判断 `≥ MinVersion`，不做范围求解，也不支持同插件多版本并存。动态插件的 `plugin.json` 用 `version` 与 `depends`（`name` / `min_version` / `optional`）表达同样字段。
+- **校验**：版本、依赖名或最低版本非法，或者依赖名重复的清单在注册时拒载并记录原因。依赖名规则与插件名相同。`Optional=true` 是软依赖，只用于展示与可选联动：不阻塞启用、不参与排序、不参与级联停用与恢复、不参与环检测。硬依赖（`Optional=false`）构成先决图，必须无环。
+- **意图与运行态**：配置 `plugins.<name>.enabled` 是用户意图（`Record.Desired`）。运行态分为 `stopped` / `waiting` / `active` / `draining`。`waiting` 表示意图为真但硬依赖未满足或成环，是正常可见状态。此时 `Err` 为空，`Waiting` 给原因。重启后按意图收敛：依赖满足的按拓扑序启动，不满足的进入 `waiting`。
+- **启用与拒绝**：显式启用时逐项检查硬依赖。目标不存在、未处于 `active`、版本低于 `MinVersion` 或依赖图成环都直接拒绝并说明原因，不写意图、不改运行态。启动成功后按拓扑序一并拉起意图为真的依赖方。
+- **停用级联**：停用插件时按逆拓扑序停用目标与活跃硬依赖闭包。级联停用的依赖方保持 `Desired=true`，运行态进入 `waiting` 并标出阻塞依赖，持久化 `enabled` 不变。重新启用目标后按拓扑序自动恢复意图为真的依赖方。`DisablePlan(name)` 给出该闭包（依赖方在前、目标最后），装配根先摘除挂载面再停实例。依赖实例启动失败或运行时崩溃不级联停依赖方。依赖方保持 `active`，相关调用返回不可用。动态插件重载或卸载等价于停用加启用：活跃硬依赖方按级联停用并标阻塞，重新注册或换装后按意图恢复。
+- **顺序**：`ActiveOrder()` 返回 `active` 插件按硬依赖拓扑序排列，依赖在前，同层按登记序。需要稳定顺序的调用方按它读取；软依赖不改变顺序。`DisablePlan` 与 `Toggle` 返回的 `Stopped` 使用逆拓扑序。
+- **管理面与审计**：`PluginInfo` 与 `uiapi.PluginState` 带版本、依赖清单、被依赖方与等待原因。依赖清单标出硬/软与最低版本，被依赖方含全部与硬依赖方。`/plugin list` 与设置窗插件页展示这些信息，等待态有独立状态名。`/plugin disable` 在将级联停用活跃硬依赖方时提示一并停用的插件名。级联启停写日志（`log.plugin.t1_waiting` / `t1_cascade_on` / `t1_cascade_off`）与审计（`kind=plugin`，动作 `enable` / `disable` / `auto-enable` / `auto-disable`，归属 `actor=user|system`、`client=plugin`）。只把目标插件的意图写回配置。
 
 ## 7. 应用层
 

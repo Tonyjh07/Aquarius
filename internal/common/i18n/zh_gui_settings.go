@@ -280,4 +280,9 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.page.plugins.state.stopped":  "已停用",
 	"ui.page.plugins.state.draining": "正在停止",
 	"ui.page.plugins.state.pending":  "待启用",
+	"ui.page.plugins.state.waiting":  "等待依赖",
+	"ui.page.plugins.version":        "v{version}",
+	"ui.page.plugins.blocked":        "等待依赖：{reason}",
+	"ui.page.plugins.depends":        "依赖：{list}",
+	"ui.page.plugins.dependents":     "被依赖：{list}",
 }

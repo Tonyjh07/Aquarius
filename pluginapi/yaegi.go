@@ -29,6 +29,7 @@ func Exports() map[string]map[string]reflect.Value {
 			"ConfirmAnswer":           reflect.ValueOf((*ConfirmAnswer)(nil)),
 			"ConfirmRequest":          reflect.ValueOf((*ConfirmRequest)(nil)),
 			"Delta":                   reflect.ValueOf((*Delta)(nil)),
+			"Dependency":              reflect.ValueOf((*Dependency)(nil)),
 			"Describer":               reflect.ValueOf((*Describer)(nil)),
 			"Factory":                 reflect.ValueOf((*Factory)(nil)),
 			"FaceSet":                 reflect.ValueOf((*FaceSet)(nil)),

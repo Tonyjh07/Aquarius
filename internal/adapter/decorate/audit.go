@@ -41,7 +41,7 @@ type Audit struct {
 // auditLine 单条审计记录（一行 JSON）。
 type auditLine struct {
 	TS   string `json:"ts"`   // RFC3339Nano（UTC）
-	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "config" | "turn" | "confirm" | "bind"
+	Kind string `json:"kind"` // "llm" | "tool" | "policy" | "decide" | "secret" | "session" | "config" | "turn" | "confirm" | "bind" | "plugin"
 	// 归属字段（多端）：哪个会话、哪一轮、谁（角色）、哪个客户端（稳定 ID 与名字快照）、
 	// 什么动作。只记标识与动作，不记输入正文、工具参数或确认目标内容。
 	SessionID  string `json:"session_id,omitempty"`
@@ -426,6 +426,18 @@ func (a *Audit) ConfigSetting(key, oldValue, newValue, actor, client string) {
 		TS: tsNow(), Kind: "config", Name: key, OK: true,
 		Actor: actor, Client: client, Action: oldValue + " -> " + newValue,
 		Config: &configAudit{Key: key, Old: oldValue, New: newValue, Actor: actor, Client: client},
+	})
+}
+
+// Plugin 记一次插件启停（含依赖级联）：kind=plugin，action 为 enable/disable/
+// auto-enable/auto-disable，actor 为 user 或 system，client 标明来源端。
+func (a *Audit) Plugin(name, action, actor, client string, ok bool, errMsg string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "plugin", Name: name, OK: ok, Err: errMsg,
+		Actor: actor, Client: client, Action: action,
 	})
 }
 

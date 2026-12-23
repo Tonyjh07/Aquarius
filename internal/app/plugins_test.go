@@ -335,3 +335,43 @@ func TestSessionPluginReload(t *testing.T) {
 		t.Fatal("多余参数应报用法")
 	}
 }
+
+func TestSessionPluginDependenciesAndCascadeNotice(t *testing.T) {
+	admin := &fakeAdmin{list: []PluginInfo{
+		{
+			Name: "base", Version: "1.2.0", Status: "ready", Enabled: true,
+			Dependents: []string{"app"}, HardDependents: []string{"app"},
+		},
+		{
+			Name: "app", Version: "2.0.0", Status: "waiting", Enabled: true,
+			Waiting: i18n.Tf("plugin.t1.dep_disabled", "name", "app", "dep", "base"),
+			Depends: []PluginDependency{{Name: "base", MinVersion: "1.0.0"}},
+		},
+	}}
+	s := &Session{plugins: admin}
+	ctx := context.Background()
+	out, err := s.Handle(ctx, port.UserInput{Command: &port.Command{Name: "plugin"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 版本带前缀空格的格式、硬/软依赖标签、被依赖与等待原因按文案表拼装。
+	for _, want := range []string{
+		" @2.0.0", " @1.2.0", "依赖:base ≥ 1.0.0（硬）", "被依赖:app",
+		"等待依赖:插件「app」需要先启用依赖插件「base」",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("list 缺 %q：\n%s", want, out)
+		}
+	}
+
+	// 停用带活跃硬依赖方的插件：提示将一并停用谁。
+	admin.list[1].Status = "active"
+	out, err = s.Handle(ctx, port.UserInput{Command: &port.Command{Name: "plugin", Args: []string{"disable", "base"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := i18n.Tf("plugin.disabled_cascade", "name", "base", "names", "app")
+	if !strings.Contains(out, want) {
+		t.Fatalf("disable 提示 = %q, want %q", out, want)
+	}
+}

@@ -194,6 +194,14 @@ var zhAdapterGateTexts = map[string]string{
 	"plugin.t1.view_unsupported":     "插件「{name}」没有声明任何面板",
 	"plugin.t1.settings_unsupported": "插件「{name}」没有声明可调参数",
 	"plugin.t1.swap_static":          "插件「{name}」是编译进二进制的插件，不能重载或摘除",
+	"plugin.t1.bad_version":          "插件「{name}」的版本「{version}」不是 MAJOR.MINOR.PATCH 数字三元组",
+	"plugin.t1.dep_bad_name":         "插件「{name}」的依赖项名「{dep}」不合法",
+	"plugin.t1.dep_bad_version":      "插件「{name}」对依赖「{dep}」要求的最低版本「{version}」不是 MAJOR.MINOR.PATCH 数字三元组",
+	"plugin.t1.dep_duplicate":        "插件「{name}」重复声明了对「{dep}」的依赖",
+	"plugin.t1.dep_missing":          "插件「{name}」依赖的插件「{dep}」不存在；请先安装或启用它",
+	"plugin.t1.dep_disabled":         "插件「{name}」需要先启用依赖插件「{dep}」",
+	"plugin.t1.dep_version":          "插件「{name}」需要依赖「{dep}」版本 ≥ {need}，当前是 {have}；请先启用满足版本的插件",
+	"plugin.t1.dep_cycle":            "插件「{name}」的硬依赖成环：{chain}",
 
 	// ---- plugin/tierone：Tier-1 状态机（校验、启停、独占）。契约版本与 provides 词表
 	// 都是英文枚举，留在译文里不翻。 ----

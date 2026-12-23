@@ -36,4 +36,22 @@ type Manifest struct {
 	// 当前语言，插件自己按本字段挑；没带宿主那种语言就用自己的缺省。
 	// 空 = 无 UI 文案（不贡献设置页与面板）。
 	Locales []string
+	// Version 插件版本，语义化 MAJOR.MINOR.PATCH（数字三元组）。空 = 0.0.0，
+	// 不能被任何 MinVersion 约束满足；非空时必须是三段非负整数。
+	Version string
+	// Depends 对其他插件的声明依赖。硬依赖（Optional=false）参与启动门禁、
+	// 拓扑排序与级联启停；软依赖只作可见性展示，不阻塞也不参与排序。
+	// 空 = 无依赖。
+	Depends []Dependency
+}
+
+// Dependency 一条插件间依赖声明。
+type Dependency struct {
+	// Name 被依赖插件的清单名。
+	Name string
+	// MinVersion 要求的最低版本（MAJOR.MINOR.PATCH）；空 = 不约束版本。
+	// 声明了非空值时，被依赖插件的 Version 必须非空且 ≥ 该值。
+	MinVersion string
+	// Optional 软依赖：目标缺失、停用或版本不足都不阻塞启用，不参与拓扑序。
+	Optional bool
 }

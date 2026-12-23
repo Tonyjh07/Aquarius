@@ -3,6 +3,7 @@ package tierone
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,12 +49,36 @@ type entry struct {
 	// dynamic 运行期经 Register 挂进来的条目（Tier-3 动态插件）；构造期为 false。
 	// /plugin 的展示口径由它区分：binary/in-process 对 plugins/dynamic。
 	dynamic bool
+	// desired 用户意图：持久化 enabled 的运行态镜像。级联停用不改这个值，
+	// 依赖恢复后按它自动重启。
+	desired bool
 	state   State
+	// waiting StateWaiting 时的原因（非错误）。
+	waiting string
 	// validateErr 启动校验的结论：非 nil 的插件永远停在 Stopped，enable 会原样报因。
 	validateErr error
 	err         error
 	inst        v1.Instance
 	guard       *Guard
+}
+
+// ToggleResult 一次用户启停实际引起的状态变化：Started 按依赖拓扑序（依赖在前），
+// Stopped 按逆拓扑序（依赖方在前），供装配根按顺序挂载/摘除供给面。
+type ToggleResult struct {
+	Started []string
+	Stopped []string
+}
+
+// Failure 一次启动失败（启动期恢复或重载恢复时记日志用）。
+type Failure struct {
+	Name string
+	Err  error
+}
+
+// RestoreResult Restore 的结果：Started 按拓扑序，Refused 按登记序。
+type RestoreResult struct {
+	Started []string
+	Refused []Failure
 }
 
 // New 造注册表并完成启动校验：每个插件走一遍清单检查，通过的记 Validated 后落到
@@ -112,7 +137,7 @@ func (r *Registry) register(f v1.Factory) *entry {
 // 重名按「后到的拒载」、清单校验失败停 Stopped 并记因，条目照常进 List，/plugin 里
 // 可见报因。返回该条目记录的错误（校验失败、重名），nil = 注册成功；装载器据此记
 // 一行日志即可，注册本身不落盘。nil factory 与 New 同口径静默跳过。
-// 注册只落 Stopped，不自动启用——启用走 SetEnabled，由调用方按配置态决定。
+// 注册只落 Stopped，不自动启用——启用走 Restore / SetEnabled，由调用方按配置态决定。
 func (r *Registry) Register(f v1.Factory) error {
 	if f == nil {
 		return nil
@@ -124,12 +149,13 @@ func (r *Registry) Register(f v1.Factory) error {
 		return errors.New("plugin factory has no name")
 	}
 	e.dynamic = true
+	r.refreshWaitingLocked()
 	return e.err
 }
 
 // Swap 换掉一个动态条目的工厂与清单（/plugin reload 用）：停掉活实例（若在跑）、
-// 换上新工厂、按新清单重新校验、状态归 Stopped——之后的启用走既有 SetEnabled，由
-// 调用方按配置态决定。未注册过的名字转成 Register 语义（先注册再启用）。编译期条目
+// 换上新工厂、按新清单重新校验、状态归 Stopped——之后的启用走 Restore / SetEnabled，
+// 由调用方按配置态决定。未注册过的名字转成 Register 语义（先注册再启用）。编译期条目
 // 换不了源码，swap_static 拒绝。
 func (r *Registry) Swap(ctx context.Context, f v1.Factory) error {
 	if f == nil {
@@ -145,30 +171,32 @@ func (r *Registry) Swap(ctx context.Context, f v1.Factory) error {
 			return errors.New("plugin factory has no name")
 		}
 		ne.dynamic = true
+		r.refreshWaitingLocked()
 		return ne.err
 	}
 	if !e.dynamic {
 		return errors.New(i18n.Tf("plugin.t1.swap_static", "name", m.Name))
 	}
 	// 活实例就地停掉（reload 编排通常已先经启停路径摘过挂载面，这里对仍 Active 的
-	// 条目兜底）。Shutdown 失败不拦换工厂：旧实例反正已从表里摘除，卡死的调用不因
-	// 一次失败的收尾而让整个重载卡住。
-	if e.state == StateActive || e.state == StateDraining {
-		_ = r.disable(ctx, e)
-	}
+	// 条目兜底）。有硬依赖方时按级联停用处理，随后依赖方保持启用意图并进入等待。
+	e.desired = false
+	_, _ = r.stopLocked(ctx, e.manifest.Name)
 	e.factory, e.manifest = f, m
 	e.inst, e.guard = nil, nil
 	e.state = StateStopped
+	e.waiting = ""
 	e.err, e.validateErr = nil, nil
 	if err := validateManifest(m, r.opts.Taken); err != nil {
 		e.validateErr = err
 		e.err = err
 	}
+	r.refreshWaitingLocked()
 	return nil
 }
 
 // Unregister 摘除一个动态条目（reload 后目录已删除的插件）：停掉活实例并从表里摘掉，
-// /plugin 不再显示。对未知名幂等返回 nil；编译期条目拒绝摘除。
+// /plugin 不再显示；活跃硬依赖方按级联停用，保持启用意图并等待依赖。对未知名幂等返回
+// nil；编译期条目拒绝摘除。
 func (r *Registry) Unregister(ctx context.Context, name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -179,9 +207,8 @@ func (r *Registry) Unregister(ctx context.Context, name string) error {
 	if !e.dynamic {
 		return errors.New(i18n.Tf("plugin.t1.swap_static", "name", name))
 	}
-	if e.state == StateActive || e.state == StateDraining {
-		_ = r.disable(ctx, e)
-	}
+	e.desired = false
+	_, _ = r.stopLocked(ctx, name)
 	delete(r.entries, name)
 	for i, n := range r.order {
 		if n == name {
@@ -189,6 +216,7 @@ func (r *Registry) Unregister(ctx context.Context, name string) error {
 			break
 		}
 	}
+	r.refreshWaitingLocked()
 	return nil
 }
 
@@ -199,7 +227,7 @@ func (r *Registry) List() []Record {
 	out := make([]Record, 0, len(r.order))
 	for _, name := range r.order {
 		if e, ok := r.entries[name]; ok {
-			out = append(out, e.record())
+			out = append(out, r.recordLocked(e))
 		}
 	}
 	return out
@@ -213,7 +241,21 @@ func (r *Registry) Record(name string) (Record, bool) {
 	if !ok {
 		return Record{}, false
 	}
-	return e.record(), true
+	return r.recordLocked(e), true
+}
+
+// ActiveOrder 按硬依赖拓扑序给出全部 Active 插件的快照（依赖在前，同层按登记序）。
+// 后续需要按序串起 input / prompt 链的消费方读这一条。
+func (r *Registry) ActiveOrder() []Record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Record, 0, len(r.order))
+	for _, name := range r.topoOrderLocked() {
+		if e := r.entries[name]; e != nil && e.state == StateActive {
+			out = append(out, r.recordLocked(e))
+		}
+	}
+	return out
 }
 
 // Active 取一个已启用插件的实例与在途守卫（装配根据此建工具、模型与命令）。
@@ -228,23 +270,377 @@ func (r *Registry) Active(name string) (v1.Instance, *Guard, bool) {
 	return e.inst, e.guard, true
 }
 
-// SetEnabled 启停一个插件（/plugin 命令、设置窗开关与启动期的配置态都走这一条）。
-// 幂等：对已启用者再启用、对已停用者再停用都返回 nil。
+// SetEnabled 启停一个插件（/plugin 命令、设置窗开关走这一条）。语义与 Toggle 相同，
+// 只丢弃变化列表；对已启用者再启用、对已停用者再停用都幂等。
 func (r *Registry) SetEnabled(ctx context.Context, name string, on bool) error {
+	_, err := r.Toggle(ctx, name, on)
+	return err
+}
+
+// Toggle 用户显式启停一个插件，并处理硬依赖闭包：
+//   - 启用：硬依赖缺失、未启用、版本不足或成环都拒绝，且不改意图；成功后按拓扑序
+//     自动恢复「意图为真」的依赖方。
+//   - 停用：只把目标意图改为 false，级联停用活跃硬依赖方；依赖方意图不变，进入等待。
+func (r *Registry) Toggle(ctx context.Context, name string, on bool) (ToggleResult, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e, ok := r.entries[name]
 	if !ok {
-		return errors.New(i18n.Tf("plugin.t1.not_found", "name", name))
+		return ToggleResult{}, errors.New(i18n.Tf("plugin.t1.not_found", "name", name))
 	}
-	if on {
-		return r.enable(ctx, e)
+	if !on {
+		e.desired = false
+		e.waiting = ""
+		stopped, err := r.stopLocked(ctx, name)
+		r.refreshWaitingLocked()
+		return ToggleResult{Stopped: stopped}, err
 	}
-	return r.disable(ctx, e)
+	if e.desired && e.state == StateActive {
+		return ToggleResult{}, nil
+	}
+	if e.validateErr != nil {
+		return ToggleResult{}, e.validateErr
+	}
+	if err := r.depCheckLocked(e); err != nil {
+		return ToggleResult{}, err
+	}
+	wasDesired := e.desired
+	e.desired = true
+	e.err = nil
+	e.waiting = ""
+	started, failures := r.reconcileLocked(ctx)
+	res := ToggleResult{Started: started}
+	if err, failed := failures[name]; failed {
+		if !wasDesired {
+			e.desired = false
+		}
+		r.refreshWaitingLocked()
+		return res, err
+	}
+	if e.state != StateActive {
+		if !wasDesired {
+			e.desired = false
+		}
+		err := e.err
+		if err == nil {
+			err = errors.New(i18n.Tf("plugin.t1.dep_disabled", "name", name, "dep", name))
+		}
+		r.refreshWaitingLocked()
+		return res, err
+	}
+	return res, nil
 }
 
-// enable Stopped → Active：造新实例、自检、Start。任何一步失败都回到 Stopped 并记因，
-// 不做半装载（实例该收的尾在失败路径上就地收掉）。
+// Restore 按一组意图恢复（启动期与动态插件重载用）：只更新 intents 里出现的条目，
+// 意图为假的活动条目就地停用并级联，随后按硬依赖拓扑序拉起所有可启动的「意图为真」
+// 条目；依赖未满足的落在 StateWaiting（非错误，不记 refused）。验证失败与之前启动
+// 失败的条目不在这里重试。
+func (r *Registry) Restore(ctx context.Context, intents map[string]bool) RestoreResult {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, name := range r.order {
+		want, ok := intents[name]
+		if !ok {
+			continue
+		}
+		e := r.entries[name]
+		if e == nil {
+			continue
+		}
+		if want {
+			e.desired = true
+			continue
+		}
+		e.desired = false
+		e.waiting = ""
+		if e.state == StateActive || e.state == StateDraining {
+			_, _ = r.stopLocked(ctx, name)
+		} else if e.state == StateWaiting {
+			e.state = StateStopped
+		}
+	}
+	r.refreshWaitingLocked()
+	started, failures := r.reconcileLocked(ctx)
+	res := RestoreResult{Started: started}
+	for _, name := range r.order {
+		if err, ok := failures[name]; ok {
+			res.Refused = append(res.Refused, Failure{Name: name, Err: err})
+		}
+	}
+	return res
+}
+
+// DisablePlan 返回停用 name 时实际会一起停用的活跃插件名，按逆拓扑序（依赖方在前，
+// 目标在最后）。装配根先按这份清单摘除挂载面，再调用 Toggle(false)。
+func (r *Registry) DisablePlan(name string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.entries[name]; !ok {
+		return nil
+	}
+	return r.stopOrderLocked(name)
+}
+
+// reconcileLocked 按拓扑序处理所有「意图为真但不 Active」的条目：依赖满足的启动，
+// 不满足的落在 StateWaiting 并记原因。已带真实错误的 Stopped 条目留给显式重试。
+func (r *Registry) reconcileLocked(ctx context.Context) ([]string, map[string]error) {
+	started := make([]string, 0)
+	failures := make(map[string]error)
+	for _, name := range r.topoOrderLocked() {
+		e := r.entries[name]
+		if e == nil || !e.desired || e.validateErr != nil {
+			continue
+		}
+		if e.state == StateActive || e.state == StateDraining {
+			continue
+		}
+		if e.state == StateStopped && e.err != nil {
+			continue
+		}
+		if err := r.depCheckLocked(e); err != nil {
+			r.markWaitingLocked(e, err.Error())
+			continue
+		}
+		e.waiting = ""
+		e.err = nil
+		if err := r.enable(ctx, e); err != nil {
+			failures[name] = err
+			continue
+		}
+		started = append(started, name)
+	}
+	return started, failures
+}
+
+// refreshWaitingLocked 按当前依赖状态刷新「意图为真且未 Active」条目的等待态：
+// 被阻塞的标为 StateWaiting 并记录原因；依赖已满足而仍在等待的退回 Stopped，
+// 等下一次 reconcile 启动。真实失败（Err 非 nil）保持原样。
+func (r *Registry) refreshWaitingLocked() {
+	for _, name := range r.order {
+		e := r.entries[name]
+		if e == nil || !e.desired || e.validateErr != nil {
+			continue
+		}
+		if e.state == StateActive || e.state == StateDraining {
+			continue
+		}
+		if e.state == StateStopped && e.err != nil {
+			continue
+		}
+		if err := r.depCheckLocked(e); err != nil {
+			r.markWaitingLocked(e, err.Error())
+			continue
+		}
+		if e.state == StateWaiting {
+			e.state = StateStopped
+			e.waiting = ""
+		}
+	}
+}
+
+// markWaitingLocked 把条目落到等待依赖态；状态或原因变化时记一条 info 日志。
+func (r *Registry) markWaitingLocked(e *entry, reason string) {
+	changed := e.state != StateWaiting || e.waiting != reason
+	e.state = StateWaiting
+	e.waiting = reason
+	e.err = nil
+	if changed {
+		r.log(port.LogInfo, e.manifest.Name, "log.plugin.t1_waiting", "log.act.wait_deps",
+			"name", e.manifest.Name, "err", reason)
+	}
+}
+
+// depCheckLocked 校验条目的硬依赖闭包：先看是否成环，再逐个检查存在、已启用与版本
+// 下限。软依赖不参与。返回的错误可直接给用户看（含先启用谁）。
+func (r *Registry) depCheckLocked(e *entry) error {
+	if chain := r.cycleChainLocked(e.manifest.Name); chain != "" {
+		return errors.New(i18n.Tf("plugin.t1.dep_cycle", "name", e.manifest.Name, "chain", chain))
+	}
+	for _, dep := range e.manifest.Depends {
+		if dep.Optional {
+			continue
+		}
+		target, ok := r.entries[dep.Name]
+		if !ok {
+			return errors.New(i18n.Tf("plugin.t1.dep_missing", "name", e.manifest.Name, "dep", dep.Name))
+		}
+		if target.state != StateActive {
+			return errors.New(i18n.Tf("plugin.t1.dep_disabled", "name", e.manifest.Name, "dep", dep.Name))
+		}
+		if dep.MinVersion != "" && !versionAtLeast(target.manifest.Version, dep.MinVersion) {
+			return errors.New(i18n.Tf("plugin.t1.dep_version",
+				"name", e.manifest.Name, "dep", dep.Name,
+				"need", dep.MinVersion, "have", displayVersion(target.manifest.Version)))
+		}
+	}
+	return nil
+}
+
+// cycleChainLocked 从 start 沿硬依赖做 DFS；命中回边时返回环链（如 A -> B -> A），
+// 未命中返回空串。只把已登记的插件当节点，缺失依赖交给 depCheck 报缺失。
+func (r *Registry) cycleChainLocked(start string) string {
+	color := make(map[string]int, len(r.order))
+	stack := make([]string, 0, len(r.order))
+	var found []string
+	var visit func(string) bool
+	visit = func(name string) bool {
+		color[name] = 1
+		stack = append(stack, name)
+		if e := r.entries[name]; e != nil {
+			for _, dep := range e.manifest.Depends {
+				if dep.Optional {
+					continue
+				}
+				if _, exists := r.entries[dep.Name]; !exists {
+					continue
+				}
+				switch color[dep.Name] {
+				case 1:
+					idx := slices.Index(stack, dep.Name)
+					found = append(append([]string(nil), stack[idx:]...), dep.Name)
+					return true
+				case 0:
+					if visit(dep.Name) {
+						return true
+					}
+				}
+			}
+		}
+		stack = stack[:len(stack)-1]
+		color[name] = 2
+		return false
+	}
+	if visit(start) && len(found) >= 2 {
+		return strings.Join(found, " -> ")
+	}
+	return ""
+}
+
+// topoOrderLocked 按硬依赖拓扑序排列全部已登记条目（依赖在前），同层按登记序；
+// 环里的剩余节点按登记序追加在末尾，交给 depCheck 报环因。
+func (r *Registry) topoOrderLocked() []string {
+	indeg := make(map[string]int, len(r.order))
+	for _, name := range r.order {
+		indeg[name] = 0
+	}
+	for _, name := range r.order {
+		e := r.entries[name]
+		if e == nil {
+			continue
+		}
+		for _, dep := range e.manifest.Depends {
+			if dep.Optional {
+				continue
+			}
+			if _, ok := r.entries[dep.Name]; ok && dep.Name != name {
+				indeg[name]++
+			}
+		}
+	}
+	placed := make(map[string]bool, len(r.order))
+	out := make([]string, 0, len(r.order))
+	for len(out) < len(r.order) {
+		picked := ""
+		for _, name := range r.order {
+			if !placed[name] && indeg[name] == 0 {
+				picked = name
+				break
+			}
+		}
+		if picked == "" {
+			for _, name := range r.order {
+				if !placed[name] {
+					out = append(out, name)
+					placed[name] = true
+				}
+			}
+			break
+		}
+		placed[picked] = true
+		out = append(out, picked)
+		for _, name := range r.order {
+			if placed[name] {
+				continue
+			}
+			e := r.entries[name]
+			if e == nil {
+				continue
+			}
+			for _, dep := range e.manifest.Depends {
+				if !dep.Optional && dep.Name == picked {
+					indeg[name]--
+				}
+			}
+		}
+	}
+	return out
+}
+
+// stopOrderLocked 计算停用 name 时需要停的活跃闭包（目标 + 传递硬依赖方），按逆拓扑
+// 序返回：依赖方先停，目标最后停。
+func (r *Registry) stopOrderLocked(name string) []string {
+	set := map[string]bool{name: true}
+	for changed := true; changed; {
+		changed = false
+		for _, n := range r.order {
+			if set[n] {
+				continue
+			}
+			e := r.entries[n]
+			if e == nil {
+				continue
+			}
+			for _, dep := range e.manifest.Depends {
+				if !dep.Optional && set[dep.Name] {
+					set[n] = true
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	topo := r.topoOrderLocked()
+	selected := make([]string, 0, len(set))
+	for _, n := range topo {
+		if !set[n] {
+			continue
+		}
+		e := r.entries[n]
+		if e != nil && (e.state == StateActive || e.state == StateDraining) {
+			selected = append(selected, n)
+		}
+	}
+	slices.Reverse(selected)
+	return selected
+}
+
+// stopLocked 按逆拓扑序停用目标与其活跃硬依赖方；不修改任何条目的 desired。
+// 目标若不是 Active 但停在等待态，顺手归 Stopped 并清等待原因。
+func (r *Registry) stopLocked(ctx context.Context, name string) ([]string, error) {
+	names := r.stopOrderLocked(name)
+	stopped := make([]string, 0, len(names))
+	var errs []error
+	for _, n := range names {
+		e := r.entries[n]
+		if e == nil {
+			continue
+		}
+		if err := r.disable(ctx, e); err != nil {
+			errs = append(errs, err)
+		}
+		stopped = append(stopped, n)
+	}
+	if e := r.entries[name]; e != nil && e.state != StateActive && e.state != StateDraining {
+		if e.state == StateWaiting {
+			e.state = StateStopped
+		}
+		e.waiting = ""
+	}
+	return stopped, errors.Join(errs...)
+}
+
+// enable Stopped/Waiting → Active：造新实例、自检、Start。任何一步失败都回到 Stopped 并
+// 记因，不做半装载（实例该收的尾在失败路径上就地收掉）。
 func (r *Registry) enable(ctx context.Context, e *entry) error {
 	if e.state == StateActive {
 		return nil
@@ -272,6 +668,7 @@ func (r *Registry) enable(ctx context.Context, e *entry) error {
 	e.guard = &Guard{}
 	e.state = StateActive
 	e.err = nil
+	e.waiting = ""
 	r.log(port.LogInfo, e.manifest.Name, "log.plugin.t1_active", "log.act.ready",
 		"name", e.manifest.Name, "provides", strings.Join(e.manifest.Provides, ","))
 	return nil
@@ -325,6 +722,7 @@ func (r *Registry) refuse(e *entry, err error) error {
 	e.state = StateStopped
 	e.inst, e.guard = nil, nil
 	e.err = err
+	e.waiting = ""
 	r.log(port.LogWarn, e.manifest.Name, "log.plugin.t1_refused", "log.act.skip", "name", e.manifest.Name, "err", err)
 	return err
 }
@@ -338,15 +736,41 @@ func (r *Registry) log(level port.LogLevel, name, event, act string, kv ...any) 
 	r.opts.Log(level, "plugin:"+name, event, act, kv...)
 }
 
-// record 内部状态 → 对外快照。
-func (e *entry) record() Record {
+// recordLocked 内部状态 → 对外快照。调用方持锁。
+func (r *Registry) recordLocked(e *entry) Record {
+	var dependents, hardDependents []string
+	for _, n := range r.order {
+		if n == e.manifest.Name {
+			continue
+		}
+		other := r.entries[n]
+		if other == nil {
+			continue
+		}
+		for _, dep := range other.manifest.Depends {
+			if dep.Name != e.manifest.Name {
+				continue
+			}
+			dependents = append(dependents, n)
+			if !dep.Optional {
+				hardDependents = append(hardDependents, n)
+			}
+			break
+		}
+	}
 	return Record{
-		Name:     e.manifest.Name,
-		State:    e.state,
-		Provides: append([]string(nil), e.manifest.Provides...),
-		Dynamic:  e.dynamic,
-		Err:      e.err,
-		Guard:    e.guard,
+		Name:           e.manifest.Name,
+		Version:        displayVersion(e.manifest.Version),
+		State:          e.state,
+		Desired:        e.desired,
+		Waiting:        e.waiting,
+		Provides:       append([]string(nil), e.manifest.Provides...),
+		Depends:        append([]v1.Dependency(nil), e.manifest.Depends...),
+		Dependents:     dependents,
+		HardDependents: hardDependents,
+		Dynamic:        e.dynamic,
+		Err:            e.err,
+		Guard:          e.guard,
 	}
 }
 

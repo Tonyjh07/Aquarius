@@ -24,6 +24,9 @@ type MemoryOptions = uiapi.MemoryOptions
 type ModeSwitcher = uiapi.ModeSwitcher
 type PluginAdmin = uiapi.PluginAdmin
 type PluginState = uiapi.PluginState
+
+// PluginDependency 插件依赖项的界面投影。
+type PluginDependency = uiapi.PluginDependency
 type PluginToolState = uiapi.PluginToolState
 type ProbeOutcome = uiapi.ProbeOutcome
 type PresetDeleteResult = uiapi.PresetDeleteResult

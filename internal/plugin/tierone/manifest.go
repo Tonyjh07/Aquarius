@@ -49,6 +49,27 @@ func validateManifest(m v1.Manifest, taken func(string) bool) error {
 			return errors.New(i18n.Tf("plugin.t1.unknown_provides", "name", m.Name, "port", p))
 		}
 	}
+	if m.Version != "" {
+		if _, ok := parseSemver(m.Version); !ok {
+			return errors.New(i18n.Tf("plugin.t1.bad_version", "name", m.Name, "version", m.Version))
+		}
+	}
+	seen := make(map[string]bool, len(m.Depends))
+	for _, dep := range m.Depends {
+		if err := validatePluginName(dep.Name); err != nil {
+			return errors.New(i18n.Tf("plugin.t1.dep_bad_name", "name", m.Name, "dep", dep.Name))
+		}
+		if dep.MinVersion != "" {
+			if _, ok := parseSemver(dep.MinVersion); !ok {
+				return errors.New(i18n.Tf("plugin.t1.dep_bad_version",
+					"name", m.Name, "dep", dep.Name, "version", dep.MinVersion))
+			}
+		}
+		if seen[dep.Name] {
+			return errors.New(i18n.Tf("plugin.t1.dep_duplicate", "name", m.Name, "dep", dep.Name))
+		}
+		seen[dep.Name] = true
+	}
 	return nil
 }
 

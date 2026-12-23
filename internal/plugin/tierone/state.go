@@ -9,11 +9,15 @@ package tierone
 import (
 	"context"
 	"sync"
+
+	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )
 
-// State 一个插件实例的状态（§7 状态机）。
+// State 一个插件实例的状态（§7 状态机，含 PLGDEP 的等待依赖态）。
 //
 //	Registered ──> Validated ──> Stopped ──启用──> Active ──禁用──> Draining ──> Stopped
+//	                                │          │
+//	                                └ Waiting ─┘  意图为真但硬依赖闭包不满足
 //
 // 重新启用永远走「Stopped → Create 新实例 → Active」，不复用旧实例：插件不必满足
 // 「Init 可重入」，全局状态随实例丢弃正是启停给用户的预期。
@@ -30,6 +34,9 @@ const (
 	StateActive
 	// StateDraining 禁用中：新调用被拒，等在途调用跑完再 Shutdown。
 	StateDraining
+	// StateWaiting 意图为真但硬依赖缺失、未启用、版本不足或成环；不是错误态，
+	// 依赖满足后由拓扑协调自动恢复到 Active。
+	StateWaiting
 )
 
 // String 状态名（/plugin 展示与测试断言共用；英文枚举，不进文案表）。
@@ -45,6 +52,8 @@ func (s State) String() string {
 		return "active"
 	case StateDraining:
 		return "draining"
+	case StateWaiting:
+		return "waiting"
 	default:
 		return "unknown"
 	}
@@ -53,9 +62,21 @@ func (s State) String() string {
 // Record 一个插件的对外快照（/plugin 与设置窗读这个）。值语义：拿到的是那一刻的
 // 事实，不随后续状态变化更新。
 type Record struct {
-	Name     string
-	State    State
+	Name    string
+	Version string
+	State   State
+	// Desired 用户意图（持久化 enabled 的运行态镜像）：与 State 分开，停止的依赖方
+	// 被级联停用后仍保持 true，等待依赖恢复时自动重新启用。
+	Desired bool
+	// Waiting 进入 StateWaiting 的原因（人类可读，非错误）；其他状态为空。
+	Waiting  string
 	Provides []string
+	// Depends 声明的依赖（含软依赖，按声明顺序）；Dependents 是反过来依赖本插件的
+	// 插件名（含软依赖，按登记顺序），HardDependents 只含硬依赖方（停用时会被级联
+	// 停用的那一组），给管理面展示阻塞与级联关系。
+	Depends        []v1.Dependency
+	Dependents     []string
+	HardDependents []string
 	// Dynamic 运行期经 Registry.Register 挂进来的条目（Tier-3 动态插件）。/plugin
 	// 的展示口径由它区分：编译期插件是 binary/in-process，动态插件是 plugins/dynamic。
 	Dynamic bool

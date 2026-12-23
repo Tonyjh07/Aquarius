@@ -18,6 +18,7 @@ func TestNilAuditIsSafe(t *testing.T) {
 	a.Policy("user", "write", "allow", "workdir", "write", "", true, "")
 	a.Decide(DecideRecord{})
 	a.Secret("m/x", "model", true, "")
+	a.Plugin("web", "enable", "user", "plugin", true, "")
 	a.ConfigSetting("permissions.max", "none", "strict", "user", "gui")
 	if err := a.record(auditLine{Kind: "llm"}); !errors.Is(err, errAuditClosed) {
 		t.Fatalf("nil 审计追加应报已关闭，实际 %v", err)
@@ -69,5 +70,29 @@ func TestAuditSecretLine(t *testing.T) {
 	}
 	if lines[1].OK || lines[1].Err == "" {
 		t.Fatalf("失败行应带原因: %+v", lines[1])
+	}
+}
+
+func TestAuditPluginLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	a, err := NewAudit(path, 0)
+	if err != nil {
+		t.Fatalf("new audit: %v", err)
+	}
+	a.Plugin("app", "auto-disable", "system", "plugin", true, "")
+	a.Plugin("app", "enable", "user", "gui", false, "缺少依赖 base")
+	if err := a.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	lines := readLines(t, path)
+	if len(lines) != 2 {
+		t.Fatalf("行数 = %d, want 2", len(lines))
+	}
+	if lines[0].Kind != "plugin" || lines[0].Name != "app" || lines[0].Action != "auto-disable" ||
+		lines[0].Actor != "system" || lines[0].Client != "plugin" || !lines[0].OK {
+		t.Fatalf("成功行 = %+v", lines[0])
+	}
+	if lines[1].OK || lines[1].Err == "" || lines[1].Action != "enable" || lines[1].Actor != "user" {
+		t.Fatalf("失败行 = %+v", lines[1])
 	}
 }

@@ -19,17 +19,29 @@ type PluginInfo struct {
 	Source    string // 「config」 | 「plugins」（声明来源，D31）| 「binary」（编译进二进制）
 	Transport string // "stdio" | "streamable-http" | "in-process"
 	// Provides 供给面（Tier-1 才有：memory / tool / llm …；Tier-2 为空）。
-	Provides     []string
-	Capabilities []string
-	Granted      []string // 已授权能力（config plugins.<name>.granted）
-	Risk         string
-	Enabled      bool
-	Status       string // plugin.Status 的字符串形式
-	Restarts     int    // 本次运行的崩溃重启次数
-	LastErr      string
-	Calls        int // 工具调用统计（§6.4 #5）
-	Errors       int
-	LastMS       int64
+	Provides       []string
+	Capabilities   []string
+	Granted        []string // 已授权能力（config plugins.<name>.granted）
+	Risk           string
+	Enabled        bool
+	Status         string // plugin.Status 的字符串形式
+	Restarts       int    // 本次运行的崩溃重启次数
+	LastErr        string
+	Calls          int // 工具调用统计（§6.4 #5）
+	Errors         int
+	LastMS         int64
+	Version        string
+	Depends        []PluginDependency
+	Dependents     []string
+	HardDependents []string
+	Waiting        string
+}
+
+// PluginDependency 插件声明的一条依赖（app 侧投影，Tier-1 才有）。
+type PluginDependency struct {
+	Name       string
+	MinVersion string
+	Optional   bool
 }
 
 // PluginViewSpec 一个可打开的面板（/plugin view 用；app 只认这三个字段）。
@@ -93,8 +105,12 @@ func (s *Session) execPlugin(ctx context.Context, args []string) (string, error)
 		if len(args) != 2 {
 			return "", errors.New(i18n.T("plugin.usage.disable"))
 		}
+		before := s.plugins.Plugins()
 		if err := s.plugins.Disable(args[1]); err != nil {
 			return "", err
+		}
+		if cascaded := activeHardDependents(before, args[1]); len(cascaded) > 0 {
+			return i18n.Tf("plugin.disabled_cascade", "name", args[1], "names", strings.Join(cascaded, ", ")), nil
 		}
 		return i18n.Tf("plugin.disabled", "name", args[1]), nil
 	// D143：tail audit.log 的插件调用行（无参 = 各插件最近调用摘要）
@@ -201,11 +217,23 @@ func formatPlugins(list []PluginInfo) string {
 	b.WriteByte('\n')
 	for _, p := range list {
 		fmt.Fprintf(&b, "  [%s] %-16s %s/%s", p.Status, p.Name, orDash(p.Source), orDash(p.Transport))
+		if p.Version != "" {
+			b.WriteString(i18n.Tf("plugin.list.version", "version", p.Version))
+		}
 		if caps := capLabels(p); caps != "" {
 			b.WriteString(i18n.Tf("plugin.list.caps", "caps", caps))
 		}
 		if len(p.Provides) > 0 {
 			b.WriteString(i18n.Tf("plugin.list.provides", "list", strings.Join(p.Provides, ",")))
+		}
+		if len(p.Depends) > 0 {
+			b.WriteString(i18n.Tf("plugin.list.depends", "list", formatDependencies(p.Depends)))
+		}
+		if len(p.Dependents) > 0 {
+			b.WriteString(i18n.Tf("plugin.list.dependents", "list", strings.Join(p.Dependents, ",")))
+		}
+		if p.Waiting != "" {
+			b.WriteString(i18n.Tf("plugin.list.waiting", "reason", p.Waiting))
 		}
 		if p.Calls > 0 {
 			b.WriteString(i18n.Tf("plugin.list.calls", "calls", strconv.Itoa(p.Calls)))
@@ -236,6 +264,53 @@ func (s *Session) dynamicNames() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// activeHardDependents 停用目标前，从快照里找出会被一并停用的活跃硬依赖方。
+// Tier-2 没有依赖字段，返回空。
+func activeHardDependents(list []PluginInfo, name string) []string {
+	active := make(map[string]bool, len(list))
+	for _, p := range list {
+		if p.Name == name {
+			continue
+		}
+		if p.Status == "active" {
+			active[p.Name] = true
+		}
+	}
+	for _, p := range list {
+		if p.Name != name {
+			continue
+		}
+		var out []string
+		for _, dep := range p.HardDependents {
+			if active[dep] {
+				out = append(out, dep)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// formatDependencies 把依赖清单格式化为「名字 ≥ 版本（硬/软）」的逗号列表。
+func formatDependencies(deps []PluginDependency) string {
+	parts := make([]string, 0, len(deps))
+	for _, dep := range deps {
+		var key string
+		switch {
+		case dep.Optional && dep.MinVersion != "":
+			key = "plugin.dep.soft_min"
+		case dep.Optional:
+			key = "plugin.dep.soft"
+		case dep.MinVersion != "":
+			key = "plugin.dep.hard_min"
+		default:
+			key = "plugin.dep.hard"
+		}
+		parts = append(parts, i18n.Tf(key, "name", dep.Name, "version", dep.MinVersion))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // capLabels 能力标注：已授权 `(已授权)`、未授权 `(未授权)`；无能力返回空串。

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -213,11 +214,16 @@ func (a tierOneAdmin) Plugins() []app.PluginInfo {
 	out := make([]app.PluginInfo, 0, len(recs))
 	for _, r := range recs {
 		pi := app.PluginInfo{
-			Name:      r.Name,
-			Transport: "in-process",
-			Provides:  r.Provides,
-			Enabled:   r.State == tierone.StateActive,
-			Status:    r.State.String(),
+			Name:           r.Name,
+			Version:        r.Version,
+			Transport:      "in-process",
+			Provides:       r.Provides,
+			Enabled:        r.Desired,
+			Status:         r.State.String(),
+			Depends:        appDependencies(r.Depends),
+			Dependents:     append([]string(nil), r.Dependents...),
+			HardDependents: append([]string(nil), r.HardDependents...),
+			Waiting:        r.Waiting,
 		}
 		if r.Dynamic {
 			pi.Source = "plugins"
@@ -233,6 +239,34 @@ func (a tierOneAdmin) Plugins() []app.PluginInfo {
 	return out
 }
 
+// appDependencies 注册表依赖快照 → app 投影。
+func appDependencies(deps []v1.Dependency) []app.PluginDependency {
+	if len(deps) == 0 {
+		return nil
+	}
+	out := make([]app.PluginDependency, 0, len(deps))
+	for _, d := range deps {
+		out = append(out, app.PluginDependency{
+			Name: d.Name, MinVersion: d.MinVersion, Optional: d.Optional,
+		})
+	}
+	return out
+}
+
+// uiDependencies 注册表依赖快照 → 设置窗投影。
+func uiDependencies(deps []v1.Dependency) []uiapi.PluginDependency {
+	if len(deps) == 0 {
+		return nil
+	}
+	out := make([]uiapi.PluginDependency, 0, len(deps))
+	for _, d := range deps {
+		out = append(out, uiapi.PluginDependency{
+			Name: d.Name, MinVersion: d.MinVersion, Optional: d.Optional,
+		})
+	}
+	return out
+}
+
 // Snapshot 设置窗插件页的清单（uiapi.PluginAdmin）。与 Plugins 是同一份快照的两种投影：
 // app 那边给命令面用（Source/Transport 字段），界面这边只关心名字、状态与开关。
 func (a tierOneAdmin) Snapshot() []uiapi.PluginState {
@@ -244,10 +278,15 @@ func (a tierOneAdmin) Snapshot() []uiapi.PluginState {
 	out := make([]uiapi.PluginState, 0, len(recs))
 	for _, r := range recs {
 		st := uiapi.PluginState{
-			Name:     r.Name,
-			State:    r.State.String(),
-			Enabled:  r.State == tierone.StateActive,
-			Provides: append([]string(nil), r.Provides...),
+			Name:           r.Name,
+			Version:        r.Version,
+			State:          r.State.String(),
+			Enabled:        r.Desired,
+			Provides:       append([]string(nil), r.Provides...),
+			Depends:        uiDependencies(r.Depends),
+			Dependents:     append([]string(nil), r.Dependents...),
+			HardDependents: append([]string(nil), r.HardDependents...),
+			Waiting:        r.Waiting,
 		}
 		if r.Err != nil {
 			st.Err = r.Err.Error()
@@ -371,52 +410,95 @@ func (a pluginAdminAll) Reload(ctx context.Context) (string, error) {
 	return a.t1.Reload(ctx)
 }
 
-// setTierOne 启停的唯一入口（命令面与启动期共用）。persist 区分两种来源：用户操作要写回
-// config，启动期恢复不写——否则一次启动失败会把用户的启用意图改成停用。
+// setTierOne 启停的唯一入口（命令面、启动期与重载共用）。persist 区分来源：用户操作
+// 要写回 config，启动/重载恢复不写——否则一次启动失败会把用户的启用意图改成停用。
 func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) error {
 	if w.plugins1 == nil {
 		return errors.New(i18n.T("plugin.t1.unwired"))
 	}
-	// 声明了 provides: memory 的插件要进选择器、并在选中时接管注入面（D372）。判断看清单
-	// 而不是实例：启停的早期步骤还没有实例。
-	memPlugin := w.memRoute != nil && w.providesMemory(name)
 	if on {
-		if err := w.plugins1.SetEnabled(ctx, name, true); err != nil {
-			return err
-		}
-		w.attachToolSet(name)
-		if memPlugin {
-			w.takeMemory(name)
-			w.syncMemorySurfaces()
-		}
-		// 六个供给面的消费挂载（D356）：逐面独立，单面失败只 warn。
-		w.attachPluginPorts(ctx, name)
-	} else {
-		w.detachToolSet(name)
-		// 先摘消费面再停实例：适配器还会调实例方法，停了之后再摘等于对着已停实例发调用。
-		w.detachPluginPorts(name)
-		if err := w.plugins1.SetEnabled(ctx, name, false); err != nil {
-			return err
-		}
-		// 面板跟着走（plugin-guide.md §6）：留着上一帧等于让用户对着一个已经死掉的
-		// 插件的界面点按钮。关窗失败不影响停用——那是界面层的事，记不记都在日志里。
-		if w.ui != nil {
-			_ = w.ui.Emit(ctx, port.CloseViewEvent{Plugin: name})
-		}
-		if memPlugin { // 停用之后再摘登记：先让插件的 Recall 彻底退出
-			w.releaseMemory(name)
-			w.syncMemorySurfaces()
-		}
+		return w.enableTierOne(ctx, name, persist)
+	}
+	return w.disableTierOne(ctx, name, persist)
+}
+
+// enableTierOne 启用目标并按拓扑序挂载随之自动恢复的依赖方。
+func (w *wiring) enableTierOne(ctx context.Context, name string, persist bool) error {
+	res, err := w.plugins1.Toggle(ctx, name, true)
+	if err != nil {
+		return err
+	}
+	for _, started := range res.Started {
+		w.attachTierOneRuntime(ctx, started)
 	}
 	// 命令面跟着启停走：整体按当前 Active 集合重建（工具源是增删式，命令表只能整换）。
 	w.rebuildTierOneCommands()
+	if cascaded := otherNames(res.Started, name); len(cascaded) > 0 {
+		w.note(logging.LevelInfo, logging.Plugin, "log.plugin.t1_cascade_on", "log.act.cascade_on",
+			"name", name, "names", strings.Join(cascaded, ","))
+	}
 	if !persist {
 		return nil
 	}
-	if err := w.persist.persistPluginEnabled(name, on); err != nil {
-		return fmt.Errorf("%s: %w", i18n.T("plugin.t1.persist_failed"), err)
+	for _, started := range res.Started {
+		action, actor := "enable", "user"
+		if started != name {
+			action, actor = "auto-enable", "system"
+		}
+		w.auditPlugin(started, action, actor, nil)
 	}
-	// 内存态 config 同步（reload 的恢复启停读的是它，磁盘与内存不一致会按旧值回退）。
+	return w.persistTierOneEnabled(name, true)
+}
+
+// disableTierOne 按逆拓扑序先摘挂载面再停目标与随之停用的硬依赖方；依赖方意图不变。
+func (w *wiring) disableTierOne(ctx context.Context, name string, persist bool) error {
+	plan := w.plugins1.DisablePlan(name)
+	for _, stopped := range plan {
+		w.detachTierOneRuntime(ctx, stopped, persist && stopped == name)
+	}
+	res, err := w.plugins1.Toggle(ctx, name, false)
+	planned := make(map[string]bool, len(plan))
+	for _, n := range plan {
+		planned[n] = true
+	}
+	for _, stopped := range res.Stopped {
+		if !planned[stopped] {
+			w.detachTierOneRuntime(ctx, stopped, persist && stopped == name)
+		}
+	}
+	w.rebuildTierOneCommands()
+	if cascaded := otherNames(res.Stopped, name); len(cascaded) > 0 {
+		w.note(logging.LevelInfo, logging.Plugin, "log.plugin.t1_cascade_off", "log.act.cascade_off",
+			"name", name, "names", strings.Join(cascaded, ","))
+	}
+	if persist {
+		for _, stopped := range res.Stopped {
+			action, actor := "disable", "user"
+			if stopped != name {
+				action, actor = "auto-disable", "system"
+			}
+			w.auditPlugin(stopped, action, actor, nil)
+		}
+		if !slices.Contains(res.Stopped, name) {
+			w.auditPlugin(name, "disable", "user", nil)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if !persist {
+		return nil
+	}
+	return w.persistTierOneEnabled(name, false)
+}
+
+// persistTierOneEnabled 把用户意图写回配置并同步内存态 config（reload 恢复读的是它）。
+func (w *wiring) persistTierOneEnabled(name string, on bool) error {
+	if w.persist != nil {
+		if err := w.persist.persistPluginEnabled(name, on); err != nil {
+			return fmt.Errorf("%s: %w", i18n.T("plugin.t1.persist_failed"), err)
+		}
+	}
 	if w.cfg != nil {
 		if w.cfg.Plugins == nil {
 			w.cfg.Plugins = map[string]plugin.State{}
@@ -426,6 +508,61 @@ func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) 
 		w.cfg.Plugins[name] = st
 	}
 	return nil
+}
+
+// auditPlugin 记录一次插件启停（含级联）；审计未接线时静默。
+func (w *wiring) auditPlugin(name, action, actor string, err error) {
+	if w.audit == nil {
+		return
+	}
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	w.audit.Plugin(name, action, actor, "plugin", err == nil, errMsg)
+}
+
+// attachTierOneRuntime 把一个已 Active 的插件挂进运行时：工具源、记忆选择器与六个
+// 供给面的消费挂载。记忆判断看清单而不是实例（与旧 setTierOne 一致）。
+func (w *wiring) attachTierOneRuntime(ctx context.Context, name string) {
+	memPlugin := w.memRoute != nil && w.providesMemory(name)
+	w.attachToolSet(name)
+	if memPlugin {
+		w.takeMemory(name)
+		w.syncMemorySurfaces()
+	}
+	w.attachPluginPorts(ctx, name)
+}
+
+// detachTierOneRuntime 摘除一个插件的全部运行挂载。user=true 只用于用户直接停用的
+// 目标：记忆选中项要写回内置；级联停用的依赖方只摘登记、不写配置，依赖恢复后自动回来。
+func (w *wiring) detachTierOneRuntime(ctx context.Context, name string, user bool) {
+	memPlugin := w.memRoute != nil && w.providesMemory(name)
+	w.detachToolSet(name)
+	// 先摘消费面再停实例：适配器还会调实例方法，停了之后再摘等于对着已停实例发调用。
+	w.detachPluginPorts(name)
+	if w.ui != nil {
+		_ = w.ui.Emit(ctx, port.CloseViewEvent{Plugin: name})
+	}
+	if memPlugin {
+		if user {
+			w.releaseMemory(name)
+		} else {
+			w.memRoute.Unregister(name)
+		}
+		w.syncMemorySurfaces()
+	}
+}
+
+// otherNames 返回 names 中除 target 外的其余名字（保持原顺序）。
+func otherNames(names []string, target string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if n != target {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // reloadTierOne /plugin reload 的编排（dynamic-plugin-design.md §7.2）：重扫目录，
@@ -443,7 +580,7 @@ func (w *wiring) reloadTierOne(ctx context.Context) (string, error) {
 		if !rec.Dynamic || fresh[rec.Name] {
 			continue
 		}
-		if rec.State == tierone.StateActive {
+		if rec.State == tierone.StateActive || rec.State == tierone.StateDraining {
 			if err := w.setTierOne(ctx, rec.Name, false, false); err != nil {
 				w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
 					"log.act.continue", "name", rec.Name, "err", err)
@@ -462,7 +599,7 @@ func (w *wiring) reloadTierOne(ctx context.Context) (string, error) {
 			continue
 		}
 		rec, exists := w.plugins1.Record(p.Name)
-		if exists && rec.Dynamic && rec.State == tierone.StateActive {
+		if exists && rec.Dynamic && (rec.State == tierone.StateActive || rec.State == tierone.StateDraining) {
 			if err := w.setTierOne(ctx, p.Name, false, false); err != nil {
 				w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t3_refused",
 					"log.act.continue", "name", p.Name, "err", err)
@@ -481,21 +618,41 @@ func (w *wiring) reloadTierOne(ctx context.Context) (string, error) {
 				"log.act.skip", "name", p.Name, "err", err)
 		}
 	}
-	// 按 config 恢复启停。摘除与换装之后的条目都是 Stopped，可启用者回到 config 态。
-	var restored int
+	// 动态条目按 config 恢复启停，同时把因依赖换装而停下的静态/动态依赖方一并协调回来。
+	intents := make(map[string]bool)
+	dynamic := make(map[string]bool)
 	for _, rec := range w.plugins1.List() {
-		if !rec.Dynamic || rec.Err != nil || !w.cfg.Plugins[rec.Name].IsEnabled() {
+		if !rec.Dynamic {
 			continue
 		}
-		if err := w.setTierOne(ctx, rec.Name, true, false); err != nil {
-			w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t1_refused",
-				"log.act.plugin_off", "name", rec.Name, "err", err)
-			continue
+		dynamic[rec.Name] = true
+		intents[rec.Name] = w.pluginEnabledInConfig(rec.Name)
+	}
+	res := w.plugins1.Restore(ctx, intents)
+	for _, started := range res.Started {
+		w.attachTierOneRuntime(ctx, started)
+	}
+	w.rebuildTierOneCommands()
+	restored := 0
+	for _, started := range res.Started {
+		if dynamic[started] && intents[started] {
+			restored++
 		}
-		restored++
+	}
+	for _, f := range res.Refused {
+		w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t1_refused",
+			"log.act.plugin_off", "name", f.Name, "err", f.Err)
 	}
 	return i18n.Tf("plugin.reload.done", "added", strconv.Itoa(added),
 		"swapped", strconv.Itoa(swapped), "restored", strconv.Itoa(restored)), nil
+}
+
+// pluginEnabledInConfig 配置里是否声明启用（键缺失 = 启用，与 D31 语义一致）。
+func (w *wiring) pluginEnabledInConfig(name string) bool {
+	if w.cfg == nil {
+		return true
+	}
+	return w.cfg.Plugins[name].IsEnabled()
 }
 
 // hasPort 清单里是否声明了某个供给面。
@@ -635,19 +792,23 @@ func (w *wiring) detachToolSet(name string) {
 	delete(w.pluginSets, name)
 }
 
-// startTierOne 启动期按 config 恢复启停（键缺失 = 启用，与 Tier-2 的 D31 语义一致）。
-// 单插件失败只记一行、继续下一个：软启动规则。
+// startTierOne 启动期按 config 恢复启停意图（键缺失 = 启用，与 Tier-2 的 D31 语义一致）。
+// 依赖拓扑由注册表协调：依赖先启动，缺依赖者进入「等待依赖」；启动失败只记一行、继续下一个。
 func (w *wiring) startTierOne(ctx context.Context) {
 	if w.plugins1 == nil {
 		return
 	}
+	intents := make(map[string]bool)
 	for _, rec := range w.plugins1.List() {
-		if rec.Err != nil || !w.cfg.Plugins[rec.Name].IsEnabled() {
-			continue
-		}
-		if err := w.setTierOne(ctx, rec.Name, true, false); err != nil {
-			w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t1_refused",
-				"log.act.plugin_off", "name", rec.Name, "err", err)
-		}
+		intents[rec.Name] = w.pluginEnabledInConfig(rec.Name)
+	}
+	res := w.plugins1.Restore(ctx, intents)
+	for _, started := range res.Started {
+		w.attachTierOneRuntime(ctx, started)
+	}
+	w.rebuildTierOneCommands()
+	for _, f := range res.Refused {
+		w.note(logging.LevelWarn, logging.Plugin, "log.plugin.t1_refused",
+			"log.act.plugin_off", "name", f.Name, "err", f.Err)
 	}
 }

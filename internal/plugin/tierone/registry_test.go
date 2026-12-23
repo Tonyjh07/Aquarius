@@ -30,6 +30,9 @@ type fakePlugin struct {
 	name     string
 	api      int
 	provides []string
+	version  string
+	depends  []v1.Dependency
+	lifeLog  *[]string
 	// implement 声明「实例实际实现了哪个供给面」；空 = 与 provides 一致（正常插件）。
 	// 填一个别的值就造出「声明了但没实现」。
 	implement []string
@@ -46,7 +49,10 @@ func (p *fakePlugin) Manifest() v1.Manifest {
 	if api == 0 {
 		api = v1.APIVersion
 	}
-	return v1.Manifest{Name: p.name, API: api, Provides: p.provides}
+	return v1.Manifest{
+		Name: p.name, API: api, Provides: p.provides,
+		Version: p.version, Depends: append([]v1.Dependency(nil), p.depends...),
+	}
 }
 
 // factory 一个按插件配置造实例的工厂。
@@ -88,6 +94,9 @@ func (i *fakeInstance) Start() error {
 		return i.p.startErr
 	}
 	i.p.started++
+	if i.p.lifeLog != nil {
+		*i.p.lifeLog = append(*i.p.lifeLog, "+"+i.p.name)
+	}
 	return nil
 }
 
@@ -99,6 +108,9 @@ func (i *fakeInstance) Shutdown(ctx context.Context) error {
 		}
 	}
 	i.p.shutdowns++
+	if i.p.lifeLog != nil {
+		*i.p.lifeLog = append(*i.p.lifeLog, "-"+i.p.name)
+	}
 	return i.p.shutErr
 }
 

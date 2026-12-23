@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
@@ -182,5 +183,23 @@ func TestPluginsPageMovesWholePluginWhenAnyPageSection(t *testing.T) {
 	}
 	if groups != 2 || items != 0 || backs != 1 {
 		t.Fatalf("独立页 = 分区 %d / 清单行 %d / 返回 %d，want 2/0/1", groups, items, backs)
+	}
+}
+
+func TestPluginDependencyTexts(t *testing.T) {
+	t.Parallel()
+	if got, want := pluginStateLabel("waiting"), i18n.T("ui.page.plugins.state.waiting"); got != want {
+		t.Fatalf("waiting 标签 = %q, want %q", got, want)
+	}
+	deps := []PluginDependency{
+		{Name: "base", MinVersion: "1.2.0"},
+		{Name: "soft", Optional: true},
+		{Name: "softv", MinVersion: "2.0.0", Optional: true},
+	}
+	want := i18n.Tf("plugin.dep.hard_min", "name", "base", "version", "1.2.0") + ", " +
+		i18n.Tf("plugin.dep.soft", "name", "soft", "version", "") + ", " +
+		i18n.Tf("plugin.dep.soft_min", "name", "softv", "version", "2.0.0")
+	if got := uiDependencyList(deps); got != want {
+		t.Fatalf("依赖清单 = %q, want %q", got, want)
 	}
 }

@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-23 @ 4949e76 -->
+<!-- docs-sync: 2026-12-23 @ 406130d -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGIN、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY、PLGDEP 已完成） |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | SCRIPT 脚本化自动化；MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
@@ -75,13 +75,12 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 6a 两个纯运行端进 1.8；6b 移动端适配与 Android 客户端依赖 Android 构建链，待排但 2.0 前交付
 （可能拆去独立仓库）。
 
-**逐批清单·机制**（PERM、BUDGET、BUS 已做完、已从下表删去，结论见 D412 / D413 / D414）：
+**逐批清单·机制**（PERM、BUDGET、BUS、PLGDEP 已做完、已从下表删去，结论见 D412 / D413 / D414 / D418）：
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
 | AUTO（1.8） | 配置驱动的主动任务（设计定稿 2026-12-23）：每个任务一个 `<profile>/tasks/<id>.aqt` 文件（YAML frontmatter + Markdown 正文，`aqt: 1` 版本门，文件名即 id，未知核心键与重复键报错，`extensions` 按插件命名空间扩展）；`triggers` 支持 `schedule` 预设（`every`/`hourly`/`daily`/`weekly`/`monthly`/`once`）、可选 5 段 `cron`（最小间隔 15 分钟）与 `signal` + `source_prefix`，带 `jitter`；顶层 `tz`、`window`、`action`（`prompt`/`script`/`notify`）、`gate`（先跑 `.aqs` 预检，不起模型轮）、`session`（`fresh`/`reuse`）、`perm`（受 `permissions.max` 降档）、`model`、`overlap`/`missed`、`limits`（`timeout`/`max_per_hour`/`max_per_day`/`budget_per_run_usd`/`budget_per_day_usd`/`max_failures`/`until`）、`notify`（`when: findings\|always\|failure\|never`、`quiet_hours`）；`${date}`/`${time}`/`${profile}`/`${task}`/`${trigger}`/`${run}`/`${signal}`/`${task_dir}` 插值，`TASK_QUIET` 静默协议；闸门顺序 `window` → 暂停/到期 → 任务配额 → 任务与全局日预算 → `overlap` → 全局并发（`tasks.max_concurrent` 缺省 2）→ `gate`；失败/超时/取消默认可见，连续失败达 `max_failures` 自动暂停；完成事件 `task.done`/`task.failed` 供下游 `signal` 订阅、链深上限 3，不做 `needs`/DAG/扇入 join；状态落 `tasks/state.json`、`tasks/runs/<id>/`（保留 30 天）与 `tasks/data/<id>/`；命令 `/task list\|show\|check\|run\|pause\|resume\|stop\|reload\|logs` 与 ctl 同名动词组（模型与插件不可调用）；原 SCHED 提醒并入 `action: notify` 的 `once` 任务；`signals.agent.quota`/`budget` 只管会话订阅触发的自动轮，任务共享 `signals.budget_global_per_day_usd` | 到点或信号触发按任务配置在任务会话起轮并落树；窗口外/暂停/到期/配额/预算不许时不起轮且运行记录写明原因；没有在线界面端也能跑完；权限矩阵外调用当场拒绝、不挂起；`TASK_QUIET` 不推送但留记录，失败始终可见；连续失败达上限自动暂停并通知一次，`/task resume` 恢复；上游 `task.done` 可触发下游，链深超限记 `skipped(depth)`；非法文件不调度并报 `文件:行:列`，`/task reload` 原子生效不打断在跑轮；`/task run --dry-run` 只打印不执行；v1 不做条件/循环/任意 shell/`needs`/DAG/扇入 join/重试退避/脚本确认放行开关/模型或插件创建任务 |
 | PLGIN（1.8） | 插件入站四通道：`input`（提交前链式改写，3 秒、失败放行）、`prompt`（静态段加每请求尾注）、Host 扩展 `Injector`（`Source=plugin:<名>`、`Trust=External`、`Trigger` 恒 false）与 `SignalEmitter`（`plugin.<名>.<topic>`，随 BUS）；`Manifest.Inbound` 声明、逐通道静音与 `context.disabled` 的 `plugin_prompt`（设计 16.1） | 改写后落树与发给模型的同一份、未改或超时按原文；关掉 `plugin_prompt` 后请求体逐字节不变；未声明 `Inbound` 拿不到扩展；注入与信号守配额、未订阅会话三处都没有 |
-| PLGDEP（1.8） | 插件依赖声明与编排：`Manifest.Version` / `Depends`（硬依赖与 `Optional` 软依赖，`MinVersion`）；仅硬依赖成图——拓扑排序、环检测、级联停用与按原意图恢复、`input`/`prompt` 链按硬拓扑序；意图与运行态分开（设计 16.3） | 硬依赖缺失、版本不足或成环拒启用并给出原因；停用被依赖者级联停用、再启用后恢复；互为软依赖合法且不参与排序；重启后「等待依赖」可见 |
 | PLGDX（1.8） | 插件作者面补齐：接线 `Host.Notify` / 带 ctx 的 `NoticePoster`（随 NOTIFY）、面板重绘扩展、模型错误类型映射（`ErrTransient` / 配额）、设置页密码字段、`pluginapi/plugintest` 假 Host 与清单自检（设计 16.2） | 插件通知可达且可关；面板后台变化可请求重绘；插件模型 429 走内核重试与密钥池；密钥字段掩码不回显；假 Host 可独立测试插件 |
 | PLGSEC（1.8） | 插件密钥命名空间：Host 扩展 `SecretStore`（`Get` / `Put` / `Delete`），按插件身份隔离；键名限制、大小与条目上限、审计不记值；内核读链与 `secret:` 引用不读插件命名空间（设计 16.2） | 插件只能读写自己命名空间，看不到改不了内核与其他插件；无环境变量回落；审计有记录无明文 |
 | GOAL（1.9） | 常驻目标：状态机、三处落点、跨重启 | 一个目标跨多轮推进，重启后状态还在；达成、放弃、超期三条出口各写一条树节点；模型看不到别人的目标 |
@@ -261,9 +260,9 @@ helper 出去）；把私有符号当必需依赖（缺失就降级，能力里�
 **两条已知后果**：「巡检别的机器」依赖 SRV4b——主动性（AUTO）现在同排 1.8，要在同版内让
 SRV4b 先落，否则 1.8 收口前文档不能承诺多机巡检；CFGSC 是 MA1 的输入，不是它的后续。
 
-**插件扩充的顺序**：1.8 的 `PLGIN` / `PLGDEP` 排在 `BUS` 之后（`SignalEmitter` 接总线，
-钩子链序依赖 `PLGDEP` 的硬依赖拓扑）；`PLGEXT` / `PLGLINK` 在 2.0 冻结前落，`PLGLINK` 的
-`peer` 面与 1.8 加的 `input` / `prompt` 一并进冻结清单第 6 项。
+**插件扩充的顺序**：1.8 的 `PLGIN` 排在 `BUS` 之后（`SignalEmitter` 接总线，钩子链序读取已落地的
+硬依赖拓扑）；`PLGEXT` / `PLGLINK` 在 2.0 冻结前落，`PLGLINK` 的 `peer` 面与 1.8 加的
+`input` / `prompt` 一并进冻结清单第 6 项。
 
 ### 2.0 冻结清单（十一项）
 
@@ -279,7 +278,7 @@ SRV4b 先落，否则 1.8 收口前文档不能承诺多机巡检；CFGSC 是 MA
 5. 审计的 `actor`、`client`、`turn` 三个字段。
 6. 插件契约 v1：面词表（含 `input` / `prompt` / `peer`，共 14 面）、`Provides`、`Requires`、
    `Inbound`、`Version` / `Depends`、交集规则、未知面处理。实现由 1.9 的 PLGFACE 立住（1.8 的
-   PLGIN / PLGDEP 先追加面与字段），本版只把面词表定版——定版之后不再长面。
+   PLGIN 先追加面，`Version` / `Depends` 已落地），本版只把面词表定版——定版之后不再长面。
 7. 配置三层与 `settings` 块：部署、会话、客户端的划分，会话 JSON 顶层字段名与继承规则。
 8. 信号：种类词表、订阅清单的形状、`signal_history` 的边界。
 9. 权限：档位词表与 `perm.max` 的语义（收紧强制、放宽不自动）。
