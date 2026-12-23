@@ -194,12 +194,12 @@ func TestDecisionsBodyHasNoStatusLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取 docs/decisions-records.md: %v", err)
 	}
-	forbidden := []string{"- **状态**：", "- **落点**", "- **验证**"}
+	forbidden := []string{"- **状态**：", "- **落点**", "- **验证**", "- **备选**：", "- **否决**："}
 	for i, line := range strings.Split(string(raw), "\n") {
 		trimmed := strings.TrimSpace(line)
 		for _, field := range forbidden {
 			if strings.HasPrefix(trimmed, field) {
-				t.Errorf("记录第 %d 行仍带禁止字段 %q；状态只在索引表，落点与验证归权威文档：%s", i+1, field, line)
+				t.Errorf("记录第 %d 行仍带禁止字段 %q；状态只在索引表，落点与验证归权威文档，AI 备选与否决不进记录：%s", i+1, field, line)
 			}
 		}
 	}
@@ -214,11 +214,16 @@ type decisionIndexRow struct {
 }
 
 var (
-	decisionRowLinkRe = regexp.MustCompile(`^\[D(\d+)\]\(decisions-records\.md#d(\d+)\)$`)
-	decisionRowBareRe = regexp.MustCompile(`^D(\d+)$`)
-	decisionStatusRe  = regexp.MustCompile(`^(生效|待实现|已撤销|被 D\d+ 取代|部分被 D\d+ 改判)$`)
-	decisionAnchorRe  = regexp.MustCompile(`<a id="d(\d+)"></a>`)
-	decisionRefRe     = regexp.MustCompile(`\bD(\d{1,4})\b`)
+	decisionRowLinkRe   = regexp.MustCompile(`^\[D(\d+)\]\(decisions-records\.md#d(\d+)\)$`)
+	decisionRowBareRe   = regexp.MustCompile(`^D(\d+)$`)
+	decisionStatusRe    = regexp.MustCompile(`^(生效|待实现|已撤销|被 D\d+ 取代|部分被 D\d+ 改判)$`)
+	decisionAnchorRe    = regexp.MustCompile(`<a id="d(\d+)"></a>`)
+	decisionRefRe       = regexp.MustCompile(`\bD(\d{1,4})\b`)
+	recordFieldRe       = regexp.MustCompile(`^- \*\*([^*]+)\*\*：`)
+	allowedRecordFields = map[string]bool{
+		"决策": true, "为什么": true, "背景": true,
+		"用户拍板": true, "用户拍掉": true, "见": true, "后来": true,
+	}
 )
 
 // loadDecisionIndexRows 读取 `## 索引` 下的数据行；表头与分隔行跳过。
@@ -422,6 +427,9 @@ func TestDecisionsRecordBudget(t *testing.T) {
 			}
 			if strings.Contains(line, "**决策**") {
 				hasDecision = true
+			}
+			if m := recordFieldRe.FindStringSubmatch(trimmed); m != nil && !allowedRecordFields[m[1]] {
+				t.Errorf("记录 %s 第 %d 行用了模板外的字段 %q：只许决策、为什么、背景、用户拍板、用户拍掉、见、后来", title, h.lineIdx+j+1, m[1])
 			}
 		}
 		if !hasDecision {
