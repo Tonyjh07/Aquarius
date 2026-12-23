@@ -37,6 +37,11 @@ var (
 	processDocs = []string{"AGENTS.md", "docs/README.md", "docs/development.md"}
 	// futureDocs：未来稿，可提 plan.md/版本号，但禁临时材料引用。
 	futureDocs = []string{"docs/plan.md", "docs/aquarius-next-stage.md"}
+	// pastDocs：过去档案与记录，同样禁临时材料引用（status 与理由也须可解析）。
+	pastDocs = []string{
+		"docs/decisions.md", "docs/decisions-records.md", "docs/roadmap.md",
+		"docs/model-surface/texts.md",
+	}
 
 	readerInternalTerms = regexp.MustCompile(`\bD\d{2,}\b|§\d|Tier-\d|里程碑`)
 	truthTensePattern   = regexp.MustCompile(`本批|本版|本批次|本次版本|这一版|后续版本|后续批次|下一批|下一版|暂未|暂未消费|后续启用|将来|后补|留给后续|未实现|尚未实现|待实现|未消费|暂不`)
@@ -126,7 +131,7 @@ func TestDocsNoPlanPointersInTruth(t *testing.T) {
 
 // TestDocsNoTempReferences 守住全仓文档：不引用不入库的临时材料路径。
 func TestDocsNoTempReferences(t *testing.T) {
-	all := unionDocs(readerDocs, truthDocs, processDocs, futureDocs)
+	all := unionDocs(readerDocs, truthDocs, processDocs, futureDocs, pastDocs)
 	hits := docPatternHits(t, all, tempReference, nil)
 	if len(hits) > 0 {
 		t.Fatalf("文档引用了不入库的临时材料路径：\n  %s\n"+
