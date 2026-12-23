@@ -1,10 +1,10 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-23 @ 34a8182 -->
+<!-- docs-sync: 2026-12-23 @ 4dccade -->
 
 > **权威文档之一**：决策与 [contracts.md](contracts.md) 同级同权威。编号**跨文件不变**
 > （D69 实施后已撤销），编号范围以本文件**索引表**为准；全仓的 `Dn` 引用都指本文件。
 >
-> **怎么读**：索引表一行一条结论（编号用「、」并列表示同一主题的连续编号）；需要展开理由的
+> **怎么读**：索引表一行一条结论（首列只放一个编号，有展开记录的编号可点开）；需要展开理由的
 > 决策在 [decisions-records.md](decisions-records.md) 里只写决定与为什么；用户拍掉/拍板的标
 > 「用户拍掉 / 用户拍板」，AI 当次比过的落选项标「备选」。压缩前的全文——含实现细节、当时的
 > 推演与否决项——在 [archive/decisions-full.md](archive/decisions-full.md)，只读。
@@ -49,12 +49,10 @@
 
 ## 索引
 
-## 索引
-
 | # | 决策 | 状态 |
 |---|---|---|
 | [D1](decisions-records.md#d1) | 节点不可变；用户"改"= 创建同级新节点 | 生效 |
-| [D2](decisions-records.md#d2) | Revise `Carry` = 边转移 | 生效（深拷贝子树被 [D96](decisions-records.md#d96) 立为并列第三模式） |
+| [D2](decisions-records.md#d2) | Revise `Carry` = 边转移 | 生效 |
 | [D3](decisions-records.md#d3) | 流式中间态不进领域，Turn 结束一次性 Commit | 生效 |
 | [D4](decisions-records.md#d4) | Tier-2 插件协议 = MCP（mcpgate 适配） | 生效 |
 | D5 | MCP sampling 反向调用 v1 拒绝 | 生效 |
@@ -67,7 +65,7 @@
 | D12 | 工具调用引用放宽为"存在性引用" | 被 D95 取代 |
 | [D13](decisions-records.md#d13) | 内置能力与三方插件同走端口契约（内置不享特权） | 生效 |
 | [D14](decisions-records.md#d14) | 横切能力用装饰器，不进插件 API | 生效 |
-| D15 | 虚拟 Root 是唯一根，顶层消息可多条（`Head==""` = 游标在虚拟 Root）（root 载体被 D19 修订为实节点） | 部分被 D19 修订 |
+| D15 | 虚拟 Root 是唯一根，顶层消息可多条（`Head==""` = 游标在虚拟 Root）（root 载体被 D19 修订为实节点） | 部分被 D19 改判 |
 | D16 | Carry 边转移 = 改挂 `Children` 边 + 改写直接孩子的 `Parent` 边指针；Revise 的 Head 语义见 §4.1 | 生效 |
 | D17 | `Usage` / `BlobRef` 由 `domain/conversation` 持有，`port` 直接引用 | 生效 |
 | D18 | tool 节点不可 Revise；`Prune` 连带清理失联 tool 结果节点 | 被 D95 取代 |
@@ -85,8 +83,8 @@
 | [D30](decisions-records.md#d30) | MCP 客户端用官方 `modelcontextprotocol/go-sdk`（纯 Go…） | 生效 |
 | D31 | 插件启停与授权状态统一存 config… | 生效 |
 | D32 | `/model <name>` = Agent 内热切换 + 写回 config（同 `/permission` 模式，重启沿用） | 生效 |
-| D33 | TUI MVP = 转写区 + 流式 + 输入框 + 命令历史 + Confirm 对话… | 部分被 D43 接续 |
-| D34 | 思考控制面 | 部分被 D42 修订 |
+| D33 | TUI MVP = 转写区 + 流式 + 输入框 + 命令历史 + Confirm 对话… | 部分被 D43 改判 |
+| D34 | 思考控制面 | 部分被 D42 改判 |
 | [D35](decisions-records.md#d35) | `model.api_key` 允许明文 | 生效 |
 | [D36](decisions-records.md#d36) | 面向 agent 的文本一律英文 | 生效 |
 | D37 | persona 创建时附加运行环境块 | 生效 |
@@ -96,9 +94,13 @@
 | D41 | 进程输出在 jobproc 适配器内按行解码为 UTF-8 | 生效 |
 | D42 | 思考过程入树 + config 控制回传 | 生效 |
 | [D43](decisions-records.md#d43) | GUI 前端 = Gio 悬浮球换壳 | 生效 |
-| D44、D45、D46、D47、D48 | 悬浮球羽化与形裁：逐元素形裁 + 整窗效果层、环沿真轮廓、羽化宽响应式（后由 D62 整窗 ULW 换壳收口） | 生效（D44–D46 部分被 D62 改判） |
+| D44 | 悬浮球无背景时逐元素形裁并支持点击穿透 | 部分被 D62 改判 |
+| D45 | 顶边淡出带外的可见元素加羽化环 | 部分被 D62 改判 |
+| D46 | 羽化环沿元素真轮廓内缩，修亮边与横缝 | 部分被 D62 改判 |
+| D47 | 羽化环携带元素底色并按尺寸调整宽度 | 生效 |
+| D48 | 羽化改为内容由内向外渐隐，统一边缘剖面 | 生效 |
 | D49 | 输入栏几何 = 设计稿 canvas 1:1 三段式 | 生效 |
-| D50 | 悬浮球位置行为 = 锚点夹取 + 四边吸附 + 左右停靠隐藏（D43 形态行为细化，§15.1） | 部分被 D52 修订 |
+| D50 | 悬浮球位置行为 = 锚点夹取 + 四边吸附 + 左右停靠隐藏（D43 形态行为细化，§15.1） | 部分被 D52 改判 |
 | D51 | 二进制默认启动 GUI + 主窗不进任务栏/Alt+Tab | 生效 |
 | D52 | 展开态夹取/吸附锚点 = 输入栏三段包围盒 | 生效 |
 | D53 | tips 显隐 = 事件态 × 光标直采 + 心跳唤帧 | 生效 |
@@ -107,17 +109,17 @@
 | D56 | 转写区滚动手势 = 按垂直轴夹取 + 边界由当帧钳制负责（D44/§15.1/§15.3 滚动行为实现） | 生效 |
 | D57 | 输入栏过冲几何夹回窗口边界（D54 过冲段修订，§15.1/§15.2） | 生效 |
 | D58 | 帧提交次序反转 = 绘制先提交，屏幕态与效果层随后同拍更新 | 部分被 D59 改判 |
-| D59 | 帧提交次序再改判 = 形裁回 `e.Frame` 之前、overlay 留在之后（混合次序，修订 D58 的次序段，§15.1/§15.5/§15.6） | 被 [D62](decisions-records.md#d62) 收口 |
+| D59 | 帧提交次序再改判 = 形裁回 `e.Frame` 之前、overlay 留在之后（混合次序，修订 D58 的次序段，§15.1/§15.5/§15.6） | 被 D62 取代 |
 | D60 | 三类功能窗 = 独立常规 OS 窗口（设置/会话历史/欢迎；窗口管理与生命周期，§15.7） | 生效 |
 | D61 | 主题令牌系统先行于设置窗（颜色令牌深浅两版 + `ui.theme` + 主界面全量接入，§15.4） | 生效 |
 | [D62](decisions-records.md#d62) | 整窗 ULW 换壳 = 单通道像素根治亚帧通道错位（形裁/LWA/overlay 退役，D46–D48 保留选项启用，§15.1/§15.5/§15.6） | 生效 |
 | D63 | 转写文本可选可复制 = 行级 `widget.Selectable` + 拖层把手带收窄 + 编辑器焦点收口（§15.3） | 生效 |
 | D64 | GUI 退出 = 立即中断进行中轮次（不等待 Agent 完成，§15.1） | 生效 |
 | D65 | 助手正文 markdown 渲染 = goldmark 定稿解析为结构块、行级展开（§15.3 首增量） | 部分被 D66 改判 |
-| D66 | 单回复单气泡 = 消息级复合行（块不拆行、共底板，修订 D65 呈现粒度，§15.3） | 生效（气泡分段被 D95 修订） |
+| D66 | 单回复单气泡 = 消息级复合行（块不拆行、共底板，修订 D65 呈现粒度，§15.3） | 部分被 D95 改判 |
 | D67 | 工具调用单气泡 = 调用/确认/结果合并 chip，默认折叠点击展开（§15.3） | 生效 |
 | D68 | 羽化保留、带宽收细（ULW 换壳后 A/B 观测：ratio 0.05→0.03、上限 5→3dp，§15.1） | 生效 |
-| D69 | 全圆胶囊气泡角（输入胶囊同款 r=min/2，§15.3） | 实施后撤销 |
+| D69 | 全圆胶囊气泡角（输入胶囊同款 r=min/2，§15.3） | 已撤销 |
 | D70 | 元素羽化带宽统一 = 输入胶囊带宽（修订 D47/D48 按元素短边规则，§15.1） | 生效 |
 | D71 | 滚轮手势钉点 = 当帧位图钉光标像素 alpha≥1（D62 逐像素命中修透明间隙吞滚轮，§15.3） | 生效 |
 | D72 | logo 右键菜单 = 武装-抬手手势 + 托盘线程原生呈现（六项，§15.1） | 生效 |
@@ -134,7 +136,7 @@
 | D83 | 100% 缩放修复：logo 图标随球径预缩放 + 羽化渐隐跨度回归 `fw+0.5`（§15.1） | 生效 |
 | D84 | 输入行带心跳：光标在输入行带内恒唤帧，修透明边距条上直采门控失聪（§15.1） | 生效 |
 | D85 | logo tips 门控弃用事件态：`WindowFromPoint` 命中直证（§15.1，D84 后续） | 生效 |
-| D86 | 工具确认态三钮重排：`port.ConfirmAnswer` 拒绝原因回传 + 一键提档放行（§15.2/§15.3） | 生效（🔑 的「一键提档」由 [D282](decisions-records.md#d282) 改为直选档位） |
+| D86 | 工具确认态三钮重排：`port.ConfirmAnswer` 拒绝原因回传 + 一键提档放行（§15.2/§15.3） | 部分被 D282 改判 |
 | D87 | 实时分叉条修复：user 节点 commit 时回填回显块节点 ID（§15.3） | 生效 |
 | D88 | 揭示/呼出后立即补提交 ULW：焊死「可见但分层位图未生效」竞态（§15.1，用户实测一次性） | 生效 |
 | D89 | 纯工具轮分叉锚点：chip/思考块承载节点 ID（§15.3） | 生效 |
@@ -143,14 +145,15 @@
 | D92 | 气泡右键菜单：编辑/重新生成/复制——TPM 管线复用 + `/regen` 上游用户消息分叉重发 + `/edit` 补清屏回放（§15.9） | 生效 |
 | D93 | 编辑用户消息（Fresh）即重新生成回答；`/regen` 对无回答的用户消息直接生成、不重复分叉（验收修正，§15.9） | 生效 |
 | D94 | 分支切换落到版本末端 `Tail`（版本子树最新叶子）——`port.TreeView` 增 `Tail`，分叉条改投 `/goto <Tail>`，`/goto` 语义不动（验收修正之二，§7.5/§15.3） | 生效 |
-| [D95](decisions-records.md#d95) | 工具调用内嵌为 assistant 分片（Tool as Part）：RoleTool 删除、不变量 2 取消、一次 Turn 一节点（1:1）先执行后提交、port 的 tool 角色降级为 API 投影概念、磁盘破坏切换（§4.1/§7.1/§8） | 生效 |
+| [D95](decisions-records.md#d95) | 工具调用内嵌为 assistant 分片 | 生效 |
 | [D96](decisions-records.md#d96) | Revise 第三模式 `Clone` = 深拷贝子树分叉（全新 ID、原子树不动），仅领域 API（修订 D2 否决项表述）（§4.1） | 生效 |
-| D97 | 分叉三方式编辑：Fresh/Carry/Clone 命令面（`/edit --keep\|--copy`）与右键菜单扁平五项；user 修订附件保真（增强项，§4.1/§7.3/§15.9） | 生效 |
+| D97 | 分叉三方式编辑：Fresh/Carry/Clone 命令面（`/edit --keep/--copy`）与右键菜单扁平五项；user 修订附件保真（增强项，§4.1/§7.3/§15.9） | 生效 |
 | D98 | 气泡右键「引用」：渲染文本以 `> ` 单行引用前缀装配进输入框（增强项，§15.9） | 生效 |
 | D99 | 气泡右键「查看原文」：只读次窗 winRaw 呈现原始块（单实例 + 原子槽原地刷新）（增强项，§15.7/§15.9） | 生效 |
 | D100 | thinking 思考块与工具 chip 开放右键：复制 / 查看原文（增强项，§15.9） | 生效 |
-| D101、D102 | 转写区跨块扩选：Shift+点击扩选、拖选贴边自动滚动（D91 增量） | 生效 |
-| D103 | 命令清单只读端口 `port.CommandCatalog` 与 GUI 补全浮层（§15.2） | 生效（「参数级补全不做」由 [D250](decisions-records.md#d250) 取代） |
+| D101 | 转写区支持 Shift+点击扩展选区锚点 | 生效 |
+| D102 | 拖选贴视口边缘自动滚动且选区端点跟随 | 生效 |
+| D103 | 命令清单只读端口 `port.CommandCatalog` 与 GUI 补全浮层（§15.2） | 部分被 D250 改判 |
 | D104 | 附件按钮实装：暂存随文发 + Win32 文件选择框（§15.2） | 生效 |
 | [D105](decisions-records.md#d105) | 文档转文本解析选型与实施（定案：pdf/docx/xlsx/html 纯 Go 库，pptx/rtf 缓）（§4.2） | 生效 |
 | D106 | 展开按钮实装：胶囊原地增高多行编辑（§15.2；含验收修订⑴–⑹） | 生效 |
@@ -164,17 +167,17 @@
 | D114 | 双击静默启动改 FreeConsole：Windows Terminal 时代 SW_HIDE 失效（修订 D108，§15.1） | 生效 |
 | D115 | 主窗揭示期不透明加固：梯次补提交 + 强制新帧（修订 D88，§15.1/D62） | 生效 |
 | D116 | 原生菜单呈现期主窗降出 topmost 带（右键菜单被窗体遮挡修复，§15.1） | 生效 |
-| D117 | 通知子进程静默隐藏：`CREATE_NO_WINDOW` + `HideWindow`（D114 连带回归修复，§7.2） | 被 D415 取代（外部命令路径已移除） |
+| D117 | 通知子进程静默隐藏：`CREATE_NO_WINDOW` + `HideWindow`（D114 连带回归修复，§7.2） | 被 D415 取代 |
 | D118 | MCP server 与后台作业的控制台窗压制：`CREATE_NO_WINDOW` 单旗（D114 连带回归第二批，§6.3/§4.3） | 生效 |
 | [D119](decisions-records.md#d119) | 非 Windows 门禁规则：WSL 原生 Linux 工具链 + `cmd/linuxgate`（Gio Linux 必须 cgo，单命令交叉编译不可达） | 生效 |
-| D120 | 会话树关系图形态规格：结构根/锚点拆分 + 层级即色深度色带 + 投影后置布局 + 左栏会话/右图（实现前定案，[relation-map-design.md](design/relation-map-design.md)） | 生效 |
-| D121 | 关系图交互与卡片化：临时固定拖拽 + 标签入卡 + 卡片边缘斥力 + 开窗适配（[relation-map-design.md](design/relation-map-design.md)） | 生效 |
-| D122 | 关系图第二轮实测修订：跟手拖拽 + 秒级入场动画 + 视场修复（[relation-map-design.md](design/relation-map-design.md)） | 生效 |
-| D123 | 全程动画迁移规划：spike 验证 200 节点 60fps，rebuild 一律入场动画、用户操作不打断（后续，[relation-map-design.md](design/relation-map-design.md)） | 被 D124 取代 |
+| D120 | 会话树关系图形态规格：结构根/锚点拆分 + 层级即色深度色带 + 投影后置布局 + 左栏会话/右图（实现前定案，relation-map-design.md） | 生效 |
+| D121 | 关系图交互与卡片化：临时固定拖拽 + 标签入卡 + 卡片边缘斥力 + 开窗适配（relation-map-design.md） | 生效 |
+| D122 | 关系图第二轮实测修订：跟手拖拽 + 秒级入场动画 + 视场修复（relation-map-design.md） | 生效 |
+| D123 | 全程动画迁移规划：spike 验证 200 节点 60fps，rebuild 一律入场动画、用户操作不打断（后续，relation-map-design.md） | 被 D124 取代 |
 | D124 | 关系图布局 = 常驻物理仿真（取代「一次性求解 + 静止 + 入场 lerp」） | 生效 |
 | D125 | 关系图指针输入区收窄为本栏 clip（「点击整体右偏一个左栏宽」根修） | 生效 |
 | D126 | 废除逐节点静息锚（节点自由移动、松手采纳槽位）+ 树锚 + 卡片接触推力 + 三项绘制修正 | 生效 |
-| D127 | 关系图形态激进改判：纵梯 → 时间轴横树（R2，[relation-map-design.md](design/relation-map-design.md)） | 生效 |
+| D127 | 关系图形态激进改判：纵梯 → 时间轴横树（R2，relation-map-design.md） | 生效 |
 | D128 | 物理档转正：采用 RSM 源档（力参数 + 源实现步进）为生产物理 | 生效 |
 | D129 | 源档的四项补齐：时长配置化 / 树形保持 / 视口有界滞后 / 三种聚焦域 | 生效 |
 | D130 | 弹簧减半（edgeLength 200→100）与随之的两处对齐 | 生效 |
@@ -187,7 +190,7 @@
 | [D137](decisions-records.md#d137) | 依赖漏洞治理：govulncheck 实证与 go 指针上调（go 1.27.2 → 1.27.3） | 生效 |
 | [D138](decisions-records.md#d138) | 插件启动信任门：plugins 目录发现的条目首次须确认（信任随 profile 走，§6.4） | 生效 |
 | D139 | 会话管理遮罩层 + 消息查看/编辑界面：单击节点即进遮罩，呈现/源码双页签，界面上选应用方式（D132 后续，§15.7） | 生效 |
-| D140 | 视场契约 v2：跟随「当前盒」而非 Head 一点 + 取景动作带 zoom 适配 + 「回到当前」改名「装下整树」（[relation-map-design.md](design/relation-map-design.md)） | 生效 |
+| D140 | 视场契约 v2：跟随「当前盒」而非 Head 一点 + 取景动作带 zoom 适配 + 「回到当前」改名「装下整树」（relation-map-design.md） | 生效 |
 | D141 | 欢迎窗与首次运行引导：三步页 + `ui.welcomed` 标记 + 首跑启动流接管（装配前独立向导窗）；入口移入设置窗（§15.7） | 生效 |
 | D142 | 设置窗分组导航：五页 + 左侧 140dp 导航栏 + 全局底栏（D145 起六页，§15.7） | 生效 |
 | D143 | 工具与 MCP 管理页：内置启停热生效 + 插件授权/信任/日志 + 跨窗原子快照（§15.7） | 生效 |
@@ -210,10 +213,11 @@
 | D160 | 左栏标题行「＋」新建对话（投 `/new`，共用键入路径；§15.7 / relation-map §6.4a） | 生效 |
 | D161 | 本机密钥库实现时的取舍：界面明文入库并改引用、解不开时警告 + 环境兜底、键名 `AQUARIUS_<PROVIDER>_API_KEY`、设置窗新增「密钥库」管理页（§8/§9/§15.7） | 生效 |
 | D162 | 设置窗改「页面注册表 + 字段声明表」：加页 = 一个文件、加旋钮 = 一行声明；分派按页拆开并取消静默兜底（§15.7） | 生效 |
-| D163、D164 | 「密钥库」页实现时的取舍：动作同步执行、`SecretsAdmin` 三段接口、掩码只出尾 4 位、删除行内二次确认；「导入旧密钥」入口后被 D206 撤下 | 生效 |
+| D163 | 密钥库页：动作同步执行，掩码只露尾 4 位，删除行内二次确认 | 生效 |
+| D164 | 密钥库提供一键收进配置与旧存储存量明文的入口（后被 D206 撤下） | 生效 |
 | D165 | 关系图节点右键加「生成响应」（任意非根节点，从该节点续写一轮）+ 会话根菜单整份删掉、左键改复制会话 ID；轻提示抽为可复用组件（§7.3/§15.7/§15.9） | 生效 |
 | D166 | 注入节点实现时的取舍：`Injection.Trigger` 改 `*bool`（nil = 按来源取默认）、`Message.Trigger` 记「实际发生」、排空点①②只写入、投影四路与来源友好化（§4.1/§7.1.1/§15.7） | 生效 |
-| D167 | 轮询器实现时的取舍：`JobManager` 装饰器、不设 watcher 超时、会话归属校验与空闲唤醒（§4.1/§7.1.1）；退避轮询部分已被 D189 取代 | 部分取代 |
+| D167 | 轮询器实现时的取舍：`JobManager` 装饰器、不设 watcher 超时、会话归属校验与空闲唤醒（§4.1/§7.1.1）；退避轮询部分已被 D189 取代 | 部分被 D189 改判 |
 | D168 | 模型面文案集中到 `app/model_text.go` + ASCII 门禁（§7.1；实现已迁至 `internal/common/modeltext` 并接入 `cmd/modelsurface`，D401 扩展） | 生效 |
 | D169 | `file_read` 分页与图片内联；视觉能力位 `model.providers[].vision`，不支持时明确报因（§4.2/§4.3/§9） | 生效 |
 | [D170](decisions-records.md#d170) | 信任级显式化：`Injection.Trust` 三态、信任位随节点写入会话树、围栏正文中和闭合标签、常驻声明、摘要不洗指令（§4.1/§7.1/§9） | 生效 |
@@ -224,230 +228,241 @@
 | [D175](decisions-records.md#d175) | 多协议适配器：`openai-responses` / `anthropic`，思考块签名以协议前缀随节点写入磁盘（§5.1/§8） | 生效 |
 | D176 | 设置窗拆出「模型服务」页：provider 折叠卡片、密钥池与模型能力表；「模型」页只管路由（§15.7） | 生效 |
 | D177 | 模型条目声明 `context_window`；装配预算 = min(模型窗口, 全局预算)，不参与整链取与（§8） | 生效 |
-| D178 | 屏幕捕获：`port.Capture` + `screencap` 适配器；`window_list`（Safe）/`screen_capture`（Confirm）两件工具，抓图走附件库与 `tool.Result.Images`（§4.3/§5.12/§10） | 被 D409 取代 |
+| D178 | 屏幕捕获拆为窗口列表与截屏两件工具，抓图走附件库 | 被 D409 取代 |
 | [D179](decisions-records.md#d179) | 语音：ASR/TTS 走厂商 chat-completions 音频形状；配置 `audio.asr`/`audio.tts` 引用 provider；转写回填不直发；播报整段合成后播放（§5.6/§7.2/§8） | 生效 |
 | D180 | 模型启用位：`models[].enabled`（键缺失 = 启用；未启用保留声明但不参与选型）；每家至少一个启用（§8/§15.7） | 生效 |
 | D181 | 「模型服务」页：模型列表 + 切页自动登记服务端清单（新增行默认未启用）+ 分页；探测以编辑区现值为准（未写入磁盘也能探）（§8/§15.7） | 生效 |
 | D182 | 思考块定稿默认折叠（`▸ 已思考 N 秒`，点开才铺正文；流式不折叠）（§15.3） | 生效 |
 | D183 | 主界面气泡菜单加「生成响应」（有节点 ID 才给；项组拆 base + 尾项）（§15.9） | 生效 |
 | D184 | 提问工具 `ask_user`：`port.Asker` + 输入栏展开态提问面板；Esc = 中断本轮、「忽略」= 放弃全部（§4.3/§5.13/§15.2） | 生效 |
-| D185 | 无人值守：越界确认当场拒绝并说明，轮次不阻塞；只包工具链，用户键入的命令确认照常问（§9）；插件授权同一套规则、由宿主自判（D285） | 生效（插件段为 D285 补） |
+| D185 | 无人值守：越界确认当场拒绝并说明，轮次不阻塞；只包工具链，用户键入的命令确认照常问（§9）；插件授权同一套规则、由宿主自判（D285） | 部分被 D285 改判 |
 | D186 | 多附件：`RawInput.Attachments` 列表 + 逐个摄取（部分成功）+ 单条上限 8 个（§5.7/§15.2） | 生效 |
 | D187 | 图片附件入口：Ctrl+V 读剪贴板位图、拖拽走 `WM_DROPFILES`、暂存出缩略图、单图 20MB（§4.2/§15.2） | 生效 |
 | D188 | 编辑消息可增删附件：`/edit --attach/--drop/--drop-all` + GUI 编辑态附件槽（§7.3/§15.2） | 生效 |
 | D189 | 任务收尾 = 完成事件：`JobManager.Wait` + `job_wait` 本轮取结果，删退避轮询（§4.3/§5.8/§7.1.1） | 生效 |
 | D190 | 模型声明的观察器：`watch_start`（command/file/http + 正则或变化检测 + 固定间隔 + 次数/期限）、命中才注入 `poller:`、`/watch` 查/停（§4.3/§5.9/§7.1.1） | 生效 |
-| D191 | 工具参数声明收口：数值边界进 `minimum`/`maximum`、无参工具统一 `tool.NoArgsSchema`（不含 `additionalProperties:false`，保留参数 `timeout_sec` 合法）、schema 门禁测试（§4.3） | 生效 |
+| D191 | 工具参数声明收口：数值边界进 schema，无参工具用统一空声明并加门禁 | 生效 |
 | D192 | 最小化窗口改走桌面合成器的预览：`DwmRegisterThumbnail` → 离屏辅助窗口 → `PrintWindow(PW_RENDERFULLCONTENT)`；整窗入图、分流前置、常驻钉线程（§4.3/§5.12） | 生效 |
 | D193 | 麦克风图标几何：托架取胶囊头下半轮廓的等距外扩（两臂平行头侧边、底部半圆同心），头与托架的空隙处处相等（§15.2） | 生效 |
 | D194 | 语音键的可用性规则：语音识别未装配则不提供界面语音键（`Voice` 槽给 nil，右钮保持发送）；`/mic` 仍可发现、用时报因（§15.2/D179） | 生效 |
 | D195 | 工具名出入端点换算：内部保留 `mcp:<server>:<tool>`，出站发 `mcp_<server>_<tool>` 别名，回传换回（§6.3） | 生效 |
 | D196 | 默认轮次上限 8 → 32（终端与多文件任务常见步数；上限是止损线不是配额）（§8） | 生效 |
-| [D197](decisions-records.md#d197) | 联网能力提供商化：`port.WebSearch`/`port.WebFetch` + `webchain` 有序降级；`web_search`/`web_fetch` 两件工具；DeepSeek（搜索+抓取）/Brave（搜索）/本地抓取（§4.3/§5.14/§8） | 生效 |
+| [D197](decisions-records.md#d197) | 联网能力提供商化 | 生效 |
 | [D198](decisions-records.md#d198) | 本地抓取的安全默认：拨号层拒私网、重定向逐跳复核、遵守 robots.txt、5MB 体积与 30s 超时、字符集探测（§5.14） | 生效 |
 | D199 | 提问面板改版：题号在左、进度段右对齐、去掉最小化；底部按钮行贴底缘、主按钮文字垂直居中（§15.2） | 生效 |
 | D200 | 设置窗新增「联网」页：两组提供商有序列表（搜索 deepseek/brave、抓取 deepseek/local）+ 本地抓取参数；密钥只写不回显、保存前与 `normalizeWeb` 同一套规则校验（§5.14/§15.7） | 生效 |
 | [D201](decisions-records.md#d201) | 技能（Agent Skills）= 目录 + `SKILL.md` 的按需指令包：技能根有序、只读 name/description 进工具描述、命中才载入正文；正文走工具回填/注入节点，**不进 system**（§4.3/§5.15） | 生效 |
 | D202 | 技能安装/导入/更新：`SKILL.md` / 文件夹 / 压缩包 / GitHub 链接；有 git 则克隆（`pull` 即更新），否则下载压缩包；**安装面只在用户面**，不提供模型可调用的安装工具（§5.15/§15.7） | 生效 |
 | D203 | 设置窗新增「技能」页 + 原生文件/文件夹选择框（`RequestPathPick`，用途区分于附件多选）；页集十一页、页序「工具与 MCP」之后（§15.7） | 生效 |
-| [D204](decisions-records.md#d204) | 采样参数开放到 config 与设置窗：`model.sampling`（temperature / top_p / max_tokens / stop）+ `models[].sampling` 逐模型覆盖；**浮点参数用指针**（nil = 不发送、0 = 真发 0）（§5.1/§8/§15.7） | 生效 |
+| [D204](decisions-records.md#d204) | 采样参数开放到配置与设置窗 | 生效 |
 | D205 | 单价规则统一为**每百万 token**（与厂商报价同一套规则），`models[]` 可声明 `cost_in`/`cost_out`；费用按当轮用量折算进 `Usage.CostUSD`（§5.1/§8/§7） | 生效 |
 | D206 | 密钥库页撤下「导入旧密钥」入口：整块行计划与控件不再产出，`SecretsAdmin.Import` 与动作分支保留（§15.7） | 生效 |
 | D207 | 转写区图片一律以固定方图缩略图呈现（用户附图 / 助手正文图 / 工具产出图），点击进**独立预览次窗**（适配窗口 + 光标锚点缩放 1×–8× + 拖动平移 + Esc）；纯图气泡不占行选键（§15.3/§15.7） | 生效 |
-| D208 | 设置窗新增「关于」页（品牌图标 + 名字 + 一句话定位 + 构建版本 + 运行环境 + 版权与许可 + GitHub 项目链接）；版本经 `Options.Version` 注入、打开链接走平台能力 `OpenURL`、另给「复制链接」兜底；页集十二页、页序在最末（§15.7） | 生效 |
+| D208 | 设置窗新增「关于」页并置于末位：品牌、版本、环境、版权与项目链接 | 生效 |
 | D209 | 设置页的分区标题改成**不对称留白**（上 30dp / 下 6dp）：标题贴住自己那一组，组间空档明显大于组内；紧跟页标题的首个标题按对称处理；其余非卡行恒对称（§15.7） | 生效 |
 | [D210](decisions-records.md#d210) | 首跑必走装配前向导（即使密钥已由环境变量解析出来），避免欢迎窗与主窗同屏；探测路径改走 `resolvePatchKey`，不再把「还没写入磁盘的草稿明文」误报成已写入磁盘（D141/§15.7） | 生效 |
-| [D211](decisions-records.md#d211) | 分层方向由 `internal/arch` 测试守护：解析全仓生产文件 import，断言 `adapter → port ← app → domain` 与两条反向约束（`cmd` 只进不出、`uigui` 不被内部包依赖）；adapter 同层互引合法（§11） | 生效 |
-| D212 | 命令清单是**唯一**事实源：`/help` 补进 `commandCatalog`（补全浮层此前看不到这条命令），并删掉测试里手抄的期望表，改为用 AST 从 `execCommand` 的 switch 反推——分支与条目互为镜像（D103②） | 生效（过渡态，由 D245 收口） |
+| [D211](decisions-records.md#d211) | 分层方向由架构测试守护 | 生效 |
+| D212 | 命令清单作为唯一事实源，/help 与补全共用并删手抄期望表 | 被 D245 取代 |
 | D213 | 展示文本实现收拢到 `internal/adapter/uicommon`：转义剥离/控制字符剔除/分片拼接一份实现，差异（换行保不保留、图片占位怎么呈现）收成显式参数；`notify` 保留「连空白一并剥」的单行规则（§11） | 生效 |
-| [D214](decisions-records.md#d214) | 会话聚合根经 `Snapshot`/`Restore` 搬运：三张结构表私有、只读访问器是唯一读口；`Restore` 进来先跑 `Validate`；`storejson` 自带 wire DTO，`Conversation` 删除全部 JSON tag（§4.1/§5.3） | 生效 |
+| [D214](decisions-records.md#d214) | 聚合根经 `Snapshot`/`Restore` 搬运 | 生效 |
 | [D215](decisions-records.md#d215) | 变更后整树自检放在 `-tags aqvalidate` 之后：开 tag 时四条变更路径末尾跑全树 `Validate`，生产构建为常量 `false`、检查被编译掉（§4.1/§11） | 生效 |
 | D216 | 聚合根不得导出 map 字段：`internal/arch` 解析 AST 断言 `Conversation` 无导出 map，扫不到该类型也算失败（§11） | 生效 |
-| [D217](decisions-records.md#d217) | v0.2.0 合并「收口与拆包」：原排 v0.3.0 的七项内部结构工作提前并入 v0.2.0——发布当天用户面稳定、守卫已在位，是动结构代价最低的窗口（§11）；其中拆包一项被 D234 撤销 | 生效（拆包项见 D234） |
+| [D217](decisions-records.md#d217) | v0.2.0 合并「收口与拆包」：原排 v0.3.0 的七项内部结构工作提前并入 v0.2.0——发布当天用户面稳定、守卫已在位，是动结构代价最低的窗口（§11）；其中拆包一项被 D234 撤销 | 部分被 D234 改判 |
 | D218 | 工程准则搬进开发指南、规划不再被按节号引用：`plan.md` 是会被频繁重排的工作稿，长期有效的经验/边界进 `docs/development.md`（§11） | 生效 |
 | D219 | 整块内容没有自然高度的设置页（「高级」的整文件编辑区）改为按 Flex 排、该块吸走内容区剩余高度（`fillPage`）；其余页仍走滚动列表（§15.7） | 生效 |
 | D220 | 附件格式清单与事实一致：README 撤下「pptx 自动转文本」，选择框过滤器只列能抽文字的格式（pptx/rtf/legacy Office 仍可经「所有文件」/拖拽/命令行附上，回落二进制占位）（§4.2） | 生效 |
 | D221 | 密钥库键名统一成一条规则：有 `secret:` 引用就沿用（**每一把**都如此，不再给第 N 把重复拼后缀）、没有才派生；非 ASCII provider 名补 4 位指纹防撞名；联网页明文密钥同一套规则入库（§8/§9） | 生效 |
-| [D222](decisions-records.md#d222) | 联网与语音的提供商改成可独立配置：`base_url` / `api_key` 显式字段优先，缺的才借 `model.providers`（`from` / `provider` 保留为兼容简写）；密钥槽按侧/按能力分（`_SEARCH_`/`_FETCH_`、`_ASR`/`_TTS`）；设置窗加「借用 + 填入」把端点与引用名抄过来（§5.14/§8） | 生效 |
-| [D223](decisions-records.md#d223) | 语音按**协议位**分派而非按模型名：`audio.asr.kind` 四档（`chat-audio`/`whisper`/`openai`/`funasr`）、`audio.tts.kind` 三档（`chat-audio`/`vits`/`gptsovits`），白名单外 fail-fast；本地识别走进程内 whisper.cpp（WASM 翻 Go，无 cgo）、只读 `model_path`；繁转简自写最长前缀匹配 + 内嵌 OpenCC 词典（Apache-2.0），不用传递依赖 GPL-2.0 的 `gocc`（§5.6） | 生效 |
+| [D222](decisions-records.md#d222) | 联网与语音的提供商可独立配置 | 生效 |
+| [D223](decisions-records.md#d223) | 语音按协议位分派 | 生效 |
 | D224 | 设置窗枚举档改成**居中模态选择器**（不再「点一下进一档」）：全部选项一次摊开、当前项打勾；不手搓锚定下拉（Gio 拿不到绝对坐标、会被虚拟化列表裁剪）（§15.7） | 生效 |
-| D225 | 语音设置页的行表按**协议位**现算：每档只列适配器真正会读的字段（本地 whisper 只剩模型文件与语种、FunASR 去掉识别模型与语种、VITS 去掉模型/描述/风格指令、GPT-SoVITS 再去掉密钥）；隐藏行的草稿值仍全量进 patch（§5.6/§15.7） | 生效 |
-| D226 | 衬垫（插入摘要造出的上下文节点）在展示面**透明**：版本组的分组键是「最近的非衬垫祖先」，衬垫本身不占版本槽位；判据从结构读（`system\|inject`、恰一个孩子、孩子创建早于衬垫、父不是结构根），不存进密钥库（§4.1/§7.5） | 生效 |
+| D225 | 语音设置页按协议位现算行表，只列该协议会读的字段，隐藏行草稿仍进补丁 | 生效 |
+| D226 | 衬垫节点在展示面透明：版本组按最近非衬垫祖先归组，判据从结构读，不落库 | 生效 |
 | D227 | 装配面分片与角色用具名类型：`PromptKind`/`PromptRole` 放 `port`，协议字符串只在写请求体、读响应体处转（§5.1） | 生效 |
-| D228、D229 | 会话依赖按消费方拆成 7 个具名端口；设置 DTO 落 `port`、`uigui` 留类型别名（`cmd` 侧零改动） | 生效 |
-| D230、D231、D232、D233 | 设置面收口：取值范围收成 20 个常量、采样表单解析与写回共用一份实现、保存流拆成 `patch()` + `commitSettings()`、主题令牌收成一份原子快照 | 生效 |
+| D228 | 会话依赖按消费方拆成具名端口 | 生效 |
+| D229 | 设置 DTO 落端口层、界面层留类型别名，命令侧零改动 | 生效 |
+| D230 | 设置取值范围收成常量，消灭界面与校验两处各写一份 | 生效 |
+| D231 | 采样表单解析与写回共用一份实现 | 生效 |
+| D232 | 保存流程拆成纯校验补丁与提交生效两段 | 生效 |
+| D233 | 主题令牌收成一份原子快照 | 生效 |
 | [D234](decisions-records.md#d234) | `uigui` 拆包本版不做：实测评三包只占 24%，拆完父包仍 1.5 万行、最大单文件不变，代价是 391 处按类型改名与 75 个白盒测试的夹具重写（§11/§15.7） | 生效 |
 | D235 | 注入排空点收成四个具名时机 + 一张规则表（不再由调用点组合两个布尔）；命令 flag 解析收成一份 `flagScan`（位置与个数两处差异显式声明，其余规则只写一遍）（§7.3/§7.5） | 生效 |
-| D236、D237、D238 | 常驻内存：堆软上限 256MiB（D236）→ 改压摆动倍数 `GOGC=50` + `GOMEMLIMIT` 只当泄漏保险（默认 2048MiB；D238 原定 768MiB，1.8 上调）；停靠态心跳 50→100ms（D237） | 生效（D236 被 D238 修订） |
-| D239、D240 | 常驻内存归因：字体占存活堆绝大部分 → 字体集合进程内共享一份（只共享、不关整机字体扫描） | 生效 |
+| D236 | 常驻内存先设堆软上限 | 部分被 D238 改判 |
+| D237 | 心跳节拍收成具名常量 | 生效 |
+| D238 | 常驻内存改压摆动倍数，堆限只当泄漏保险 | 生效 |
+| D239 | 常驻内存归因：字体占存活堆主体 | 生效 |
+| D240 | 字体集合进程内共享一份，不关闭整机字体扫描 | 生效 |
 | [D241](decisions-records.md#d241) | 测试自足与替身不许假绿：用例不得依赖本机环境变量（要就 `t.Setenv`）；替身的 panic 会因「网络错误 = 无结论」而假绿，必须接管 `ErrorLog` 判失败并断言分支真被走到（§11） | 生效 |
-| [D242](decisions-records.md#d242) | 会话进出分「一份无损 + 三份互通」：`aqx`（磁盘上的 wire 形状 + 附件字节，可原样回来）、`chatgpt`（ChatGPT 的 `mapping` 树，事实标准）、`openai`/`sillytavern`（线性，只取 Head 路径）；导入走 `Restore` 自检、落新会话不覆盖（§5.16） | 生效（`aqx` 容器被 D249 扩成一组会话，其余不变） |
-| [D243](decisions-records.md#d243) | 角色卡只读导入：原卡 JSON 逐字节留档（未知键不丢），投影 = 用户人格 + 卡的人格段，卡的 `system_prompt` 默认作附加段、开关打开才替换；示例走 `Trust=host` 注入节点（可被压缩挤掉）、尾部指令走会话 `Tail` 字段、会话记角色 slug；`.charx` 整包留档（§5.17） | 部分被 D247 修订（人格段改模块化、替换态保留 `@env`） |
-| [D244](decisions-records.md#d244) | 复杂任务经 ACP **转交**给外部代理：Aquarius 只当客户端（v1、六方法面、不申报 `fs`/`terminal`/`elicitation`），端口 `Delegate` + `acpgate`，模型可调 `delegate`（Confirm、Interactive、ESC → `session/cancel`）；回填报告 + 一行摘要（转录不进树）；每次全新会话但契约留复用位；发现 = 配置 + PATH 探测、不内置预设；不动 Aquarius 的 MCP 转发（§5.18） | 生效 |
-| [D245](decisions-records.md#d245) | 命令注册表：一条记录同时带元数据与处理函数，`/help`、补全浮层与分派**读同一张表**（别名同记录多名字、`/quit` 与 `/help` 不设特殊机制），查表未命中才落动态命令；新增命令只改一处（§7.3；取代 D212 的「两处 + AST 对账」过渡态） | 生效 |
-| [D246](decisions-records.md#d246) | 文件对话框按用途分成两个通用请求（打开一个文件 / 另存为），与附件多选、技能目录选择各走各的；保存框**不设**覆盖确认（重名由命令面加 `-2` 并在回执写清落点）；标题 → 文件名规则上移 `port.FileStem`，命令面与保存框预填名共用一份（§5.16/§15.7） | 生效（保存框的档位选择见 D248） |
-| [D247](decisions-records.md#d247) | 角色卡按字段进人格模块树：`@char.*` 一组条件内置模块（空则不出、不计缺失），卡不再预拼成一段；替换模式用户人格让位但 **`@env` 保留**（`U` 重定义为不含 `@env`）；常驻世界书默认注入、`mes_example` 有开关；宏替换集中一份（大小写不敏感、认不出原样留）；上限按真卡放宽到单卡 64 MiB / 卡 JSON 32 MiB，单字段上限只管投影字段（§4.1/§5.17/§7.7） | 生效 |
-| [D248](decisions-records.md#d248) | 保存框的「保存类型」下拉框即导出格式选择器：`ExchangeFormats()` 里可写条目一档一种、同序同数；Windows 读 `OPENFILENAME.nFilterIndex` 取档位，非 Windows 报 `-1` 由宿主按落点扩展名回落；落点扩展名随档位改正（已知格式换、点名与无扩展名只补）（§5.16/§15.7） | 生效（已实现） |
-| [D249](decisions-records.md#d249) | `aqx` 一个归档装**一组**会话：`manifest.json` 带清单 + `conversations/<i>/tree.json` + 跨会话共用的 `blobs/`（版本仍是 1，旧单树形状不再读）；导入默认全导、`--pick <序号>` 只取其中几项（1 起），界面先弹勾选面板；导出走 `/export --all`（整库）或 `--ids`（选中的几个），其余格式一次只能一个会话；界面左栏「选择」钮进批量模式（复选框 + 批量导出 / 批量删除），全选即整库，不单列「导出全部会话」（§5.16） | 生效 |
-| [D250](decisions-records.md#d250) | 命令补全浮层扩到**参数相**：空格不再关浮层而是切相，候选来自注册表新增的逐参数声明 `Params`（枚举可填、自由文本只提示）；`Tab` 按 readline 的 `menu-complete` 轮换、`Shift+Tab` 同套轮换逆向、`Enter` 恒提交、↑↓ 归输入历史（GUI 顺带补上）；取代 D103 否决「参数级补全 / Tab」那一条（§7.3/§15.2） | 生效 |
-| [D251](decisions-records.md#d251) | 会话尾部指令作 `Conversation.Tail` 元数据字段（D243），与 D94 的版本末端查询撞名：版本末端方法改名 `Conversation.VersionEnd`，`port.TreeView.Tail` 与语义不动；字段 `Character`/`Tail` 进 `Snapshot`/`Restore` 与磁盘上的 wire（缺键 = 空）（§4.1/§5.17） | 生效 |
-| [D252](decisions-records.md#d252) | 宏替换扩到**非角色会话**的提示词：`@default`（system_prompt）与自定义模块在装配层也过同一份替换器（`{{user}}`/`{{date}}`/`<USER>` 生效）；无角色绑定时 `{{char}}`/`<BOT>` **原样保留**而非删空，`{{original}}` 不在此处（§7.7） | 生效 |
-| [D253](decisions-records.md#d253) | provider 自定义请求头 `model.providers[].headers`：**只对 openai-chat 生效**（同 `unsupported_params` 规则），在默认头与鉴权头之后设置、同名以声明为准（自建网关/镜像的路由与计费头）（§5.1/§8） | 生效 |
-| [D254](decisions-records.md#d254) | 会话树（`storejson`）写盘前把旧文件轮成 N 代备份：默认 **3**、`backup.keep` 可自定义（`<=0` 归默认），第 1 代沿用 `.bak`、更旧为 `.bak.<i-1>`，读盘按新到旧回退、删除连各代与遗留高代一并清；**保存前校验现文件能完整解析才轮转**（坏文件不挤掉更旧的可用备份）；密钥库保持单代（§5.3/§5.4/§8） | 生效 |
-| [D255](decisions-records.md#d255) | 会话树**改父** `Reparent(id, newParent)`：硬拦截只有 Root 与成环——被搬节点不是 Root、**新父不是 Root**（否则 Head 路径绕过人格，`path[1]` 不再是 system，装配静默丢 persona）、新父不是自己或严格后代；同父报错。衬垫可作新父但会降级为普通节点（提示）。版本链与结构边**并存**：版本组仍按结构算、分叉编号不动，跨父版本只从版本链查，图上本版不画第二档线。Head 在被搬子树内随行、在外不动；水位在退出编辑时比对，变少二次确认、变多只提示（§4.1） | 生效 |
-| [D256](decisions-records.md#d256) | **溯源路牌** `Detachment`：一条记录 = 锚点 + 被搬子树根**列表** + 新位置 + 时刻 + 种类（transfer/reparent），一次操作一条；不参与路径/版本组/装配/删除统计。长存、`--undo` 消费即删、`Prune` 连带清；校验查两端在树 + **陈旧性**（子树根已不在新位置则标 `Stale`，检出但不删）。磁盘上的 wire 加 `detached`、缺键即空，不升版本（§4.1） | 生效 |
-| [D257](decisions-records.md#d257) | 改父入口 = **显式树编辑开关**（无修饰键）：开着时拖节点 = 改挂（挂为**末子**），拖到没有合法落点 = 父不变、只改位置；目标取 48dp 内最近一个、只画一条虚线；破坏性菜单项置灰。`/reparent <id> <新父>`、`/reparent --undo` 反做最近一条路牌、不分种类、不写新路牌（§7.3/§15.7） | 生效 |
-| [D258](decisions-records.md#d258) | **树编辑会话**：开关进入，`/reparent` 只改内存并实时重发快照，退出时一次写入磁盘；有改动才问「保存/放弃/取消」，放弃回到进入时的整树快照；切会话与关窗同一出口；装配条数在退出时统一比对（变少确认、变多提示）（§4.1/§7.3） | 生效 |
-| [D259](decisions-records.md#d259) | 编辑模式的呈现：状态栏 **44×24 开关**（帧态、不写入磁盘、标签常显）、右图内缘**彩色流动光晕边缘**（240ms 淡入、160ms 淡出，编辑态持续流动）、图区胶囊只显示「已改 N 处」（不实时算装配）（§15.7、relation-map-design §5.6） | 生效（光晕改判） |
-| [D260](decisions-records.md#d260) | ACP 客户端**引 `coder/acp-go-sdk`（v0.13.5）**，不自写连接层：多会话并行与申报 `fs`/`terminal` 已排后续，那两件使 SDK 的「入站请求各自 goroutine + 通知串行队列与响应水位屏障」成为刚需，且 `Client` 九方法会从七个桩变全真；代价是九千行生成类型与未知 `sessionUpdate` 变体被归入 `UserMessageChunk`（不申报 `fs`/`terminal` 仍是 v0.4.0 的规格）（§5.18；「多会话并行」这一条由 D261 收窄） | 生效 |
-| [D261](decisions-records.md#d261) | 转交**照后台任务模型落**（`Start`/`Wait`/`Kill`，派活即返句柄、报告经注入后到），并行是这种模型的自然结果；同时修「切走就丢」——watcher 不随切换撤销、注入排空对非当前会话**异地送达**（load → 追加 → save）。**不做「多会话并行」**：那是多个对话同时活着，要动 App 并发模型，而需求只是「转接的任务并行」（§5.8/§5.18/§10） | 生效 |
-| [D262](decisions-records.md#d262) | 退出这一半用**台账 + 启动对账**：`Start` 在 `jobs/` 写一条（id、发起会话、命令、起始、pid、日志、deadline），终态删除；`Unfinished` 读出残留，逐条补**事实**注入到发起会话，**不按 pid 认领活进程**。关停时转交主动 kill（ACP 不能 `session/load` 恢复），普通后台任务不杀（§5.8/§5.18） | 生效 |
-| [D263](decisions-records.md#d263) | 欢迎引导触发规则改为「**缺密钥或 `ui.welcomed` 未置位**」（扩自 D210 的「首跑」）；跳过按密钥两分——密钥可用 = 置位标记后**照常启动**，密钥取不到 = **可见报因**（双击启动走系统消息框）后退出，不再静默消失（§15.7） | 生效 |
+| [D242](decisions-records.md#d242) | 会话进出：一份无损、三份互通 | 部分被 D249 改判 |
+| [D243](decisions-records.md#d243) | 角色卡只读导入 | 部分被 D247 改判 |
+| [D244](decisions-records.md#d244) | 复杂任务转交给外部代理（ACP 客户端） | 生效 |
+| [D245](decisions-records.md#d245) | 命令注册表 | 生效 |
+| [D246](decisions-records.md#d246) | 文件对话框按用途分开 | 生效 |
+| [D247](decisions-records.md#d247) | 角色卡按字段进人格模块树 | 生效 |
+| [D248](decisions-records.md#d248) | 保存框的「保存类型」就是格式选择器 | 生效 |
+| [D249](decisions-records.md#d249) | `aqx` 一个归档装一组会话 | 生效 |
+| [D250](decisions-records.md#d250) | 命令补全浮层扩到参数相 | 生效 |
+| [D251](decisions-records.md#d251) | 会话尾部指令字段与版本末端方法分名 | 生效 |
+| [D252](decisions-records.md#d252) | 宏替换扩到非角色会话的提示词 | 生效 |
+| [D253](decisions-records.md#d253) | provider 自定义请求头 | 生效 |
+| [D254](decisions-records.md#d254) | 会话树备份轮转 N 代 | 生效 |
+| [D255](decisions-records.md#d255) | 会话树改父 | 生效 |
+| [D256](decisions-records.md#d256) | 溯源路牌与撤销 | 生效 |
+| [D257](decisions-records.md#d257) | 树编辑：手势、延后写盘与呈现 | 生效 |
+| [D258](decisions-records.md#d258) | 树编辑：手势、延后写盘与呈现 | 生效 |
+| [D259](decisions-records.md#d259) | 树编辑：手势、延后写盘与呈现 | 生效 |
+| [D260](decisions-records.md#d260) | 转交的连接层：SDK 改判与后台任务模型 | 生效 |
+| [D261](decisions-records.md#d261) | 转交的连接层：SDK 改判与后台任务模型 | 生效 |
+| [D262](decisions-records.md#d262) | 退出这一半：任务台账 + 启动对账，不接管活进程 | 生效 |
+| [D263](decisions-records.md#d263) | 欢迎引导规则：welcomed 缺位即装配前引导；跳过两分（可用则继续，缺密钥则可见退出） | 生效 |
 | [D264](decisions-records.md#d264) | 任务台账**销账按送达**不按终态：终态只写状态与退出码，报告经 `InjectAndWait` 写成节点并写入磁盘后 `Settle` 才删；送不到就留着，下次启动按「已结束、退出码 N、报告未送达」补一条（§5.8） | 生效 |
-| D265、D266、D267 | 转写区只留**内容**：命令回显与命令返回合成一条折叠条（收起贴合文案居中、展开才铺满，底为带 alpha 的深色薄层 `cardCmd`）；操作回执（已切换/已恢复/录音中/密钥冷却/降级）也收进同一条，`NoticeEvent.Attention` 只标「改变了本轮上下文预期」的那几条（压缩回退裁剪、硬保底截断）留在转写里当一行提示；`[notice]` 字面前缀不再出现在界面（§15.3） | 生效 |
-| [D268](decisions-records.md#d268) | 转交的四处实现时的取舍（补 §5.18 未写死处）：`Start` 立即返回、句柄不填 `sessionId`；`delegate:` 注入默认起一轮；已结束的转交保留最近 32 条供迟到的 `Wait` 取报告；关停先停观察者再杀进程组，**转交不接启动对账**（§5.18；第 4 条被 D269 修订） | 生效（第 4 条被 D269 修订） |
-| D269、D270 | 转交的收尾两件：一、`jobs/delegates.json` 台账——`Start` 记一条、终态只标状态与停因、报告送达才销账，启动读即清并补「上次退出时中断了 N 笔转交」＋一条事实注入；二、设置窗「外部代理」页——清单 / 可用性 / 缺省 / 命令行编辑，三条动作写 config、重启生效，`delegate*` 纳入工具清单使其在设置页可见也可停用（§5.18） | 生效 |
+| [D265](decisions-records.md#d265) | 转写区命令回显与返回合成一条折叠细条 | 生效 |
+| [D266](decisions-records.md#d266) | 折叠条按一条命令一条目归并，清屏后另起避免错配 | 生效 |
+| [D267](decisions-records.md#d267) | 操作回执按是否改变本轮上下文预期分层收纳 | 生效 |
+| [D268](decisions-records.md#d268) | 转交的四处实现时的取舍 | 部分被 D269 改判 |
+| [D269](decisions-records.md#d269) | 转交台账：终态留痕到报告送达再销账，启动补对账 | 生效 |
+| [D270](decisions-records.md#d270) | 设置窗新增「外部代理」页管理清单与命令行（重启生效） | 生效 |
 | [D274](decisions-records.md#d274) | 停止键在有**引导**待发时是「打断这一次 + 拿那句重新请求」，不是纯停手；排队不跟着抢跑（§5.19） | 生效 |
-| D272、D273 | 运行中说的话分**两档**：**排队**（本轮收尾后接着起下一轮）与**引导**（下一次模型请求之前插入本轮、本轮不结束）；待发清单住在**内核**，输入框 / 待发送 / 引导三者可互转；轮内插入用**切段**——「一 Turn 一节点」（D95）改为「一段一节点」，段只由插话产生（§5.19 / §7.1） | 生效 |
-| [D275](decisions-records.md#d275) | 界面文案收进 `internal/common/i18n` 一个取词口，`zh` / `en` 两张 **Go 表**、`{name}` 具名占位符、缺键回落 `zh`；`ui.lang` 三态、**启动定一次**（不做热切）；用户内容、文档正文、模型上下文串、开发者诊断不进表（§7.8） | 生效 |
-| [D276](decisions-records.md#d276) | 运行日志五段式：**时间 / 级别 / 上下文 / 事件 / 行动（已做的处置）**；文本默认、`--log-format json` 换形态（JSON 给 key）；全量落 `logs/` 按天切并轮转、stderr 只出 `warn` 以上；级别 `--log-level` > `AQUARIUS_LOG_LEVEL` > `ui.log_level`；`internal/boot/logging` 叶子层，注入出口是结构化回调 `port.Log`；日志文案进文案表（§7.9） | 生效（L2–L4 已完成；stderr 出口与条目形状见 contracts §7.9 的「锁」） |
-| [D277](decisions-records.md#d277) | 首跑模板 provider 换成 **`deepseek`**（`kind` 仍 `openai-chat`、`base_url` 写 `https://api.deepseek.com/v1`），两个模型条目覆盖两条能力解析路径（`deepseek-flash` 显式三条含图像，`deepseek-v4-pro` 省略按协议缺省），默认密钥引用 = 官方的 `secret:DEEPSEEK_API_KEY` 且 `apiKeyGap` 改引用常量；隐私政策按「实际只有一家」改写 | 生效 |
-| [D278](decisions-records.md#d278) | 首次运行改为**五页向导**（语言 / 协议 / 模型 / 指引 / 完成）：每帧取词、切语言当场重绘；第 3 页可跳过，`model.providers` 为空从「配置错误」降为**可启动空态**（改判 D141） | **O1–O5 全部完成**（2026-11-04），本节见下；单一版本常量的做法由 D410 改为两份各自记版本 |
-| [D279](decisions-records.md#d279) | 输入框占位文字可自定义（`ui.input_placeholder`）：**一条共用**主输入框与确认原因框、**不翻译**（用户内容不进表）、空 = 回落内置、恒写、折单行 + 120 字符上限（保存超限拒写 / 启动截断）、**热生效**（§7.8） | 生效 |
-| [D280](decisions-records.md#d280) | 放行策略按工具**四态**（禁用 / 询问 / 模型辅助 / 自动放行）：禁用留在**装配层**（不传工具定义，`perm` 不加 `Deny` 出口）、其余三态在判定层；**只存例外**、作用域 = 来源 × 工具 × 目录、硬名单不可覆盖（§9.1–9.3/D22） | 已完成（v0.7.0） |
-| [D281](decisions-records.md#d281) | 模型辅助决策 = `port.Confirmer` 的**装饰器**（System One 三题一次问完、顺序与题面都是契约、阈值由工程定、**失败即上交**、先影子模式后放量、审计与用户批准分开记）；外部代理越界**读**不做门禁（§9.3） | 已完成（v0.7.0） |
-| [D282](decisions-records.md#d282) | 确认框里的**即时授权**：🔑 由「升一档」改为**直选档位**（选完由 runner 按新档位重判本次，UI 不做安全判定）+ 新增「以后都允许」按钮（执行类落到工具、文件类收窄到**该文件所在目录**，写进配置并落一条审计）；TUI 不同步（修订 D86，§15.2） | 已完成（v0.7.0） |
-| [D283](decisions-records.md#d283) | 申报 `fs` 之后 `Wrote` 与 `Changed` **分开列**（新增 `Wrote` / `ReadOutside`，报告三段）；根集 `cwd` + 本次 `roots`、与工具矩阵共用 `pathres`；`additionalDirectories` 只在对方申报后发（A2） | 已完成（v0.6.0） |
-| [D284](decisions-records.md#d284) | 越界访问：读按次数问（`delegate.outside_read_max`，缺省 8 / `-1` 不限 / `0` 不问直接拒，同一路径只问一次）、写每次都问、执行控制类文件单列（常量清单）；无人应答一律当场拒 | 已完成（v0.6.0） |
-| [D285](decisions-records.md#d285) | 移除 `-yes`：全放行归 `full-access`，无人应答归 `permissions.unattended`；插件信任门与能力授权在无人值守下**不启动**并留日志（不落 `Trusted`/`Granted`），用户键入的命令确认不接受开关绕过 | 已完成（v0.6.0） |
-| [D286](decisions-records.md#d286) | 申报 `terminal`：命令由 Aquarius 起进程（不给 shell、环境剔 `AQUARIUS_*`）、每条问一次（`delegate.terminal_ask_max`）、`cwd` 越界直接拒、输出缓冲从头截断、`kill` 不释放 `release` 才清；报告列命令与退出码，输出不进正文（A3） | 已完成（v0.6.0） |
-| [D287](decisions-records.md#d287) | 会话选项用通用的 `delegate.agents[].options`（键 = 代理广告的 `configId`，值 = 代理广告的 `value`，不解析不按显示名匹配）；顺序 model → thought_level → mode → 其余，每步读回 `currentValue`；设不上整次失败；报告恒写模型（A4） | 已完成（v0.6.0） |
-| [D288](decisions-records.md#d288) | 终端启动的 GUI 把运行日志整份回显到该终端（门槛同文件，双击启动与 tui/repl 不回显）；界面之外的诊断行（托盘、快捷键、图标、首帧上屏、位图释放）从直写 stdout 收编进 `port.Log` | 已完成（v0.7.0） |
-| [D289](decisions-records.md#d289) | 浮层（提示卡 / 补全候选 / 档位列表）改跟主题走：浅色白面细描边、深色亮一阶深面；新增 `pop*` 令牌组，强调文字单列一档 | 已完成（v0.7.0） |
-| [D290](decisions-records.md#d290) | 模型辅助决策的**配置面**（实验性）：超时与两段阈值全可配，默认值取本机 clef-flash 实测；主判据改用 `risk`，放行要 `risk + needs_human` 双条件，拒绝侧默认不做；三句题面与题目顺序都是契约 | 已完成（v0.7.0） |
-| [D291](decisions-records.md#d291) | 数据目录留一份**程序生成的双语 README**（`<data>/README.md`）：中英同文件、正文两份 md 走 `go:embed`、首行只注入版本号；覆盖四态以首行生成标记为准，用户自己写的那份不覆盖；写不出来不拦启动 | 已完成（v0.7.0） |
-| [D292](decisions-records.md#d292) | 会话跨日期时落一条**日期说明注入节点**（`Source=clock`）：位置在用户消息之前，判据只看 Head 的日历日（一天最多一条），进转写区可见、不触发新一轮；装配期不合成 | 已完成（v0.7.0） |
-| [D293](decisions-records.md#d293) | 注入块**默认折成一行** `▸ 类别 · 来源`，点开才铺触发状态与正文：类别按来源前缀定、第二段不重复前缀词、未知前缀回落原文；触发状态挪进展开态 | 已完成（v0.7.0） |
-| [D294](decisions-records.md#d294) | 世界书**按关键词激活**：装配期合成一条 system（不进树、每轮重算）；只读精简字段、`position` 只落 after_char 与按深度两档、`probability` 不读；扫描只取最近 N 条用户与助手正文，`constant` 条目跳过；预算按比例 + `insertion_order` 降序，不截断正文 | 已完成（v0.7.0） |
-| [D295](decisions-records.md#d295) | 语音**按说话分段**：采集口从「一次返回整段 WAV」改为连续推帧（32ms）、分段器逐帧判定；纯 Go 的 Silero VAD 内嵌权重；一次采集仍是一条消息、多段落多个文本分片；默认开、可关，关掉退回整段 | 已完成（v0.8.0） |
-| [D296](decisions-records.md#d296) | `/context` 看装配结果：**视图只读装配产物**，段落标签由装配函数在追加处记下、正文取自已发请求；`last` 的留档点在自动压缩之后；全文写进导出目录而不铺进转写区；不写入会话树、不进日志，`full` 另投一条只读次窗事件 | 已完成（v0.8.0） |
-| [D297](decisions-records.md#d297) | `/raw` 看模型的**原始返回**：适配器对 `resp.Body` 套有界 tee 取字节原文（不改解析路径），经 `Config.Trace` 旁路回调；视图只切帧不解析；只留最近 4 次、只在内存、单次 2 MiB；不采请求头、URL 查询串只留键名 | 已完成（v0.8.0） |
-| [D298](decisions-records.md#d298) | `/audit` 看审计日志：读侧另立只含视图字段的形态（不依赖 `adapter/decorate`）；只按文件顺序倒取 N 行，不做统计与时间窗；`--tool` 按 `name` 精确匹配；不显示参数内容、不读轮转出去的 `.1`；坏行跳过、时间转本地时区 | 已完成（v0.8.0） |
-| [D299](decisions-records.md#d299) | 顶层 panic 写入磁盘：`main` 一层 `recover` 写 `logs/crash-<ts>.txt`（panic 值 + 栈 + 版本），退出码 2；写盘失败不改退出码；下次启动提示最新一份、只提示一次 | 已完成（v0.8.0） |
-| [D300](decisions-records.md#d300) | 输入历史写入磁盘：GUI 与 TUI 共用 `<profile>/input_history.jsonl`（一行一个 JSON 字符串）；追加写、400 行压实、读时去相邻重复并留最近 50 条；坏行跳过、写失败退化为内存历史 | 已完成（v0.8.0） |
-| [D301](decisions-records.md#d301) | `file_grep`（Safe）：按内容递归搜索给 `路径:行号:内容`；`query` 缺省字面量、`regex=true` 走 RE2；跳过 VCS 目录/二进制/超 1 MiB 文件；命中 100、扫描 5000 文件两道截断并说明触了哪道 | 已完成（v0.8.0） |
-| [D302](decisions-records.md#d302) | `/cost` 三视角（session/model/day）：**不另建台账**，全部聚合自会话树节点上的 `Usage`；session 与 `/usage` 同源；model/day 跨全部会话且含放弃分支；无单价写「未折算」不印 `$0.0000`；day 只看 30 天内改过的会话文件 | 已完成（v0.8.0） |
-| [D303](decisions-records.md#d303) | `/diag` 诊断包：按**一个锚点**（上下文交付时刻）把上下文分块账、锚点前后 5s/2s 时间窗内的审计行、最近一次原始返回合成一份 `.txt` 写进导出目录；不采新样、不下结论、不读 config；头部一句外发提醒；审计一节缺了照发 | 已完成（v0.8.0） |
-| [D304](decisions-records.md#d304) | 密钥库「收进存量明文」入口恢复并把导入扩到全部会报明文警告的位置（provider 密钥池、`audio.asr`/`audio.tts`、`decide`、联网两组 `key`）；空值不补条目、同名冲突报失败不静默覆盖；改写只走已存在的路径 | 已完成（v0.8.0） |
-| [D305](decisions-records.md#d305) | 设置窗「日志」页：`logging.List` 列按天切分的运行日志、`logging.Tail` 只读末尾（64 KiB 起、上限 1 MiB、丢切开的首半行、400 行）；点一行复用只读次窗、打开目录走平台层 `OpenPath`；不跟随写入、本页不写盘 | 已完成（v0.9.0） |
-| [D306](decisions-records.md#d306) | `/doctor` 一次体检：配置解析、密钥库、会话文件、MCP 声明状态、`logs/`/`exports/` 占用、卷余量共七项，三态（正常/注意/异常）+ 一句修法；全绿只回一行，有问题时七项全列；会话文件绕开 `List` 逐个解码（坏文件被静默跳过的那批）；不发模型请求、不连 MCP、不写盘；命令行 `-doctor` 走同一份检查与排版（没有宿主，MCP 一项改校验声明；有异常项时退出码 1） | 已完成（v0.9.0） |
-| [D307](decisions-records.md#d307) | 端点能力声明与自动收敛。`providerConfig` 加 `family` / `server_caps` / `unsupported_server_caps` 三键；判「这个端点认不认」，不判「是不是官方」。`family` 只给缺省值，不当门禁；键缺失按 `base_url` 的 host 猜（后缀带前导点），用户可显式覆盖；某项收到 400 就记进 `unsupported_server_caps` 并不再发（与 D34 同一机制）；词表外的家族名与能力名启动即报 | 已完成（v0.9.0） |
-| [D308](decisions-records.md#d308) | 用量分项：`conversation.Usage` 补 `CacheRead` / `CacheWrite` / `Thinking` / `Safety` 四项，零值 = 端点没报（展示面据此整行省略）；`InputTokens` 一律折成**总输入**（Anthropic 的 `input_tokens` 不含缓存那两段，由适配器相加），四家协议因此共用 `CacheRead / InputTokens` 一个命中率算法；四项落盘随节点走，`/usage`、`/cost` 与 TUI 状态行同步显示；**只记数不计费**，金额仍按全价折算 | 已完成（v0.9.0） |
-| [D309](decisions-records.md#d309) | 会话标题由模型顺带生成：`title.enabled`（键缺失 = 开）只让**首轮**请求带 `title: {enabled: true}`，标题从三套协议的收流末尾读回、一次给全；要不要问取三条交集：配置开关、`server_caps` 含 `title`、标题仍可自动改写（仍是默认标题或首条消息的摘录）。所以 `/title` 起过的名字永不被覆盖，也不加新字段；拿不到静默回落摘录，不是错误；端点 400 点名时记进 `unsupported_server_caps` 而不是 `unsupported_params` | 已完成（v0.9.0） |
-| [D310](decisions-records.md#d310) | 服务端读链接：一次形态切换而不是加一条工具声明。触发是 `web_fetch` 只抓到壳子（`tool.Result.Fallback`）且地址在本轮用户消息里；那一轮**只声明 `deepseek_read_url`、不带本地工具**（协议里两类工具不能共存），只切一次；服务端块原文整块存进 `conversation.PartServer`（正文加密在 `signature` 里，客户端解不开也改不得）并原样回传；用过服务端阅读链接的回复不能续写，`/respond` 本地就拒；只有 Messages 协议发声明 | 已完成（v0.9.0） |
-| [D311](decisions-records.md#d311) | 会话回收站：`/rmconv` 的删除改成整份文件集（含备份与会话记忆）改名移进 `<profile>/trash/`，删除时间就是主文件的改动时间（不建 meta 文件）；`/trash` 列出 / `restore` 还原回原 ID（撞占用 ID 拒绝）/ `empty` 清空（二次确认）；主文件改动超 30 天的条目启动时清掉、留一行日志，30 天写死不配；能力面是 app 侧消费方小接口，不进 `port.ConversationStore` | 已完成（v0.9.0） |
-| [D312](decisions-records.md#d312) | `/fork <节点id> [标题]`：把当前会话某节点及其整棵子树摘成新会话——结构与兄弟顺序原样保留、Head 落在分叉节点；节点 ID 全部重新生成（会话 ID 与根走 `port.IDGen`）；「修订自」与溯源路牌不跨会话复制；附件引用原样带上（内容寻址字节共享，GC 扫全部会话不会清）；标题缺省沿用原会话，Character/Tail 带过去、节点 `CreatedAt` 保留；保存即切换清屏回放，原会话一字不动；会话根不可摘 | 已完成（v0.9.0） |
-| [D313](decisions-records.md#d313) | 会话标签与置顶：会话元数据加 `tags`（去重保序）与 `pinned`（缺字段零值，旧文件照读）；`/tag <会话> [名...]` 加删（`--rm`）、`/pin` 切换、`/list --tag` 过滤（多标签取交集）、置顶行带 `▲` 标记；排序权威在 `ConversationStore.List`（置顶在前，组内按更新时间），打标签与置顶不改更新时间；分叉不带走源会话的标签与置顶 | 已完成（v0.9.0） |
-| [D314](decisions-records.md#d314) | `/export --format md` 与 `--format html`：人读与可粘贴的导出——不是新的互通格式，是 openai 摊平结果的另一种呈现（同 Head 路径、同丢弃计数、同旁支注记）；`md` 正文原样可整份粘进新对话，角色标题跟随界面语言；`html` 同一份内容包单文件壳（内联样式、目录、时间戳，转义不渲染）；不做 Markdown 渲染、不进导入识别 | 已完成（v0.9.0） |
-| [D315](decisions-records.md#d315) | 文件交给服务端解析：DeepSeek Files API（`/v1/files` 上传拿 `file_id`，`openai-chat` 发 `{"type":"file"}` 引用块）；`files.purpose` 配置固定一档（text_recognition 缺省 / rich_layout_recognition / 空串关闭）、`files.ttl_seconds` 缺省不过期；doc 分片永远带本地提取文本，能力位不生效照旧拍平（请求体一字节不差）；上传候选限结构化文档，超限与失败明确报错、不做无谓重试 | 已完成（v0.9.0） |
-| [D316](decisions-records.md#d316) | DeepSeek 语音后端：`audio.asr` / `audio.tts` 的 `kind: "deepseek"`——识别 `/v1/tools/asr` multipart 只带 file（无语种参数，单段 120 秒 / 8 MiB，录音硬顶联动降 + VAD 关启动警告，绝不静默切片）；合成 `/v1/tools/tts` JSON（音色只认 stella/tide fail-fast，format 固定 wav，filter_markdown 固定开，Style/Tags/Design 启动警告已忽略；超限明确报错不切分拼接）；端点与密钥借默认 provider（D222） | 已完成（v0.9.0） |
-| [D317](decisions-records.md#d317) | Agent 时间感知：`clock.mode` 三档（off 不注入 / live 每请求末尾一条时间戳 system / tree 再给历史 user 消息补各自 CreatedAt，不落节点）；戳装配时生成、带时区偏移与星期与本 Turn 已跑时长与上一批工具耗时；/clock 会话内切换不写配置；配置缺键 = live、app 零值 = off；latest_reminder 路径确认缓议 | 已完成（v0.9.0） |
-| [D318](decisions-records.md#d318) | 装配前缀稳定性对比：/context 概览加「与上一轮相比前 N 字符未变（x%）」——Agent 留两份快照（last 语义不变、新增 prev），按 sectionMark 摊平跳过 clock 段取最长公共前缀；跨会话与首次请求不出该行 | 已完成（v0.9.0） |
-| [D319](decisions-records.md#d319) | PTC-1：`tools.mode` 呈现模式（native/ptc，实验性）+ Starlark 进程内解释器；`run_code` 是普通 port.Tool、脚本内调用回同一 runtime 过权限矩阵；失败一律是结果字段 | 已完成（v0.9.0） |
-| [D320](decisions-records.md#d320) | PTC-2：脚本内确认去重（toolrun 层、ctx 携带 scope）+ 限额可配（tools.ptc 四键，修正 D319 写死）+ `/code` 只读留档 + 二段式 describe | 已完成（v0.9.0） |
-| [D321](decisions-records.md#d321) | DeepSeek 导出导入：整库 ZIP 只认不写（路径级识别 + 流式解包、清单 `--all`/`--pick`、100 条分块、`import-sources` sidecar 按 updated_at 去重、附件默认带 `--no-files` 可关、status 映射 Outcome）；搜索轨迹全丢计数、非图片文件丢弃、不建 persona 首节点（§5.16） | 已完成（v0.9.0） |
-| [D322](decisions-records.md#d322) | 会话搜索：内核 `/search`（标题 + 正文分片，子串/`--regex`、`--tag` 交集、命中上限 100 行）+ GUI 左栏与导入勾选面板各带客户端过滤框 + `/import --filter`（保留原清单序号）；不做全文索引 | 已完成（v0.9.0） |
-| [D323](decisions-records.md#d323) | 主窗反馈层：error 与无归属的命令输出收进 D265 命令折叠条（条目加严重度、头行按构成计数、有错误头行转红），plain 运行痕迹不再用助手气泡底板；对话气泡只承载对话内容 | 已完成（v0.9.0） |
-| [D324](decisions-records.md#d324) | 右键菜单规范化：气泡/图节点菜单按频率分层（高频顶层，编辑变体与查看类进「更多」子菜单，图侧节点操作与删除进「节点」「危险」子菜单）；logo 菜单重排（置顶/无人值守相邻成组）；右键命中改在按下消费帧解析并按块序找回（修「刚发的消息右键没反应」）；托盘菜单不动 | 已完成（v0.9.0） |
-| [D325](decisions-records.md#d325) | Markdown 表格渲染：单独启用 goldmark 的 GFM Table 扩展（D65 的否决修订——表格不再按原文段落呈现），网格渲染（表头加粗 + 横竖细线、列宽按内容权重、单元格各自可选、复制按单元格逐行）；GFM 其余扩展维持否决 | 已完成（v0.9.0） |
-| [D326](decisions-records.md#d326) | Turn 过程折叠：最终回答定稿后，本轮的过程块（思考块、工具 chip、答完的确认条）在渲染层折成一行摘要「工作 x 秒，调用了 x 个工具 · n 次权限确认」（点击展开铺回原块）；中途正文段与未答完的确认条穿透、原位不动；数据不动块序，键数恒定取子块之和，纯思考组不折叠 | 已完成（v0.9.0） |
-| [D327](decisions-records.md#d327) | Tier-1 插件契约（pluginapi/v1）定型：独立类型层不暴露 `internal/port`、Host 消费面首发六项、UI 扩展面随 v1 开放（D143 收窄为「装载关、贡献开」）、生命周期工厂化并支持运行时启停、capabilities 降为展示语义；作者面规格住 plugin-guide.md，内核侧住 plugin-design.md | 生效 |
+| [D272](decisions-records.md#d272) | 运行中发言分排队与引导两档，待发清单归内核 | 生效 |
+| [D273](decisions-records.md#d273) | 轮内插话用切段：一轮一节点改为一段一节点 | 生效 |
+| [D275](decisions-records.md#d275) | 界面文案出代码：一个取词口、两张 Go 表 | 生效 |
+| [D276](decisions-records.md#d276) | 运行日志五段式：一处输出口，文案同走文案表 | 生效 |
+| [D277](decisions-records.md#d277) | 默认模板的 provider 换成 DeepSeek，默认密钥引用跟着换 | 生效 |
+| [D278](decisions-records.md#d278) | 首次运行改为**五页向导**（语言 / 协议 / 模型 / 指引 / 完成）：每帧取词、切语言当场重绘；第 3 页可跳过，`model.providers` 为空从「配置错误」降为**可启动空态**（改判 D141） | 部分被 D410 改判 |
+| [D279](decisions-records.md#d279) | 输入框占位文字可由用户自定义（表外唯一一处「用户内容进界面」） | 生效 |
+| [D280](decisions-records.md#d280) | 放行策略按工具四态，只存例外，禁用留在装配层 | 生效 |
+| [D281](decisions-records.md#d281) | 模型辅助决策：决策模型替用户挡掉「明显该批」的那些，失败即上交 | 生效 |
+| [D282](decisions-records.md#d282) | 确认框里的即时授权：档位直选，以及「以后都允许」 | 生效 |
+| [D283](decisions-records.md#d283) | 申报 `fs` 之后，`Wrote` 与 `Changed` 分开列 | 生效 |
+| [D284](decisions-records.md#d284) | 越界访问：读按次数问（`delegate.outside_read_max`，缺省 8 / `-1` 不限 / `0` 不问直接拒，同一路径只问一次）、写每次都问、执行控制类文件单列（常量清单）；无人应答一律当场拒 | 生效 |
+| [D285](decisions-records.md#d285) | 移除 `-yes`：全放行归等级，无人应答归无人值守 | 生效 |
+| [D286](decisions-records.md#d286) | 申报 `terminal`：命令过手，但不是沙箱 | 生效 |
+| [D287](decisions-records.md#d287) | 会话选项：值照广告抄，设不上就失败 | 生效 |
+| [D288](decisions-records.md#d288) | 终端启动的 GUI 把运行日志整份回显到该终端（门槛同文件，双击启动与 tui/repl 不回显）；界面之外的诊断行（托盘、快捷键、图标、首帧上屏、位图释放）从直写 stdout 收编进 `port.Log` | 生效 |
+| [D289](decisions-records.md#d289) | 浮层（提示卡 / 补全候选 / 档位列表）改跟主题走：浅色白面细描边、深色亮一阶深面；新增 `pop*` 令牌组，强调文字单列一档 | 生效 |
+| [D290](decisions-records.md#d290) | 模型辅助决策的**配置面**（实验性）：超时与两段阈值全可配，默认值取本机 clef-flash 实测；主判据改用 `risk`，放行要 `risk + needs_human` 双条件，拒绝侧默认不做；三句题面与题目顺序都是契约 | 生效 |
+| [D291](decisions-records.md#d291) | 数据目录留一份**程序生成的双语 README**（`<data>/README.md`）：中英同文件、正文两份 md 走 `go:embed`、首行只注入版本号；覆盖四态以首行生成标记为准，用户自己写的那份不覆盖；写不出来不拦启动 | 生效 |
+| [D292](decisions-records.md#d292) | 会话跨日期时落一条**日期说明注入节点**（`Source=clock`）：位置在用户消息之前，判据只看 Head 的日历日（一天最多一条），进转写区可见、不触发新一轮；装配期不合成 | 生效 |
+| [D293](decisions-records.md#d293) | 注入块**默认折成一行** `▸ 类别 · 来源`，点开才铺触发状态与正文：类别按来源前缀定、第二段不重复前缀词、未知前缀回落原文；触发状态挪进展开态 | 生效 |
+| [D294](decisions-records.md#d294) | 世界书按关键词激活：装配期合成、每轮重算、不进树 | 生效 |
+| [D295](decisions-records.md#d295) | 语音**按说话分段**：采集口从「一次返回整段 WAV」改为连续推帧（32ms）、分段器逐帧判定；纯 Go 的 Silero VAD 内嵌权重；一次采集仍是一条消息、多段落多个文本分片；默认开、可关，关掉退回整段 | 生效 |
+| [D296](decisions-records.md#d296) | `/context` 看装配结果：**视图只读装配产物**，段落标签由装配函数在追加处记下、正文取自已发请求；`last` 的留档点在自动压缩之后；全文写进导出目录而不铺进转写区；不写入会话树、不进日志，`full` 另投一条只读次窗事件 | 生效 |
+| [D297](decisions-records.md#d297) | `/raw`：模型的原始返回，采字节不采解析结果 | 生效 |
+| [D298](decisions-records.md#d298) | `/audit`：审计日志的查看口，只读不算账 | 生效 |
+| [D299](decisions-records.md#d299) | 顶层 panic 写入磁盘：`main` 一层 `recover` 写 `logs/crash-<ts>.txt`（panic 值 + 栈 + 版本），退出码 2；写盘失败不改退出码；下次启动提示最新一份、只提示一次 | 生效 |
+| [D300](decisions-records.md#d300) | 输入历史写入磁盘：GUI 与 TUI 共用 `<profile>/input_history.jsonl`（一行一个 JSON 字符串）；追加写、400 行压实、读时去相邻重复并留最近 50 条；坏行跳过、写失败退化为内存历史 | 生效 |
+| [D301](decisions-records.md#d301) | `file_grep`：按内容搜索该是 Safe 的只读动作 | 生效 |
+| [D302](decisions-records.md#d302) | `/cost`：从会话树读账，不另建台账 | 生效 |
+| [D303](decisions-records.md#d303) | `/diag`：把一次请求的三份事实按一个锚点归拢 | 生效 |
+| [D304](decisions-records.md#d304) | 存量明文导入：入口回来，范围跟着警告点走 | 生效 |
+| [D305](decisions-records.md#d305) | 日志页：把「日志在哪」变成两个点击 | 生效 |
+| [D306](decisions-records.md#d306) | `/doctor`：把七处「能不能用」一次问清 | 生效 |
+| [D307](decisions-records.md#d307) | 端点能力：判「这个端点认不认」，不判「是不是官方」 | 生效 |
+| [D308](decisions-records.md#d308) | 用量分项：先记数，不计费 | 生效 |
+| [D309](decisions-records.md#d309) | 会话标题：让服务端顺带写，拿不到就收回摘录 | 生效 |
+| [D310](decisions-records.md#d310) | 服务端读链接：一次形态切换，换一次读得到 | 生效 |
+| [D311](decisions-records.md#d311) | 会话回收站：删除先移进回收站，30 天后才真没 | 生效 |
+| [D312](decisions-records.md#d312) | `/fork <id> [标题]`：把一棵子树摘成新会话 | 生效 |
+| [D313](decisions-records.md#d313) | 会话标签与置顶：给 `/list` 一个组织维度 | 生效 |
+| [D314](decisions-records.md#d314) | `/export --format md` / `--format html`：人读与可粘贴的导出 | 生效 |
+| [D315](decisions-records.md#d315) | 文件交给服务端解析：`file_id` 引用与本地回落 | 生效 |
+| [D316](decisions-records.md#d316) | DeepSeek 语音后端：`kind: "deepseek"` 两个协议位 | 生效 |
+| [D317](decisions-records.md#d317) | Agent 的时间感知：`clock.mode` 三档 | 生效 |
+| [D318](decisions-records.md#d318) | 装配前缀稳定性对比：给缓存命中一个体检表 | 生效 |
+| [D319](decisions-records.md#d319) | PTC-1：`tools.mode` 呈现模式（native/ptc，实验性）+ Starlark 进程内解释器；`run_code` 是普通 port.Tool、脚本内调用回同一 runtime 过权限矩阵；失败一律是结果字段 | 生效 |
+| [D320](decisions-records.md#d320) | PTC-2：脚本内确认去重（toolrun 层、ctx 携带 scope）+ 限额可配（tools.ptc 四键，修正 D319 写死）+ `/code` 只读留档 + 二段式 describe | 生效 |
+| [D321](decisions-records.md#d321) | DeepSeek 会话导入：整库容器只认不写 | 生效 |
+| [D322](decisions-records.md#d322) | 会话搜索：命令 + 左栏过滤 | 生效 |
+| [D323](decisions-records.md#d323) | 主窗反馈层：error 与无归属的命令输出收进 D265 命令折叠条（条目加严重度、头行按构成计数、有错误头行转红），plain 运行痕迹不再用助手气泡底板；对话气泡只承载对话内容 | 生效 |
+| [D324](decisions-records.md#d324) | 右键菜单规范化与右键命中修正 | 生效 |
+| [D325](decisions-records.md#d325) | Markdown 表格渲染 | 生效 |
+| [D326](decisions-records.md#d326) | Turn 过程折叠：最终回答后收拢思考与工具 | 生效 |
+| [D327](decisions-records.md#d327) | Tier-1 插件契约（pluginapi/v1）定型 | 生效 |
 | [D328](decisions-records.md#d328) | MCP 风险按发现源分档（只定默认值）：声明未写 `risk` 时按来源取默认——config 来源 safe、plugins 目录来源 confirm；显式声明照旧生效，来源不覆盖显式声明 | 生效 |
 | [D329](decisions-records.md#d329) | 无 chip 承载的权限确认合成一条折叠条：同一次运行内的连续确认收拾成一条，收起只报「N 次权限确认 · 允许 x · 拒绝 y」，点开才逐条铺问答；条内问句压平空白保留全文（展开或待答时按宽折行），应答就地写回 | 生效 |
 | [D330](decisions-records.md#d330) | 确认态只吃 y/N：命令、附件、空闲唤醒转存后本轮结束执行，不当成「拒绝」送回工具链 | 生效 |
 | [D331](decisions-records.md#d331) | 改权限档走热路径：先切运行态再写 config，界面切换不经命令通道；Session 读装配根的活值 | 生效 |
-| [D332](decisions-records.md#d332) | 折叠块开合动画：六类折叠块共用展开 200ms / 收起 140ms 与两条贝塞尔曲线，只动高度与透明度；Turn 组子行整行揭示并错峰 12ms；进度在帧前推进、中途反向从现值续跑；半隐正文不落行选键 | 已完成 |
-| [D333](decisions-records.md#d333) | 尾随滚动改为追及时间线：overflow 是目标、pos 按 90ms 指数趋近，落后上限 96dp、整屏级跳变直接落定；手滚与键盘当帧 1:1；PageUp/PageDown 翻一屏、Home/End 仅在输入栏为空时让给滚动 | 已完成 |
-| [D334](decisions-records.md#d334) | 回底按钮：转写区右下角「↓ 最新」胶囊，脱离跟随且有溢出时出现（不以有新内容为前提），120ms 淡入、点击走 260ms 定长缓动回底；覆盖层不进量高 | 已完成 |
-| [D335](decisions-records.md#d335) | 形状合成的重叠语义改为 over：上层边缘羽化与下层不透明像素混合，不再把下层写成半透明（接缝处透出桌面的硬边）；av ≤ 0 或无内容时不清零 | 已完成 |
-| [D336](decisions-records.md#d336) | 回底钮底色取品牌色与气泡底的中间色（share 0.5，浅版淡蓝/深版深青蓝），文字浅版深墨、深版白；登记形状的 clip 改整窗，不再被底部渐隐带淡化 | 已完成 |
-| [D337](decisions-records.md#d337) | 记忆由插件完全拥有：插件面只留一个注入方法 `Memory.Recall`，存哪/怎么组织/怎么管理全归插件；内核退出 `memory_*` 四工具与 `/memory`、内置记忆转只读；`provides: memory` 独占；迁移走 `LegacyMemoryHost` 一次性快照（用户拍板） | 已完成 |
-| [D338](decisions-records.md#d338) | 会话身份只经 ctx：宿主在每个插件入口 `WithSession` 注入、插件 `SessionFrom` 读，值类型一律不带会话字段；`MemoryRequest.Session` 随之删除，单一来源（用户拍板选「ctx 访问器」） | 已完成 |
-| [D339](decisions-records.md#d339) | Tier-1 装载落地的三条取舍：`Host.Confirm` 补 ctx（契约未冻结前改）；provides 自检移到 Create 之后（不为禁用插件造实例）；注册表 `internal/plugin/tierone` 只依赖 pluginapi，Host 由装配根注入避免 plugin→adapter 反向依赖 | 已完成 |
-| [D340](decisions-records.md#d340) | 工具面按轮给：`Tools(ctx)` 每次装配都问、清单可随导航变化；内核加 `port.ToolSet`（装配时向源要、执行时按 ctx 的会话找），名字在会话内唯一、撞内置以内置为准、不受 `tools.disabled` 约束；零工具不再拒载 | 已完成 |
-| [D341](decisions-records.md#d341) | Host 补两项：`DataDir()`（持久目录）与 `Locale()`（当前界面语言），首发六项 → 八项；目录按生存期分成 DataDir / WorkDir 两个方法而不是加参数；空串 = 宿主未提供，插件降级；语言给值不给访问器（D275 运行内不变），词表与 `Manifest.Locales` 同一套 | 已完成 |
-| [D342](decisions-records.md#d342) | 记忆接管的内核接线：端口只留 `port.MemorySource`（带会话与软预算），内置排版搬进 `memoryfs.Source`，装配根用路由器换回答者；顺序修正为「撤内置面 → 启用 → 挂源 → 接管」（挂源只能从 Active 实例取）；接管集不写 `tools.disabled`；`/memory` 用隐藏集退出；`Options.NewHost` 改收清单快照以免锁内反查死锁 | 已完成 |
-| [D343](decisions-records.md#d343) | 外部插件靠构建期注入进二进制：上游只留 `pluginext.go` 一个中性接入口（`!tier1sample` 返回空），用 `-overlay` 换文件 + `-modfile` 换依赖视图注入，产物零落在上游；`tier1sample` 作互斥开关；构建器 `cmd/aqbuild` 归上游；pluginapi 必须指宿主自己那份，兼容性靠编译期失败兜住 | 已完成 |
-| [D344](decisions-records.md#d344) | Tier-3 = WASM 插件：运行期从目录装载、进程内沙箱，只做工具面（ABI v1：`aq_alloc`/`aq_invoke` + `aquarius.log`，JSON over 线性内存）；沙箱写死 `/data` + 无网络 + 无密钥；工具名 `w3:<插件>:<工具>`；三条被否路线（`plugin` 包、c-shared、内嵌脚本）与「不重造 MCP」一并记录 | **被 D357 取代** |
-| [D345](decisions-records.md#d345) | `MemoryRequest` 缺「工具面是否可用」信号：插件无法判断该走标题注入还是只给一句引导，只能永远带标题（多占预算但不会让模型彻底看不见记忆）；建议末尾加 `ToolsAvailable bool`（零值 = 未知，按不可用处理），装配点填 `Caps.Tools`，待 v1 冻结前一并落 | 已完成 |
-| [D346](decisions-records.md#d346) | 插件面板落地（`ViewProvider` → `port.PluginViews` 防腐转换、`/plugin view` 唯一入口、窗单实例、停用即关窗、动作带全量表单值、TUI 只读、`Kind` 零值 = 纯容器）；`provides` 词表加 `view` | 已完成 |
-| [D347](decisions-records.md#d347) | 插件设置页落地（`SettingsSectionProvider` → `port.PluginSettings` 防腐转换、设置窗「插件」页、按分区保存、值现取、未知控件回落文本）；`provides` 词表加 `settings`；样例插件把窗口/注入/去重与衰减规则全部参数化，存 `<DataDir>/settings.json` | 已完成 |
-| [D348](decisions-records.md#d348) | 字体集合加**符号回退面**（`SymbolFontCandidates`）：折叠三角 `▸`/`▾` 在雅黑、黑体、宋体与 Segoe UI 里都没有字形，原先靠 Gio 扫描系统字体库兜底，受限进程里回落失效就成方框；改为平台层显式给符号字体路径、全部追加到集合末尾，缓存键含符号表 | 已完成 |
-| [D349](decisions-records.md#d349) | 审计开不出来**不拦启动**（降级为 nil 句柄 + 一行 warn，`Audit` 方法对 nil 安全）；启动期致命错误统一经 `wiring.abort` 三处留痕（运行日志 / stderr / 控制台不可见时的消息框），双击后不再「窗口一闪、什么都不剩」 | 已完成 |
-| [D350](decisions-records.md#d350) | 插件页接管插件**管理**（清单 + 开关 + 设置入口），参数整体内联或整体独立成页（任一分区声明 `Placement = page` 即整块搬家）；开关走 `setTierOne` 以带上记忆接管/工具源/命令表/持久化；「工具与 MCP」页的 MCP 段只留 MCP（插件已有自己的页） | 已完成 |
-| [D351](decisions-records.md#d351) | 插件可以申请**自己的窗口**：`ViewSpec.Window` 声明尺寸，宿主夹取后兑现；一窗一 `(plugin, view)`（不同视图并存，同一视图重开 = 聚焦 + 重取一帧），停用插件时收编该插件的全部窗。插件仍不见 gio 类型；自持窗口与 sidecar **不承诺** | 已完成 |
-| [D352](decisions-records.md#d352) | 界面环境只读面 `UIEnviron`：插件可查前端种类、深浅、缩放、六个语义色、字体候选；快照里禁止出现句柄/回调/通道，深浅色变了也不通知（自己轮询）。插件自己 import gio 开窗「可行但不承诺」，出事自担 | 已完成 |
-| [D353](decisions-records.md#d353) | 查看原文窗左上角加「复制 Markdown」：复制 `rawContent.text`（原文源码），与主窗气泡右键的「复制」（渲染后的可选文本）保持两条语义；复制后按钮 2 秒显示「已复制」，靠一次定时重绘回落 | 已完成 |
-| [D354](decisions-records.md#d354) | 要外部进程时走「Tier-1 插件 + 自带 sidecar」：宿主不加新传输类型、不定义 IPC 协议，只给 `aqbuild -bundle`；子进程自保（stdin EOF 退出）、日志接管、能力不透传、协议自理写成硬要求 | 已完成 |
-| [D355](decisions-records.md#d355) | 迁移快照带文档名（占位名一次入库改不了）；停用期间的启用排队生效（互斥锁使 enable 看不到 Draining，不加死守卫） | 已完成 |
-| [D356](decisions-records.md#d356) | 六个供给面的消费语义：llm 链中一环（共享装饰器与 /model）、语音启用即接管（第一个赢）、摄取内置优先、密钥插件兜底 | 已排期 |
-| [D357](decisions-records.md#d357) | Tier-3 改道：yaegi 动态装载的 Go 插件（六供给面全权）替代 wasm 只工具面沙箱 | 生效（取代 D344 的 wasm 路线） |
+| [D332](decisions-records.md#d332) | 折叠块开合动画：六类折叠块共用展开 200ms / 收起 140ms 与两条贝塞尔曲线，只动高度与透明度；Turn 组子行整行揭示并错峰 12ms；进度在帧前推进、中途反向从现值续跑；半隐正文不落行选键 | 生效 |
+| [D333](decisions-records.md#d333) | 尾随滚动改为追及时间线：overflow 是目标、pos 按 90ms 指数趋近，落后上限 96dp、整屏级跳变直接落定；手滚与键盘当帧 1:1；PageUp/PageDown 翻一屏、Home/End 仅在输入栏为空时让给滚动 | 生效 |
+| [D334](decisions-records.md#d334) | 回底按钮：转写区右下角「↓ 最新」胶囊，脱离跟随且有溢出时出现（不以有新内容为前提），120ms 淡入、点击走 260ms 定长缓动回底；覆盖层不进量高 | 生效 |
+| [D335](decisions-records.md#d335) | 形状合成的重叠语义改为 over：上层边缘羽化与下层不透明像素混合，不再把下层写成半透明（接缝处透出桌面的硬边）；av ≤ 0 或无内容时不清零 | 生效 |
+| [D336](decisions-records.md#d336) | 回底钮底色取品牌色与气泡底的中间色（share 0.5，浅版淡蓝/深版深青蓝），文字浅版深墨、深版白；登记形状的 clip 改整窗，不再被底部渐隐带淡化 | 生效 |
+| [D337](decisions-records.md#d337) | 记忆由插件完全拥有：契约只留注入挂载点 | 生效 |
+| [D338](decisions-records.md#d338) | 会话身份只经 ctx：宿主在每个插件入口 `WithSession` 注入、插件 `SessionFrom` 读，值类型一律不带会话字段；`MemoryRequest.Session` 随之删除，单一来源（用户拍板选「ctx 访问器」） | 生效 |
+| [D339](decisions-records.md#d339) | Tier-1 装载层落地的三条取舍 | 生效 |
+| [D340](decisions-records.md#d340) | 工具面按轮给，名字按会话解析 | 生效 |
+| [D341](decisions-records.md#d341) | Host 补持久目录与界面语言：目录按生存期分开，语言得有通道 | 生效 |
+| [D342](decisions-records.md#d342) | 记忆接管的内核接线：一个挂载点，两条切换路径 | 生效 |
+| [D343](decisions-records.md#d343) | 外部插件靠构建期注入进二进制：上游只留一个中性接入口 | 生效 |
+| [D344](decisions-records.md#d344) | Tier-3 = WASM 插件：运行期装载只换工具面 | 被 D357 取代 |
+| [D345](decisions-records.md#d345) | `MemoryRequest` 缺「工具面是否可用」：缺口登记 | 生效 |
+| [D346](decisions-records.md#d346) | 插件面板落地：一份组件树，两个渲染器，一条命令 | 生效 |
+| [D347](decisions-records.md#d347) | 插件设置页落地：一页统收，按分区保存 | 生效 |
+| [D348](decisions-records.md#d348) | 字体集合加符号回退面：折叠三角不再靠系统字体扫描 | 生效 |
+| [D349](decisions-records.md#d349) | 审计打不开只降级；启动失败三处留痕 | 生效 |
+| [D350](decisions-records.md#d350) | 插件管理归插件页；设置分区可声明独立页 | 生效 |
+| [D351](decisions-records.md#d351) | 插件可以申请窗口，窗口仍然是宿主的 | 生效 |
+| [D352](decisions-records.md#d352) | 界面环境只读面 `UIEnviron`：插件可查前端种类、深浅、缩放、六个语义色、字体候选；快照里禁止出现句柄/回调/通道，深浅色变了也不通知（自己轮询）。插件自己 import gio 开窗「可行但不承诺」，出事自担 | 生效 |
+| [D353](decisions-records.md#d353) | 查看原文窗左上角加「复制 Markdown」：复制 `rawContent.text`（原文源码），与主窗气泡右键的「复制」（渲染后的可选文本）保持两条语义；复制后按钮 2 秒显示「已复制」，靠一次定时重绘回落 | 生效 |
+| [D354](decisions-records.md#d354) | 要外部进程时走「Tier-1 插件 + 自带 sidecar」：宿主不加新传输类型、不定义 IPC 协议，只给 `aqbuild -bundle`；子进程自保（stdin EOF 退出）、日志接管、能力不透传、协议自理写成硬要求 | 生效 |
+| [D355](decisions-records.md#d355) | 迁移快照带文档名（占位名一次入库改不了）；停用期间的启用排队生效（互斥锁使 enable 看不到 Draining，不加死守卫） | 生效 |
+| [D356](decisions-records.md#d356) | 六个供给面的消费语义：llm 链中一环（共享装饰器与 /model）、语音启用即接管（第一个赢）、摄取内置优先、密钥插件兜底 | 待实现 |
+| [D357](decisions-records.md#d357) | Tier-3 改道：yaegi 动态装载的 Go 插件（六供给面全权）替代 wasm 只工具面沙箱 | 生效 |
 | [D358](decisions-records.md#d358) | 插件与 MCP 统一三级命名空间（host/plugin/mcp）与命令面渐进短名、工具面单地址 | 生效 |
 | [D359](decisions-records.md#d359) | 一个二进制同时带多个 Tier-1 插件：`-plugin` 可重复、注入文件仍只有一份（第一个仓库提供聚合入口）；构造期拒载必留日志 | 生效 |
 | [D360](decisions-records.md#d360) | 编译期插件转动态形态：检查/迁移工具 `aqmigrate`，只做机械可验部分（不猜构造）、按依赖重排文件序 | 生效 |
 | [D361](decisions-records.md#d361) | Tier-3 标准库表裁成 30 包子集（不用 yaegi 全量 `stdlib.Symbols`）：81→72.6 MiB；允许面收窄进清单，`os/exec` 用手写符号表补齐 | 生效 |
-| [D362](decisions-records.md#d362) | 块级公式渲染用 `luo-studio/go-tex` 的排版结果自己光栅（不走它的 PNG/PDF 出口）：只链 parser + layout + fonts，+1.7 MiB；`$$…$$` 独占一段才成块，行内与「一段两组」都不动 | 已完成（v1.2.0） |
+| [D362](decisions-records.md#d362) | 块级公式渲染用 `luo-studio/go-tex` 的排版结果自己光栅（不走它的 PNG/PDF 出口）：只链 parser + layout + fonts，+1.7 MiB；`$$…$$` 独占一段才成块，行内与「一段两组」都不动 | 生效 |
 | [D363](decisions-records.md#d363) | 公式是原子行选键：整块进出、无半选态，复制为原始 `$$…$$`；选择层不绑定 `widget.Selectable`（为自绘段落留出第三个实现） | 生效 |
 | [D364](decisions-records.md#d364) | 段落改用自绘行盒组装器（抄浏览器 inline formatting context）：行内公式作为不可断原子参与折行，几何自产；一次性替换全部正文/表格单元格，不做逐像素等价过渡 | 生效 |
 | [D365](decisions-records.md#d365) | 代码卡加顶栏：语言标签取自围栏信息（没写就留空）、复制钮交出源码本身而非渲染文本，两秒勾号闪回；交互态按块序缓存、清屏复位 | 生效 |
 | [D366](decisions-records.md#d366) | 代码正文自绘：不折行 + 卡内横向滚动（Shift+竖轮），自带四类记号的高亮（关键字/字符串/数字/注释，七种语言）；否决 chroma（+5.45 MB、3.9 ms/块） | 生效 |
-| [D367](decisions-records.md#d367) | mermaid 图用 `luo-studio/go-mermaid` 的 display list 自己光栅（两层掩码：底色 + 线稿），排版固定在内嵌的 4 单位尺度再整体缩放；度量换宿主字体（库默认 Inter 无 CJK，中文标签会溢出节点框） | 生效（v1.2.0） |
-| [D368](decisions-records.md#d368) | 图解析失败由宿主自动回写一段（`port.Injection` + `Trigger`，来源 `diagram`、信任级宿主事实），连续两次不成即停手；不支持的类型不算错、不触发；开关 `ui.diagram.repair`（默认 auto） | 生效（v1.2.0） |
-| [D369](decisions-records.md#d369) | `host_help` 五页（commands/render/storage/export/limits）只给结构性事实与英文概括，**不搬界面语言的命令描述与格式损失文案**（搬了违 D36，另译一份是第二权威）；事实源与 `@host` 常驻块同一个函数出；每页封顶 4 KiB 按行截断 | 生效（v1.2.0） |
-| [D370](decisions-records.md#d370) | 内置技能 embed 进二进制、走与用户技能**同一条**解析校验；排清单最前、先占名字（磁盘同名跳过、安装同名直拒）、不参与清单预算裁剪；不落盘副本，不做「导出内置技能给用户改」 | 生效（v1.2.0） |
-| [D371](decisions-records.md#d371) | 内置技能只做「隐藏」（`skills.disabled`）不做卸载：隐藏后 `List`/`Load`/`Names` 当它不存在，但**名字仍被内置占着**（装同名照样拒）；隐藏项留在设置页与 `/skill list` 单独一段并给出恢复入口；非内置名字忽略；`Hidden()` 走可选接口，不进 `port.SkillCatalog` | 生效（v1.2.0） |
-| [D372](decisions-records.md#d372) | 记忆注入做成**来源选择器**（`memory.source` = `off` / `builtin` / `plugin:<name>`，键缺失 = `builtin`）：启用 ≠ 选中，同一时刻只有一个回答者（用户拍板互斥）；非选中的记忆插件其 `memory_*` 从工具面过滤；`off` 撤注入与内置四工具但保留 `/memory` 编辑器；选中值不可用时回退内置且必须明示、不写回配置 | 已完成（v1.2.0） |
-| [D373](decisions-records.md#d373) | 工作档位做成三档（A 严格 / B 标准 / C 主动），判据写「做什么 / 不做什么 / 什么时候停」且强调不改权限；**档位不进树**，装配期在请求最末追加一条 `Work mode = X.` 每轮重算（写进 system 前缀会让切档重算整段前缀）；判据常驻 `@mode`（默认）或每轮注入当前档（`prompts.mode_form` = `resident` / `inline`） | 生效（v1.3.0） |
-| [D374](decisions-records.md#d374) | 运行旋钮改成**刻度面板**（工作模式三档 + 推理强度四档，两段刻度、当前点取主题色阶）；档位显示名从「严格/标准/主动」改为「只做/做完/全做」（命令值 a\|b\|c 不动），chip 用三条横条表模式/强度/权限；强度「未设」不占刻度、由卡底「恢复默认」表达，切档走 `EffortSwitcher` 热路径；面板两段，权限另留 logo 菜单与设置窗（第 5 条，后被 D376 改成面板第三段） | 生效（v1.3.0） |
-| [D375](decisions-records.md#d375) | `full-access` 的确认做成**一道共享门**（一枚 `riskDialog`）：logo 菜单、确认态档位列表、设置窗权限选择器全部过它，勾选未打时确认钮禁用、每次打开重置；`/permission full-access` 不拦（脚本可用），改在**唯一写回点**记审计事件；文案写明「此后所有会话都按此档运行，直到你改回」 | 生效（v1.3.0） |
-| [D376](decisions-records.md#d376) | 权限进运行旋钮**面板第三段**（四档离散点选、走 `LevelSwitcher` 热路径、进 full-access 仍过 D375 确认卡）；**只这一段不画节点连线**——连线是「连续可调」的滑轨语义，权限是四选一；档名用短名（只读/严格/宽松/全放行）以放进 300dp 卡宽；删掉卡底只读权限行，作用域文案改为「模式本会话 · 强度与权限写全局」） | 生效（v1.3.0） |
-| [D377](decisions-records.md#d377) | 危险档确认卡两处收口：**勾选要先把正文读到底**（按 `list.Position` 判末端，勾选框在此之前禁用 + 一行提示；已勾选后滚回顶部不重锁，极矮窗不设闸），**确认钮恒红**（勾上实底、未勾淡红底 + 红字，不再借 `gtx.Disabled()` 的灰化变换） | 生效（v1.3.0） |
-| [D378](decisions-records.md#d378) | 历史窗遮罩加**只读「分片」页签**（D139 的 `NodeText` 只有正文拼段，思考与工具看不见）：按 `Content` 原序逐片铺，思考/工具/附件/服务端块各自可展开；本页不提供编辑也不参与提交（结构拼平成一段会丢思考与工具），应用方式与保存不出现；数据面加 `port.TreeView.NodeParts`；无正文节点默认落本页；逐片开合按节点缓存 | 生效（v1.3.0） |
-| [D379](decisions-records.md#d379) | 分片页的图片：附件图与工具图都出 96dp 缩略图，点击经主窗开 D207 预览次窗；缩略图缓存本窗自带（主窗那份是事件循环独占的 map），后台解码 + `invalidate` 回投；「另存为」放预览窗（一处覆盖两种来源），保存框走专用 `PurposeImageSave` 通道，写盘照抄原始字节，结果占页脚一行 | 生效（v1.3.0） |
-| [D380](decisions-records.md#d380) | 密钥库条目加「模型可用」位，文件格式 v1→v2：密文内从 `名字→值` 扩成 `名字→{值, 模型可用}`；v1 仍可读、全部按不可用、只读不改文件；覆盖值保留原授权、新条目默认关；模型侧走独立端口（不回落环境变量、不存在与未开放同一句错）；设置窗逐条切换并显示来源列 | 已完成（未发布） |
-| [D381](decisions-records.md#d381) | 工具目录 + 按需检索（TSC）：命名空间行恒出 + `ptc.pinned` 恒出 + 其余轮流放到 `ptc.catalog_tokens`（默认 1000）；检索用字段加权 BM25（name 3 / namespace 2 / description 1 / params 0.3），命中只回名字与一句说明；激活集合按会话存、激活工具追加到列表末尾（不插回注册序，保缓存前缀）；native 的 `tool_search` 与 PTC 的 `tools.search` / `tools.describe` 共用一份目录；`tools.defer` 默认折叠 `mcp:*` | 生效（v1.3.0） |
-| [D382](decisions-records.md#d382) | 模型名带命名空间：`provider/model`，**斜杠前那段正好是已声明的 provider 才算**，其余整串仍是模型名；带 provider 的切换一次写回 `model.primary` 与 `model.name`，请求按前缀路由到那一家自己的装饰链（单价/tokenizer/审计跟着走），裸名与旧配置零迁移；能力位、上下文预算、压缩阈值仍是启动快照，切换后在 `/model` 里明说要重启才按新家重算 | 生效（1.4 开发中） |
-| [D383](decisions-records.md#d383) | 模型候选做成**一份按 provider 分组的只读清单**（`ModelCandidateSource`：`Local` 同步给配置里已启用的模型 + 降级链上的名字，`Fetch` 异步并各家 `/models`，按 `(provider, model)` 去重，单家失败只丢那一家）：补全浮层的 `/model` 参数位按 `ParamModel` 取候选、Tab 填 `provider/model`、组标题走不可填提示行；设置窗各模型字段保留手填、另加「选」按钮弹分组选择器（provider 模型行 / 降级链 / 语音页借来的服务限定到那一家并填裸名，模型页当前模型名填全串）；不复用 `CommandCatalog`，不动 `selectField` 的扁平形态 | 生效（1.4 开发中） |
-| [D384](decisions-records.md#d384) | 设置窗搜索：左栏顶部过滤框，查询非空时导航项换成「页名 + 设置项」结果列表，点一条切页 + 展开折叠容器 + 滚到那一行 + 1.6 秒高亮。索引的名字**从渲染代码里取**——离屏跑一遍各页 `Body`、只接住 `fieldRow` 的标签，不在行表里另抄 i18n 键；索引趟让折叠容器按全展开出行，跳转再按「行型 + provider + 条目 + 名字」在新行表里重新定位；检索串并进页名与分区名、结果附所属实体名、上限 40 条；查询从空变为非空才建一趟（约 4ms），Esc 清空、回车跳首个 | 生效（1.4 开发中） |
-| [D385](decisions-records.md#d385) | 历史窗会话搜索：左栏过滤框**兼搜索入口**（空查询仍按标题/ID 客户端过滤，非空换成结果列表，左栏放宽到 260dp）。扫描单立只读端口 `port.SessionSearcher`（与 `/search` 共用 `searchScan`；后台去抖 280ms、同时只跑一趟、按序号丢弃过期回投、读盘不碰 `s.cur`）；结果按会话分组（组头 = 标题 + 条数，组间留白断开；只命中标题的不画命中行、标「标题命中」），行内片段 + 相对时间，空态居中、扫描/失败/截断留列底；点命中行切会话并按**消息 id** 在关系图取景（节点 + 父，zoom 上限 2.0）+ 1.8 秒品牌色软环，目标被预算裁掉先抬到硬顶；范围缺省全部会话、可切当前会话；跳完清空查询 | 生效（1.4 开发中） |
-| [D386](decisions-records.md#d386) | 现场性能自省：默认关闭的 `AQ_PERF_LOG=<文件路径>`，每 5s 一行（帧率、单帧耗时、分配率、GC 次数与 CPU 占比、heapInuse/heapLive/sys、goroutines），只读 runtime 指标、不碰 UI 字段，帧侧两次原子加；首行标注 GOMAXPROCS/GOGC/GOMEMLIMIT 生效口径 | 生效（1.4 开发中） |
-| [D387](decisions-records.md#d387) | 会话重放 `aquarius replay`：把历史里的 PartTool 摊成操作序列，两个执行面（影子推演 / `--live` 真执行内置工具），三个产出（计划、产物账本、落盘）。复用历史里的写类参数直接复原文件，不重跑工具；`--into` 映射目录、`--restore` 写回原路径（只写不删）、`--until` 回到某时刻。三条安全规则写成代码：不带 `--run` 不落盘、`--live` 的写类必须给 `--into`、删除缺省不执行 | 生效（1.4 开发中） |
-| [D388](decisions-records.md#d388) | `--repro` 真复现面：在 D387 的影子/`--live` 之外补第三面——按原参数、**原路径**、原顺序执行**全部工具**（含 `term_exec` / `job_*`），让"写脚本再执行""命令里的 rm"这些账外动作真的重演。默认关闭、开跑前提示文件需与 AI 改动前一致；失败记 `WARN` 并继续（不进失败计数、不改退出码），影子与真执行的分歧单独报；与 `--live`/`--restore`/`--into` 互斥，不落盘影子产物；真执行面接上 JobManager，`--json --run` 的执行器装配提前 | 生效（1.4 开发中） |
-| [D389](decisions-records.md#d389) | 历史窗回收站界面（TRASHUI）：回收站做成左栏第三态（会话列表 / 搜索结果 / 回收站），不另开窗；条目显示标题、条数、删除时间与占用，逐条「恢复」「彻底删除」、底部「清空」，三个动作都只投命令、确认全在内核（走 D157 的跨窗确认投影）。补 `/trash delete <id>…`（原命令面只有 restore/empty，单条彻底删只能整站清空），批量先全解析、一次确认；新增 `port.TrashLister` 与 app 原子快照（帧循环不读盘），`port.TrashEntry` 加 `Bytes`（整份文件集）。占用超阈值只在底部提示「建议清理」，**不自动删** | 生效（1.4 开发中） |
-| [D390](decisions-records.md#d390) | 后台任务面板（JOBUI）：主窗状态行左端一枚入口 chip（有在跑的任务/委派才出现，写条数与最久一条的已运行时长），点开是一块浮层——逐条列名字、状态、开始时刻，点一行展开日志尾部，在跑的行右侧「停止」。状态由 jobproc / acpgate **推送**（新增 `port.JobWatcher` / `port.DelegateRunReader` / `port.DelegateWatch`，只加不改），面板不轮询；日志只取尾部 5 行、读盘在后台 goroutine 并按序号丢弃过期回投；停止走**带收尾观察者**的那一份面，避免模型再收到一条「任务已结束」；面板收起不影响任务继续跑 | 生效（1.4 开发中） |
-| [D391](decisions-records.md#d391) | 用量与成本视图（USAGEUI）：历史窗右栏的一块账目——本会话、本月累计、按 provider 分项。口径照抄存量：会话行 = 当前路径（`/cost` 缺省视角），本月与分项 = 全部节点含放弃分支（`/cost model|day`），分项合计恒等于本月；金额只读节点上已记的 `CostUSD`（D205 折算过一次，再乘一遍就是第二套算法），单价没填的行写「未折算」而不是 $0.0000。新增只读端口 `port.UsageReader`（会读盘，走后台 goroutine + 序号认领），provider 归属用启动期配置的离线表、不请求 `/models`；打开 / 切会话 / 这条会话用量变化 / 跨月才重取，不轮询 | 生效（1.4 开发中） |
-| [D392](decisions-records.md#d392) | 单价带币种、缓存价分五格：`models[].currency`（ISO-4217，省略 = USD）让每条单价自己声明币种，节点记下折算时用的那一种（`Usage.CostCurrency`）；汇总按币种分桶、**不跨币种相加、不乘汇率**，单标量场景置 `CostMixed` 明说混了。费率从两格变五格（in / cache_read / cache_write / cache_write_1h / out），未命中输入 = 总输入 − 命中 − 三种写入（下溢夹 0）；缓存价**没填回落 `cost_in`（全价，旧配置逐字节不变）**、显式 0 = 免费。缓存写入按 TTL 分三个不重叠分区。插件协议 v1 不动；不引第三方计价库（形状不同、依赖带运行期成本） | 生效（1.4 开发中） |
-| [D393](decisions-records.md#d393) | Anthropic 前缀缓存断点（PROMPTCACHE）：Messages API 不标就零缓存，故在请求里打**两个**断点——最前一段 system 的末尾（人格 / 首条 system，跨轮不变）与对话尾最后一个可标块（文本 / 图片 / 工具结果）。标在逐轮会变的段上等于每轮换一个哈希，服务端只认「别处断点写入过的条目」、不会回头找稳定前缀，所以断点由装配期记账给出落点、不从成品尾部反推。新增服务端能力位 `prompt_cache`（Messages 协议缺省开，另两套协议编码器不看它）；400/422 的错误点名 `cache_control` 就记一笔、此后不再标（D307 老路子，不叠「未知参数」措辞）；`ttl` 不写（1h 档写入 2×，换不来等价收益）；前缀短于最小可缓存长度时服务端静默不缓存、不算错 | 生效（1.4 开发中） |
-| [D394](decisions-records.md#d394) | 时间感知改注记形态（CLOCKNOTE）：从「尾部 system」改成一条 `Ephemeral` 的**临时 user 消息**——装配期生成、不进树、不落历史、每轮重建，所以「本轮已跑多久」「上一批工具耗时」是真的在动（不必冻结成节点 `CreatedAt`）。原因在 Messages API：system 全被提到顶层，戳跟在系统段尾部等于每轮改一次 system，对话尾那个断点轮轮失配、整条历史按 1.25× 重写；改成末尾临时 user 后它落在最后一个断点之后，只写不命中，代价恰好是它自己那几十个 token。适配器按 `Ephemeral` 把它排除在断点之外（合并进前一条 user 时尤其要跳开），端口加一个字段、三套协议共用 | 生效（1.4 开发中） |
-| [D395](decisions-records.md#d395) | 行尾门禁（EOLGATE）：受控文本文件在**工作副本**里必须是 LF。`* text=auto eol=lf` 只在比对时把 CRLF 折成 LF，于是工作副本被写成 CRLF 时 `git status` 报干净，而 `go:embed` 读的是盘上字节——v1.4.0 就这样发出去了：两个内嵌 md 变 CRLF，同一提交的产物差 512 字节、哈希对不上。门禁放 fast 档（推之前才有救）；文件清单走 `git ls-files`、无 git 则跳过；二进制按「前 8 KiB 有 NUL」跳过；检查落在 `internal/arch`；`corpus.json` 的 461 处 CRLF 一并改回 LF | 生效（2026-12-12） |
-| [D396](decisions-records.md#d396) | 树回退后的工作区提示（REWIND）：`/goto`、`/edit`、`/regen`、`/respond`、`/fork` 把上下文退回更早的节点后，若被放弃的那段跑过工具，就落一条 `Role=inject`、`Trust=host`、`Source=branch` 的节点说明「工作区可能已不是它以为的样子」。判据是路径集合差（方向不能反：退回祖先时新 Head 仍在旧链上）；挂当前 Head、生成之前落，不动「新建 user 是旧节点同父兄弟」这条边；入口只记起点、落地时重算，`/goto` 之后又跳回原处时提示自然作废；`context.disabled` 的 `branch_note` 可关 | 生效（1.5 开发中） |
-| [D399](decisions-records.md#d399) | 多实例寻址：会话身份做成事件字段（十一类事件各加 `Session`，`WithSession` / `SessionOf`，空值 = 非会话来源，按会话的过滤一律放行），装饰器链 `Scoped → outputs → FocusGate → 前端` 顺序即契约（串反只在多会话下露馅）；焦点读 `Session.LiveID()` 原子镜像而非 `s.cur`；新增 `NewSessionFor` 按 ID 打开，不改 `NewSession` 的「恢复最近」。界面仍只有一份转写区 | 生效（1.5 开发中） |
-| [D398](decisions-records.md#d398) | 配置三层与会话级设置（CFGSC）：会话 JSON 顶层加 `settings` 块装七项（模型 / 思考 / 推理档位 / 权限档 / 无人值守 / 上下文上限 / 压缩阈值），**建会话时物化**拷贝部署那一份（稀疏覆盖会静默改动所有在跑的会话），**零值即跟随**、整块 `omitzero`（老会话零迁移、wire 版本不升）。改会话设置只改自己、立即生效、不重启、不写 config；`permissions.max` 是硬天花板，预算与阈值只能收紧不能放宽。热路径走 atomic 快照 + 待写指针（与 MODE-4 同规则），`adopt()` 是切会话的唯一挂点；每次改动按字段各记一条 `kind=session` 审计。命令面新增 `/settings`，`/model` `/think` `/effort` `/permission` `/unattended` 改成本会话优先；设置窗加「本会话」页 | 生效（1.5 开发中） |
-| [D400](decisions-records.md#d400) | 多实例宿主与并发：每会话一个执行槽（一条队列 + 一个 goroutine + 一轮一把），焦点只决定「输入投给谁、增量进不进转写区、停止键取消谁」——不决定谁能跑；换会话由槽自己 `adopt` 后重新登记（`/switch` `/fork` `/load` 十几处调用点一处不改）；`/switch` 与 `/new` 在焦点槽忙时走控制通道绕开队列（树编辑未退出时不绕）；每会话一份 Agent 与 `Scoped` presenter，`context_compact` 只注册一份、执行时按 `ctx` 里的会话派发；权限档与无人值守下沉到会话（工具判定、确认链、插件授权按 `ctx` 取，界面按焦点取，`w.lvl` / `w.unattended` 退为兜底）；`active` 计账 + 退出前 `waitIdle`，行式前端轮末才取输入。界面仍只有一份转写区、实例懒建不退 | 生效（1.5 开发中） |
-| [D397](decisions-records.md#d397) | 输入草稿（DRAFT）：输入框里还没发出去的那半句话按会话落一份小文件（`<profile>/drafts/<会话 id>.txt`），**不进会话树**（草稿没有角色与父节点，进树等于让「半条消息」成为合法状态）。打字不写盘、停手 600ms 才落一版（原子替换）、退出前强制一次；发送成功即删，删光也删；切会话时框里的字跟着旧会话走（先落旧盘再取新盘），不两边各留；编辑/确认/提问态里的文字不算草稿，进这些态之前先把那半句落盘。归属取自 `Facts().ConvID` 的已发布快照，界面不另记「当前是谁」；启动清掉 30 天没写过与超过 200 份之外最旧的 | 生效（1.5 开发中） |
-| [D401](decisions-records.md#d401) | 模型面不披露权限档（MODSURF）：档位只决定要不要弹确认，不是能力边界；工具声明、环境/宿主行与工作档位说明不写档位名和确认策略，只披露「无人值守」这一会话态事实（尾部 system 排在所有缓存前缀之后，`context.disabled` 加 `unattended` 可关，设置窗「对话」页同开关，`/context` 记 `unattended` 段、关掉只进已关闭列表）。人工拒绝与自动拒绝分开（`ConfirmAnswer.AutoDeny`，策略拒回 `refused <tool>`，人工点拒仍 `user denied <tool>`）；相关运行时文案迁入 `internal/common/modeltext` 并纳入 `modelsurface` 门禁。默认人格改两段式：身份/语言/简洁 + 用户设定角色就照办，第二段以「当用户给出任务时」限域工具、推进到底、先诊断再试替代、区分已核实与未核实；不新增 `@agent` 模块 | 生效（1.7 开发中） |
-| [D402](decisions-records.md#d402) | 新增最严权限档 `always-ask`（READALL）：读、写、工具逐次确认，读也不免；忽略例外表、确认框不提供「以后都允许」；`Risk=Inert`（`think`/`sleep`/`ask_user`）全档免确认；决策模型在 always-ask 下短路直交人工；与无人值守叠加时弹窗二次确认（命令面 `confirm`、GUI 组合风险卡、启动配置记告警）；模型面沙箱句改为「用户没有指定目录时把产物放这里」，不披露批准与权限档 | 生效（1.7 开发中） |
-| [D403](decisions-records.md#d403) | 注入统一（INJECT）：Turn 活跃时在模型请求边界取走的注入写成当前 `assistant` 节点里的 `PartInject` 分片，其余仍落独立 `RoleInject` 节点；每条注入增加投递档位 `Delivery`（`steer` / `queue`），`Trigger` 只决定落节点后是否起轮；`steer` 入队即让本会话阻塞等待的前台任务转后台（不杀进程）；回执随含注入的段落盘才确认，取消或无模型产出时退回队列；投影、界面只读块、编辑/分叉与导出按统一口径处理 | 生效（1.7 开发中） |
-| [D404](decisions-records.md#d404) | 任务输出归工具卡（TASKUI）：`job_run` / `job_wait` 的结果与 `PartTool` 落盘 `job_id`，工具卡展开体显示任务状态行 + 实时输出（限高 240dp，超出给「查看全文」）；跟随器每秒读一次尾部、终态再补读一次定稿、失败退避、任务缺失永久停、每任务 64KiB 尾部 / 32 条 LRU，只在工具卡展开或面板选中时轮询；任务记录不再交付即清，终态记录与日志同留到日志滚动淘汰（最近 200 份 / 7 天）时一并移除；`JobManager` 去掉 `JobForgetter`；模型阻塞等待时主窗状态行与输入栏之间出等待条（最多两行 + 更多，转后台 / 不等待 / 停止 / 整行定位，按焦点会话隔离）；面板行加「定位」钮且日志块优先用同一缓存 | 生效（1.7 开发中） |
-| [D405](decisions-records.md#d405) | 多界面端平权（SRV3b）：会话焦点归每台界面端，协议按会话订阅与路由；设备身份与会话 `participants[]` 只作归属展示并随磁盘可选键保存（旧文件缺键按空列表读取，不升 wire 版本）；确认广播先答者胜，会话管理独立请求-响应；非回环监听缺令牌需显式 `-allow-no-token`，配令牌时仍强制鉴权；桌面界面端走独立 `remoteui` 适配器与 `aquarius-ui` / `-mode=ui` 启动路径 | 生效（1.7 开发中） |
-| [D406](decisions-records.md#d406) | internal 顶层按依赖归位：顶层只有层（domain/port/app/plugin/adapter/boot）、跨层共用件 common（i18n/modeltext/legal/releaseasset，只依赖标准库与 common 自身，谁都能 import）与守卫 arch；uiapi/wire 归 port、replay 归 app、inhistory/computerqueue 归 adapter、logging 归 boot（只由装配根直接使用）；守卫加顶层白名单，boot 成为其他内部层不可 import 的层，port 允许自引用 | 生效（1.7 开发中） |
-| [D407](decisions-records.md#d407) | pluginapi 契约版本独立于宿主：契约 tag 只按契约自身变化打（只增 → minor、仅实现变更 → patch、无变化不打），宿主版本与契约大版本互不触发；`cmd/release` 发版前对比最新 `pluginapi/v1.x.y` tag 与工作区导出面，删改已有导出面拒发版并要求开 `pluginapi/v2/` 独立目录模块（tag 前缀 `pluginapi/v2/v2.x.y`）；清理随宿主同号打出的空 tag（保留 v1.0.0、v1.1.0） | 生效（1.7 开发中） |
-| [D408](decisions-records.md#d408) | CU 的 Windows COM 绑定：`go-ole v1.3.0` 只做 COM 底层原语（初始化、对象创建、GUID/BSTR/VARIANT/SAFEARRAY），UIA 接口在 `computerwin` 内自写 vtable 薄封装，不直接依赖第三方 Go UIA 库；`go-ole` 不越出 `computerwin` 的 COM 文件；超时走 `IUIAutomation2`（`CUIAutomation8` 或 QueryInterface），外层保留看门狗 | 生效（1.7 开发中） |
-| [D409](decisions-records.md#d409) | CU S1 取代 D178 的截屏逐次确认：`window_list` / `screen_capture` 收编为 `computer_read`（整个工具含整桌面截图为 `Safe`）与 `computer_act`（`Confirm`）；隐私边界为 `computer.enabled` 显式开启 + 截图默认整个虚拟桌面（可传 `window=<id>` 抓单窗）；本进程窗口可列出可截图，读树与动作仍拒；`port.Capture` 退场，`screencap` 降为 `computerwin` 的 Windows 私有截屏原语 | 生效（1.7 开发中） |
-| [D410](decisions-records.md#d410) | 用户协议与隐私政策各自记版本：正文落 `texts/<文档>/v<N>/`，`TermsVersion = 1`、`PrivacyVersion = 2`，只改一份不牵动另一份；隐私政策 v2（2026-12-19 生效）写入版本检查默认开启与一键更新默认关闭、`update.json` 与更新暂存文件、版本查询/下载两行接收方与境外说明；同意记录拆为 `ui.consent_terms` / `ui.consent_privacy`，旧 `ui.consent_version` 兼容读取并在写回时删除 | 生效（1.7 开发中） |
-| [D411](decisions-records.md#d411) | 服务器角色接入运行端（SRV4b）：运行端经 `/runtime/` 反向登记 + SSE 收 `runtime.call`（强制 `path_style`、构建漂移记 warn），`file_*` 与整组 `job_*` 原位替换为 `envhub.ProxyTool`，`job_run` 策略与服务器侧密钥解析随调用下发；全量端本地模式不启环境子系统；会话绑定存 `Environment`/`EnvChosen`，`/bind` 只在 turn 边界换绑，环境注记独立成 `RoleInject`+`TrustHost` 节点（按正文判变化）且 system 前缀仅追加静态规则句（note 位可关）；断线/未知环境报 `env_offline` 不漂移；确认请求/裁决带环境，待答在快照与握手按会话过滤；工具/命令/插件/外部代理确认与 `ask_user` 等待前写 `pending-confirms.json` 标记，只有确认返回答案才清、取消保留，重启后对 Head 未前进的会话追加 `pending confirm lost after restart` 错误节点并审计 | 生效（1.8 开发中） |
-| [D412](decisions-records.md#d412) | 部署级权限上限运行期生效（PERM）：`permissions.max` 可经设置窗「常规」页或高级页 raw JSON 热更；收紧时所有越档会话强制降档并把存储的 `permission` 写成显式上限（含磁盘离线会话与启动扫描），逐会话记 `kind=session`（`actor=system`、`client=permissions.max`）、上限变更记 `kind=config`；放宽只换上限，不自动放宽任何会话，旧上限压住的存储值钉回原生效档；在跑且实际被降档的会话收到 `Source=config.changed`、`Trust=host`、`Delivery=steer`、`Trigger=false` 的注入（英文模型文案，不带新旧值）；会话提交越档档位时存储直接钳成上限；插件工具走同一张判定矩阵，不按档裁剪工具面 | 生效（1.8 开发中） |
-| [D413](decisions-records.md#d413) | 每日花费预算（BUDGET）：按本机自然日把用量记入 `conversations/quota-YYYY-MM-DD.json`（币种分桶、原子写、跨日切文件、重启续账、坏文件启动报错）；配置 `budget.{currency,daily,session_daily,soft_ratio}` 绑单一币种不换算，只有预算币种计上限，其他币种只计排除次数并在 `/usage` 展示；模型请求边界（含自动压缩之后）到软线（默认 80%）或硬线即停，先提交已有缓冲再落 `RoleInject`/`Source=budget`/`Trust=host`/`Trigger=false` 记录并广播 `HistoryEvent`，`ErrBudgetBlocked` 在会话层静默收场不续跑队列；ledger 文件由 storejson 的 List/Audit 跳过；记账写盘失败只提示不打断回答；1.8 不做模型面预算注记、交接工具与目标/任务级预算 | 生效（1.8 开发中） |
-| [D414](decisions-records.md#d414) | 信号总线（BUS）：端口 `Signal`/`SignalBus`/`SignalHub`/`SignalSink`/`SignalHistory` 与 topic 词表（band 0 两类不可订阅）；Hub 落 `internal/app/signal`（D406 之后不允许新顶层包，app 主包只认 port 接口），`Publish` 校验 → 64KiB 截断 → hop>5 丢弃 → 定向（目标未打开由活槽代收异地落盘 D261，无活槽落 dead letter）或广播逐订阅者 → 全局流水 `signals/YYYY-MM-DD.jsonl`（保留 30 天/单日 5 万行）与 `deadletter.jsonl`；会话订阅 = 自动四类（job.done/job.failed/watch.match/delegate.done）+ 显式 `signals.agent.topics`（`mode=auto` 真投、缺省 observe 只记流水）；订阅清单进 system（`context.disabled` 新增 `signals` 位可关，事件内容不进）；JobWatcher/Watcher/DelegateWatcher 改经总线发信号（Bus 注入时，Await 等写盘回执才销账），其余直接注入不变；配置 `signals` 段启动校验（mode/topics/必须显式 quota），quota/budget 闸留给 AUTO；新增 `/signal` 命令与 `signal_history` 工具（仅配置 signals 时声明） | 生效（1.8 开发中） |
-| [D415](decisions-records.md#d415) | 通知改进程内气泡（NOTIFY）：弃外部命令（PowerShell / notify-send / osascript）与子进程，改由界面实现 `port.Notifier`——Windows 托盘 `Shell_NotifyIconW`（`NIF_INFO`，Win10+ 呈现为系统 toast），`port.OutputRequest` 带 `Session`、点击气泡经 `/switch` 呼出主窗并回到对应会话；界面/平台无能力（repl/TUI/服务器、非 Windows）时启动记一行并跳过；发送失败只记日志不打断主流程；`output.notify` 开关语义不变 | 生效（1.8 开发中） |
-| [D416](decisions-records.md#d416) | 配置驱动的主动任务（AUTO）：每任务一个 `<profile>/tasks/<id>.aqt`（YAML frontmatter + Markdown 正文，文件名即 id，`aqt: 1`，严格解码，`extensions` 命名空间扩展）；`triggers` 为 `schedule` 预设 / 5 段 `cron`（最小间隔 15 分钟） / `signal`+`source_prefix` 三选一列表，配 `jitter`；顶层 `tz`/`window`、`action`（`prompt`/`script`/`notify`）、`gate` 预检（`.aqs`）、`session`（`fresh`/`reuse`）、`perm`（受 `permissions.max` 降档，拒 `always-ask`）、`model`、`overlap`/`missed`、`limits`（`timeout`/`max_per_hour`/`max_per_day`/`budget_per_run_usd`/`budget_per_day_usd`/`max_failures`/`until`）、`notify`（`when: findings\|always\|failure\|never`、`quiet_hours`）；`${}` 插值与 `${task_dir}`/`${signal}`、`TASK_QUIET` 静默协议；闸门顺序 `window`→暂停/到期→配额→任务与全局日预算→`overlap`→全局并发（`tasks.max_concurrent` 缺省 2）→`gate`；任务发起轮一律非交互、矩阵外即拒；失败排除 `never` 必通知，连续失败达 `max_failures` 自动暂停；`task.done`/`task.failed` 供任务 `signal` 触发接力，链深上限 3，不做 `needs`/DAG；状态 `tasks/state.json`、流水 `tasks/runs/<id>/`（30 天）、数据 `tasks/data/<id>/`；新命令 `/task list\|show\|check\|run\|pause\|resume\|stop\|reload\|logs` 与 ctl 同名动词组；原 SCHED 提醒并入 `action: notify` 的 `once` 任务；`signals.agent.quota`/`budget` 只管会话订阅触发的自动轮，全局日预算共用 | 已排期（1.8 AUTO） |
+| [D367](decisions-records.md#d367) | mermaid 图渲染 | 生效 |
+| [D368](decisions-records.md#d368) | 图错回写 | 生效 |
+| [D369](decisions-records.md#d369) | `host_help`：宿主说明按需取，常驻块只留事实 | 生效 |
+| [D370](decisions-records.md#d370) | 内置技能 embed 进二进制、走与用户技能**同一条**解析校验；排清单最前、先占名字（磁盘同名跳过、安装同名直拒）、不参与清单预算裁剪；不落盘副本，不做「导出内置技能给用户改」 | 生效 |
+| [D371](decisions-records.md#d371) | 隐藏内置技能，而不是卸载或改写 | 生效 |
+| [D372](decisions-records.md#d372) | 记忆注入是一个来源选择器，不是开关 | 生效 |
+| [D373](decisions-records.md#d373) | 工作档位是每轮末尾的一行，不是人格里的一段 | 生效 |
+| [D374](decisions-records.md#d374) | 运行旋钮用刻度，权限不进这块面板 | 生效 |
+| [D375](decisions-records.md#d375) | 全放行的确认做成一道共享门 | 生效 |
+| [D376](decisions-records.md#d376) | 权限进运行旋钮面板，只这一段不画连线 | 生效 |
+| [D377](decisions-records.md#d377) | 危险档确认卡：勾选要读到底，确认钮恒红 | 生效 |
+| [D378](decisions-records.md#d378) | 历史窗看分片：只读结构视图，与编辑页签分工 | 生效 |
+| [D379](decisions-records.md#d379) | 分片页的图片：本窗自带缩略图，另存放预览窗 | 生效 |
+| [D380](decisions-records.md#d380) | 密钥库条目加「模型可用」位，格式 v1→v2 | 生效 |
+| [D381](decisions-records.md#d381) | 工具目录 + 按需检索（TSC） | 生效 |
+| [D382](decisions-records.md#d382) | 模型名带命名空间（`provider/model`） | 生效 |
+| [D383](decisions-records.md#d383) | 模型候选按 provider 分组，两处入口共用一份清单 | 生效 |
+| [D384](decisions-records.md#d384) | 设置窗搜索：名字从渲染代码里取，跳转要展开折叠容器 | 生效 |
+| [D385](decisions-records.md#d385) | 历史窗会话搜索：过滤框兼搜索入口，扫描走只读端口 | 生效 |
+| [D386](decisions-records.md#d386) | 现场性能自省：默认关闭的一行一采，只读 runtime 指标 | 生效 |
+| [D387](decisions-records.md#d387) | 会话重放：把工具调用历史当操作日志跑两遍 | 生效 |
+| [D388](decisions-records.md#d388) | 真复现面：按原路径把整条工具链再执行一遍 | 生效 |
+| [D389](decisions-records.md#d389) | 回收站进界面：左栏第三态、逐条彻底删除、占用只提示不代删 | 生效 |
+| [D390](decisions-records.md#d390) | 任务面板：入口挤在状态行、状态靠推送、停止走带观察者的那条路 | 生效 |
+| [D391](decisions-records.md#d391) | 用量视图：一块宽账目、两条口径、金额只读已记的那一份 | 生效 |
+| [D392](decisions-records.md#d392) | 单价带币种、缓存价分五格：一笔钱只在写节点那一刻算清 | 生效 |
+| [D393](decisions-records.md#d393) | 前缀缓存断点：两个断点、一个能力位、一次可回退的降级 | 生效 |
+| [D394](decisions-records.md#d394) | 时间感知那条戳：从尾部 system 改成临时 user | 生效 |
+| [D395](decisions-records.md#d395) | 行尾门禁：git 不报的脏，构建会替你报 | 生效 |
+| [D396](decisions-records.md#d396) | 回退提示：只告知，不回滚 | 生效 |
+| [D399](decisions-records.md#d399) | 多实例寻址：会话身份盖在事件上，按 ID 打开单开入口 | 生效 |
+| [D398](decisions-records.md#d398) | 配置三层：会话级设置靠物化，靠天花板兜底 | 生效 |
+| [D400](decisions-records.md#d400) | 一会话一执行槽：焦点只决定三件事，活值按会话取 | 生效 |
+| [D397](decisions-records.md#d397) | 输入草稿：按会话一份小文件，停手才落盘 | 生效 |
+| [D401](decisions-records.md#d401) | 模型面不披露权限档：只披露「无人值守」，拒绝分人工与自动 | 生效 |
+| [D402](decisions-records.md#d402) | 新增最严权限档 always-ask：逐次确认、Inert 免确认、叠加无人值守二次确认 | 生效 |
+| [D403](decisions-records.md#d403) | 注入统一（INJECT）：轮内注入写进 assistant 节点分片，投递档位与触发解耦 | 生效 |
+| [D404](decisions-records.md#d404) | 任务输出归工具卡（TASKUI）：跟随器、等待条与历史保留 | 生效 |
+| [D405](decisions-records.md#d405) | 多界面端平权（SRV3b）：本端焦点、参与者归属与远程界面端 | 生效 |
+| [D406](decisions-records.md#d406) | internal 顶层按依赖归位：层、共用件与守卫三类 | 生效 |
+| [D407](decisions-records.md#d407) | pluginapi 契约版本独立于宿主并按导出面变化发 tag | 生效 |
+| [D408](decisions-records.md#d408) | CU 的 Windows COM 绑定：go-ole 做底层，UIA 薄封装自写 | 生效 |
+| [D409](decisions-records.md#d409) | CU S1 收编桌面读取：`computer_read` 整工具 Safe，取代 D178 的截屏逐次确认 | 生效 |
+| [D410](decisions-records.md#d410) | 用户协议与隐私政策各自记版本；隐私政策升 v2 记入更新检查与一键更新 | 生效 |
+| [D411](decisions-records.md#d411) | 服务器角色接入运行端（SRV4b）：反向注册、环境代理、绑定注记与确认收尾 | 生效 |
+| [D412](decisions-records.md#d412) | 部署级权限上限运行期生效（PERM） | 生效 |
+| [D413](decisions-records.md#d413) | 每日花费预算（BUDGET） | 生效 |
+| [D414](decisions-records.md#d414) | 信号总线（BUS）：订阅制投递、全局流水与首批生产者 | 生效 |
+| [D415](decisions-records.md#d415) | 通知改进程内气泡（NOTIFY）：托盘气泡、点击回到会话 | 生效 |
+| [D416](decisions-records.md#d416) | 配置驱动的主动任务（AUTO）：`.aqt` 任务文件、静默协议与完成事件 | 待实现 |
