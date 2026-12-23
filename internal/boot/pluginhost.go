@@ -425,17 +425,18 @@ func (w *wiring) setTierOne(ctx context.Context, name string, on, persist bool) 
 // enableTierOne 启用目标并按拓扑序挂载随之自动恢复的依赖方。
 func (w *wiring) enableTierOne(ctx context.Context, name string, persist bool) error {
 	res, err := w.plugins1.Toggle(ctx, name, true)
-	if err != nil {
-		return err
-	}
+	// Toggle 返回错误时仍可能已拉起别的意图为真的条目（目标失败但其他等待者依赖已满足）：
+	// 已进 Active 的实例必须照常挂上运行面，否则它们会「活着但没接进内核」。
 	for _, started := range res.Started {
 		w.attachTierOneRuntime(ctx, started)
 	}
-	// 命令面跟着启停走：整体按当前 Active 集合重建（工具源是增删式，命令表只能整换）。
 	w.rebuildTierOneCommands()
 	if cascaded := otherNames(res.Started, name); len(cascaded) > 0 {
 		w.note(logging.LevelInfo, logging.Plugin, "log.plugin.t1_cascade_on", "log.act.cascade_on",
 			"name", name, "names", strings.Join(cascaded, ","))
+	}
+	if err != nil {
+		return err
 	}
 	if !persist {
 		return nil
@@ -477,10 +478,10 @@ func (w *wiring) disableTierOne(ctx context.Context, name string, persist bool) 
 			if stopped != name {
 				action, actor = "auto-disable", "system"
 			}
-			w.auditPlugin(stopped, action, actor, nil)
+			w.auditPlugin(stopped, action, actor, err)
 		}
 		if !slices.Contains(res.Stopped, name) {
-			w.auditPlugin(name, "disable", "user", nil)
+			w.auditPlugin(name, "disable", "user", err)
 		}
 	}
 	if err != nil {

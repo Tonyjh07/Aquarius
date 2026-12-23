@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ type depBootFactory struct {
 	deps     []v1.Dependency
 	provides []string
 	lifeLog  *[]string
+	shutErr  error
 }
 
 func (f depBootFactory) Manifest() v1.Manifest {
@@ -44,7 +46,7 @@ func (i depBootInstance) Shutdown(context.Context) error {
 	if i.f.lifeLog != nil {
 		*i.f.lifeLog = append(*i.f.lifeLog, "-"+i.f.name)
 	}
-	return nil
+	return i.f.shutErr
 }
 
 func (i depBootInstance) Tools(context.Context) []v1.ToolSpec {
@@ -209,5 +211,34 @@ func TestExplicitEnableRejectDoesNotPersistIntent(t *testing.T) {
 	}
 	if w.cfg.Plugins["app"].IsEnabled() {
 		t.Fatal("版本不足拒启用不应写回意图")
+	}
+}
+
+func TestDisableShutdownErrorAuditsFailure(t *testing.T) {
+	base := depBootFactory{name: "base", version: "1.0.0", provides: []string{"tool"},
+		shutErr: errors.New("shutdown boom")}
+	w, _ := newBootWiring(t, `{"plugins":{"base":{"enabled":true}}}`, base)
+	audit, err := decorate.NewAudit(filepath.Join(w.profileDir, "audit.log"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.audit = audit
+	w.startTierOne(context.Background())
+	admin := tierOneAdmin{w: w}
+	if err := admin.Disable("base"); err == nil {
+		t.Fatal("停用关闭失败应返回错误")
+	}
+	if err := audit.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(w.profileDir, "audit.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{`"kind":"plugin"`, `"name":"base"`, `"action":"disable"`, `"ok":false`, `"err":`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("审计缺 %s：%s", want, text)
+		}
 	}
 }

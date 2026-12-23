@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-23 @ 4949e76 -->
+<!-- docs-sync: 2026-12-23 @ 77245c7 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -1027,7 +1027,7 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 | `mcpServers.<name>.url` / `headers` | string / object | — | streamable-http 形态：端点与请求头（值同样可用 `secret:` 引用） |
 | `mcpServers.<name>.capabilities` | []string | `[]` | 所需能力声明，**首次使用弹确认**后写入 granted |
 | `mcpServers.<name>.risk` | string | `safe` | `safe` / `confirm`：后者工具逐次确认 |
-| `plugins.<name>.enabled` | bool | `true` | 启停；`/plugin enable\|disable` 写回，即时生效 |
+| `plugins.<name>.enabled` | bool | `true` | 启停意图；`/plugin enable\|disable` 写回，即时生效。停用被硬依赖的插件会级联停用依赖方；依赖方的启用意图保留，状态转为「等待依赖」，依赖恢复后自动拉起 |
 | `plugins.<name>.granted` | []string | `[]` | capability allowlist |
 | `plugins.<name>.trusted` | string | 空 | 启动信任指纹：清单来自 `plugins/` 目录时，在信任门里确认过一次的声明指纹。空 = 没确认过（启动会问一次），与当前声明不符 = 描述被改过，重新问 |
 

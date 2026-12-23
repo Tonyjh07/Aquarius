@@ -375,3 +375,16 @@ func TestSessionPluginDependenciesAndCascadeNotice(t *testing.T) {
 		t.Fatalf("disable 提示 = %q, want %q", out, want)
 	}
 }
+
+func TestActiveHardDependentsTransitive(t *testing.T) {
+	list := []PluginInfo{
+		{Name: "base", Status: "active", HardDependents: []string{"mid"}},
+		{Name: "mid", Status: "active", Depends: []PluginDependency{{Name: "base"}}, HardDependents: []string{"app"}},
+		{Name: "app", Status: "active", Depends: []PluginDependency{{Name: "mid"}}},
+		{Name: "off", Status: "stopped", Depends: []PluginDependency{{Name: "mid"}}},
+	}
+	got := activeHardDependents(list, "base")
+	if len(got) != 2 || got[0] != "mid" || got[1] != "app" {
+		t.Fatalf("级联提示 = %v, want [mid app]", got)
+	}
+}

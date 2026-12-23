@@ -266,31 +266,32 @@ func (s *Session) dynamicNames() []string {
 	return out
 }
 
-// activeHardDependents 停用目标前，从快照里找出会被一并停用的活跃硬依赖方。
+// activeHardDependents 停用目标前，从快照里找出会被一并停用的活跃硬依赖方（含传递闭包）。
 // Tier-2 没有依赖字段，返回空。
 func activeHardDependents(list []PluginInfo, name string) []string {
-	active := make(map[string]bool, len(list))
+	byName := make(map[string]PluginInfo, len(list))
 	for _, p := range list {
-		if p.Name == name {
-			continue
-		}
-		if p.Status == "active" {
-			active[p.Name] = true
-		}
+		byName[p.Name] = p
 	}
-	for _, p := range list {
-		if p.Name != name {
-			continue
-		}
-		var out []string
-		for _, dep := range p.HardDependents {
-			if active[dep] {
-				out = append(out, dep)
+	closure := map[string]bool{name: true}
+	queue := []string{name}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, dep := range byName[cur].HardDependents {
+			if !closure[dep] {
+				closure[dep] = true
+				queue = append(queue, dep)
 			}
 		}
-		return out
 	}
-	return nil
+	var out []string
+	for _, p := range list {
+		if p.Name != name && closure[p.Name] && p.Status == "active" {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
 
 // formatDependencies 把依赖清单格式化为「名字 ≥ 版本（硬/软）」的逗号列表。
