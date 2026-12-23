@@ -36,6 +36,8 @@ var userFacingDocs = []string{
 	"docs/usage.md",
 	"docs/configuration.md",
 	"docs/storage.md",
+	"docs/stability.md",
+	"docs/plugin-guide.md",
 }
 
 // TestNoDecisionIDsInUserFacingDocs 守住用户面文档：正文（含代码块——那是用户会看到的

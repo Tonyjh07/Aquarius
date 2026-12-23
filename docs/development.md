@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-23 @ c19fbda -->
+<!-- docs-sync: 2026-12-23 @ 39246b7 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -257,6 +257,7 @@ UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
 |---|---|---|
 | arch | **架构守卫**：`go/parser` 读全仓生产文件的 import，断言分层方向（`adapter → port ← app → domain`）与两条反向约束（`cmd` 只进不出、`uigui` 不被内部包依赖）；`internal/` 顶层白名单只许层、`common` 与 `arch`，`common` 是只能依赖标准库与自身的叶子层、`boot` 不被其他内部层 import；判定函数另有正反例自检，防「永远绿」；另断言聚合根不导出 map 字段（导出即等于「只有方法能改树」失效） | `internal/arch/arch_test.go` |
 | arch | **注释守卫**：连续 `//` 注释去掉决策编号后不足 12 个可见字符即失败（编号可以当索引或溯源，不能代替说明） | `internal/boot/comments_test.go` |
+| docs | **文档角色守卫**（docs_test.go）：用户面/作者面禁内部编号与 Tier 叫法；当前为真禁版本/批次/未来词与 plan 指针；全仓文档禁临时材料引用。角色清单与规则见 docs/README.md「文档角色与现时态」 | `internal/boot/docs_test.go` |
 | docs | **决策索引守卫**：`docs/decisions-records.md` 里每个 `### Dn` 小节，索引表必须有一行对应（**只查这一个方向**——索引可以先有结论、正文后补）；记录不得再写状态；取号规则（`D265–D267` 区间、`D269、D270` 并列）另有正反例自检，防守卫「永远绿」 | `internal/boot/decisions_test.go` |
 | cmd | **跨包对账守卫**：AST 取 `uigui` 的 `uiCmd*` 常量与 `uiCommandTable`，与内核 `app.CommandCatalog()` 双向对账；再扫 `uigui` 全部生产文件，`port.Command{Name: …}`、`postCommand` / `commandLine` 的名字位只许是 `uiCmd*` 标识符，写裸字符串即失败。arch 禁 `uigui → app`，所以对账点只能落在装配根 | `internal/boot/ui_command_contract_test.go` |
 | cmd | **规模守卫**：AST 统计非测试 `.go` 里超过 100 行的函数，总数只许减不许增（基线写在常量里，改动基线要连理由一起写），另设单函数行数上限；成功路径也打印实测值，免得下次收紧基线只能靠猜 | `internal/boot/funcsize_test.go` |
