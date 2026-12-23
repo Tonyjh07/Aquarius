@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-23 @ 02f0e9f -->
+<!-- docs-sync: 2026-12-23 @ 8c44e44 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -616,18 +616,22 @@ schema 不划算。
 会话释放；用户回来 `/confirm` 起新的一轮，注入说明「上一轮因等待批准中止，你已批准某工具，继续」。
 代价是恢复靠新 turn，之前的工具调用可能被重复执行——幂等读没事，写操作会重做。
 
-### 5.4 信任跟通道走，不跟参数走
+### 5.4 来源由宿主盖章，内容类别与起轮由调用方声明
 
-| 通道 | 在模型眼里是什么 |
-|---|---|
-| `input` | 用户消息（Host / command） |
-| `InputProxy` | 代理用户消息（Host / command，加可见溯源） |
-| `SignalEmitter` | 外部数据（External，套围栏） |
+| 概念 | 谁定 | 作用 |
+|---|---|---|
+| `Source`（来源） | 宿主按调用者身份盖章（`plugin:<名>`），入参里没有这个字段 | 展示、审计、逐插件静音；不能伪造 |
+| `Trust`（内容类别） | 生产者按条声明，缺省 `external` | 决定投影：`host` 不套围栏，`external` 投影为 user 加数据围栏（D170） |
+| `Trigger`（起轮） | 调用方按条可选覆盖，缺省按来源表（插件来源为 false） | 决定落成注入节点后是否起一轮 |
 
-三个入参结构里**都没有** Trust、Authority、Origin 字段——不能表达就不能越权。
+**通道不是信任级。** 同一条通道既可以传插件掌握的宿主事实（显式 `host`），也可以传外部服务的数据
+（缺省 `external`）；把通道固定成 External 会把宿主事实降级成数据，也让插件无法表达起轮意愿。
+插件安装即信任（D419），宿主不做安全裁决，只负责来源归属、内容投影、配额与可关。
 
-**目标不是身份。** `InputDraft.Session` 是唯一的会话字段，只在 `InputProxy` 上生效。
-它回答「说到哪」，不回答「算谁说的」。
+**入参结构里仍然没有 `Source` / `Origin` / `Authority`。** 来源只能由宿主盖章；`Authority` 由总线按
+命名空间填（插件命名空间为 `data`），等真有消费方再决定是否开放。
+**目标不是身份。** `InputDraft.Session` 与 2.0 注入的 `Session` 只回答「说到哪」，不回答「算谁说的」：
+它们按会话名解析，不暴露 ID，名字不存在或重名不猜。
 
 ### 5.5 `InputProxy` 的目标：任意会话，不做授权粒度
 
@@ -2303,7 +2307,7 @@ off | doc | layered | plugin:<名>
 
 ## 16. 插件面扩充：入站通道、作者缺口与插件联动（1.8–2.0 增补）
 
-> 2026-12-21 增补。把 §5 的入站面扩为四类通道，补齐插件作者面缺口，并给出插件联动的规格。
+> 2026-12-21 增补；2026-12-23 修订入站来源、内容信任与起轮口径。把 §5 的入站面扩为四类通道，补齐插件作者面缺口，并给出插件联动的规格。
 > 对应 plan 的 `PLGIN`、`PLGDX`、`PLGSEC`（1.8）与 `PLGEXT`、`PLGLINK`（2.0）。
 > 本文是设计与实现参考；实现时按主题沉进 contracts §6、`plugin-guide.md` 与 decisions。
 
@@ -2311,8 +2315,9 @@ off | doc | layered | plugin:<名>
 
 **原则**
 
-- 通道就是信任边界：插件提交的结构里没有 Trust / Authority / Origin / Source 字段，宿主按通道
-  固定填写（沿用 §5.4）。
+- 通道不是信任级（§5.4）：宿主按调用者把 `Source` 盖成 `plugin:<名>`；内容类别 `Trust` 由生产者
+  按条声明、缺省 `external`；起轮 `Trigger` 可选覆盖、插件来源缺省 `false`。来源、Origin、
+  Authority 不进插件入参。
 - 节点不可变：改写只发生在用户消息落树之前，或作为每请求临时投影；已提交节点与助手输出不回改。
 - 每条注入都必须能关掉：逐插件入站声明与静音、`context.disabled` 的 `plugin_prompt`；关掉后
   行为回到开关之前（请求体逐字节不变）。
@@ -2353,7 +2358,10 @@ type PromptContributor interface {
     Notes(ctx context.Context, info PromptInfo) []PromptNote // 每请求临时尾注（不落树）
 }
 type PromptSection struct{ Title, Text string }
-type PromptNote struct{ Text string }
+type PromptNote struct {
+    Text  string
+    Trust Trust // "" 或 "external"（缺省）；"host"
+}
 type PromptInfo struct {
     Request  int    // 本轮第几次请求
     Tools    bool   // 当轮模型面是否带工具
@@ -2367,8 +2375,9 @@ type PromptInfo struct {
   不落树、不进水位、不进摘要。每请求 ≤2KiB、合计 ≤8KiB。
 - `PromptInfo` 只给三样（`Request` / `Tools` / `LastUser`）：只给当前这一条用户输入，不给历史
   与助手输出；这是 `prompt` 面的接口边界（插件自己读盘不在该通道的约束内）。
-- 信任：统一 External（标注来源「插件 X」、按外部内容围栏），**不能冒充 system 指令、不替换
-  persona**。
+- 信任：`Sections` 是受信任的系统提示贡献（安装即信任）：直接并入前缀区、不套数据围栏，归属在
+  `/context` 显示，位置保证不能替换 persona；要放外部材料走 `Notes` 的 `external` 或 `Injector`。
+  `Notes` 按条声明 `Trust`（缺省 `external`，显式 `host` 为宿主事实），沿用 D170 投影与围栏。
 - 开关：`context.disabled` 新增 `plugin_prompt`（关掉全部插件的 prompt 段与注记）；再叠每插件
   静音。`/context` 显示由哪个插件贡献、被谁关掉。
 
@@ -2381,13 +2390,19 @@ type Injector interface {
 type Injection struct {
     Text     string
     Delivery Delivery // "" 或 "queue"（缺省）；"steer"
+    Trust    Trust    // "" 或 "external"（缺省）；"host"
+    Trigger  *bool    // nil = 按来源默认（plugin 来源 false）；显式覆盖
+    Session  string   // 2.0 追加：目标会话名；空 = ctx 里的会话
 }
 ```
 
-- 复用内核注入管道（D150 / D403）：`Source=plugin:<name>`、`Trust=External` 固定；`Delivery`
-  可选；**`Trigger` 固定 false**——插件只加内容，起轮权归 AUTO 任务与总线的档位和预算。
-- 目标会话 = ctx 里的会话（跨会话注入留到 2.0）。上限：单条 ≤64KiB，每插件每轮 ≤8 条，每会话
-  每分钟有限额；超限拒绝并记 warn 与审计；队列满立即报错。
+- 复用内核注入管道（D150 / D403）：`Source=plugin:<name>` 由宿主盖章；`Trust` 与 `Trigger`
+  原样传进 `port.Injection`（缺省 External、不触发；显式 Host 按 D170 不套围栏，显式
+  `Trigger=true` 走任务同级路径起轮，守既有队列与预算）；`Delivery` 可选。
+- 目标会话：1.8 用 ctx 里的会话；2.0 支持按会话名定向（与 `InputProxy` 共用名字解析：空 =
+  当前会话 ctx，既无 ctx 又无名字即拒，不存在 `gone`、重名 `ambiguous`，不自动建、不枚举），
+  由目标会话自己的 goroutine 落树。上限：单条 ≤64KiB，每插件每轮 ≤8 条，每会话每分钟有限额；
+  超限拒绝并记 warn 与审计；队列满立即报错。
 - 呈现：转写区显示「插件 X 注入」块；steer 项落当前 assistant 节点的 `PartInject`，规则与
   现有注入相同，唯一差别是来源。
 - 开关：`Manifest.Inbound` 含 `inject` 才包出该扩展；`plugins.<name>` 可静音；关掉后扩展不出现。
@@ -2401,13 +2416,18 @@ type SignalEmitter interface {
 type Signal struct {
     Topic   string // 必须 plugin.<name>.<topic> 命名空间
     Payload string // ≤64KiB
+    Trust   Trust  // "" 或 "external"（缺省）；"host"
+    Trigger *bool  // nil = 按来源默认（plugin 来源 false）；显式覆盖
 }
 ```
 
-- 只能发自己命名空间下的 topic，不能冒用宿主 topic（`job.done`、`schedule.fire` 等）。
-- 走总线（规格见 [contracts.md](contracts.md)「信号总线（BUS）」）：band 2、External、data；只有订阅该 topic 的会话进 Inbox、树、上下文；四道闸
-  照走；未订阅会话三处都没有。
-- 想叫醒某会话：发信号加会话订阅，再由 AUTO 任务的档位与预算决定起不起轮（§3）——不走 Inject 的 Trigger。
+- 只能发自己命名空间下的 topic，不能冒用宿主 topic（`job.done`、`schedule.fire` 等）；宿主把
+  `Source` 盖成 `plugin:<name>`，`Authority` 填 `data`。插件侧 `Signal` 不带目标会话：投递走订阅。
+- 走总线（规格见 [contracts.md](contracts.md)「信号总线（BUS）」）：`Trust` 与 `Trigger` 原样进
+  总线；只有订阅该 topic 的会话进 Inbox、树、上下文；四道闸照走；未订阅会话三处都没有。
+- 想叫醒某会话：发信号并让该会话订阅该 topic，`Trigger=true` 时订阅会话直接起轮，不要求
+  AUTO 任务（转写与预算规则照旧）；缺省 `false` 只进上下文不起轮。定向写某个会话走 `Injector`
+  的 `Session` 或 `InputProxy`，不靠信号。
 - 开关同 `inject`（`Inbound` 声明 `signal`）。
 
 #### 16.1.5 未提供与入站边界（不是安全禁令）
@@ -2418,7 +2438,8 @@ type Signal struct {
 - 不读会话历史、助手输出，不订阅 `user.message`；只给当前一条用户输入与元数据。
 - 不改写已提交节点、不改写助手输出（提交前静默改会破坏「树里就是模型说的」审计与重放）。
 - 不拦用户发送；不进确认链，不能批确认、改风险档、权限或沙盒。
-- 1.8 不让插件触发自主轮（起轮权归 AUTO 的档位与预算）；不提供替换 system / persona。
+- 起轮可由插件显式声明（`Trigger`），缺省 false，守既有配额与会话预算；不提供替换
+  system / persona（`prompt` 只能把段追加在 persona 之后）。
 
 ### 16.2 作者面缺口与密钥命名空间（PLGDX / PLGSEC，1.8；其余 2.0）
 
@@ -2435,11 +2456,13 @@ type Signal struct {
 **2.0 再补**（PLGEXT）
 
 - `Host.LLM`：复用宿主模型（受限 `Complete` 入口，不给整套流式与工具面）。只允许带会话 ctx 的
-  调用，用量与花费记该会话与全局日桶、受档位与预算约束；无会话 ctx 拒绝。
+  调用，用量与花费记该会话与全局日桶、受档位与预算约束；无会话 ctx 拒绝。这是归属与记账
+  边界，不是安全门槛：插件无会话场景可自带模型访问。
 - `Host.Ask`：走 `ask_user` 同一套（1–4 题、自由输入、挂起语义），供登录/选择类插件向用户提问。
-- `Host.OpenExternal`：只允许 http/https 链接、用户可见；供 OAuth 等打开浏览器。
-- `InputProxy`、跨会话 Inject、插件事件订阅、ToolGuard：见 §5.5 与 §16.4。ToolGuard 只能在宿主
-  判定之后**收紧**（拒），不能放宽、不能改参数；结果改写不做。
+- `Host.OpenExternal`：只允许 http/https 链接、用户可见；供 OAuth 等打开浏览器。这是宿主拉起
+  浏览器的平台能力边界，不是插件功能限制；其他协议插件可自行处理。
+- `InputProxy`、按会话名跨会话 Inject（2.0 的 `Injection.Session`）、插件事件订阅、ToolGuard：
+  见 §5.5 与 §16.4。ToolGuard 只能在宿主判定之后**收紧**（拒），不能放宽、不能改参数；结果改写不做。
 - 跟随批次：工具进度与超时、长任务台账随 1.9 的 JOB；语音流式随 1.9 的 TTSW；记忆请求不加
   查询文本（保持 `MemoryRequest` 不变，等真实消费者）。
 
@@ -2526,7 +2549,8 @@ type PeerEvent struct {
 
 - 异步、at-most-once、无返回值；回调不得阻塞，宿主有界队列满了就丢并记丢弃计数；不触发起轮、
   不占会话配额与预算、不进任何会话的 Inbox/树/上下文；停用立即停投，订阅随实例收尾自动注销。
-- 用于状态变更通知；需要取值或确认的联动走 Peer 调用。
+- 用于状态变更通知；需要取值或确认的联动走 Peer 调用。事件不碰会话：要影响会话按场景走
+  `SignalEmitter`（订阅投递，可带 `Trigger`）、`Injector`（按会话名定向）或 `InputProxy`。
 
 **明确不做**：互持实例或共享 Go 类型/可变内存/DataDir；匿名服务发现（未声明不得调用）；依赖
 传递授权；版本范围求解与同插件多版本并存；在别的插件面板里注入界面；MCP server 进插件依赖图。
@@ -2543,13 +2567,16 @@ type PeerEvent struct {
 ### 16.6 验收
 
 - **PLGIN**：`input` 改写后落树与发给模型为同一份，未改/超时按原文；`prompt` 关掉
-  （`context.disabled: plugin_prompt` 或逐插件静音）后请求体逐字节不变；未声明 `Inbound` 的
-  插件拿不到 `Injector` / `SignalEmitter`；注入 `Trust=External`、`Trigger` 恒 false，超配额
-  被拒；未订阅 `plugin.<name>.<topic>` 的会话三处都没有。
+  （`context.disabled: plugin_prompt` 或逐插件静音）后请求体逐字节不变，`Sections` 作为
+  system 段追加且不能替换 persona，`Notes` 缺省套围栏、显式 `Trust=host` 不套围栏；未声明
+  `Inbound` 的插件拿不到 `Injector` / `SignalEmitter`；注入与信号缺省 `Trust=external`、
+  `Trigger=false`，显式 `Trust=host` 不套围栏、显式 `Trigger=true` 可起轮，超配额被拒；
+  未订阅 `plugin.<name>.<topic>` 的会话三处都没有。
 - **PLGDX / PLGSEC**：插件通知可达且随通道可关；面板后台变化可请求重绘；插件模型 429 走内核
   重试与密钥池；密钥字段掩码且不回显；`SecretStore` 只能读写本插件命名空间、看不到内核与其他
   插件；假 Host 可独立测试插件。
-- **PLGEXT**：插件按会话名提交只落目标会话并带来源；无会话 ctx 调 `Host.LLM` 被拒且不计费；
+- **PLGEXT**：插件按会话名提交（`InputProxy`）或注入（`Injector.Session`）只落目标会话并带来源；
+  名字不存在返回 `gone`、重名 `ambiguous`；无会话 ctx 调 `Host.LLM` 被拒且不计费；
   ToolGuard 只能拒绝、不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义。
 - **PLGLINK**：未声明依赖的调用被拒；A→B→A 调用链与超深度被拒；对端停用/崩溃后调用返回不可用
   且无需重启恢复；大内容经 `BlobStore`；进程内事件不影响会话 Inbox、树与上下文；硬依赖图无环。

@@ -637,6 +637,8 @@ func TestAssemblePathInjectionProjection(t *testing.T) {
 		{"poller:p1", conversation.TrustHost, "轮询状态", port.PromptSystem, false},
 		{"tool:think", conversation.TrustExternal, "工具上下文", port.PromptUser, true},
 		{"plugin:demo", conversation.TrustExternal, "插件输出", port.PromptUser, true},
+		// 插件可显式声明宿主事实：通道不固定信任级，按条声明生效（不套围栏）。
+		{"plugin:demo", conversation.TrustHost, "插件宿主事实", port.PromptSystem, false},
 		{"custom:thing", conversation.TrustExternal, "未知来源", port.PromptUser, true},
 		// 冒充宿主前缀但未声明信任：必须按外部内容处理（fail-closed）。
 		{"job:forged", conversation.TrustExternal, "伪造成任务汇报", port.PromptUser, true},

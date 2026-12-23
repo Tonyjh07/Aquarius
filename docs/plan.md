@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-23 @ 406130d -->
+<!-- docs-sync: 2026-12-23 @ 8c44e44 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -80,7 +80,7 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | 批次 | 做什么 | 验收 |
 |---|---|---|
 | AUTO（1.8） | 配置驱动的主动任务（设计定稿 2026-12-23）：每个任务一个 `<profile>/tasks/<id>.aqt` 文件（YAML frontmatter + Markdown 正文，`aqt: 1` 版本门，文件名即 id，未知核心键与重复键报错，`extensions` 按插件命名空间扩展）；`triggers` 支持 `schedule` 预设（`every`/`hourly`/`daily`/`weekly`/`monthly`/`once`）、可选 5 段 `cron`（最小间隔 15 分钟）与 `signal` + `source_prefix`，带 `jitter`；顶层 `tz`、`window`、`action`（`prompt`/`script`/`notify`）、`gate`（先跑 `.aqs` 预检，不起模型轮）、`session`（`fresh`/`reuse`）、`perm`（受 `permissions.max` 降档）、`model`、`overlap`/`missed`、`limits`（`timeout`/`max_per_hour`/`max_per_day`/`budget_per_run_usd`/`budget_per_day_usd`/`max_failures`/`until`）、`notify`（`when: findings\|always\|failure\|never`、`quiet_hours`）；`${date}`/`${time}`/`${profile}`/`${task}`/`${trigger}`/`${run}`/`${signal}`/`${task_dir}` 插值，`TASK_QUIET` 静默协议；闸门顺序 `window` → 暂停/到期 → 任务配额 → 任务与全局日预算 → `overlap` → 全局并发（`tasks.max_concurrent` 缺省 2）→ `gate`；失败/超时/取消默认可见，连续失败达 `max_failures` 自动暂停；完成事件 `task.done`/`task.failed` 供下游 `signal` 订阅、链深上限 3，不做 `needs`/DAG/扇入 join；状态落 `tasks/state.json`、`tasks/runs/<id>/`（保留 30 天）与 `tasks/data/<id>/`；命令 `/task list\|show\|check\|run\|pause\|resume\|stop\|reload\|logs` 与 ctl 同名动词组（模型与插件不可调用）；原 SCHED 提醒并入 `action: notify` 的 `once` 任务；`signals.agent.quota`/`budget` 只管会话订阅触发的自动轮，任务共享 `signals.budget_global_per_day_usd` | 到点或信号触发按任务配置在任务会话起轮并落树；窗口外/暂停/到期/配额/预算不许时不起轮且运行记录写明原因；没有在线界面端也能跑完；权限矩阵外调用当场拒绝、不挂起；`TASK_QUIET` 不推送但留记录，失败始终可见；连续失败达上限自动暂停并通知一次，`/task resume` 恢复；上游 `task.done` 可触发下游，链深超限记 `skipped(depth)`；非法文件不调度并报 `文件:行:列`，`/task reload` 原子生效不打断在跑轮；`/task run --dry-run` 只打印不执行；v1 不做条件/循环/任意 shell/`needs`/DAG/扇入 join/重试退避/脚本确认放行开关/模型或插件创建任务 |
-| PLGIN（1.8） | 插件入站四通道：`input`（提交前链式改写，3 秒、失败放行）、`prompt`（静态段加每请求尾注）、Host 扩展 `Injector`（`Source=plugin:<名>`、`Trust=External`、`Trigger` 恒 false）与 `SignalEmitter`（`plugin.<名>.<topic>`，随 BUS）；`Manifest.Inbound` 声明、逐通道静音与 `context.disabled` 的 `plugin_prompt`（设计 16.1） | 改写后落树与发给模型的同一份、未改或超时按原文；关掉 `plugin_prompt` 后请求体逐字节不变；未声明 `Inbound` 拿不到扩展；注入与信号守配额、未订阅会话三处都没有 |
+| PLGIN（1.8） | 插件入站四通道：`input`（提交前链式改写，3 秒、失败放行）、`prompt`（静态段作为受信任系统提示追加、每请求尾注带 Trust）、Host 扩展 `Injector` 与 `SignalEmitter`（`plugin.<名>.<topic>`，随 BUS）；来源由宿主盖成 `Source=plugin:<名>`，`Trust`/`Trigger` 按条声明，缺省 External/不起轮，可显式 Host/起轮；`Manifest.Inbound` 声明、逐通道静音与 `context.disabled` 的 `plugin_prompt`（设计 16.1） | 改写后落树与发给模型的同一份、未改或超时按原文；关掉 `plugin_prompt` 后请求体逐字节不变；未声明 `Inbound` 拿不到扩展；注入与信号缺省 External/不触发，显式 Host 不套围栏、显式 Trigger 可起轮；守配额、未订阅会话三处都没有 |
 | PLGDX（1.8） | 插件作者面补齐：接线 `Host.Notify` / 带 ctx 的 `NoticePoster`（随 NOTIFY）、面板重绘扩展、模型错误类型映射（`ErrTransient` / 配额）、设置页密码字段、`pluginapi/plugintest` 假 Host 与清单自检（设计 16.2） | 插件通知可达且可关；面板后台变化可请求重绘；插件模型 429 走内核重试与密钥池；密钥字段掩码不回显；假 Host 可独立测试插件 |
 | PLGSEC（1.8） | 插件密钥命名空间：Host 扩展 `SecretStore`（`Get` / `Put` / `Delete`），按插件身份隔离；键名限制、大小与条目上限、审计不记值；内核读链与 `secret:` 引用不读插件命名空间（设计 16.2） | 插件只能读写自己命名空间，看不到改不了内核与其他插件；无环境变量回落；审计有记录无明文 |
 | GOAL（1.9） | 常驻目标：状态机、三处落点、跨重启 | 一个目标跨多轮推进，重启后状态还在；达成、放弃、超期三条出口各写一条树节点；模型看不到别人的目标 |
@@ -89,7 +89,7 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | SANDBOX（1.9） | 运行环境沙盒：容器隔离、挂载按映射表、离线可启 | 工具在容器里跑，宿主路径不泄漏；同路径挂载按 `{host,target,mode}` 换算（S1 实测：Windows 不能同路径）；无网络时能起；非 full-access 档才开写 |
 | CONN（1.9） | 连接器：MCP 工具面按需发现（协议层优先、宿主兜底），422 时整份去掉 defer 重发 | 装第三个 server 后工具面不撑爆，折叠的工具能被搜索到并调用；422 回落且请求形状不变 |
 | ENVTOOL（1.9） | 运行环境查询与切换工具：`env_list`（Safe）与 `env_switch`（Confirm），都是内核工具；切换在工具批结束后切段生效，同响应里排在 `env_switch` 之后的调用一律不执行（栅栏），下一请求换工具面并落环境注记（设计 15.4） | 确认后下一请求切段：当前段提交、落注记、新段绑新环境；同响应后续调用有「未执行」回执；目标掉线不漂移；用户 `/bind` 仍只在 turn 边界 |
-| PLGEXT（2.0） | 插件面扩展：`InputProxy`（按会话名提交、可见来源、不能指定 ID，照设计 §5.5）、跨会话注入、插件事件订阅、`Host.LLM`（仅带会话 ctx、记该会话与日桶、受档位与预算约束）、`Host.Ask`、`Host.OpenExternal`、ToolGuard（宿主判定后只收紧、不放宽不改参数）（设计 16.2、16.4） | 按会话名提交只落目标会话且带来源；无会话 ctx 调 `Host.LLM` 被拒且不计费；ToolGuard 不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义 |
+| PLGEXT（2.0） | 插件面扩展：`InputProxy`（按会话名提交、可见来源、不能指定 ID，照设计 §5.5）、按会话名跨会话注入（2.0 的 `Injection.Session`，与 `InputProxy` 同解析）、插件事件订阅、`Host.LLM`（仅带会话 ctx、记该会话与日桶、受档位与预算约束）、`Host.Ask`、`Host.OpenExternal`、ToolGuard（宿主判定后只收紧、不放宽不改参数）（设计 16.2、16.4） | 按会话名提交或注入只落目标会话且带来源，名字不存在/重名不猜；无会话 ctx 调 `Host.LLM` 被拒且不计费；ToolGuard 不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义 |
 | PLGLINK（2.0） | 插件间联动：`peer` 面（`PeerService`）与 Host 扩展 `PeerHost`（`Peers` / `Call`，只调已声明依赖、JSON 载荷、超时、回环与深度、panic 恢复、配额）；`PeerEvents` 进程内订阅（仅依赖方、at-most-once、不触发起轮）（设计 16.4） | 未声明依赖的调用被拒；A→B→A 调用链被拒；对端停用或崩溃后调用返回不可用且无需重启；大内容经附件库；进程内事件不影响会话 Inbox、树与上下文 |
 
 **逐批清单·随版附带**（每版一件当前形态就能用上的；这些不依赖新形态，独立可发）：

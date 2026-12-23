@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
@@ -35,6 +36,53 @@ func TestSessionWakeRunsTriggeredInjection(t *testing.T) {
 	}
 	if len(llm.requests) != 1 {
 		t.Fatalf("Generate 次数 = %d, want 1", len(llm.requests))
+	}
+}
+
+// TestSessionWakePluginExplicitTrigger 插件来源缺省不触发，但显式声明 Trigger=true、
+// Trust=host 时与任务同级起轮，且内容按宿主事实投影（不套围栏）。
+func TestSessionWakePluginExplicitTrigger(t *testing.T) {
+	s, llm, _ := newTestSession(t, newMemStore(), textStream("aggregate status received"))
+	ctx := context.Background()
+	before := len(s.Current().Path())
+	trigger := true
+	if err := s.Inject(ctx, port.Injection{
+		Source:  "plugin:aggregator",
+		Trust:   port.TrustHost,
+		Trigger: &trigger,
+		Parts:   injectPart("daily aggregate status"),
+	}); err != nil {
+		t.Fatalf("Inject: %v", err)
+	}
+	if _, err := s.Handle(ctx, port.UserInput{Wake: true}); err != nil {
+		t.Fatalf("Handle(Wake): %v", err)
+	}
+	path := s.Current().Path()
+	if len(path) != before+2 {
+		t.Fatalf("path 长度 = %d, want %d（inject + assistant）", len(path), before+2)
+	}
+	inject, assistant := path[len(path)-2], path[len(path)-1]
+	if inject.Source != "plugin:aggregator" || !inject.Trigger || inject.Trust != conversation.TrustHost {
+		t.Fatalf("inject = source %q trigger %v trust %q", inject.Source, inject.Trigger, inject.Trust)
+	}
+	if assistant.Role != conversation.RoleAssistant || assistant.Parent != inject.ID {
+		t.Fatalf("assistant = role %s parent %s, want parent %s", assistant.Role, assistant.Parent, inject.ID)
+	}
+	if len(llm.requests) != 1 {
+		t.Fatalf("Generate 次数 = %d, want 1", len(llm.requests))
+	}
+	msgs := llm.requests[0].Messages
+	var body string
+	for _, m := range msgs {
+		for _, p := range m.Content {
+			body += p.Text
+		}
+	}
+	if !strings.Contains(body, "daily aggregate status") {
+		t.Fatalf("请求应含插件注入内容: %q", body)
+	}
+	if strings.Contains(body, "<injected-context") {
+		t.Fatalf("Trust=host 不应套围栏: %q", body)
 	}
 }
 
