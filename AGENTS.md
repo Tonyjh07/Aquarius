@@ -43,7 +43,7 @@
 8. **密钥安全**：密钥优先经 `port.Secrets` 按名取用；`config model.api_key` 允许明文但启动必警告、空值回落 `secret:AQUARIUS_OPENAI_KEY`（D35）；密钥不写入日志、会话树或附件。
 9. **横切能力走装饰器**：重试（含 429 退避）/截断/审计在 main 的装配处叠加端口装饰器，不进插件 API、不散落进业务代码。
 10. **决策编号不进用户面**：`D<n>` / `§<n>` / 里程碑（`M0–M4`）/ 内部迭代标记（`S4c`、`S7b`、`Tier-1`）只属于
-    `docs/contracts.md`、`docs/overview.md`、`docs/decisions.md`、`docs/roadmap.md`、`docs/plan.md`
+    `docs/contracts.md`、`docs/overview.md`、`docs/decisions.md`、`docs/decisions-records.md`、`docs/roadmap.md`、`docs/plan.md`
     与**代码注释**。**禁止出现在**：
     - 界面文案（标签、提示、占位、按钮、空态、确认句、关于页）；
     - `port.CommandInfo.Desc` / `Usage`（`/help` 与命令浮层共用的用户面文本）；
@@ -154,7 +154,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # 依赖漏洞体检（D
 | 普通开发规则、门禁、测试手段、How-to | [docs/development.md](docs/development.md) | 硬性规则（以本文件为准） |
 | **未来**做什么、顺序与批次 | [docs/plan.md](docs/plan.md) | 已拍板的结论、做完的事 |
 | **做过**什么、对应哪条决策 | [docs/roadmap.md](docs/roadmap.md) | 计划、待办 |
-| 够格的决策：为什么这样定、否决了哪条 | [docs/decisions.md](docs/decisions.md) | 规格结论、字段与默认值、实现步骤 |
+| 决策索引：一行结论 + 状态；规则与预算在 [docs/decisions.md](docs/decisions.md) | [docs/decisions.md](docs/decisions.md)；展开记录在 [docs/decisions-records.md](docs/decisions-records.md) | 规格复述、实现步骤、状态与排期 |
 | 内核**现在为真**的规格 | [docs/contracts.md](docs/contracts.md) | 演化史、否决理由 |
 | 用户怎么做 / 字段与权限 / 磁盘形状 | guide · configuration · usage · storage | 内部编号、设计推演 |
 

@@ -1,5 +1,5 @@
 # 文档地图与分工
-<!-- docs-sync: 2026-12-19 @ c700454 -->
+<!-- docs-sync: 2026-12-23 @ 34a8182 -->
 
 > 一页说清每篇文档**写给谁、管什么、谁是权威**。改文档之前先在这里找该篇的位置——
 > 位置不清的文档会同时变成手册、历史档案和待办清单，最后没人读完。
@@ -49,7 +49,8 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | 文档 | 管什么 | 权威性 |
 |---|---|---|
 | [contracts.md](contracts.md) | **内核当前为真**的规格：领域模型、端口、插件宿主、应用层、权限与安全、取消与并发 | **内核事实的最终裁定**；与 decisions 同级 |
-| [decisions.md](decisions.md) | 每条决策一行结论；够格展开的写动机与用户拍掉的方案 | 与 contracts 同级；**编号的唯一索引**在这里。**编号是历史地址、不是质量认证**；发号规则（默认不发号、按变更路径分流）见该文件头第 0–3 条 |
+| [decisions.md](decisions.md) | 决策索引：每条决策一行结论与状态；规则头写编号、状态五值、记录模板与字数/行数预算 | 与 contracts 同级；**编号的唯一索引**在这里。**编号是历史地址、不是质量认证**；发号规则（默认不发号、按变更路径分流）见该文件头第 0–3 条 |
+| [decisions-records.md](decisions-records.md) | 够格展开的决策记录：只写决策与为什么（动机、约束、否决、见） | 展开记录；状态与编号见 [decisions.md](decisions.md) 索引。锚点 `#dn` 从这里查，不另立编号 |
 | [roadmap.md](roadmap.md) | 进度档案：版本索引（一版一行）、每版一节细目（完成了什么、对应哪条决策）、附录的早期开发期里程碑 | 进度档案，只记过去；计划不在本文 |
 | [plan.md](plan.md) | 还没做的事、顺序与节奏 | 未来工作的唯一处；**工作稿，随时重排，别的文档不按节号引用 plan.md**。阶段完成即从本文删除（[roadmap.md](roadmap.md) 留一行结论），本文只留没做的事。2.0 的批次、逐批验收与冻结范围在本文，2.0 的设计在 [aquarius-next-stage.md](aquarius-next-stage.md)。**批次与验收冲突时以本文为准** |
 | [overview.md](overview.md) | 定位、统一语言、限界上下文、依赖方向、目录与端口矩阵 | **定位与术语的唯一处**；一页速览 |
@@ -100,7 +101,7 @@ Tier-3（动态插件）的作者面收在 plugin-guide 的「同一个插件，
 | `§14` | [plan.md](plan.md)（等触发的 backlog，其中「暂缓清单」一节） |
 | `§15` | [gui-design.md](design/gui-design.md)（GUI 形态规格） |
 
-`D<n>` 编号不在此表内，唯一索引见 [decisions.md](decisions.md)。
+D<n> 编号不在此表内，唯一索引见 [decisions.md](decisions.md)，展开记录见 [decisions-records.md](decisions-records.md)。
 
 ## 文风
 
