@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-22 @ 0c56cf7 -->
+<!-- docs-sync: 2026-12-23 @ af2b14a -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -14,7 +14,7 @@
 > **节号沿用拆分前的总设计文档**（2026-10-29 拆篇，正文未改）：全仓注释里的 `§4`–`§7`、`§9`、
 > `§10` 都指本文同名小节。其余节号各有归属：`§1`–`§3` 见 [overview.md](overview.md)，
 > `§8` 见 [storage.md](storage.md) 与 [configuration.md](configuration.md)，`§11` 见
-> [development.md](development.md)，`§12` 见 [roadmap.md](roadmap.md) 附录（早期开发期里程碑），`§14` 见 [plan.md](plan.md)，
+> [development.md](development.md)，`§12` 见 [roadmap.md](roadmap.md) 附录（早期开发期里程碑），
 > `§15` 见 [gui-design.md](design/gui-design.md)。
 
 ---
@@ -67,7 +67,6 @@
    节点形态校验（`checkNodeShape`）另把守分片级约束：思考分片与工具分片**仅 assistant 可携带**
    （D42/D95）、工具分片 CallID 节点内唯一且非空、Result.CallID 与分片一致（D95）。
 2. **节点不可变**：节点表只增不改（节点内容创建后只读）；一切变化 = 新增节点 / 增删边 / 边转移 / 移动 Head。
-   （旧不变量 2"存在性引用"随 D95 Tool as Part 取消——调用与结果同片，无跨节点引用可失联。）
 
 **关键语义**：
 
@@ -97,8 +96,8 @@
   "tool 角色"是 **API 投影概念**（OpenAI 协议要求 assistant(tool_calls)→tool 应答交错），
   树上无 tool 节点；`Result=nil` 的调用不声明也不应答。
 - **Root 即会话**（D19）：Root 实节点 ID 复用会话 ID（不另造第二个 ID），Role=root、空内容，仅作树管理；
-  `Prune`/`Revise` 均拒 Root（删/改 Root 即破坏唯一根）。M0 的虚拟 Root 磁盘格式**破坏性切换**——
-  旧会话文件加载即报错，删除重建。
+  `Prune`/`Revise` 均拒 Root（删/改 Root 即破坏唯一根）。虚拟 Root 的磁盘格式不兼容旧会话文件——
+  加载即报错，删除重建。
 - **persona 进树**（D20）：会话首节点 = system 角色，值为**人格模块树**展开结果快照。模块树形状、
   内置模块（`@default` / `@env.*` / `@host.*` / `@char.*`）、展开规则与「空组不出」见
   [configuration.md](configuration.md) 的 `prompts` 段——那是配置层的事。内核只认一件事：
@@ -154,7 +153,7 @@
   等于被结构钉死，不需要额外规则。
 - **版本链与结构边并存**（D255）：`revisedFrom` 照旧记「A′ 修订自 A」，即使 A′ 被挪到别的父下；
   版本组（`Branches`/`VersionGroups`）**仍按结构算**——版本组表达的是「同一父下的替代品」，分叉编号不动。
-  跨父版本关系只能从版本链本身查（`Edition`）；图上本版**不画**第二档线：语义有两种，视觉兑现推迟。
+  跨父版本关系只能从版本链本身查（`Edition`）；图上不画第二档线：只有一种线形表示版本链关系。
 - **版本链校验含成环**（D255）：`Validate` 沿 `revisedFrom` 上溯查环（自指也算），与结构边同一套规则；
   同一个环只报一条。`Revise` 自己造不出环（新节点 ID 全新），读盘与被改父带坏的链由这一条兜住。
 - **溯源路牌**（D256）：一张私有表记「某处曾挂过的内容去哪了」。一条记录 = 锚点（原父 / 被取代的旧版本）
@@ -527,7 +526,7 @@ Agent 只认这个端口。内置回答者是 `memoryfs.Source`（上面五件�
 - **`SpeechSegmenter` 一个采集流一个实例**：`Feed` 喂一帧、返回这一帧之内新结束的语音段，
   `Flush` 收尾交出还没结束的那一段。**非并发安全**——检测器自带跨帧的隐状态（上下文窗口与
   LSTM 记忆），两路采集共用一个实例等于让两段音频互相污染。
-- **分段器负责缓冲，调用方只拿成品**：段的起止要做前后补偿（默认各 30ms），补偿会把「开始」
+- **分段器负责缓冲，调用方只拿成品**：段的起止要做前后两侧的补偿（默认各 30ms），补偿会把「开始」
   往回拉到已经流过去的音频上，所以适配器自己留一小段环形缓冲。调用方拿到的是**已经切好的
   PCM 片段**，不用再理解时间轴。
 - **判定参数沿用上游缺省**：阈值 0.5、收尾阈值比 0.5 低 0.15、静音 100ms 判结束、语音 250ms 以下
@@ -741,7 +740,7 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 
 **搜索**吃查询 + 条数（0 = 适配器缺省）+ 时效档（空 / day / week / month / year）；**结果集**自带
 「这次是谁应答的」与「应答前失败过谁」——`Fallbacks` 非空就是一次降级结果，用户据此知道
-为什么答案和上次不一样。单条结果的 `Authority` 是 0–4 的档（-1 = 未知），`Score` 只在本批内
+为什么答案和上次不一样。单条结果的 `Authority` 是 0–4 的档（-1 = 未知），`Score` 只在同批结果内
 可比（各家量纲不同）。**抓取**吃一个 URL，回标题、Markdown 正文与同一组溯源字段。
 
 - **两个端口，不合成一个**：搜索与抓取的提供商集合天然不同（Brave 只有搜索，本地只有抓取），
@@ -858,7 +857,7 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 **为什么不复用 `port.OutputAdapter`**：那个端口的语义是「每提交一条回答就 `Deliver` 一次」
 （§7.2 的扇出），而导出是用户点一次、作用于**整棵树**的动作。硬塞进同一个接口，要么让
 `OutputAdapter` 长出「什么时候不自动触发」的分支，要么让导出在每次回答后偷偷跑一遍。
-§14 里的「导出文件输出器」指的是前者（把回答镜像到文件），与 `/export` 是两件事，各自保留。
+「导出文件输出器」指的是前者（把回答镜像到文件），与 `/export` 是两件事，各自保留。
 
 **可写的六种格式**
 
@@ -900,8 +899,8 @@ blobs/<sha256>               附件字节，内容寻址、平铺（跨会话共
 `manifest.json` 单列一层而不并进 `tree.json`：那份形状要与磁盘上的会话文件逐字段一致，加了归档专用
 字段就没法拿编辑器对读。`storejson` 为此只多 `EncodeTree` / `DecodeTree` 两个入口。
 
-**旧形状不再兼容**：本版之前的单树归档（根目录一个 `tree.json`）导入时明说是什么、该重导，不做
-「猜一下也能读」的分支——aqx 未发布，为一份没人持有的中间形状留兼容路径不划算。
+**单树旧归档不兼容**：根目录只有一个 `tree.json` 的归档导入时拒绝并说明原因、要求重导，不做
+「猜一下也能读」的分支。
 
 **导入守卫**（照代码）：条目数 4000、归档总字节 256 MB、单份 `tree.json` 64 MB、正文合计 64 MB、
 **每个会话**节点数 20000（不是合计：一个会话装不下就是装不下）、单附件 32 MB、附件总量 512 MB。
@@ -1039,7 +1038,7 @@ Open WebUI 与 ChatGPT 同为树形，共用一套节点/边读取和同一份�
 - **路径含空格靠引号**：三个纯文本前端共用 `uicommon.ParseInput`，双/单引号括起来的一段算一个参数。
   不做反斜杠转义——Windows 路径里那是分隔符。参数被切成几段时报「用法错误」并附一句怎么括。
 - **批量删除（`/rmconv` 收多个 ID）**：① **先全部解析、再一次确认、最后才动库**——有一个解析不出就
-  一个都不删（半截删除比不删更坏）；② 删到当前会话时，继任者从**不在本批要删的**那些里挑；③ 单个
+  一个都不删（半截删除比不删更坏）；② 删到当前会话时，继任者从**不在待删集合里的**会话中挑；③ 单个
   ID 的用法与回执逐字不变。删除的落点是**回收站**（D311）：整份文件集（主文件、各代 `.bak`、
   残留 `.tmp`、会话记忆 `<id>.memory.md`）改名移进 `<profile>/trash/`。
 - **回收站（`/trash`）**：无参列出（ID、标题、消息数、删除时间）；`restore <id>...` 还原回原 ID
@@ -1091,12 +1090,12 @@ Open WebUI 与 ChatGPT 同为树形，共用一套节点/边读取和同一份�
 
 ### 5.17 `character.go` —— 角色卡目录端口（只读导入，D243/D247）
 
-把 TavernCard 一类角色卡读进来，投影成一次会话的初始状态。**只读**：本版不编辑卡、不导出卡，
+把 TavernCard 一类角色卡读进来，投影成一次会话的初始状态。**只读**：不编辑卡、不导出卡，
 「删除」就是删目录。卡是用户挑选的外部内容，导入本身不授予任何能力（与技能安装同一套规则）。
 
 **与投影有关的三条**：`Profile.*` 一律**原文**——不做宏替换、不做拼装（`{{original}}` 留到组合时，
 要等用户人格算完才知道展开成什么）；头像路径只给界面，是落位事实，**绝不进模型上下文**；
-本版不执行的机制有一个**固定顺序**的清单（`regex_scripts` / `tavern_helper` / `tavernweave` /
+不执行的机制有一个**固定顺序**的清单（`regex_scripts` / `tavern_helper` / `tavernweave` /
 `depth_prompt`），照序报给用户，而不是各端各说各的。
 
 **世界书条目全量带出**（启用位、常量标志与检索字段原样保留），「哪些算常驻、哪些命中」的判定在
@@ -1107,17 +1106,17 @@ app 层——不该由解析层替 app 层决定。检索字段的读法见下�
 
 | 代 | 形状 | Aquarius 读什么 |
 |---|---|---|
-| V1 | 顶层六个字段：`name` / `description` / `personality` / `scenario` / `first_mes` / `mes_example` | **不读**（D247）：语料 192 张里零出现，为 V1 留一条分支等于留一条永不被验证的路径。缺 `spec` 且有 `data` 对象时按 V2 形状读；顶层六字段齐、没有 `data` 的纯 V1 卡报「这是旧版规范，本版不读」 |
+| V1 | 顶层六个字段：`name` / `description` / `personality` / `scenario` / `first_mes` / `mes_example` | **不读**（D247）：语料 192 张里零出现，为 V1 留一条分支等于留一条永不被验证的路径。缺 `spec` 且有 `data` 对象时按 V2 形状读；顶层六字段齐、没有 `data` 的纯 V1 卡报「这是旧版规范，不读」 |
 | V2 | `spec` / `spec_version` / `data`，V1 六字段进 `data`，另加 `system_prompt` / `post_history_instructions` / `alternate_greetings` / `character_book` / `creator_notes` / `tags` / `creator` / `character_version` / `extensions` | 投影 + 元数据；`character_book` 只注入 constant 条目（开关控制），其余保留 |
 | V3 | V2 超集：`nickname` / `assets` / `group_only_greetings` / `creator_notes_multilingual` / `source` / 日期 / Lorebook 扩展 | `nickname` 优先作 `{{char}}`；`assets` 的图标作头像；群聊专用字段只保存 |
 
 - **`creator_notes` 绝不进上下文**：`creator_notes` 是作者写给导入者的说明，不是给模型的指令。`tags` / `creator` /
   `character_version` / 日期同样只展示。
 - **`extensions` 与未知字段原样保留**：只存投影会丢数据，所以原卡 JSON **逐字节**落在 `card.json`，
-  本版不认识的键一个不删。
+  不认识的键一个不删。
 - **版本判定宽松、写入严格**：`spec_version` 按**字符串**比较（实测都是 `"2.0"` / `"3.0"`，按 JSON
   数字解析会漏掉整批卡）。高于 3.x 的（如 4.0）**仍导入并记 `v3+` 警告**、已知字段照常读——这是
-  只读导入，拒绝反而让用户看不了新卡；本版不写卡，不存在「用旧规范覆盖新卡」的风险。
+  只读导入，拒绝反而让用户看不了新卡；不写卡，不存在「用旧规范覆盖新卡」的风险。
   **有 `data` 对象就只读 `data`**：实测顶层常有 `alternative` / `misc` 这类镜像键，两边合并会把
   「镜像字段」当成「第二份数据」。没有 `data` 又没有可识别 `spec` 时按 V2 尽力读并警告；纯 V1 拒绝。
 - **`name` 必填**：去首尾空白后为空即拒绝（目录名与 `{{char}}` 都没有着落），不从文件名瞎猜。
@@ -1140,7 +1139,7 @@ app 层——不该由解析层替 app 层决定。检索字段的读法见下�
 - **`.charx` 根目录没有 `card.json`** 时报「这是发行包，请导入其中的 `.charx`」——把 `.charx` 套在
   `.zip` 里是常见包装，报「不是合法卡」而不是「文件损坏」。
 - **`.charx` 整包留档**：除 `card.json` 与图标外，原压缩包按字节存为 `source.charx`——表情、背景、
-  语音这些本版不用的资产不能悄悄丢。PNG / JSON 只留 `card.json` + `avatar.png`。
+  语音这些不用的资产不能悄悄丢。PNG / JSON 只留 `card.json` + `avatar.png`。
 - **ZIP 门禁沿用技能安装**（§5.15）：拒绝绝对路径、`..`、盘符、符号链接与加密条目；条目数与展开
   总量设上限，超限报错不截断。
 
@@ -1196,7 +1195,7 @@ source.charx   仅 .charx 来源：原压缩包整份留档
   「persona 之后最后一个 system」当压缩摘要——第二个 system 会冒充水位。
 - **首条消息**：`first_mes` 非空时作为 assistant 节点接在示例之后，Head 落在首条消息上；序号按**合并
   列表** `[first_mes, ...alternate_greetings]` 读、**n 从 1 起**，超出条数报错并列出可选数。
-  **选中那条为空就不落节点**——空开场不造假消息。`group_only_greetings` 只保存（本版没有群聊）。
+  **选中那条为空就不落节点**——空开场不造假消息。`group_only_greetings` 只保存（不支持群聊）。
   开场白估算超 `compact_threshold` 的 1/4 时，回执给一行 token 估算与「会占掉首轮可用上下文」的
   提醒，不截断、不改写卡。
 - **尾部指令**：`post_history_instructions` 存进会话的 `Tail`（**元数据，不是节点**，§4.1），
@@ -1214,7 +1213,7 @@ source.charx   仅 .charx 来源：原压缩包整份留档
 |---|---|
 | 世界书 | 条目总数 / 其中 constant 且 enabled 的条数（注入或保留未启用，按开关） |
 | 资产 | 图标已用作头像；其余 N 个资产保留在 `source.charx` / 原包里，**不内联、不下载** |
-| 本版不执行的机制 | `regex_scripts` / `tavern_helper` / `tavernweave` / `extensions` 里的脚本类键、`depth_prompt`——明说「已随原卡保留，本版不执行」 |
+| 不执行的机制 | `regex_scripts` / `tavern_helper` / `tavernweave` / `extensions` 里的脚本类键、`depth_prompt`——明说「已随原卡保留，不执行」 |
 | 只展示字段 | `creator_notes` / `tags` / `creator` / 版本 / 日期 |
 
 装成「完整支持」比少说更糟：用户拿一张依赖正则脚本的卡来会以为脚本在跑。
@@ -1227,7 +1226,7 @@ source.charx   仅 .charx 来源：原压缩包整份留档
 [usage.md](usage.md)。导入与删除是**用户面动作**：`port.CharacterCatalog` 保持只读两方法，
 `app.CharacterAdmin` 由消费方定义、装配根实现到 `characterfs`（范式同 `app.SkillAdmin`）；
 **不提供模型可调用的角色卡工具**。设置窗「角色」页见 [gui-design.md](design/gui-design.md)；
-本版不做卡编辑器、不做头像裁剪、不做主题包。
+不提供卡编辑器、头像裁剪与主题包。
 
 **上限与安全**（外部文件一律不可信）：
 
@@ -1315,7 +1314,7 @@ PNG 的 `chara-ext-asset_`、从网络取资产、导入时自动开一轮对话
 title/version（**没转过就是空**，启动不做握手）、可执行文件是否在 PATH 上、不可用的原因）、
 **派活回执**（ID + 代理 + 会话句柄，**立刻返回**）、**终态运行结果**（停止原因五档
 `end_turn|max_tokens|max_turn_requests|refusal|cancelled`、代理自己发起的工具调用数、代理报过改动的
-文件、耗时、最终正文、用户面的附注）、**转交规格**（代理名、任务、cwd、会话复用位——**本版只
+文件、耗时、最终正文、用户面的附注）、**转交规格**（代理名、任务、cwd、会话复用位——**只
 接受空值**）。
 
 **生命周期是异步的**：起进程 → initialize → session/new → session/prompt → 收报告 → 关进程；
@@ -1418,12 +1417,12 @@ shell 的那条永远看不见。哪条走哪条由代理决定——读源码�
 取消回执、后续通知全停，取消路径当场失效）、通知走串行队列并给响应打水位屏障（响应不得早于
 前面那条通知被处理；自写时漏这条，报告里就会丢最后几条更新）。**这两条与「几路并行」无关，
 单路就需要**——多任务只是让违背这两条机制的代价从「一路卡住」变成「几路一起卡住」。代价照旧：
-SDK 的 `Client` 是九个方法，本版九个都实现（A2 的 `fs` 两个、A3 的 `terminal` 五个）；
+SDK 的 `Client` 是九个方法，九个都实现（A2 的 `fs` 两个、A3 的 `terminal` 五个）；
 SDK 按字段形状猜未知变体（`compaction_summary_chunk` 会落进 `UserMessageChunk`），调用方拿不到
 原始 `sessionUpdate` 值。
 
 **登录**：`initialize` 的 `authMethods` 非空即表示对方要求的认证尚未完成，此时 `session/new`
-回 `-32000 Authentication required`。本版**不实现 `authenticate`**（要在应用内完成登录，就得
+回 `-32000 Authentication required`。**不实现 `authenticate`**（要在应用内完成登录，就得
 再加一条方法与一个交互面）：把 `authMethods` 的名字与描述拼成可执行指引（「先在该代理自己的
 终端里跑一遍、完成登录」）写进失败原因，不把错误码原样抛给用户。
 
@@ -1443,11 +1442,10 @@ SDK 按字段形状猜未知变体（`compaction_summary_chunk` 会落进 `UserM
 几十次工具调用、思考片段、计划表**都不进会话树**：那是子代理的过程，不是 Aquarius 的对话；进树会污染上下文
 与水位，压缩摘要也无从判断哪段是谁的历史。
 
-**会话生命周期：每次全新，但契约留好复用位**。进程跑完即关、`sessionId` 不跨次使用——同一件任务
-反复追问时，攒两份互相矛盾的历史比丢上下文更糟。`DelegateSpec.Session` / `DelegateRun.Session` 是
-为将来「会话内复用」留的位置：本版前者**只接受空值**（非空报 `session reuse is not supported in
-this build`），后者照实回传。将来加一条 `session/resume` 与句柄一起写入磁盘即可，端口形状不用改。
-**本版不写入磁盘**：转交是一次性动作，没有目录、没有台账。
+**会话生命周期：每次全新**。进程跑完即关、`sessionId` 不跨次使用——同一件任务
+反复追问时，攒两份互相矛盾的历史比丢上下文更糟。`DelegateSpec.Session` **只接受空值**（非空报
+`session reuse is not supported in this build`），`DelegateRun.Session` 照实回传。**转交不写磁盘**：
+一次性动作，没有目录、没有台账。
 
 **权限边界要说实话**：`session/request_permission` 只覆盖子代理**愿意问**的那部分。子代理是独立
 进程，子代理有自己的文件与命令访问——`cwd` 给的是子代理的起点，不是围栏；子代理读写哪些路径、跑什么
@@ -1483,7 +1481,7 @@ this build`），后者照实回传。将来加一条 `session/resume` 与句柄
 进程组整组回收（代理自己会再拉起子进程）。
 
 **关停（D262）**：退出时转交主动 kill 进程组，台账留到下次启动对账，那条注入写的是「上次退出
-时中断了 N 笔转交」而不是报告。理由是 ACP 会话不能恢复——本版不做 `session/load`，留着只有一个
+时中断了 N 笔转交」而不是报告。理由是 ACP 会话不能恢复——不做 `session/load`，留着只有一个
 后果：一路失去监督的子代理继续按自己的判断改文件。普通后台任务不随退出终止（后台任务可能是服务或长
 构建），由对账说清任务当时在跑还是已结束。
 
@@ -1503,7 +1501,7 @@ this build`），后者照实回传。将来加一条 `session/resume` 与句柄
 自动升级、ACP v2、客户端 `elicitation`、把子代理的转录塞进树、转发 Aquarius 的 MCP server、
 跨会话复用子代理、`session/load` 回放子代理的历史。
 
-**本版实现时的取舍**（规格没写死、实现定下来的几处，D268）：
+**实现取舍**（规格没写死、实现定下来的几处，D268）：
 
 - `Start` 立刻返回，`DelegateTask.Session` **为空**——ACP `sessionId` 要等 `session/new`
   回来才知道，而派活不等握手（有些代理第一次启动会要登录）。句柄里的 id 只用于
@@ -1754,7 +1752,7 @@ type Computer interface {
 ### 5.25 `env.go` —— 运行环境与运行端（SRV4b，D411）
 
 服务器角色（`aquarius-server` / `-mode=server`）装配 `envhub.Hub` 并挂 `/runtime/`；全量端
-本地模式不启环境子系统（`EnvDirectory == nil`），工具面、请求体与快照保持旧形状。
+本地模式不启环境子系统（`EnvDirectory == nil`），工具面、请求体与快照保持现有形状。
 
 - **工具两类**：内核工具（记忆、思考、联网、技能、观察、秘密、提问、委派、宿主说明、
   `context_compact`）随服务器恒在；环境工具为 `file_*` 七个、整组 `job_*` 五个与
@@ -1792,7 +1790,7 @@ type Computer interface {
   环境目录当前登记为准。
 - **审计**：新增 `kind=bind`（`env`、`source=auto|user`、`actor`、`client`）；工具行的 `env`
   表示该轮/段绑定的环境（不区分内核工具与环境代理工具），不代表调用经环境代理执行。
-- **本版边界**：`computer_*` 与图片 blob 跨端传输未实现（运行端不申报 `computer_*`，
+- **跨端边界**：`computer_*` 与图片 blob 不支持跨端传输（运行端不申报 `computer_*`，
   `file_read` 图片不可用）；远端 `job_*` 不投影到服务器任务表与等待条（`/jobs`、任务面板只见
   服务器本地任务，界面见工具卡）；远端 job 的密钥真值经同一令牌鉴权的线通道随调用传输。
 
@@ -1806,8 +1804,8 @@ type Computer interface {
 - **流水与 dead letter**：`<profile>/signals/YYYY-MM-DD.jsonl` 与 `deadletter.jsonl`（append-only，JSONL，每行一个 `SignalRecord` / `SignalDeadLetter`）；保留 30 天（启动清旧）、单日 50000 行封顶。`History` 按时间倒序读（默认 7 天/200 条，上限 30 天/1000 条），按 topic 精确、`Since`、子串（摘要/来源/topic 大小写不敏感）过滤；`DeadLetters` 取最近若干条。不进任何会话上下文。
 - **配置 `signals`**（`internal/boot/config_signal.go`，启动校验）：`budget_global_per_day_usd` ≥ 0；`agent{mode, topics, quota{per_hour, per_day_unanswered}, budget{per_day_usd}}`。`mode` 缺省 `observe`、只收 `observe|auto`；`topics` 须为 `SubscribableSignalTopic`（去空白去重）；`agent` 块存在时两个 quota 必须**显式给出**（缺键报错，`0` 合法）且 ≥ 0；`budget.per_day_usd` ≥ 0。BUS 消费 `topics` 与 `mode`；quota/budget 的闸门由 AUTO 消费。
 - **命令与工具**：`/signal [limit]`（当前订阅去重分列可投递与只观察、最近流水含 observe 标记、dead letter；`SignalHistory` 未接时命令报错）；`signal_history` 内置工具（Risk=Safe，仅配置了 `signals.agent` 时声明到工具表；参数 `topic`/`since_minutes`/`query`/`limit`（缺省 20、上限 200），只读流水，不读会话树、不触发投递）。
-- **生产者（1.8 首批）**：`JobWatcher`（`job.done` / `job.failed`，`Source=job:<id>`、`Trust=Host`、`Await=true`，送达并写盘后才 `settle` 台账）、`Watcher`（`watch.match`，`Source=poller:<id>`、`Trust=Host`，保留 `Trigger` 覆盖）、`DelegateWatcher`（`delegate.done`，`Source=delegate:<agent>`、`Trust=External`）。三者接 `Bus`（装配根注入 w.signals）；`Bus == nil` 时保留旧 `port.Injector` 直接注入路径（测试与未接总线装配，仍按 `injectAttempts`/`injectRetryStep` 重试）。总线路径每条信号只调用一次 `Bus.Publish`（重试与 dead letter 由 Hub 单层负责，外层不叠加重复 dead letter），失败记原日志键。
-- **本批不做**：判据过滤器（当前判据 = 订阅 + hop）、合并窗、配额与预算闸、定时与自主起轮（AUTO）；其余 topic 的生产者（`schedule.fire` / `goal.heartbeat` / `file.changed` / `mcp.notify` / `peer.*` / `plugin.*` 的生产在 AUTO/GOAL/CONN/PLGIN/MA4）；会话级订阅编辑（显式订阅目前来自部署级 config）；跨重启订阅持久化（自动四类与显式订阅随会话构造重建即可恢复）。
+- **生产者**：`JobWatcher`（`job.done` / `job.failed`，`Source=job:<id>`、`Trust=Host`、`Await=true`，送达并写盘后才 `settle` 台账）、`Watcher`（`watch.match`，`Source=poller:<id>`、`Trust=Host`，保留 `Trigger` 覆盖）、`DelegateWatcher`（`delegate.done`，`Source=delegate:<agent>`、`Trust=External`）。三者接 `Bus`（装配根注入 w.signals）；`Bus == nil` 时保留旧 `port.Injector` 直接注入路径（测试与未接总线装配，仍按 `injectAttempts`/`injectRetryStep` 重试）。总线路径每条信号只调用一次 `Bus.Publish`（重试与 dead letter 由 Hub 单层负责，外层不叠加重复 dead letter），失败记原日志键。
+- **职责边界**：总线只负责订阅命中后的投递与 hop 护栏；判据过滤、合并窗、配额与预算闸、定时与自主起轮不在总线内。会话订阅来自部署级配置，随会话构造重建，不跨重启持久化。
 
 ## 6. 插件架构
 
@@ -1829,7 +1827,7 @@ type Computer interface {
 | | Tier-1 进程内（Go，编译期） | Tier-2 进程外 = **MCP server** | Tier-3 进程内（Go，yaegi 解释装载） |
 |---|---|---|---|
 | 契约 | `pluginapi/v1` Go 接口（独立 go.mod，严格 semver，版本号独立于宿主，D407） | MCP 协议（stdio / streamable HTTP） | 同一份 `pluginapi/v1`（无独立 ABI，D357） |
-| 内核侧接入 | `adapter/plugingo`（**D29：后移出 M4**，见 §14） | `adapter/mcpgate`（MCP client → port 实现，M4） | `adapter/yaeplug`（yaegi 装载 → 工厂喂 tierone，见 §14 前的 D357） |
+| 内核侧接入 | `adapter/plugingo`（D29） | `adapter/mcpgate`（MCP client → port 实现） | `adapter/yaeplug`（yaegi 装载 → 工厂喂 tierone，D357） |
 | 发现 | main 显式注册 | config `mcpServers` + `~/.aquarius/plugins/*/plugin.json` | 同一目录的 `plugin.json` 的 `entry` 段 + `.go` 源码 |
 | 装载 | 编译期（aqbuild overlay） | 运行期 enable/disable，不重编 | 运行期解释装载 + `/plugin reload`，不重编 |
 | 隔离 | 同进程（无沙箱） | 独立进程（崩溃不带崩内核） | 同进程（无沙箱，装 = 信任；panic 有边界） |
@@ -1853,7 +1851,7 @@ Tier-1 的作者面（接口语义、Host 能力、界面词汇、生命周期�
 | `resources/list` / `read` | `MemoryStore` 只读投影 | 资源进上下文索引；写仍走自有记忆 |
 | `prompts/list` / `get` | `CommandHandler` | 暴露为 `/mcp:<server>:<prompt>` |
 | `initialize` / `server/discover` | 插件宿主校验 | 版本协商全在 SDK：新协议先探 `server/discover`，落不到再退 `initialize`；不兼容 → 拒载并报因 |
-| sampling 反向调用 | **拒绝**（v1） | server 借用宿主模型的能力暂不支持 |
+| sampling 反向调用 | **拒绝**（v1） | server 借用宿主模型的能力不在支持范围 |
 
 **协议版本与能力面**：版本由 SDK 协商，内核不声明版本、不写死日期。现行规范是 2026-07-28（无
 状态核心、去掉 `initialize` 与协议级 session、新增 `server/discover`、服务端发起的交互改由 MRTR
@@ -1889,7 +1887,7 @@ sampling（D5）、不声明 elicitation（推回宿主没人接）。SDK 在 `C
 
 内嵌资源的文本直接展开进正文；非图片二进制没有投递通道，只写一行 URI 与体量，不假装进了上下文
 （落库也无人引用，会被引用清扫回收）。`ResourceLink` 只留地址、**不主动读**：读什么由 server
-决定，等于把取数权交出去，而多数 server 并未实现 `resources/read`。
+决定，等于把取数权交出去，而多数 server 并未提供 `resources/read`。
 
 **结构化输出兜底**：只返回 `structuredContent` 而文本 `content` 为空或全空白时，把结构化内容序列化为 JSON 文本作为正文；已有文本时不重复附加。`IsError` 响应同样先取正文再按错误回填。
 
@@ -1915,7 +1913,7 @@ sampling（D5）、不声明 elicitation（推回宿主没人接）。SDK 在 `C
 }
 ```
 
-传输两种（M4，D30）：`stdio`（command/args/env）与 `streamable-http`（`url` + 可选 `headers`，
+传输两种（D30）：`stdio`（command/args/env）与 `streamable-http`（`url` + 可选 `headers`，
 值同样允许 `secret:<环境变量名>` 引用，经 `port.Secrets` 在请求时注入、不落明文）；
 config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 
@@ -1955,8 +1953,7 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
    （含传输拒绝 -32005、连接关闭 -32004）记死并让 `Wait` 返回，JSON-RPC 业务错与调用方
    取消/超时不判死；改一条声明一律断开重连（env / 能力 / 风险都不在信任指纹里，比对差量会留下「配置改了、
    进程还是老的」）；删除即断开，其工具与 `/mcp:<server>:<prompt>` 由工具面的集合 diff 摘掉。
-   主动健康检查与按需懒加载未实现，见 §14。
-5. **可观测**：记录每个调用的 插件名/耗时/结果状态，供 `/plugin` 命令查看（同源数据进审计日志，§8）。
+5. **可观测**：记录每个调用的 插件名/耗时/结果状态，供 `/plugin` 命令查看（同源数据进审计日志，格式见 storage.md）。
 6. **管理面（D143）**：设置窗「工具与 MCP」页与 `/plugin` 命令共用宿主管理面——
    `GrantCap`（手动预授权：免一次确认写入 `granted`）/ `RevokeGrant`（**撤销能力 = 同时停用该插件
    并清除 `granted`**——capability 在能力 spawn 时注入、无法从运行中会话回收，不清会留悬挂态；
@@ -2072,8 +2069,7 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 `Session.runTurn` 把它与上下文预算闸同样视为正常结束（不报错、不续跑待发队列，节点与记录随
 Save 落盘）。台账自身出错按普通错误上抛；记账写盘失败只发 Attention 提示、不打断回答。
 `/usage` 的预算行与闸门读取同一份 `BudgetStatus`（今日各币种金额、全局/会话上限与占比、软线、
-排除次数）。1.8 只实现全局日预算与会话日预算两档和「到软线即停」；模型面预算注记、交接工具与
-目标/任务级预算留给 1.9 的 CTXBUD 及后续批次。
+排除次数）。支持全局日预算与会话日预算两档与「到软线即停」；模型面预算注记与交接工具不在契约范围内。
 
 **跨日期的日期说明**（D292）：persona 里的日期是会话创建当天，跨过午夜就成了过期事实。内核在
 **用户消息入树之前**比一次日历日（当前 Head 的日期 vs 今天）：不同就落一条 `Role=inject`、
@@ -2190,7 +2186,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 摘要生成失败回退读**同一份** truncate 配置（策略与参数都来自用户配置，不再写死最旧裁剪；
 保前导 system 与最近、丢中间，产出可发送的请求——不得留下孤立 tool 结果，并在 UI 提示
 "已省略 k 条"）；
-超预算的硬保底由截断装饰器执行（M4，D14：装饰器在装配根叠加，裁剪/估算逻辑由 `app`
+超预算的硬保底由截断装饰器执行（D14：装饰器在装配根叠加，裁剪/估算逻辑由 `app`
 导出注入，装饰器不反向依赖 app；裁到 `max_context_tokens − max(本轮 MaxOutputTokens, 1024)` 之下，
 省略发生时发 `NoticeEvent`）。不做向量化、不进记忆文档。
 
@@ -2384,7 +2380,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
 提示（「N 条待发消息未随会话带走」）；进程退出即丢。
 
 **时间感知（clock.mode，D317）**：模型不知道「现在几点、这一轮跑了多久」，长工具链里会自己猜。
-三档：`off` 不注入（**app 零值即 off**——直接构造 Agent 的路径与旧形状逐字节相同）；`live` 每次请求
+三档：`off` 不注入（**app 零值即 off**——直接构造 Agent 的路径与未开启该段时逐字节相同）；`live` 每次请求
 末尾一条时间戳 system（接在 Tail 之后——Anthropic 的顶层 system 折叠保序，落点即顶层 system 末尾），
 **装配时生成**（`buildRequestTracked` 每轮都跑，一轮 Turn 里每个工具轮拿到当下时刻）；`tree` 在 live
 之上给历史 user 消息末尾拼各自 `CreatedAt`（不新增字段、不落节点——修订自然得到新时刻、克隆保留
@@ -2742,7 +2738,7 @@ goroutine 跑），UI 事件循环直取既竞态又拖帧。
 空 = 回落内置文案（内置那两条在表里，各自随语言）。两条路径对超长的处理不同：保存拒写
 （存得进去的值必须过得了下次启动的同一条归一），启动截断（手改过的值不该拦住启动）。
 出口扫描看不见这行字——运行时拼出来的字符串不是字面量；代价是这一处成了「表外唯一一处用户内容
-进界面」，将来做界面文案检索或截图比对要显式绕开。
+进界面」，界面文案检索或截图比对须显式绕开。
 
 **表外的第二处：法务正文**（D278 决策 5）。用户协议与隐私政策的**正文**不进表，由
 `internal/common/legal` 用 `go:embed` 打包 `texts/<文档>/v<N>/` 下的 md（按文档、按版本目录保留历史：
@@ -3262,8 +3258,7 @@ repl 的输出状态自带互斥。
   「某目录内放行」不该罩住没有路径的调用。
 - **两个方向都放开**：`allow` 把矩阵的 Ask 变成免确认，`ask` 把矩阵的 Allow 变回逐次确认。
 - **`assist` 目前与 `ask` 同路**。`decide` 段开着时，凡进确认器的请求都先过决策模型，不只是
-  assist 那几条；关着时 assist 就是 ask。留这一档是因为配置面已经写了三档，将来若要做
-  「只有 assist 才问模型」这种收窄，这一档才用得上——现在不要指望 assist 与 ask 有行为差别。
+  assist 那几条；关着时 assist 就是 ask。现在不要指望 assist 与 ask 有行为差别。
 - **范围只在一处算**：`perm.AutoAllow` 同时产出界面文案里的范围与写入磁盘的条目。执行类的命令
   内容每次都不一样，没有可收窄的维度，落工具级；文件类收窄到目标所在目录，而不是「这个工具
   从此可写全盘」。两处各算一遍，迟早对不上。

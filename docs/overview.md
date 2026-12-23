@@ -1,5 +1,5 @@
 # 架构导读
-<!-- docs-sync: 2026-12-19 @ 186061a -->
+<!-- docs-sync: 2026-12-23 @ af2b14a -->
 
 > **定位、统一语言与限界上下文以本文为准**，同时是 **10 分钟建立索引的地图**：内核做什么、
 > 目录怎么分、端口对哪个适配器。内核的逐条规格（领域不变量、端口接口、应用层语义、
@@ -59,7 +59,7 @@ Go 单二进制交付，数据全在 `~/.aquarius/`。不是编码工作流产�
 | 记忆文档 | MemoryDoc | 一篇 markdown 记忆（name + 文本） |
 | 技能 | Skill | 一个目录 + `SKILL.md`：按需载入的指令包（发现只读 name/description，命中才载入正文，D201） |
 | 外部代理 | Delegate Agent | 经 ACP 接进来的外部程序：Aquarius 把一件复杂任务整个交给外部程序跑，只收回报告（D244） |
-| MCP 网关 | mcpgate | 把 MCP server 适配为内核端口实现的适配器（Tier-2 插件面） |
+| MCP 网关 | mcpgate | 把 MCP server 适配为内核端口实现的适配器（MCP 插件面） |
 | ACP 网关 | acpgate | 把外部 ACP 代理适配为 `delegate` 工具实现的适配器（与 MCP 网关对称） |
 | 增量 | Delta | 流式返回的文本/工具调用片段 |
 | 注入 | Injection | 外部生产者（任务收尾、观察器、工具、插件、用户手动）把上下文交回会话的唯一入口（Injector，D150）；信任级分外部内容与宿主事实，零值按外部内容处理（D170） |
@@ -140,7 +140,7 @@ Root(实节点, ID=会话ID, role=root)
 | `internal/domain` | 领域层：conversation（会话树）、tool（Spec / Call / Result / Risk）、perm（权限矩阵）；不 import 端口、适配器或三方 SDK |
 | `internal/port` | 端口契约（llm / tool / store / memory / blob / modality / ingest / job / ui / skill / web / watch / delegate / exchange / character / settings / decide / files）；`port/uiapi` 界面契约类型、`port/wire` 跨进程事件线格式 |
 | `internal/app` | 应用层：agent（Turn 循环）、prompt（装配/水位）、session（命令）；`app/replay` 会话重放 |
-| `internal/plugin` | 插件宿主：Tier-2 MCP 宿主与 Tier-1 注册表/状态机；与 app 同层依赖 |
+| `internal/plugin` | 插件宿主：MCP 宿主与进程内插件注册表/状态机；与 app 同层依赖 |
 | `internal/adapter` | 端口实现：每个适配器一个子目录（llm、toolbuiltin、toolrun、storejson、jobproc、uigui、uitui 等）；`adapter/inhistory` GUI/TUI 共用输入历史、`adapter/computerwin` Windows 桌面读与动作、`adapter/computerqueue` 桌面操作串行槽装饰器 |
 | `internal/boot` | 装配根：config 解析、端口注入与装饰器叠加、权限/密钥、插件宿主接线、主循环；`boot/logging` 运行日志唯一输出口（只有装配根直接使用，其余组件走注入回调） |
 | `internal/common` | 跨层共用件（只依赖标准库与 `common` 自身，谁都能 import）：`i18n` 界面文案、`modeltext` 模型面英文文案、`legal` 法律正文、`releaseasset` 发布附件命名 |
@@ -148,41 +148,38 @@ Root(实节点, ID=会话ID, role=root)
 | `pluginapi/v1` | 对外稳定契约（独立 go.mod，版本号独立于宿主；与 port 类型互不引用） |
 | `docs/` | 文档（本目录）：地图见 [README.md](README.md) |
 
-已落位适配器示例（M3 起逐版增加，完整清单见 AGENTS.md 目录速查）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
-`ingestfile`/`ingestclip`（摄取管线）/ `notify`（通知输出器）/ `atomicfile`（原子写入原语）；
-（M4）：`decorate`（横切装饰器）/ `mcpgate`（MCP → port 投影）/ `uitui`（bubbletea TUI）+
-`internal/plugin` 宿主（发现/grant/崩溃限次重启）；
-（M5 主体已落位）：`uigui`（Gio 悬浮球 GUI，D43/§15——悬浮球/托盘/快捷键/主题/设置核心档与
-界面增强均已完成，后续计划见 [plan.md](plan.md)）；
-Tier-3 动态插件装载器 `yaeplug`（解释执行插件目录里的 Go 源码）随 v1.1.0 落位；`plugingo` 与
-`pluginapi/v1` 也已落位。语音侧适配器（`asrchat`/`asrwhisper`/`asropenai`/
-`asrfunasr`/`mimotts`/`vitstts`/`gptsovitstts`/`zhconv`/`micwin`/`vadsilero`/`audioplay`/`outputtts`）随
-M11 与 v0.8.0 落位；屏幕捕获原语 `screencap` 由 Windows 适配器 `computerwin`（D408/D409）复用。
+内置适配器（完整清单见 AGENTS.md 目录速查）：`blobfs`（附件库+启动 GC）/ `jobproc`（后台任务）/
+`ingestfile`/`ingestclip`（摄取管线）/ `notify`（通知输出器）/ `atomicfile`（原子写入原语）/
+`decorate`（横切装饰器）/ `mcpgate`（MCP → port 投影）/ `uitui`（bubbletea TUI）/
+`uigui`（Gio 悬浮球 GUI，D43/§15）/ `yaeplug`（动态插件装载器，解释执行插件目录里的 Go 源码）/
+`plugingo`（进程内插件宿主）/ `screencap`（Windows 屏幕捕获原语，由 `computerwin` 复用）/
+`asrchat`/`asrwhisper`/`asropenai`/`asrfunasr`/`mimotts`/`vitstts`/`gptsovitstts`/`zhconv`/
+`micwin`/`vadsilero`/`audioplay`/`outputtts`（语音）。
 
-## 端口 × 内置适配器（里程碑进度）
+## 端口 × 内置适配器
 
-| 端口 | 内置适配器 | 完成 | 测试替身 |
-|---|---|---|---|
-| `LLM` | openai 兼容（+可选本地 tokenizer 精确计数，D26） | **M0 ✓** | 脚本化 Stream |
-| `ConversationStore` | storejson | **M0 ✓** | in-memory |
-| `Presenter` / `Prompter` | repl（行式）+ uitui（TUI，D33）+ uigui（GUI 悬浮球，D43/§15） | repl **M0 ✓** / uitui **M4 ✓** / uigui M5（主体 ✓） | 收集器 / 脚本队列 |
-| `Clock` / `IDGen` / `Secrets` | 系统时钟 / ULID / env | **M0 ✓** | 固定 / 递增 / map |
-| `Tool` | toolbuiltin（memory_*/file_*/think/sleep + M3 的 job_*）+ app 的 context_compact + mcpgate 的 `mcp:<server>:<tool>` | **M2 ✓**（M3 扩充，M4+MCP） | fake tool |
-| `ToolRunner` | toolrun（权限判定/确认/超时/裁剪，D25） | **M2 ✓** | fake runner |
-| `Confirmer` | repl 确认（读行 y/N）；uitui 确认对话（D33）；uigui 输入栏确认态（D43） | **M1 ✓** | 脚本应答 |
-| `MemoryStore` | memoryfs（全局 memories.md + 会话记忆，D23） | **M2 ✓** | in-memory |
-| `AttachmentStore` | blobfs（sha256 寻址 + 启动 GC） | **M3 ✓** | in-memory |
-| `Transcriber` / `Synthesizer` | asrchat / asrwhisper / asropenai / asrfunasr；mimotts / vitstts / gptsovitstts（D179/D223，M11 ✓） | **M11 ✓** | 假转写 |
-| `Recorder` / `SpeechSegmenter` | micwin（Windows waveIn 推帧，非 Windows 报因）；vadsilero（内嵌权重逐帧判定，D295） | **v0.8.0 ✓** | 脚本帧源 / 固定分段 |
-| `Ingestor` / `OutputAdapter` | ingestfile/ingestclip/ingestmic（文本/文件/剪贴板/麦克风）；notify | **M3 ✓**（mic 随 M11） | 脚本 |
-| `JobManager` | jobproc（日志写入磁盘，D8 内存表；进程输出按行解码为 UTF-8，D41） | **M3 ✓** | 假任务 |
+| 端口 | 内置适配器 | 测试替身 |
+|---|---|---|
+| `LLM` | openai 兼容（+可选本地 tokenizer 精确计数，D26） | 脚本化 Stream |
+| `ConversationStore` | storejson | in-memory |
+| `Presenter` / `Prompter` | repl（行式）+ uitui（TUI，D33）+ uigui（GUI 悬浮球，D43/§15） | 收集器 / 脚本队列 |
+| `Clock` / `IDGen` / `Secrets` | 系统时钟 / ULID / env | 固定 / 递增 / map |
+| `Tool` | toolbuiltin（memory_*/file_*/think/sleep/job_*）+ app 的 context_compact + mcpgate 的 `mcp:<server>:<tool>` | fake tool |
+| `ToolRunner` | toolrun（权限判定/确认/超时/裁剪，D25） | fake runner |
+| `Confirmer` | repl 确认（读行 y/N）；uitui 确认对话（D33）；uigui 输入栏确认态（D43） | 脚本应答 |
+| `MemoryStore` | memoryfs（全局 memories.md + 会话记忆，D23） | in-memory |
+| `AttachmentStore` | blobfs（sha256 寻址 + 启动 GC） | in-memory |
+| `Transcriber` / `Synthesizer` | asrchat / asrwhisper / asropenai / asrfunasr；mimotts / vitstts / gptsovitstts（D179/D223） | 假转写 |
+| `Recorder` / `SpeechSegmenter` | micwin（Windows waveIn 推帧，非 Windows 报因）；vadsilero（内嵌权重逐帧判定，D295） | 脚本帧源 / 固定分段 |
+| `Ingestor` / `OutputAdapter` | ingestfile/ingestclip/ingestmic（文本/文件/剪贴板/麦克风）；notify | 脚本 |
+| `JobManager` | jobproc（日志写入磁盘，D8 内存表；进程输出按行解码为 UTF-8，D41） | 假任务 |
 
 ## 两个稳定级
 
 - **`internal/port`**：内核内部的缝，可随内核自由重构；
-- **`pluginapi/v1`**（D29 后移出 M4，见 [plan.md](plan.md) 的 Tier-1 条目）：对外严格 semver，只增不改（版本独立于宿主，D407），breaking 走 v2；
-- **Tier-3 无独立 ABI**（D357，规格见 [dynamic-plugin-design.md](design/dynamic-plugin-design.md)）：
-  Tier-1 编译期插件与 Tier-3 动态插件共用同一份 `pluginapi/v1`，只增不改。
+- **`pluginapi/v1`**（D29）：对外严格 semver，只增不改（版本独立于宿主，D407），breaking 走 v2；
+- **动态插件无独立 ABI**（D357，规格见 [dynamic-plugin-design.md](design/dynamic-plugin-design.md)）：
+  进程内编译期插件与动态插件共用同一份 `pluginapi/v1`，只增不改。
 
 两者互不引用类型，由 `adapter/plugingo`、`adapter/mcpgate` 与 `adapter/yaeplug` 做防腐转换——
 外部插件永远编译不到内核类型。

@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-12-19 @ 5bde2d7 -->
+<!-- docs-sync: 2026-12-23 @ af2b14a -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -26,7 +26,7 @@ tag 依赖同一路径。
 预检（`cmd/release`）用最新 `pluginapi/v1.x.y` tag 对比工作区导出面：删改已有导出符号 /
 字段 / 接口方法直接拒发版；有新增时打印该打的 tag 命令；无变化时明示不打。当前契约 tag 是
 `pluginapi/v1.0.0`（初版冻结）与 `pluginapi/v1.1.0`（补入 Tier-3 入口）；此前随宿主同号
-打出的空 tag 已清理。将来真正的契约破坏性变更开 `pluginapi/v2/` 独立目录模块（module path
+打出的空 tag 已清理。真正的契约破坏性变更开 `pluginapi/v2/` 独立目录模块（module path
 `github.com/Tonyjh07/Aquarius/pluginapi/v2`，tag 前缀 `pluginapi/v2/v2.x.y`）与 v1 并存，
 与宿主是否到 2.0 无关；该 tag 之后的增量在下一个 release 前用 `replace` 指到本地仓库。
 
@@ -241,7 +241,6 @@ needed」）；副本、go.sum、overlay.json 与可执行文件全部落在插�
 内置记忆确实转只读；两个 `provides: memory` 同时启用确实被拒。
 
 验收的形态是「在插件仓库跑构建器，得到一个带该插件的二进制」——不是一条 `go test`。
-导出文件输出器（`OutputAdapter`）留作后续样例候选。
 
 ## 7. 决策索引
 
