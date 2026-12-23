@@ -74,9 +74,11 @@ var testDataLiterals = map[string][]string{
 		"书房笔电", "来自 s1", "来自 s2", "你好远程", "流", "本端", "新 标题", "改名后",
 		"写文件？", "重连正文", "d1/笔电/windows", "s1|你好远程", "new9|改名后", "s1|file_write|true|d1/笔电",
 	},
-	// decisions 维护规则 7：断言的是 `docs/decisions.md` 的行首标记，属**写入磁盘的内容**
-	// （文档格式契约），不随界面语言变。正文里再出现它就失败，是这条锁的用途本身。
-	"internal/boot/decisions_index_test.go": {"- **状态**："},
+	// decisions 维护规则 7：断言的是 `docs/decisions.md` 与展开记录的文档格式标记，属
+	// 写入磁盘的内容，不随界面语言变。正文里再出现它就失败，是这条锁的用途本身。
+	"internal/boot/decisions_test.go": {
+		"## 索引", "- **状态**：", "()（）", "已完成", "已排期", "开发中", "**决策**",
+	},
 	// D351 面板窗：窗标题取插件声明，是被测对象（换界面语言也还是插件给的那串）。
 	"internal/adapter/uigui/winmgr_view_test.go": {"记忆树"},
 	// P4-4 搜索端口：断言的这些串都是会话标题与用户消息正文（searchSeed 夹具写进 memStore
