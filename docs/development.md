@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-23 @ 34a8182 -->
+<!-- docs-sync: 2026-12-23 @ c19fbda -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -249,7 +249,7 @@ UI 启动选择（gui/tui/repl）与主循环全在这一个包里。
   经 Opts 传给 Run）、`pluginext.go`
   （cmd/aqbuild 的 overlay 替换目标，路径硬编码在 aqbuild 里，不能搬；工厂经 Opts 传入）、
   `resources.go` + `winres/` + `*.syso`（链接器按包目录纳入资源）。
-- 多 Agent 装配（plan.md 的 MA 条目）在此包上扩，单实例行为不变是它的前置验收。
+- 多 Agent 装配在此包上扩，单实例行为不变是前置验收。
 
 ## 测试手段（按层选）
 
@@ -309,14 +309,14 @@ AQUARIUS_TESTY=<clone>/target/debug/testy.exe go test ./internal/adapter/acpgate
 --precise 1.15.0`（改 `CARGO_HOME`、换镜像都绕不过：cargo 拒绝把同一个 URL 定义成两个 source）；
 testy 会往会话 `cwd` 写 `testy-write.txt`，用临时目录跑。
 
-不进 `cmd/ci`：要 cargo 构建，二进制放 `temp/` 会被清掉。真代理那一层（主流代理会不会真的改走
+不进 `cmd/ci`：要 cargo 构建，二进制放系统临时目录会被清掉。真代理那一层（主流代理会不会真的改走
 回调）只在对方换实现时复核，结论见 [contracts.md](contracts.md) §5.18。
 
 ## 工程准则与边界
 
 > 这些是**长期有效的规则**，不是待办——所以留在本文，不进 [plan.md](plan.md)（那份文件会被
 > 频繁重排，装不下「永远成立」的东西）。来源：v0.1.0 发布前的三方代码 review
-> （`temp/review-feedback/1–3.md`）逐条核实后的取舍；被证伪的提议列在最后一节，不重复讨论。
+> 逐条核实后的取舍；被证伪的提议列在最后一节，不重复讨论。
 
 ### 沿用的经验
 
