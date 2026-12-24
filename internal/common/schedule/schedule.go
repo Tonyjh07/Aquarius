@@ -9,6 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	// 内嵌 IANA 时区库：Windows 发布构建带 -trimpath 后没有系统 zoneinfo 可读，
+	// 不嵌入会让 tz 配置在启动校验时就失败。
+	_ "time/tzdata"
 
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
@@ -173,17 +176,13 @@ func (r *Rule) Next(after time.Time) time.Time {
 	case "every":
 		return nextEvery(after, r.every)
 	case "hourly":
-		t := after.Truncate(time.Hour).Add(time.Hour)
-		if r.atHour == -1 && r.atMin > 0 {
-			year, month, day := after.Date()
-			t = time.Date(year, month, day, after.Hour(), r.atMin, 0, 0, r.loc)
-			if !t.After(after) {
-				t = t.Add(time.Hour)
-			}
-			return t
+		// 必须按本地钟点构造：Truncate 按绝对时间取整，在半小时偏移的时区会落回过去。
+		year, month, day := after.Date()
+		t := time.Date(year, month, day, after.Hour(), r.atMin, 0, 0, r.loc)
+		if !t.After(after) {
+			t = time.Date(year, month, day, after.Hour()+1, r.atMin, 0, 0, r.loc)
 		}
-		year, month, day := t.Date()
-		return time.Date(year, month, day, t.Hour(), r.atMin, 0, 0, r.loc)
+		return t
 	case "daily":
 		y, m, d := after.Date()
 		t := time.Date(y, m, d, r.atHour, r.atMin, 0, 0, r.loc)
@@ -323,6 +322,23 @@ func parseCron(raw string) (*cronSpec, error) {
 		{&cs.dow, 0, 6, "day-of-week"},
 	}
 	for i, f := range fields {
+		if i == 4 {
+			// 周字段允许 7 表示周日，归一落回 0。
+			var tmp [64]bool
+			if err := parseCronField(f, &tmp, 0, 7); err != nil {
+				return nil, fmt.Errorf("%s", i18n.Tf("backup.schedule.err.cron_field", "field", sets[i].name, "value", f))
+			}
+			for v := range tmp {
+				if tmp[v] {
+					if v == 7 {
+						cs.dow[0] = true
+					} else {
+						cs.dow[v] = true
+					}
+				}
+			}
+			continue
+		}
 		if err := parseCronField(f, sets[i].dst, sets[i].min, sets[i].max); err != nil {
 			return nil, fmt.Errorf("%s", i18n.Tf("backup.schedule.err.cron_field", "field", sets[i].name, "value", f))
 		}
@@ -339,12 +355,14 @@ func parseCronField(field string, dst *[64]bool, min, max int) error {
 			return fmt.Errorf("empty")
 		}
 		step := 1
+		hasStep := false
 		if i := strings.Index(part, "/"); i >= 0 {
 			n, err := strconv.Atoi(part[i+1:])
 			if err != nil || n <= 0 {
 				return fmt.Errorf("step")
 			}
 			step = n
+			hasStep = true
 			part = part[:i]
 		}
 		var lo, hi int
@@ -365,7 +383,7 @@ func parseCronField(field string, dst *[64]bool, min, max int) error {
 				return fmt.Errorf("number")
 			}
 			lo, hi = n, n
-			if strings.Contains(field, "/") {
+			if hasStep {
 				hi = max
 			}
 		}

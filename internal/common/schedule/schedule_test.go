@@ -91,3 +91,38 @@ func TestCronAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestHourlyNextUsesLocalClockAndCronFieldQuirks(t *testing.T) {
+	loc, err := time.LoadLocation("Asia/Kolkata") // 半小时偏移时区
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Parse(Config{Preset: "hourly", TZ: "Asia/Kolkata"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := time.Date(2026, 1, 1, 5, 10, 0, 0, loc)
+	if got, want := r.Next(after).In(loc), time.Date(2026, 1, 1, 6, 0, 0, 0, loc); !got.Equal(want) {
+		t.Fatalf("hourly Next in half-hour zone = %v, want %v", got, want)
+	}
+
+	// `0,5/15`：逗号分开的项各自解析，只有带 / 的那一项按步长展开。
+	rc, err := Parse(Config{Cron: "0,5/15 * * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 1, 1, 10, 7, 0, 0, time.Local)
+	if got, want := rc.Next(now), time.Date(2026, 1, 1, 10, 20, 0, 0, time.Local); !got.Equal(want) {
+		t.Fatalf("cron 0,5/15 Next = %v, want %v", got, want)
+	}
+
+	// 周字段 7 等同周日（2026-01-04 是周日）。
+	rw, err := Parse(Config{Cron: "0 9 * * 7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sat := time.Date(2026, 1, 3, 10, 0, 0, 0, time.Local)
+	if got, want := rw.Next(sat), time.Date(2026, 1, 4, 9, 0, 0, 0, time.Local); !got.Equal(want) {
+		t.Fatalf("cron sunday=7 Next = %v, want %v", got, want)
+	}
+}

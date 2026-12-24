@@ -563,7 +563,7 @@ func applyRole(mode string, stderr io.Writer) (int, bool) {
 // wizardContext 建主循环上下文并跑装配前欢迎向导（D141：配置不完整时先开窗引导，
 // 保存后重读配置继续；取消 = 退出 0）。done=true 时 code 是退出码，调用方直接返回。
 func (w *wiring) wizardContext(f bootFlags) (context.Context, context.CancelFunc, int, bool) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	if code, done := w.setupWizard(ctx, f.data, f.profile, f.model, f.baseURL); done {
 		stop()
 		return ctx, stop, code, true
@@ -573,7 +573,7 @@ func (w *wiring) wizardContext(f bootFlags) (context.Context, context.CancelFunc
 
 // runRemoteUISignal 给界面端接上信号上下文再进入远程界面循环。
 func (w *wiring) runRemoteUISignal() int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	defer stop()
 	return w.runRemoteUI(ctx)
 }
