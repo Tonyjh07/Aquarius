@@ -136,14 +136,17 @@ func (w *wiring) changePermCeiling(ctx context.Context, next perm.Level) {
 
 // changePermCeilingDeferred 界面保存路径：活值与在跑会话即时生效，磁盘离线会话扫描
 // 放后台（整库读改写不应卡住保存响应）。只执行最近一次上限变更；旧目标的后台扫描在
-// 抢到锁后看到序号已过期就直接退出。
-func (w *wiring) changePermCeilingDeferred(ctx context.Context, next perm.Level) {
+// 抢到锁后看到序号已过期就直接退出。返回值在后台扫描收尾后关闭，供调用方等待结果。
+func (w *wiring) changePermCeilingDeferred(ctx context.Context, next perm.Level) <-chan struct{} {
+	done := make(chan struct{})
 	prev, changed := w.applyPermCeilingLive(ctx, next)
 	if !changed {
-		return
+		close(done)
+		return done
 	}
 	seq := w.permScanSeq.Add(1)
 	go func() {
+		defer close(done)
 		w.permScanMu.Lock()
 		defer w.permScanMu.Unlock()
 		if w.permScanSeq.Load() != seq {
@@ -154,6 +157,7 @@ func (w *wiring) changePermCeilingDeferred(ctx context.Context, next perm.Level)
 				"log.act.enforced", "id", "", "err", err)
 		}
 	}()
+	return done
 }
 
 // applyPermCeilingLive 上限变更的即时部分：写活值、记审计与日志、热更在跑会话。

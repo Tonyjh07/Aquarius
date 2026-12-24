@@ -41,9 +41,10 @@ type target struct {
 	nogui bool
 }
 
-// matrix 默认矩阵：全量端只有 Windows（Gio 窗口），服务器端跨平台。
+// matrix 默认矩阵：全量端只有 Windows（Gio 窗口），服务器端与纯运行端跨平台。
 //
-// macOS 的界面端要 `.app` 包与签名，不在这一版范围内；服务器端不需要图形，直接编。
+// macOS 的界面端要 `.app` 包与签名，不在这一版范围内；服务器端与运行端不需要图形，直接编。
+// Windows 运行端用全量端的 `-mode=runtime`，不单独发一份 aquarius-runtime.exe。
 func matrix() []target {
 	return []target{
 		{entry: "aquarius", role: "", goos: "windows", goarch: "amd64"},
@@ -51,6 +52,9 @@ func matrix() []target {
 		{entry: "aquarius-server", role: "server", goos: "linux", goarch: "amd64", nogui: true},
 		{entry: "aquarius-server", role: "server", goos: "darwin", goarch: "arm64", nogui: true},
 		{entry: "aquarius-server", role: "server", goos: "darwin", goarch: "amd64", nogui: true},
+		{entry: "aquarius-runtime", role: "runtime", goos: "linux", goarch: "amd64", nogui: true},
+		{entry: "aquarius-runtime", role: "runtime", goos: "darwin", goarch: "arm64", nogui: true},
+		{entry: "aquarius-runtime", role: "runtime", goos: "darwin", goarch: "amd64", nogui: true},
 	}
 }
 
@@ -179,7 +183,7 @@ func buildOne(tag, out string, t target, selfTest bool) error {
 
 	env := append(os.Environ(), "GOOS="+t.goos, "GOARCH="+t.goarch)
 	if t.nogui {
-		// 服务器产物要静态、能扔进任何最小镜像：不带 cgo 就没有 libc 依赖。
+		// 服务器与运行端产物要静态、能扔进任何最小镜像：不带 cgo 就没有 libc 依赖。
 		env = append(env, "CGO_ENABLED=0")
 	}
 	cmd := exec.Command(goBin(), args...)

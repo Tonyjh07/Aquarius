@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/decorate"
 	"github.com/Tonyjh07/Aquarius/internal/common/modeltext"
@@ -198,37 +197,38 @@ func TestChangePermCeilingDeferredScansOffline(t *testing.T) {
 	if err := rig.w.store.Save(ctx, wide); err != nil {
 		t.Fatalf("seed save: %v", err)
 	}
-	rig.w.changePermCeilingDeferred(ctx, perm.Strict)
+	<-rig.w.changePermCeilingDeferred(ctx, perm.Strict)
 	if got := rig.w.permCeilingNow(); got != perm.Strict {
 		t.Fatalf("活值 = %q, want strict（活值应同步生效）", got)
 	}
-	// 后台写盘与读取可能撞上 Windows 的文件占用，读失败视为本次未就绪继续轮询。
-	waitPerm := func(id conversation.ID, want string) {
+	loadPerm := func(id conversation.ID) string {
 		t.Helper()
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			if c, err := rig.w.store.Load(ctx, id); err == nil && c.Settings.Permission == want {
-				return
-			}
-			if time.Now().After(deadline) {
-				c, err := rig.w.store.Load(ctx, id)
-				t.Fatalf("离线会话未收口到 %q：got=%+v err=%v", want, c, err)
-			}
-			time.Sleep(5 * time.Millisecond)
+		c, err := rig.w.store.Load(ctx, id)
+		if err != nil {
+			t.Fatalf("读取会话 %s：%v", id, err)
 		}
+		return c.Settings.Permission
 	}
-	waitPerm(wide.ID, "strict")
+	if got := loadPerm(wide.ID); got != "strict" {
+		t.Fatalf("离线会话未收口到 strict，got=%q", got)
+	}
 
-	// 连续两次放宽：strict → permissive → 不设上限。存量 full-access 会话在收紧期内被
-	// 压到 strict/permissive，放宽不自动变宽，最终应停在 permissive（第二次的旧生效档）。
+	// 连续两次放宽：strict → permissive → 不设上限。存量 full-access 会话的生效档
+	// 在收紧期内是 strict；放宽不自动变宽，第一次放宽钉回 strict，清空上限也不改。
+	// 这两步走同步路径：后台扫描只执行最近一次变更，连发两次会合并掉中间那次。
 	legacy := conversation.New(conversation.NewID(), "legacy")
 	legacy.Settings.Permission = string(perm.FullAccess)
 	if err := rig.w.store.Save(ctx, legacy); err != nil {
 		t.Fatal(err)
 	}
-	rig.w.changePermCeilingDeferred(ctx, perm.Permissive)
-	rig.w.changePermCeilingDeferred(ctx, "")
-	waitPerm(legacy.ID, "permissive")
+	rig.w.changePermCeiling(ctx, perm.Permissive)
+	if got := loadPerm(legacy.ID); got != "strict" {
+		t.Fatalf("放宽到 permissive 后存量会话应钉在 strict，got=%q", got)
+	}
+	rig.w.changePermCeiling(ctx, "")
+	if got := loadPerm(legacy.ID); got != "strict" {
+		t.Fatalf("清空上限后存量会话应保持 strict，got=%q", got)
+	}
 }
 
 // newCeilingSettingsRig 最小设置窗装配：真 config 文件 + 文本键写回所需字段。

@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-23 @ 4949e76 -->
+<!-- docs-sync: 2026-12-24 @ 0a90274 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -9,6 +9,7 @@
 ```bash
 go build ./cmd/aquarius        # 构建全量二进制（带 -mode）
 go build -tags nogui ./cmd/aquarius-server # 构建服务器产物（固定角色，不注册 -mode，不链 GUI）
+go build -tags nogui ./cmd/aquarius-runtime # 构建纯运行端产物（固定角色，不注册 -mode，不链 GUI）
 go test ./...                  # 全量测试
 AQUARIUS_UI_LANG=en go test ./...   # 全量测试在英文界面语言下再跑一遍（i18n 期望值门禁）
 go test -race ./...            # 竞态检测（合入前必过）
@@ -83,12 +84,14 @@ all Go files」，加 `-tags novulkan` 又栽在 `gioui.org/internal/gl` 的 `Fu
 Linux 的 C 工具链与开发头。Windows 宿主的规则 = **在 WSL 里用原生 Linux 工具链跑**：
 
 ```bash
-go run ./cmd/linuxgate          # 缺省：WSL 发行版 Ubuntu，目标 linux/amd64
+go run ./cmd/linuxgate          # 缺省：WSL 发行版 Ubuntu，目标 linux/amd64，build + vet
+go run ./cmd/linuxgate -test    # 另跑 Linux 下的 go test ./...（发布前用）
 go run ./cmd/linuxgate -distro <发行版> -proxy <模块代理>
 ```
 
-工具做两件事（与本地门禁同一套规则）：`go build ./...` + `go vet ./...`。**vet 会一并类型检查
-`_test.go`**，能挡住「测试文件依赖 Windows 专属符号」这类只在非 Windows 才暴露的缺口。
+工具缺省做两件事（与本地门禁同一套规则）：`go build ./...` + `go vet ./...`；加 `-test` 再跑
+Linux 下的 `go test -count=1 ./...`（发布前用）。**vet 会一并类型检查 `_test.go`**，
+能挡住「测试文件依赖 Windows 专属符号」这类只在非 Windows 才暴露的缺口。
 非 Windows 宿主（真 Linux/macOS）直接本地跑同一命令。本机已配成什么样（发行版名、工具链
 位置、镜像与 DNS）记在不入库的 `AGENTS.local.md`。
 
@@ -116,10 +119,15 @@ sudo apt-get install -y golang-go xorg-dev libx11-xcb-dev libxkbcommon-dev \
 ### 不带界面的构建（`nogui`）
 
 服务器与运行端用 `-tags nogui` 编：GUI 的装配段整块不参与，`CGO_ENABLED=0` 也过得去，
-产物是静态二进制，能进没有 X11/EGL 的镜像。
+产物是静态二进制，能进没有 X11/EGL 的镜像。发布矩阵里的服务器与运行端都覆盖
+`linux/amd64`、`darwin/arm64`、`darwin/amd64`；Windows 运行端继续用全量端的 `-mode=runtime`，
+不单独发 `aquarius-runtime.exe`。macOS 目标只做交叉编译检查，不在门禁里运行；Unix 的进程、
+路径与工具行为由 `linuxgate -test` 在 Linux 下覆盖。
 
 ```bash
 CGO_ENABLED=0 GOOS=linux go build -tags nogui ./cmd/aquarius-server
+CGO_ENABLED=0 GOOS=linux go build -tags nogui ./cmd/aquarius-runtime
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags nogui ./cmd/aquarius-runtime
 go vet -tags nogui ./...        # 让 nogui 变体也过一遍类型检查（含 _test.go）
 ```
 

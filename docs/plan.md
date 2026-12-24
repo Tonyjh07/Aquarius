@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-24 @ 9f38d49 -->
+<!-- docs-sync: 2026-12-24 @ 0a90274 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY、PLGDEP、PLGIN、PLGDX、BACKUP、PLGSEC 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、SRV6a、CONNFIX、PERM、BUDGET、BUS、NOTIFY、PLGDEP、PLGIN、PLGDX、BACKUP、PLGSEC 已完成） |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | SCRIPT 脚本化自动化；MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
@@ -60,20 +60,18 @@
 如果一版里只有形态，他会认为这批更新与自己无关。
 
 **逐批清单·外壳**（批次边界已定，内部不预先拆条；开工前在该行下面补细目，做完即删。
-MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去，结论见 D399 / D400 / D405 / D411 与 [roadmap.md](roadmap.md)）：
+MA1、MA2、SRV3b、MA3a、MA3b、MA3c、SRV4b 与 SRV6a 已做完、已从下表删去，结论见 D399 / D400 / D405 / D411 与 [roadmap.md](roadmap.md)）：
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
 | SRV5（1.8） | 六步切片验收与四篇文档 | 设计 9.16 的六步一次走通 |
-| SRV6a（1.8） | Linux 与 macOS 纯运行端 | 两个平台纯运行端可用 |
 | SRV6b（待排，2.0 前交付） | 移动端适配与 Android 客户端：Android 壳四件事（系统通知、后台保活、令牌加密存储、文件选择与配对扫码）加移动布局；Android 客户端可能拆去独立仓库 | 壳四件事与移动布局可用 |
 | PLGFACE（1.9） | 插件面按宿主取交集：`Provides` 与 `Requires` 求交，未知面按「不认识就不给」处理。与 CONN 同版——CONN 要往面里加「工具发现」，改的是同一处；面词表含 1.8 PLGIN 的 `input` / `prompt`、2.0 PLGEXT 的 `backup` 与 2.0 PLGLINK 的 `peer`（共 15 面）；**面词表的定版在 2.0**（冻结清单第 6 项） | 两个宿主暴露不同面时插件只拿到交集；未知面不静默通过；1.9 收口后 2.0 只定版不加面 |
 
 拆批四处：前三处理由都是「没有消费者就别先写协议」——SRV1 分两半，1a 事件寻址随 MA2（1.5）、
 1b 线格式随 SRV3a（1.6）；SRV3 分两半，只有一个浏览器时「平权入队、命令通道、重连快照」全用
-不上；SRV4 分两半，4a 确认走线并入 3a，4b 运行端绑定排到 1.8。SRV6 分两半是平台与交付的解耦：
-6a 两个纯运行端进 1.8；6b 移动端适配与 Android 客户端依赖 Android 构建链，待排但 2.0 前交付
-（可能拆去独立仓库）。
+不上；SRV4 分两半，4a 确认走线并入 3a，4b 运行端绑定排到 1.8。SRV6b 的移动端适配与 Android
+客户端依赖 Android 构建链，待排但 2.0 前交付（可能拆去独立仓库）。
 
 **逐批清单·机制**（PERM、BUDGET、BUS、PLGIN、PLGDEP、PLGDX、PLGSEC 已做完、已从下表删去，结论见 D412 / D413 / D414 / D420 / D418 / D423）：
 

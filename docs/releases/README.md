@@ -1,5 +1,5 @@
 # 发布产物
-<!-- docs-sync: 2026-12-19 @ c700454 -->
+<!-- docs-sync: 2026-12-24 @ 0a90274 -->
 
 一次发布产出一组附件，命名与包内结构是**约定**：更新器与发布工具都按它判断
 「哪个文件是给谁的」。改命名等于改协议，要先改这里。
@@ -23,6 +23,8 @@ Aquarius[-<role>]-v<ver>-<os>-<arch>[.zip|.exe]
 | `Aquarius-v1.7.0-windows-amd64.zip` | 一键更新：体积约小 60% |
 | `Aquarius-server-v1.7.0-linux-amd64` | 人工下载：`chmod +x` 后运行 |
 | `Aquarius-server-v1.7.0-linux-amd64.zip` | 一键更新 |
+| `Aquarius-runtime-v1.8.0-linux-amd64` | 纯运行端人工下载：`chmod +x` 后在目标目录运行 |
+| `Aquarius-runtime-v1.8.0-darwin-arm64.zip` | Apple 芯片 Mac 的纯运行端：解压后 `chmod +x aquarius-runtime` |
 
 每个角色发**两件**：裸可执行文件给人，压缩包给程序（也给人选，省流量）。两份来自同一次
 构建，压缩包内的 `SHA256SUMS.txt` 记录裸文件的哈希——「哪一份是准的」有可查的答案。

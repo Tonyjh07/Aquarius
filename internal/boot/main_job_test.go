@@ -50,9 +50,14 @@ func jobToolOutputText(raw []byte) string {
 }
 
 // jobEchoSpec 平台安全的 echo 后台任务参数（job_run 的 shell 行 + background）。
+// 命令先等两秒再输出，保证任务在首轮 Turn 收场后才结束：完成报告走轮末落盘 +
+// 空闲唤醒起下一轮，三次请求的下标才稳定；快任务会在轮内以 steer 注入进同一 Turn。
 func jobEchoSpec(t *testing.T) string {
 	t.Helper()
-	return `{"command":"echo job-e2e","background":true}`
+	if runtime.GOOS == "windows" {
+		return `{"command":"ping -n 3 127.0.0.1 >nul & echo job-e2e","background":true}`
+	}
+	return `{"command":"sleep 2; echo job-e2e","background":true}`
 }
 
 // TestRunJobRunE2E M3 验收①：job_run 经确认路径执行，
@@ -180,8 +185,8 @@ func TestRunJobLifecycleE2E(t *testing.T) {
 	// 报告送达即起一轮（D189）：等这次请求发出，再收尾，断言才有确定的下标。
 	//
 	// 这一段不能提前塞 /jobs：用户输入优先于空闲唤醒（repl.Next 先取 lines），命令
-	// 会抢在注入前面把这次注入变成「未触发」，第三轮就永远不来。任务结束得越快越容易
-	// 撞上——Linux 上 /bin/sh 起停在一瞬，而 Windows 上进程启动慢，反倒侥幸不撞。
+	// 会抢在注入前面把这次注入变成「未触发」，第三轮就永远不来。任务在首轮结束前
+	// 就完成时也会走轮内 steer 注入，同样不会单独起第三轮。
 	reqDeadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(reqDeadline) && reqs.len() < 3 {
 		time.Sleep(20 * time.Millisecond)

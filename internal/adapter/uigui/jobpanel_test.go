@@ -113,12 +113,17 @@ func newJobUI(j *fakeJobPanel, d *fakeDelegatePanel) *UI {
 	return u
 }
 
-// runningJob 造一条在跑的任务（起始时刻相对 now 往前挪，便于断言时长）。
-func runningJob(id string, since time.Duration) port.Job {
+// runningJobAt 造一条在跑的任务：起始时刻相对给定 now 往前挪，便于断言时长。
+func runningJobAt(now time.Time, id string, since time.Duration) port.Job {
 	return port.Job{
 		ID: port.JobID("j" + id), Spec: port.JobSpec{Command: "go", Args: []string{"test", "./..."}},
-		Status: port.JobRunning, PID: 42, StartedAt: time.Now().Add(-since),
+		Status: port.JobRunning, PID: 42, StartedAt: now.Add(-since),
 	}
+}
+
+// runningJob 造一条在跑的任务（起始时刻相对当前时间往前挪）。
+func runningJob(id string, since time.Duration) port.Job {
+	return runningJobAt(time.Now(), id, since)
 }
 
 func doneJob(id string, since time.Duration, st port.JobStatus) port.Job {
@@ -141,10 +146,10 @@ func TestJobChipAbsentWhenIdle(t *testing.T) {
 // TestJobChipShowsCountAndOldest 有在跑的：条数 + 最久一条跑了多久。
 func TestJobChipShowsCountAndOldest(t *testing.T) {
 	t.Parallel()
+	now := time.Now()
 	j := &fakeJobPanel{}
 	u := newJobUI(j, nil)
-	now := time.Now()
-	j.jobs = []port.Job{runningJob("a", 65*time.Second), runningJob("b", 5*time.Second)}
+	j.jobs = []port.Job{runningJobAt(now, "a", 65*time.Second), runningJobAt(now, "b", 5*time.Second)}
 	u.jpanel.jobs = j.jobs
 	got := u.jobChipText(now)
 	if !strings.Contains(got, "2") || !strings.Contains(got, "1:05") {

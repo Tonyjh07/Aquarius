@@ -221,8 +221,8 @@ func TestHistSearchEnterJumpsFirst(t *testing.T) {
 	histSearchRun(t, q, u, st, "咖啡")
 	histSearchWait(t, q, u, st, func() bool { return len(st.search.rows) > 0 })
 
-	// 编辑器只有点过之后才收键盘：先点一下搜索框（左栏顶部那一条）。
-	ovClick(q, 100, 50)
+	// 编辑器只有点过之后才收键盘：先点一下搜索框（左栏标题行下方的输入区）。
+	ovClick(q, 100, 35)
 	histFrameFor(q, u, st)
 	q.Queue(key.Event{Name: key.NameEnter, State: key.Press})
 	histFrameFor(q, u, st)

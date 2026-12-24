@@ -19,7 +19,7 @@ import (
 
 // runRuntimeSignal 给运行端接上信号上下文再进入反向连接循环。
 func (w *wiring) runRuntimeSignal() int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	defer stop()
 	return w.runRuntime(ctx)
 }
@@ -29,7 +29,9 @@ func (w *wiring) runRuntime(ctx context.Context) int {
 	if strings.TrimSpace(w.connect) == "" {
 		return w.abort("%s", i18n.T("cmd.boot.err.runtime_connect"))
 	}
-	jobs, err := jobproc.New(filepath.Join(w.profileDir, "jobs"), jobproc.Options{Secrets: w.modelSecrets()})
+	// 运行端不持有本地密钥库：服务器解析密钥引用后随调用下发，
+	// 未解析的引用在这里按取不到失败，不能落到运行端本地库。
+	jobs, err := jobproc.New(filepath.Join(w.profileDir, "jobs"), jobproc.Options{})
 	if err != nil {
 		return w.abort("%s: %v", i18n.T("cmd.boot.err.runtime_jobs"), err)
 	}
@@ -42,7 +44,6 @@ func (w *wiring) runRuntime(ctx context.Context) int {
 		Jobs:           jobs,
 		ToolTimeout:    toolTimeout,
 		AutoBackground: w.cfg.Tasks.AutoBackground,
-		Secrets:        w.modelSecrets(),
 		Sandbox:        w.sandboxDir,
 	})
 	var envTools []port.Tool

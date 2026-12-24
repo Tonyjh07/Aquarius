@@ -150,6 +150,8 @@ func TestRestoreConflictAndMissing(t *testing.T) {
 	}
 }
 
+// TestListTrashSortedByDeletedAt 删除时间取主文件 mtime（移动不改 mtime），
+// 所以先把两份会话的落盘时间错开，再移进回收站。
 func TestListTrashSortedByDeletedAt(t *testing.T) {
 	s, trash := newTrashFixture(t)
 	ctx := context.Background()
@@ -161,10 +163,17 @@ func TestListTrashSortedByDeletedAt(t *testing.T) {
 	if err := s.Save(ctx, newer); err != nil {
 		t.Fatal(err)
 	}
+	olderAt := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	newerAt := olderAt.Add(time.Hour)
+	if err := os.Chtimes(s.path(older.ID), olderAt, olderAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(s.path(newer.ID), newerAt, newerAt); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.MoveToTrash(ctx, trash, older.ID); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(20 * time.Millisecond) // 保证两份 mtime 不同
 	if err := s.MoveToTrash(ctx, trash, newer.ID); err != nil {
 		t.Fatal(err)
 	}
