@@ -58,10 +58,11 @@ func eventSamples() []eventSample {
 		{Name: "HistoryEvent", Value: HistoryEvent{Message: sampleMessage()}},
 		{Name: "ClearEvent", Value: ClearEvent{}},
 		{Name: "ErrorEvent", Value: ErrorEvent{Err: fmt.Errorf("上游 429: %w", ErrTransient)}, Offline: []string{"Err"}},
-		{Name: "NoticeEvent", Value: NoticeEvent{Text: "已省略 3 条", Attention: true}},
+		{Name: "NoticeEvent", Value: NoticeEvent{Text: "已省略 3 条", Source: "plugin:demo", Attention: true}},
 		{Name: "TextViewEvent", Value: TextViewEvent{Title: "装配上下文", Text: "……"}},
 		{Name: "OpenViewEvent", Value: OpenViewEvent{Plugin: "p", ViewID: "main"}},
 		{Name: "CloseViewEvent", Value: CloseViewEvent{Plugin: "p"}},
+		{Name: "RefreshViewEvent", Value: RefreshViewEvent{Plugin: "p", ViewID: "main"}},
 	}
 }
 
@@ -255,8 +256,8 @@ func TestEventWireInventory(t *testing.T) {
 		t.Errorf("缺 json tag（线名随 Go 字段名漂移）：%s", l)
 	}
 
-	if len(eventSamples()) != 11 {
-		t.Fatalf("事件样本 %d 条，ui.go 声明 11 类，加事件时同步更新本表", len(eventSamples()))
+	if len(eventSamples()) != 12 {
+		t.Fatalf("事件样本 %d 条，ui.go 声明 12 类，加事件时同步更新本表", len(eventSamples()))
 	}
 	// 不上线的字段必须仍是这一个。多一个就要重新评估线格式：新加的 `-` 意味着
 	// 某类信息在跨进程时没有承载物。

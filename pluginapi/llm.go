@@ -141,3 +141,42 @@ type ProbeResult struct {
 type Prober interface {
 	Probe(ctx context.Context, model, capability string) (ProbeResult, error)
 }
+
+// ModelErrorKind 模型调用错误的类别词表。取值词表冻结。
+// 兼容承诺：改取值会破坏模型插件与宿主的错误映射。
+type ModelErrorKind string
+
+const (
+	// ModelErrorRateLimit 限流（429）：宿主按 RetryAfter（0 = 未知）换密钥/退避重试。
+	ModelErrorRateLimit ModelErrorKind = "rate_limit"
+	// ModelErrorTransient 瞬时错误（5xx、连接中断等）：宿主退避重试，不换密钥。
+	ModelErrorTransient ModelErrorKind = "transient"
+	// ModelErrorInvalidRequest 请求无效（400 等）：不重试。
+	ModelErrorInvalidRequest ModelErrorKind = "invalid_request"
+	// ModelErrorContextOverflow 上下文溢出：不重试（由宿主裁剪/压缩路径处理）。
+	ModelErrorContextOverflow ModelErrorKind = "context_overflow"
+)
+
+// ModelError 模型面（Generate / Models / Stream.Recv）的结构化错误：插件在返回的
+// error 链里放一个 *ModelError，宿主据此映射到内核重试、密钥池与错误展示。未包
+// ModelError 的错误按不可重试处理；Message 是给用户看的原文（可为空，空取 Kind）。
+// 兼容承诺：改字段或增加必需字段会破坏模型插件的错误构造与宿主映射。
+type ModelError struct {
+	Kind       ModelErrorKind
+	Message    string
+	RetryAfter time.Duration // 仅 rate_limit：服务端建议的重试等待；0 = 未知
+}
+
+// Error 实现 error：优先返回 Message，空时退回类别名。
+func (e *ModelError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Message != "" {
+		return e.Message
+	}
+	if e.Kind != "" {
+		return string(e.Kind)
+	}
+	return "model error"
+}

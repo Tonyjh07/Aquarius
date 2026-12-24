@@ -1,5 +1,5 @@
 # 进程内 Go 插件：内核侧实现规格
-<!-- docs-sync: 2026-12-23 @ 02f0e9f -->
+<!-- docs-sync: 2026-12-24 @ 2cca5ac -->
 
 > **本文写给改宿主的人与 AI 编码代理。** 插件作者要看的写法、接口语义、宿主能力与打包
 > 步骤在 [plugin-guide.md](../plugin-guide.md)——作者面的事实以那一篇为准，本文不复述。
@@ -84,7 +84,10 @@ v1 最重要的资产是一层语义等价、字段冻结的稳定词汇。`inte
 | 插件窗口（D351） | `v1.WindowSpec` | 窗口仍是宿主的：插件只声明想要的尺寸与标题，宿主批准后才开 |
 | 插件设置分区（D347/D350） | `v1.SettingsSection` / `SettingsRow` / `SettingsPatch` / `SettingsPlacement` | 值走既有「保存并应用」链；`Placement` 词表冻结（inline / page） |
 | 宿主 UI 环境只读面（D352） | `v1.UIEnvironment` / `ThemeTokens` / `FrontendGUI` / `FrontendTUI` / `FrontendREPL` / `UIEnviron` | 只读快照：前端形态、主题令牌、布局尺寸。插件看得见、管不着；常量词表冻结 |
-| 宿主通知 | `v1.NoticePoster`（Host 可选扩展） | 通知是「贴给宿主发」，插件不自开通知通道 |
+| 宿主通知 | `v1.NoticePoster` / `v1.ContextNoticePoster`（Host 可选扩展） | 通知是「贴给宿主发」，插件不自开通知通道；带 ctx 的版本按会话身份投递，`port.NoticeEvent.Source` 标 `plugin:<name>` |
+| 宿主面板重绘 | `v1.ViewRefresher`（Host 可选扩展） | 只请求宿主重绘已打开的 `(plugin, view)` 面板窗；`port.RefreshViewEvent` 合并到下一帧，不跨插件 |
+| 模型错误分类 | `port.ErrTransient` / `*port.Quota` | `v1.ModelError`（`ModelErrorKind`：rate_limit / transient / invalid_request / context_overflow）；rate_limit 带 `RetryAfter` 进密钥池，transient 进重试链，其余不重试 |
+| 设置页/面板密码字段 | `v1.FieldPassword` / `port.PluginFieldPassword` | 宿主掩码显示、不回显当前值；插件 `Value` 留空，用户输入原样回传 |
 
 新增 v1 类型时先在表里补一行再写代码；port 类型新增字段时按本表逐点过（核对清单在
 [development.md](../development.md)）。

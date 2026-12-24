@@ -472,6 +472,9 @@ type wiring struct {
 	client    port.LLM
 	ui        uiFrontend
 	presenter *outputsPresenter
+	// notifier 进程内系统通知口（D415）：仅在 output.notify 开启且前端平台支持时非 nil，
+	// 供内置通知输出器与插件 Host.Notify 共用（PLGDX）。
+	notifier port.Notifier
 	// 控制台（CTL）：事件流水、确认中转与本地 socket 服务端；装入 run 后常驻。
 	ctlEvents   *ctl.EventLog
 	ctlConfirms *confirmBroker

@@ -3,6 +3,8 @@ package plugingo
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 
 	"github.com/Tonyjh07/Aquarius/internal/domain/conversation"
 	"github.com/Tonyjh07/Aquarius/internal/domain/tool"
@@ -17,7 +19,8 @@ import (
 // （toV1Session，D338）。漏一个入口不会报错，只会让插件悄悄退回全局，所以每个构造器
 // 的入口方法都单独调一次，不做「顺手带上」的公共包装。
 //
-// 错误一律原样上抛：v1 没有错误词表，内核按「不可重试」处理（保守方向，见包注释）。
+// 错误一律原样上抛；模型面例外：*v1.ModelError 按类别映射到内核的 ErrTransient /
+// *port.Quota（PLGDX），其余插件错误仍按不可重试处理。
 
 // toV1Session 会话身份换键：port → v1。插件入口的统一第一步。
 func toV1Session(ctx context.Context) context.Context {
@@ -38,7 +41,7 @@ type llmAdapter struct{ m v1.LanguageModel }
 func (a llmAdapter) Generate(ctx context.Context, req port.GenerateRequest) (port.Stream, error) {
 	s, err := a.m.Generate(toV1Session(ctx), toV1Request(req))
 	if err != nil {
-		return nil, err
+		return nil, mapModelError(err)
 	}
 	if s == nil {
 		return nil, errNilStream
@@ -49,7 +52,7 @@ func (a llmAdapter) Generate(ctx context.Context, req port.GenerateRequest) (por
 func (a llmAdapter) Models(ctx context.Context) ([]port.ModelInfo, error) {
 	ms, err := a.m.Models(toV1Session(ctx))
 	if err != nil {
-		return nil, err
+		return nil, mapModelError(err)
 	}
 	out := make([]port.ModelInfo, 0, len(ms))
 	for _, m := range ms {
@@ -66,12 +69,45 @@ func (a streamAdapter) Recv() (port.Delta, error) {
 	d, err := a.s.Recv()
 	if err != nil {
 		// io.EOF 原样返回：内核按它判正常结束，包装一层会认不出来。
-		return port.Delta{}, err
+		if errors.Is(err, io.EOF) {
+			return port.Delta{}, err
+		}
+		return port.Delta{}, mapModelError(err)
 	}
 	return toPortDelta(d), nil
 }
 
 func (a streamAdapter) Close() error { return a.s.Close() }
+
+// mapModelError 插件模型错误 → 内核错误分类（PLGDX）：
+//   - rate_limit → *port.Quota（含 RetryAfter，同时命中 ErrQuota 与 ErrTransient，
+//     密钥池先换钥匙、重试层再退避）；
+//   - transient → 包装 port.ErrTransient，由重试/降级链处理；
+//   - invalid_request / context_overflow 及普通错误 → 不重试，原样返回。
+func mapModelError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var me *v1.ModelError
+	if !errors.As(err, &me) {
+		return err
+	}
+	msg := me.Message
+	if msg == "" {
+		msg = string(me.Kind)
+	}
+	cause := errors.New(msg)
+	switch me.Kind {
+	case v1.ModelErrorRateLimit:
+		return &port.Quota{After: me.RetryAfter, Cause: cause}
+	case v1.ModelErrorTransient:
+		return fmt.Errorf("%s: %w", msg, port.ErrTransient)
+	case v1.ModelErrorInvalidRequest, v1.ModelErrorContextOverflow:
+		return cause
+	default:
+		return err
+	}
+}
 
 // errNilStream 插件交回 nil 流且没有错误：契约要求此时恒有 stream，这属于实现缺陷，
 // 宿主报明确错误而不是在后面某次 Recv 上空指针崩掉。

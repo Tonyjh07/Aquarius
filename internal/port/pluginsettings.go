@@ -18,6 +18,7 @@ const (
 	PluginFieldSwitch   = "switch"   // 开关；值用 "true" / "false"
 	PluginFieldSelect   = "select"   // 下拉；Values 是可选值
 	PluginFieldNumber   = "number"   // 数字；值是十进制字符串
+	PluginFieldPassword = "password" // 密码：掩码显示、不回显当前值；提交时原样回传
 )
 
 // PluginSettingRow 一行设置：键、标签、说明、控件种类与当前生效值。

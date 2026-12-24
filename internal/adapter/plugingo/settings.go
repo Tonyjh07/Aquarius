@@ -72,7 +72,7 @@ func pluginPlacement(p v1.SettingsPlacement) string {
 func pluginKind(k v1.FieldKind) string {
 	switch string(k) {
 	case port.PluginFieldText, port.PluginFieldTextarea, port.PluginFieldSwitch,
-		port.PluginFieldSelect, port.PluginFieldNumber:
+		port.PluginFieldSelect, port.PluginFieldNumber, port.PluginFieldPassword:
 		return string(k)
 	}
 	return port.PluginFieldText

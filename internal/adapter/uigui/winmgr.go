@@ -231,6 +231,21 @@ func (h *winHost) openView(plugin, view string) {
 	h.open(winKey{kind: winView, plugin: plugin, view: view})
 }
 
+// refreshView 请求已开的面板窗在下一帧重取一帧（PLGDX）：只置 reload 标记并催一次
+// Invalidate，多次请求由 reload.Swap 合并为一次；窗未开或不属于该 (plugin, view) 即忽略。
+func (h *winHost) refreshView(plugin, view string) {
+	h.mu.Lock()
+	cur, ok := h.live[winKey{kind: winView, plugin: plugin, view: view}]
+	h.mu.Unlock()
+	if !ok || cur.doneClosed() {
+		return
+	}
+	cur.reload.Store(true)
+	if inv := cur.invalidate.Load(); inv != nil {
+		(*inv)()
+	}
+}
+
 // open 打开一个窗口：已开 = 尽力聚焦（不开第二实例）；上一实例已退出但
 // watcher 未及摘除时直接补开。用户关窗（X/WM_CLOSE）经 watcher 摘除登记。
 func (h *winHost) open(key winKey) {

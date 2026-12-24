@@ -117,6 +117,10 @@ func (w *wiring) pluginHostFor(confirmer port.Confirmer) func(v1.Manifest) v1.Ho
 			Confirmer: confirmer,
 			// D352：环境快照按需现取（方法值绑定 w，读的是当时的 w.ui 与主题）。
 			Environ: w.uiEnvironment,
+			// PLGDX：系统通知、消息流内联提示（带相应会话 ctx）与面板重绘。
+			Notify:  w.pluginNotify,
+			Notice:  func(ctx context.Context, level, text string) { w.pluginNotice(ctx, name, level, text) },
+			Refresh: func(viewID string) { w.pluginRefresh(name, viewID) },
 			// PLGIN：声明的入站通道去掉静音项；只有声明了才包出对应扩展。
 			Inbound: w.inboundForHost(name, m.Inbound),
 		}

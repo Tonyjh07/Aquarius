@@ -35,7 +35,7 @@ func TestInboundHostExtensionsGateByDeclaration(t *testing.T) {
 		t.Fatal("只声明 signal 不该实现 Injector")
 	}
 	// 带 UI 扩展的组合也要保留声明门控与既有扩展开关。
-	both := NewHost(HostOptions{Plugin: "p", Notice: func(string, string, ...any) {}, Inbound: []string{"inject", "signal"}})
+	both := NewHost(HostOptions{Plugin: "p", Notice: func(context.Context, string, string) {}, Inbound: []string{"inject", "signal"}})
 	if _, ok := both.(v1.NoticePoster); !ok {
 		t.Fatal("UI 扩展不该因入站包装丢失")
 	}

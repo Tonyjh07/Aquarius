@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-24 @ d221a40 -->
+<!-- docs-sync: 2026-12-24 @ 2cca5ac -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2036,6 +2036,39 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 - `/context` 按插件名显示每段贡献来源（`插件提示词段（名）` / `插件尾注（名）`）；被关掉的项在「已关闭」一行列出（全局 `plugin_prompt`，逐插件 `plugin_prompt:<名>`）。
 - 改写失败/超限与信号/注入超配额各记运行日志，不打断主流程。
 
+
+### 6.8 插件作者面补齐（PLGDX）
+
+补齐插件作者面在 1.8 暴露的五个缺口，均为只增不改；不引入新的安全裁决或授权面。
+
+- **通知接线**：`boot` 给 `HostOptions` 接上系统通知与消息流内联提示。`Host.Notify` 走进程内
+  通知口（`port.Notifier`，D415），与回答通知共用 `output.notify` 总开关——关掉后插件系统
+  通知静默；未接或平台不支持时静默跳过；正文先压单行再剥控制序列。旧接口没有 ctx，会话位
+  留空（点击通知只呼出窗口）。
+- **消息流内联提示**：保留 `v1.NoticePoster`（`PostNotice(level, text)`）；新增可选扩展
+  `v1.ContextNoticePoster`（`PostNoticeContext(ctx, level, text)`），宿主从 ctx 读插件会话身份
+  （`SessionFrom`），有会话投该会话、无会话按插件级提示走全局事件。两路都转成
+  `port.NoticeEvent`，`Source` 盖 `plugin:<名>`，呈现文案带插件归属（`ui.notice.plugin`）。
+  `port.NoticeEvent` 新增 `Source` 字段、线格式 `notice.source` 可选，跨端保留来源；空文本不发。
+- **面板重绘**：新增可选扩展 `v1.ViewRefresher`（`RefreshView(viewID)`）；宿主把它转成
+  `port.RefreshViewEvent{Plugin, ViewID}`（线格式 `refresh_view`）。GUI 只在 `(plugin, view)`
+  对应的已开面板窗上置一次重取标记并请求重绘——下一帧 `reload` 合并多次请求只重拉一帧；
+  别的插件/视图、未开窗或已退出的窗忽略；行式前端吞掉事件。插件不能指定别的插件名。
+- **模型错误分类**：新增 `v1.ModelError{Kind, Message, RetryAfter}` 与 `ModelErrorKind`
+  （`rate_limit` / `transient` / `invalid_request` / `context_overflow`）。`plugingo` 的 LLM
+  适配器（`Generate` / `Models` / `Stream.Recv`）映射：`rate_limit` → `*port.Quota{After:
+  RetryAfter, Cause}`（同时命中 `ErrQuota` 与 `ErrTransient`，先换密钥再退避）；`transient` →
+  包装 `port.ErrTransient`；`invalid_request` / `context_overflow` → 不可重试、保留消息；未知
+  种类与未包 `ModelError` 的错误不重试、原样返回；`io.EOF` 原样。
+- **密码字段**：`FieldKind` 追加 `password`（`port.PluginFieldPassword`）。宿主编辑器（设置页
+  与面板表单）掩码显示、不回显当前值——不把 `Value` 写进控件；用户输入经 `SettingsPatch.Values`
+  / 表单动作值原样交给插件。插件声明时的 `Value` 留空；文本界面无掩码输入，只读展示。
+- **测试替身与自检**：新增子包 `pluginapi/plugintest`（只依赖标准库与 `pluginapi`）：
+  `Host` 假 Host 记录日志（上下文 `plugin:<name>`）/通知/提示/重绘/确认，提供内存密钥表与按
+  sha256 去重的内存附件库，`SessionCtx` 构造会话 ctx，并实现 `NoticePoster` /
+  `ContextNoticePoster` / `ViewRefresher`；`CheckManifest` / `CheckFaces` / `CheckProvides`
+  自检清单与实现是否一致（名字、API 版本、词表、版本、依赖、`FaceSet` 与实例双向供给面对照），
+  错误消息英文（该包不引 i18n）。自检是作者侧便利，不替代宿主启动校验。
 
 ## 7. 应用层
 

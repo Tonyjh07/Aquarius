@@ -28,8 +28,11 @@ type HostOptions struct {
 	Locale    string                         // 内核当前界面语言 "zh" / "en"（空 = 不给）
 	Confirmer port.Confirmer                 // 内核确认链
 	Notify    func(title, body string) error // 系统通知的发送实现；nil = 静默
-	// Notice 非 nil 时返回的 Host 额外实现 NoticePoster（消息流内联提示）。
-	Notice func(level, text string, kv ...any)
+	// Notice 非 nil 时返回的 Host 额外实现 NoticePoster 与 ContextNoticePoster
+	// （消息流内联提示；带 ctx 的版本按会话身份投递，来源由宿主标注）。
+	Notice func(ctx context.Context, level, text string)
+	// Refresh 非 nil 时返回的 Host 额外实现 ViewRefresher（请求宿主重绘已打开的本插件面板）。
+	Refresh func(viewID string)
 	// LegacyMemory 非 nil 时返回的 Host 额外实现 LegacyMemoryHost（内置记忆快照）。
 	LegacyMemory func(ctx context.Context) (v1.LegacyMemorySnapshot, error)
 	// Environ 非 nil 时返回的 Host 额外实现 UIEnviron（D352）：界面环境只读快照。
@@ -52,7 +55,7 @@ type Host struct {
 // NewHost 按 HostOptions 造 Host。返回的是 v1.Host 而不是 *Host：需要时换成带可选扩展
 // 的包装类型，插件对句柄做 type assertion 才有意义。
 func NewHost(opts HostOptions) v1.Host {
-	ui := opts.Notice != nil || opts.LegacyMemory != nil || opts.Environ != nil
+	ui := opts.Notice != nil || opts.Refresh != nil || opts.LegacyMemory != nil || opts.Environ != nil
 	inj := hasInbound(opts.Inbound, "inject")
 	sig := hasInbound(opts.Inbound, "signal")
 	if !ui && !inj && !sig {
@@ -90,16 +93,18 @@ func hasInbound(list []string, want string) bool {
 	return false
 }
 
-// hostExt 带可选扩展的 Host。三个扩展都是「实现即被探测到」，不需要开关位。
+// hostExt 带可选扩展的 Host。扩展都是「实现即被探测到」，不需要开关位。
 type hostExt struct {
 	Host
 }
 
 var (
-	_ v1.Host             = (*Host)(nil)
-	_ v1.NoticePoster     = (*hostExt)(nil)
-	_ v1.LegacyMemoryHost = (*hostExt)(nil)
-	_ v1.UIEnviron        = (*hostExt)(nil)
+	_ v1.Host                = (*Host)(nil)
+	_ v1.NoticePoster        = (*hostExt)(nil)
+	_ v1.ContextNoticePoster = (*hostExt)(nil)
+	_ v1.ViewRefresher       = (*hostExt)(nil)
+	_ v1.LegacyMemoryHost    = (*hostExt)(nil)
+	_ v1.UIEnviron           = (*hostExt)(nil)
 )
 
 // Logger 插件日志出口。上下文段由宿主填成 plugin:<name>，插件改不了——日志按来源
@@ -162,7 +167,24 @@ func (h *Host) Notify(level, text string) {
 // PostNotice 消息流内联提示（可选扩展）。
 func (x *hostExt) PostNotice(level, text string) {
 	if x.opts.Notice != nil {
-		x.opts.Notice(level, text)
+		x.opts.Notice(context.Background(), level, text)
+	}
+}
+
+// PostNoticeContext 带会话 ctx 的消息流内联提示（可选扩展，旧 PostNotice 保留）。
+func (x *hostExt) PostNoticeContext(ctx context.Context, level, text string) {
+	if x.opts.Notice != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		x.opts.Notice(ctx, level, text)
+	}
+}
+
+// RefreshView 已开面板请求重绘（可选扩展）。窗口未开、视图未知由宿主忽略。
+func (x *hostExt) RefreshView(viewID string) {
+	if x.opts.Refresh != nil {
+		x.opts.Refresh(viewID)
 	}
 }
 

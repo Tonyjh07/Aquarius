@@ -306,6 +306,10 @@ func (u *UI) Emit(_ context.Context, ev port.Event) error {
 		// 行式前端没有面板可关（面板只有 GUI 有）：事件吞掉，别把结构体 dump 到 stdout。
 		return nil
 
+	case port.RefreshViewEvent:
+		// 行式前端没有插件面板可重绘：吞掉。
+		return nil
+
 	default:
 		u.flushDeltaLocked()
 		_, err := fmt.Fprintf(u.out, "%v\n", ev)

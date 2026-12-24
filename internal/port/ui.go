@@ -9,7 +9,7 @@ import (
 
 // Event UI 事件（联合类型）：DeltaEvent | ToolCallEvent | ToolResultEvent | CommittedEvent
 // | InjectPartEvent | ErrorEvent | NoticeEvent | HistoryEvent | ClearEvent | TextViewEvent
-// | OpenViewEvent | CloseViewEvent。
+// | OpenViewEvent | CloseViewEvent | RefreshViewEvent。
 //
 // 每条事件都可以盖一个会话 ID（Session 字段，经 WithSession 盖、SessionOf 读）：装配根
 // 在会话的出口套一层装饰器，界面据此只呈现焦点会话的内容。空值 = 非会话来源（启动提示、
@@ -87,6 +87,7 @@ type ErrorEvent struct {
 type NoticeEvent struct {
 	Session   conversation.ID `json:"session,omitempty"`
 	Text      string          `json:"text"`
+	Source    string          `json:"source,omitempty"` // 来源归属（如 plugin:<name>）；空 = 宿主自身
 	Attention bool            `json:"attention,omitempty"`
 }
 
@@ -115,6 +116,14 @@ type OpenViewEvent struct {
 type CloseViewEvent struct {
 	Session conversation.ID `json:"session,omitempty"`
 	Plugin  string          `json:"plugin"`
+}
+
+// RefreshViewEvent 插件请求重绘已打开的面板（PLGDX）：只标对应 (Plugin, ViewID) 的
+// 已开窗在下一帧重新拉一帧，合并多次请求；不穿透到别的插件。
+type RefreshViewEvent struct {
+	Session conversation.ID `json:"session,omitempty"`
+	Plugin  string          `json:"plugin"`
+	ViewID  string          `json:"view_id"`
 }
 
 // WithSession 给事件盖上会话 ID（装配根的会话出口装饰器用）。
@@ -163,6 +172,9 @@ func WithSession(ev Event, id conversation.ID) Event {
 	case CloseViewEvent:
 		e.Session = id
 		return e
+	case RefreshViewEvent:
+		e.Session = id
+		return e
 	case EnvChangedEvent:
 		e.Session = id
 		return e
@@ -196,6 +208,8 @@ func SessionOf(ev Event) conversation.ID {
 	case OpenViewEvent:
 		return e.Session
 	case CloseViewEvent:
+		return e.Session
+	case RefreshViewEvent:
 		return e.Session
 	case EnvChangedEvent:
 		return e.Session

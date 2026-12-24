@@ -190,8 +190,15 @@ func (st *pluginViewState) field(f port.UIFormField) *viewFieldState {
 	return fs
 }
 
-// apply 把插件给的值同步进控件。force = 首次创建（无条件写）。
+// apply 把插件给的值同步进控件。force = 首次创建（无条件写）；password 字段只埋输入
+// 不写明文（契约：Value 留空，宿主也不把值回显进控件）。
 func (fs *viewFieldState) apply(f port.UIFormField, force bool) {
+	if f.Kind == "password" {
+		fs.ed.SingleLine = true
+		fs.ed.Mask = '•'
+		fs.applied = f.Value
+		return
+	}
 	if !force && f.Value == fs.applied {
 		return
 	}
@@ -479,6 +486,8 @@ func fieldCtl(gtx layout.Context, th *material.Theme, f port.UIFormField, fs *vi
 		)
 	case "textarea":
 		return editorBoxH(th, &fs.ed, f.Label, 120)(gtx)
+	case "password":
+		return editorBox(th, &fs.ed, "")(gtx)
 	default:
 		return editorBox(th, &fs.ed, f.Label)(gtx)
 	}

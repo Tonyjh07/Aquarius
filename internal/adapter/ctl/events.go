@@ -126,6 +126,10 @@ func (l *EventLog) Record(ev port.Event) {
 		l.Append("view_close", session, "", e.Plugin, "", "")
 	case *port.CloseViewEvent:
 		l.Append("view_close", session, "", e.Plugin, "", "")
+	case port.RefreshViewEvent:
+		l.Append("view_refresh", session, "", e.Plugin+"/"+e.ViewID, "", "")
+	case *port.RefreshViewEvent:
+		l.Append("view_refresh", session, "", e.Plugin+"/"+e.ViewID, "", "")
 	}
 }
 

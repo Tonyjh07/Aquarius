@@ -246,6 +246,7 @@ var enGuiWelcomeTexts = map[string]string{
 	"ui.win.title.view":  "Aquarius · {title}",
 	"ui.win.ph.view":     "(this plugin has nothing to show)",
 	"ui.view.failed":     "cannot load the panel: {err}",
+	"ui.notice.plugin":   "Plugin {name}: {text}",
 	"ui.win.ph.settings": "Settings form not ready.",
 	"ui.win.ph.welcome":  "Welcome to Aquarius — first-run setup is coming soon.",
 }

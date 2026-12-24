@@ -44,7 +44,7 @@ func TestOptionalExtensionsAreDiscoverable(t *testing.T) {
 	}
 	rich := NewHost(HostOptions{
 		Plugin: "p",
-		Notice: func(string, string, ...any) {},
+		Notice: func(context.Context, string, string) {},
 		LegacyMemory: func(context.Context) (v1.LegacyMemorySnapshot, error) {
 			return v1.LegacyMemorySnapshot{Global: v1.LegacyGlobalMemory{Name: "memories.md", Content: "g"}}, nil
 		},

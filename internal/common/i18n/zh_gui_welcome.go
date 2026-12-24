@@ -245,6 +245,7 @@ var zhGuiWelcomeTexts = map[string]string{
 	"ui.win.title.view":  "Aquarius · {title}",
 	"ui.win.ph.view":     "（这个插件没有可显示的内容）",
 	"ui.view.failed":     "面板取不到内容：{err}",
+	"ui.notice.plugin":   "插件 {name}：{text}",
 	"ui.win.ph.settings": "设置窗表单未就绪。",
 	"ui.win.ph.welcome":  "欢迎使用 Aquarius——首次运行引导即将提供。",
 }

@@ -160,11 +160,16 @@ func (f *settingsForm) reloadPluginSettings() {
 }
 
 // newPlugEditor 按控件种类造编辑器：单行档 Enter 不提交，多行档留给正文类参数。
+// 密码档只埋输入不回显当前值（插件清单不返回明文，宿主也不把旧值写进控件）。
 func newPlugEditor(r port.PluginSettingRow) widget.Editor {
 	var ed widget.Editor
 	switch r.Kind {
-	case port.PluginFieldText, port.PluginFieldNumber:
+	case port.PluginFieldText, port.PluginFieldNumber, port.PluginFieldPassword:
 		ed.SingleLine = true
+	}
+	if r.Kind == port.PluginFieldPassword {
+		ed.Mask = '•'
+		return ed
 	}
 	ed.SetText(r.Value)
 	return ed
@@ -406,6 +411,8 @@ func (f *settingsForm) pluginRow(gtx layout.Context, th *material.Theme, i int) 
 	case port.PluginFieldTextarea:
 		control = editorBoxH(th, &st.editors[i], "", 96)
 	case port.PluginFieldNumber:
+		control = editorBox(th, &st.editors[i], "")
+	case port.PluginFieldPassword:
 		control = editorBox(th, &st.editors[i], "")
 	default:
 		control = editorBox(th, &st.editors[i], "")

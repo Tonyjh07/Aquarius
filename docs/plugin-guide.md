@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-12-24 @ d221a40 -->
+<!-- docs-sync: 2026-12-24 @ 2cca5ac -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -222,6 +222,26 @@ type Stream interface {
 - **`Sampling` 的浮点参数是指针**：nil = 不发送，0 是「要确定性输出」这个有意义的取值。
 - `Delta.Usage` 只在流末尾出现一次，其余增量上为 nil。
 - `Delta.Title` 是服务端生成的会话标题，整串一次到达；拿不到就留空，是正常回落。
+- **错误分类**（可选）：在 `Generate` / `Models` / `Stream.Recv` 返回的错误链里放
+  `*pluginapi.ModelError` 可让宿主按类别处理：
+
+  ```go
+  type ModelErrorKind string
+  const (
+      ModelErrorRateLimit       ModelErrorKind = "rate_limit"        // 429：按 RetryAfter 换密钥/退避
+      ModelErrorTransient       ModelErrorKind = "transient"         // 5xx/断连：重试
+      ModelErrorInvalidRequest  ModelErrorKind = "invalid_request"   // 400：不重试
+      ModelErrorContextOverflow ModelErrorKind = "context_overflow"  // 上下文溢出：不重试
+  )
+  type ModelError struct {
+      Kind       ModelErrorKind
+      Message    string        // 给用户看的原文；空时用 Kind
+      RetryAfter time.Duration // 仅 rate_limit：服务端建议的重试等待
+  }
+  ```
+
+  `rate_limit` 进密钥池并退避重试，`transient` 只重试；`invalid_request` / `context_overflow`
+  与未包 `ModelError` 的错误不重试。`Stream.Recv` 的 `io.EOF` 仍按正常结束返回。
 
 可选扩展 `TokenCounter`（精确计数）与 `Prober`（能力探测）见「可选扩展」。
 
@@ -380,6 +400,8 @@ type SecretProvider interface {
 | `Describer` | 实例 | 把调用参数提炼成一句确认提示；纯函数，没有 ctx |
 | `SpeechSegmenter` | 实例 | 逐帧切段 |
 | `NoticePoster` | `Host` | 把轻量提示放进消息流；未命中就退回 `Notify` |
+| `ContextNoticePoster` | `Host` | 带会话 ctx 的轻量提示：有会话投该会话，无会话全局；来源标 `plugin:<name>` |
+| `ViewRefresher` | `Host` | 请求宿主重绘已打开的本插件面板（指定视图 ID；多次请求合并到下一帧） |
 | `LegacyMemoryHost` | `Host` | 内置记忆一次性只读快照 |
 | `UIEnviron` | `Host` | 宿主界面长什么样（见「想自己开窗口」） |
 | `Injector` | `Host` | 向当前会话注入一条消息（需 `Manifest.Inbound` 含 `inject`） |
@@ -461,6 +483,26 @@ type Signal struct {
   四道闸与流水照旧），每分钟 ≤60 条。想定向某会话用注入。
 - 两个扩展都需在 `Manifest.Inbound` 里声明；用户可在 `plugins.<你>.<inbound_muted>` 静音。
 
+### 4.11 测试与自检（`pluginapi/plugintest`）
+
+`pluginapi/plugintest` 是给插件测试用的最小替身包（只依赖标准库与 `pluginapi`，不引宿主内部包）：
+
+- `Host`：实现完整 `Host` 接口与 `NoticePoster` / `ContextNoticePoster` / `ViewRefresher`；
+  `Secrets` 用内存 `SecretsMap`、`Blobs` 是内存附件库（sha256 去重）、`Confirm` 按
+  `ConfirmAnswer` / `ConfirmErr` 应答；记录 `Logs()` / `Notifications()` / `Notices()` /
+  `Refreshes()` / `Confirms()` 供断言。
+- `SessionCtx(id)`：构造带会话身份的 ctx，等价宿主在每个入口注入的 `WithSession`。
+- `CheckManifest(m)`：自检名字、`API`、`Provides` / `Inbound` 词表、版本号与依赖；
+  `CheckFaces(m, fs)` 自检动态插件 `FaceSet` 与 `Provides` 的双向一致；
+  `CheckProvides(m, inst)` 自检编译期插件实例与 `Provides` 的双向一致。
+
+```go
+h := plugintest.NewHost("my-plugin")
+h.SecretsMap["api_key"] = "test-key"
+// 用 h 调 Create / 供给面方法；结束后断言 h.Logs()、h.Notices() ...
+if err := plugintest.CheckManifest(myManifest); err != nil { t.Fatal(err) }
+```
+
 ## 5. Host：你能从宿主拿到什么
 
 `Create(h Host)` 给你的这个句柄是全部宿主服务：
@@ -487,7 +529,7 @@ type Host interface {
 | `WorkDir` | 插件私有临时目录，每次新建实例前清空。中间产物、解包目录放这里 |
 | `Locale` | 当前界面语言，`zh` / `en`，整次运行内不变。空串 = 宿主没给，用你自己的缺省 |
 | `Confirm` | 需要用户确认的动作必须走这里：权限矩阵、审计、无人值守语义都罩在这一层。带 ctx |
-| `Notify` | 系统通知。消息流内的轻量提示用 `NoticePoster`（见「可选扩展」） |
+| `Notify` | 系统通知（无 ctx，会话位空；受 `output.notify` 总开关控制，关掉后静默）。消息流内的轻量提示用 `NoticePoster` / `ContextNoticePoster`（见「可选扩展」） |
 
 两个目录的实际位置：`<profile>/plugin-data/<name>` 与 `<profile>/plugin-tmp/<name>`。
 建不出来时给空串，插件按「不留存」降级，不因此拒载。
@@ -559,6 +601,11 @@ type Node struct {
 零值 = 宿主缺省。宿主夹到 `[320,4096]`，最小尺寸不超过声明尺寸。窗口仍然是宿主的：
 拿不到句柄，也没有「置顶 / 无边框 / 位置 / 父子窗」。文本界面忽略这些值。
 
+**后台变化请求重绘**：面板是拉模式，宿主只在打开、动作后、重开时来取帧；后台状态变了
+（轮询到新数据、异步任务完成）想让已开面板刷新，断言 `Host` 实现 `ViewRefresher`，调
+`RefreshView(viewID)`（`viewID` 是你声明的视图 ID）。宿主只给对应已开窗口挂一个重取标记，
+多次请求合并到下一帧只拉一次；窗口没开、视图未知或别的插件/视图都不受影响。
+
 ### 6.3 设置页（`settings` → `SettingsSectionProvider`）
 
 ```go
@@ -575,6 +622,10 @@ type SettingsSectionProvider interface {
 - **值永远现取**：开窗与每次保存成功后各取一次快照，控件按行表重建。做归一（截断、
   夹取）时，界面显示的是生效值，不是用户刚敲进去的值。
 - **未知控件种类回落到文本行**：旧宿主读到新种类时降一档显示当前值，不让整行消失。
+- **密码字段**：控件种类填 `pluginapi.FieldPassword`（`"password"`）。宿主用掩码编辑器显示、
+  **不回显当前值**（不会把你的 `Value` 写进输入框）；`Sections` / `FormField.Value` 留空，不要
+  返回明文。用户输入在保存时原样进 `SettingsPatch.Values`（空串也会提交，留空是「不改」还是
+  「清空」由你的插件解释）。面板表单的密码字段同一套规则。
 - **位置由你声明**：`SettingsSection.Placement` 缺省内联（与插件清单同屏）；
   填 `pluginapi.SettingsPage` 表示这一段参数多、说明长，宿主把这一段放进只属于你这个插件的一页
   （从清单行的「设置…」进入，页内聚焦、带返回）。多少行算多是你的语义，宿主数不出来。
@@ -585,8 +636,13 @@ type SettingsSectionProvider interface {
 
 ### 6.4 通知
 
-`Host.Notify` 发系统通知。消息流内的轻量提示用可选接口 `NoticePoster`，
-文本界面降级为状态行。
+`Host.Notify(level, text)` 发系统通知，与回答通知共用 `output.notify` 总开关（关掉后静默）；
+无 ctx，点击通知只呼出窗口。正文由宿主压成单行并剔除控制序列。
+
+消息流内的轻量提示用可选接口：旧 `NoticePoster.PostNotice(level, text)` 无会话上下文；
+`ContextNoticePoster.PostNoticeContext(ctx, level, text)` 按 ctx 里的会话身份投递（有会话进该
+会话，无会话按插件级提示走全局）。两路都由宿主标注来源 `plugin:<名字>`，呈现时带插件归属；
+空文本不发。文本界面降级为状态行。
 
 ### 6.5 文案
 
@@ -906,6 +962,8 @@ i := inst.(*plugin) // 同一个包里的具体类型，解释器内断言成立
 
 - [ ] `Manifest.Name` 唯一、能当目录名；`API` 用 `pluginapi.APIVersion`。
 - [ ] `Provides` 里每一项都有对应实现；没有多余声明。声明了 `input` / `prompt` 就实现了对应接口。
+- [ ] 用 `plugintest.CheckManifest` / `CheckProvides`（动态插件用 `CheckFaces`）自检过清单与实现；测试用假 Host 独立跑过。
+- [ ] 模型错误按 `ModelError` 分类返回（429 带 `RetryAfter`）；密码字段 `Value` 留空、不回显。
 - [ ] 用到 `Injector` / `SignalEmitter` 时，`Manifest.Inbound` 里已声明对应通道。
 - [ ] 工具名满足 `[A-Za-z0-9_-]{1,64}`，同轮稳定；`Tools` 不做 IO。
 - [ ] 所有需要确认的动作走 `Host.Confirm`；没有自造确认 UI。

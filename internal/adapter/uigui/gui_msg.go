@@ -160,6 +160,11 @@ func (u *UI) routeEvent(ev port.Event) bool {
 		u.closePluginView(cv.Plugin)
 		return true
 	}
+	// 插件后台变化请求重绘：只标对应 (plugin, view) 的已开面板窗，下一帧合并重取一次。
+	if rv, ok := ev.(port.RefreshViewEvent); ok {
+		u.wins.refreshView(rv.Plugin, rv.ViewID)
+		return true
+	}
 	return false
 }
 

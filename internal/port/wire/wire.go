@@ -41,6 +41,7 @@ const (
 	TypeTextView    = "text_view"
 	TypeOpenView    = "open_view"
 	TypeCloseView   = "close_view"
+	TypeRefreshView = "refresh_view"
 	TypeHandshake   = "hello"
 	TypeConfirmAsk  = "confirm.request"
 	TypeConfirmDone = "confirm.resolved"
@@ -139,6 +140,7 @@ type Error struct {
 // Notice 非错误提示。
 type Notice struct {
 	Text      string `json:"text"`
+	Source    string `json:"source,omitempty"`
 	Attention bool   `json:"attention,omitempty"`
 }
 
@@ -157,6 +159,12 @@ type OpenView struct {
 // CloseView 关掉某个面板。
 type CloseView struct {
 	Plugin string `json:"plugin"`
+}
+
+// RefreshView 请求重绘某个已打开的面板。
+type RefreshView struct {
+	Plugin string `json:"plugin"`
+	ViewID string `json:"view_id"`
 }
 
 // EnvRef 当前绑定的运行环境（确认请求与快照共用的最小形状）。
@@ -298,9 +306,9 @@ func FromEvent(seq int64, ev port.Event) (env Envelope, ok bool, err error) {
 	case *port.ErrorEvent:
 		return build(TypeError, ProjectError(e.Err))
 	case port.NoticeEvent:
-		return build(TypeNotice, Notice{Text: e.Text, Attention: e.Attention})
+		return build(TypeNotice, Notice{Text: e.Text, Source: e.Source, Attention: e.Attention})
 	case *port.NoticeEvent:
-		return build(TypeNotice, Notice{Text: e.Text, Attention: e.Attention})
+		return build(TypeNotice, Notice{Text: e.Text, Source: e.Source, Attention: e.Attention})
 	case port.TextViewEvent:
 		return build(TypeTextView, TextView{Title: e.Title, Text: e.Text})
 	case *port.TextViewEvent:
@@ -313,6 +321,10 @@ func FromEvent(seq int64, ev port.Event) (env Envelope, ok bool, err error) {
 		return build(TypeCloseView, CloseView{Plugin: e.Plugin})
 	case *port.CloseViewEvent:
 		return build(TypeCloseView, CloseView{Plugin: e.Plugin})
+	case port.RefreshViewEvent:
+		return build(TypeRefreshView, RefreshView{Plugin: e.Plugin, ViewID: e.ViewID})
+	case *port.RefreshViewEvent:
+		return build(TypeRefreshView, RefreshView{Plugin: e.Plugin, ViewID: e.ViewID})
 	case port.EnvChangedEvent:
 		return build(TypeEnv, EnvState{Binding: EnvRefOf(e.Binding), Chosen: e.Chosen})
 	case *port.EnvChangedEvent:

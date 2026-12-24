@@ -125,6 +125,12 @@ func (m *model) newSink() uicommon.Sink {
 				m.showPluginView(ov)
 				return
 			}
+			if _, ok := ev.(port.CloseViewEvent); ok {
+				return // 行式界面没有可关的次窗
+			}
+			if _, ok := ev.(port.RefreshViewEvent); ok {
+				return // 行式界面没有常驻面板窗可重绘
+			}
 			m.add(blockPlain, sanitizeControl(fmt.Sprintf("%v", ev)))
 		},
 	}

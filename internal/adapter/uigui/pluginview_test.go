@@ -52,6 +52,46 @@ func TestViewFieldApplySwitchAndSelect(t *testing.T) {
 	}
 }
 
+// 密码字段：插件不返回明文，宿主也不回显；输入掩码显示，提交时取到用户刚敲的值。
+func TestViewPasswordFieldMaskedAndNotEchoed(t *testing.T) {
+	fs := &viewFieldState{}
+	f := port.UIFormField{Key: "token", Kind: "password", Value: "secret-from-plugin"}
+	fs.apply(f, true)
+	if got := fs.ed.Text(); got != "" {
+		t.Fatalf("密码字段不该回显插件值：%q", got)
+	}
+	if fs.ed.Mask == 0 || !fs.ed.SingleLine {
+		t.Fatalf("密码字段应掩码且单行：mask=%q single=%v", fs.ed.Mask, fs.ed.SingleLine)
+	}
+	fs.ed.SetText("typed")
+	fs.apply(f, false)
+	if got := fs.ed.Text(); got != "typed" {
+		t.Fatalf("插件值没变时不该覆盖用户输入：%q", got)
+	}
+	st := &pluginViewState{fields: map[string]*viewFieldState{}}
+	st.node = port.UINode{Kind: port.UIForm, Fields: []port.UIFormField{f}}
+	st.field(f)
+	st.fields["token"].ed.SetText("typed")
+	if got := st.values()["token"]; got != "typed" {
+		t.Fatalf("提交值 = %q, want typed", got)
+	}
+}
+
+// 设置页密码字段：编辑器掩码且不写入插件给的当前值。
+func TestPlugEditorPassword(t *testing.T) {
+	ed := newPlugEditor(port.PluginSettingRow{Key: "token", Kind: port.PluginFieldPassword, Value: "should-not-echo"})
+	if got := ed.Text(); got != "" {
+		t.Fatalf("密码设置项不该回显当前值：%q", got)
+	}
+	if ed.Mask == 0 || !ed.SingleLine {
+		t.Fatalf("密码设置项应掩码且单行：mask=%q single=%v", ed.Mask, ed.SingleLine)
+	}
+	ed.SetText("new-secret")
+	if got := ed.Text(); got != "new-secret" {
+		t.Fatalf("提交内容应为用户输入：%q", got)
+	}
+}
+
 // 动作要带上「此刻可见的全部字段值」：插件据此判断点了哪个按钮、表单填了什么。
 func TestCollectValues(t *testing.T) {
 	st := &pluginViewState{fields: map[string]*viewFieldState{}}

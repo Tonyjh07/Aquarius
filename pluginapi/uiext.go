@@ -61,6 +61,7 @@ const (
 	FieldSwitch   FieldKind = "switch"   // 开关；Value 用 "true" / "false"
 	FieldSelect   FieldKind = "select"   // 下拉；Values 是可选值
 	FieldNumber   FieldKind = "number"   // 数字；Value 是十进制字符串
+	FieldPassword FieldKind = "password" // 密码：界面掩码显示、不回显当前值；Value 留空
 )
 
 // FormField 一个表单字段：标签 + 当前值。提交时字段值按 Key 收进 ViewAction.Values。

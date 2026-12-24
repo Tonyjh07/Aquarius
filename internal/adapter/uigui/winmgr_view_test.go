@@ -75,6 +75,45 @@ func TestViewWindowsCoexist(t *testing.T) {
 	}
 }
 
+// TestRefreshViewOnlyTargetsOpenKey 面板后台变化请求重绘：只标对应 (plugin, view)
+// 的已开窗，多次请求合并成一个重取标记（reload），不穿透别的插件/视图；关着的窗忽略。
+func TestRefreshViewOnlyTargetsOpenKey(t *testing.T) {
+	t.Parallel()
+	h := newWinHost(nil)
+	hd := &winHandle{done: make(chan struct{})}
+	invalidated := 0
+	inv := func() { invalidated++ }
+	hd.invalidate.Store(&inv)
+	key := winKey{kind: winView, plugin: "p", view: "main"}
+	h.live[key] = hd
+
+	h.refreshView("p", "main")
+	h.refreshView("p", "main")
+	if !hd.reload.Swap(false) {
+		t.Fatal("已开的 (p, main) 应挂上重取标记")
+	}
+	if invalidated == 0 {
+		t.Fatal("应请求本窗重绘一次")
+	}
+	if hd.reload.Load() {
+		t.Fatal("重取标记应被消费一次（多次请求合并为一次重取）")
+	}
+
+	// 别的插件、别的视图、未打开的窗都不得影响本窗。
+	h.refreshView("q", "main")
+	h.refreshView("p", "side")
+	if hd.reload.Load() || invalidated != 2 {
+		t.Fatalf("别的 (plugin, view) 不该穿透本窗：reload=%v invalidated=%d", hd.reload.Load(), invalidated)
+	}
+
+	// 窗已退出：忽略。
+	close(hd.done)
+	h.refreshView("p", "main")
+	if hd.reload.Load() {
+		t.Fatal("已退出的窗不该再挂标记")
+	}
+}
+
 // TestWindowShapeFollowsViewSpec 标题与尺寸取插件声明；未声明的视图走缺省。
 func TestWindowShapeFollowsViewSpec(t *testing.T) {
 	t.Parallel()

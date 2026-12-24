@@ -468,6 +468,7 @@ func (w *wiring) buildPresenter() {
 		// 当前界面或平台没有该能力（repl/TUI/服务器、非 Windows）→ 跳过并记一行，不挂
 		// 只会反复报错的输出器。
 		if n := desktopNotifierFrom(w.ui); n != nil && n.CanNotify() {
+			w.notifier = n
 			outs = append(outs, notify.New(n.Notify))
 		} else {
 			w.note(logging.LevelWarn, logging.UI, "log.ui.notify_unavailable", "log.act.skip")

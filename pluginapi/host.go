@@ -46,6 +46,22 @@ type NoticePoster interface {
 	PostNotice(level, text string)
 }
 
+// ContextNoticePoster Host 的可选扩展：带会话 ctx 的消息流内联提示（旧 NoticePoster
+// 保留，无会话上下文）。宿主从 ctx 读会话身份（SessionFrom）：有会话投该会话，无会话
+// 按插件级提示投全局；来源由宿主标注为 plugin:<name>。宿主未接线时静默。
+// 兼容承诺：改本接口会破坏已实现它的宿主与断言使用它的插件。
+type ContextNoticePoster interface {
+	PostNoticeContext(ctx context.Context, level, text string)
+}
+
+// ViewRefresher Host 的可选扩展：插件后台状态变化时请求宿主重新拉取已打开的本插件
+// 面板帧。viewID 是本插件声明的视图 ID；窗口未开或视图未知忽略；多次请求合并到下一帧。
+// 跨插件不生效（请求只归属本插件的视图）。
+// 兼容承诺：改本接口会破坏已实现它的宿主与断言使用它的插件。
+type ViewRefresher interface {
+	RefreshView(viewID string)
+}
+
 // LogLevel 日志档位（与内核四档一致）。取值词表冻结，新增只追加常量。
 // 兼容承诺：改取值会破坏宿主的日志落盘解析与既有插件的过滤逻辑。
 type LogLevel string

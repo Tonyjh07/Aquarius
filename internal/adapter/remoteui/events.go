@@ -197,7 +197,7 @@ func (c *Client) applySessionEventLocked(session conversation.ID, env wire.Envel
 		if !ok {
 			return
 		}
-		c.emit(port.NoticeEvent{Session: session, Text: n.Text, Attention: n.Attention})
+		c.emit(port.NoticeEvent{Session: session, Text: n.Text, Source: n.Source, Attention: n.Attention})
 	case wire.TypeTextView:
 		tv, ok := decodePayload[wire.TextView](env)
 		if !ok {
@@ -216,6 +216,12 @@ func (c *Client) applySessionEventLocked(session conversation.ID, env wire.Envel
 			return
 		}
 		c.emit(port.CloseViewEvent{Session: session, Plugin: cv.Plugin})
+	case wire.TypeRefreshView:
+		rv, ok := decodePayload[wire.RefreshView](env)
+		if !ok {
+			return
+		}
+		c.emit(port.RefreshViewEvent{Session: session, Plugin: rv.Plugin, ViewID: rv.ViewID})
 	case wire.TypeEnv:
 		c.applyEnvEventLocked(session, env)
 	}
