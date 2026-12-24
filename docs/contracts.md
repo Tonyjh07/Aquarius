@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-23 @ 02f0e9f -->
+<!-- docs-sync: 2026-12-24 @ d221a40 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1996,6 +1996,46 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 - **停用级联**：停用插件时按逆拓扑序停用目标与活跃硬依赖闭包。级联停用的依赖方保持 `Desired=true`，运行态进入 `waiting` 并标出阻塞依赖，持久化 `enabled` 不变。重新启用目标后按拓扑序自动恢复意图为真的依赖方。`DisablePlan(name)` 给出该闭包（依赖方在前、目标最后），装配根先摘除挂载面再停实例。依赖插件启用失败不级联停用其他插件：未启动的依赖方停在 `waiting`，已运行的插件不受影响；运行期单次调用失败只影响该次调用，不改变启停状态。动态插件重载或卸载等价于停用加启用：活跃硬依赖方按级联停用并标阻塞，重新注册或换装后按意图恢复。
 - **顺序**：`ActiveOrder()` 返回 `active` 插件按硬依赖拓扑序排列，依赖在前，同层按登记序。需要稳定顺序的调用方按它读取；软依赖不改变顺序。`DisablePlan` 与 `Toggle` 返回的 `Stopped` 使用逆拓扑序。
 - **管理面与审计**：`PluginInfo` 与 `uiapi.PluginState` 带版本、依赖清单、被依赖方与等待原因。依赖清单标出硬/软与最低版本，被依赖方含全部与硬依赖方。`/plugin list` 与设置窗插件页展示这些信息，等待态有独立状态名。`/plugin disable` 在将级联停用活跃硬依赖方时提示一并停用的插件名。级联启停写日志（`log.plugin.t1_waiting` / `t1_cascade_on` / `t1_cascade_off`）与审计（`kind=plugin`，动作 `enable` / `disable` / `auto-enable` / `auto-disable`，归属 `actor=user|system`、`client=plugin`）。只把目标插件的意图写回配置。
+
+### 6.7 插件入站四通道（D419 / D420）
+
+插件入站面把内容或用户输入交回会话，分四类通道：`input`（提供面，文本改写）、`prompt`（提供面，提示词贡献）、`Injector`（Host 扩展，注入消息）、`SignalEmitter`（Host 扩展，发信号）。提供面词表新增 `input` / `prompt`，`FaceSet` 末尾追加 `Input` / `Prompt` 字段；Host 扩展经接口断言探测。`Manifest.Inbound` 声明插件要用的宿主入站通道（`inject` / `signal`），未声明的通道宿主构造的 Host 不实现对应扩展（断言落空）。
+
+**来源、信任与起轮**
+
+- 来源 `Source` 由宿主按插件身份盖章为 `plugin:<名>`，入参里没有来源字段；展示、审计与逐插件静音都按它归组。
+- 内容类别 `Trust` 由生产者按条声明（`external` 缺省、`host` 显式）：`host` 按宿主事实投影不套围栏，`external` 投影为 user 并套数据围栏（D170）。
+- 起轮 `Trigger` 由调用方按条可选覆盖；插件来源缺省 `false`，显式 `true` 时按任务同级路径起轮并受既有队列与预算约束。
+- 插件不读会话历史与助手输出，只拿当前一条输入与最小上下文；不改写已提交节点或助手输出，不进确认链，不替换 system/persona。
+
+**`input`：提交前同步改写**
+
+- 只作用于普通文本消息（命令、唤醒、多模态 Raw 输入不走）；入参是当前文本与附件概要（Name/MIME/Size，不给字节）。
+- 链式：按硬依赖拓扑序 + 启用序依次调用，上一步输出是下一步输入；整条链总预算 3 秒。某步报错、超时或返回空文本 = 该步不改（按原文继续），不拦用户发送。
+- 落点：改写后的文本就是最终用户消息——写进树与发给模型的是同一份。改写成功记审计 `kind=plugin`、`hook=input`、动作 `input`，只记前后字节数不记正文；全局不设开关（逐插件静音 `input` 通道即可关）。
+
+**`prompt`：装配请求时的提示词贡献**
+
+- `Sections` 是静态 system 段：并入首条 system，排在 persona 之后、历史之前的缓存前缀区，不套数据围栏；单段 ≤4KiB、合计 ≤16KiB。作者义务：内容保持稳定，否则每轮顶掉缓存前缀。
+- `Notes` 是每请求尾注：在缓存断点之后作为临时 user 消息追加（与时间注记同槽位），不落树、不进水位、不进摘要；单条 ≤2KiB、合计 ≤8KiB。每条自带 `Trust`（缺省 `external` 套围栏，`host` 不套）。
+- `PromptInfo` 只给三项：本轮第几次请求（1 起）、当轮模型面是否带工具、最近一条用户输入。
+
+**`Injector`：异步注入（Host 扩展，`Inbound` 含 `inject`）**
+
+- 复用内核注入管道：`Source=plugin:<名>`，`Trust` 与 `Trigger` 原样传进 `port.Injection`（缺省 External、不触发；显式 Host 不套围栏；显式 `Trigger=true` 走任务同级路径起轮），`Delivery` 可选（缺省按来源表）。目标会话取调用 ctx 里的会话。
+- 上限：单条文本 ≤64KiB；每插件每会话每轮 ≤8 条、每分钟 ≤30 条；超限立即报错、记 warn 与审计（`kind=plugin`）。无会话 ctx 或目标会话未打开时拒绝，不阻塞调用方。
+
+**`SignalEmitter`：发信号（Host 扩展，`Inbound` 含 `signal`）**
+
+- topic 必须在 `plugin.<名>.<topic>` 命名空间内，不能冒用宿主 topic；载荷 ≤64KiB。
+- 走信号总线：`Source=plugin:<名>`、`Authority=data`，`Trust` 与 `Trigger` 原样进总线；投递、四道闸与流水照总线口径，只有订阅该 topic 的会话才收到。每分钟 ≤60 条配额，超限拒绝并记 warn 与审计。
+
+**开关与呈现**
+
+- `Manifest.Inbound` 声明通道；逐插件静音用 config `plugins.<名>.inbound_muted`（可收 `input` / `prompt` / `inject` / `signal`，词表外启动报错）；`context.disabled` 含 `plugin_prompt` 时全局关掉全部插件的 `prompt` 段与尾注（关掉后请求体逐字节不变，且不调用贡献者）。
+- `/context` 按插件名显示每段贡献来源（`插件提示词段（名）` / `插件尾注（名）`）；被关掉的项在「已关闭」一行列出（全局 `plugin_prompt`，逐插件 `plugin_prompt:<名>`）。
+- 改写失败/超限与信号/注入超配额各记运行日志，不打断主流程。
+
 
 ## 7. 应用层
 

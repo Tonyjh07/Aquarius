@@ -39,4 +39,8 @@ type FaceSet struct {
 	View ViewProvider
 	// Settings 设置节面。
 	Settings SettingsSectionProvider
+	// Input 提示词输入改写面（PLGIN）。
+	Input InputTransformer
+	// Prompt 提示词贡献面（PLGIN）。
+	Prompt PromptContributor
 }

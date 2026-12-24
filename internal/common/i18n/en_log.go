@@ -28,6 +28,8 @@ var enLogTexts = map[string]string{
 	"log.act.voice_input_off":          "no speech input this run; typing is unaffected",
 	"log.act.use_whole_recording":      "recording as one segment this run; voice still works",
 	"log.act.keep_raw":                 "kept the original text and transcribed as usual",
+	"log.act.keep_original":            "continued with the original text and let the send through",
+	"log.act.changed":                  "used the rewritten text",
 	"log.act.dropped":                  "dropped this receipt; the conversation is unaffected",
 	"log.act.drop_rest":                "further entries for the day are dropped",
 	"log.act.deferred_next_start":      "left for the next start",
@@ -200,6 +202,11 @@ var enLogTexts = map[string]string{
 
 	// 插件宿主与插件面
 	"log.plugin.manifest_read_failed": "failed to read {name}/plugin.json: {err}",
+	"log.plugin.input_failed":         "plugin {plugin} input rewrite failed; continuing with the original text: {err}",
+	"log.plugin.input_rewritten":      "plugin {plugin} rewrote the user input: {old_bytes} bytes in, {new_bytes} bytes out",
+	"log.plugin.inject_over_quota":    "plugin {name} exceeded its injection quota; rejected (session {session})",
+	"log.plugin.inject_no_session":    "plugin {name} tried to inject but the target session is not open; rejected (session {session})",
+	"log.plugin.signal_over_quota":    "plugin {name} exceeded its per-minute signal quota; rejected (topic {topic})",
 	"log.plugin.manifest_rejected":    "refused to load plugin {name}: {err}",
 	"log.plugin.notify_failed":        "plugin {name} could not post its notification: {err}",
 	"log.plugin.t1_active":            "plugin {name} is active (supplying: {provides})",

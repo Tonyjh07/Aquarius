@@ -178,6 +178,7 @@ var zhAdapterGateTexts = map[string]string{
 	"plugin.t1.name_taken":           "插件名「{name}」已被内置工具、MCP 端点或其他插件占用",
 	"plugin.t1.name_not_path":        "插件名「{name}」不能当目录名（不许路径分隔符，也不能是 . 或 ..）",
 	"plugin.t1.unknown_provides":     "插件「{name}」声明了未知供给面「{port}」",
+	"plugin.t1.unknown_inbound":      "插件「{name}」声明了未知入站通道「{channel}」",
 	"plugin.t1.provides_mismatch":    "插件「{name}」声明提供 {port}，但实例没实现对应接口",
 	"plugin.t1.not_found":            "没有名为「{name}」的 Tier-1 插件",
 	"plugin.t1.bad_tool_name":        "插件「{name}」的工具名「{tool}」不合文法（只允许字母、数字、下划线、连字符，最长 64）",

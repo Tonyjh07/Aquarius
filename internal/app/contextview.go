@@ -162,8 +162,8 @@ func flattenSections(snap *contextSnapshot) (string, bool) {
 	}
 	var b strings.Builder
 	for _, mk := range snap.marks {
-		if mk.Kind == labelClock || mk.Kind == labelMode || mk.Kind == labelUnattended || mk.Kind == labelDeferred {
-			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1）、无人值守说明随开关变、折叠目录随激活变化（TSC-4）
+		if mk.Kind == labelClock || mk.Kind == labelMode || mk.Kind == labelUnattended || mk.Kind == labelDeferred || mk.Kind == labelPluginNote {
+			continue // 时间戳每轮必变（D317）、档位行切档就变（MODE-1）、无人值守说明随开关变、折叠目录随激活变化（TSC-4）、插件尾注按每请求事实生成
 		}
 		if mk.Msg < 0 || mk.Msg >= len(snap.req.Messages) {
 			continue

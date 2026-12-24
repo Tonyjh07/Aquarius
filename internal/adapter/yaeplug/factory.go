@@ -73,6 +73,8 @@ var faceNames = map[string]func(v1.FaceSet) bool{
 	"command":    func(fs v1.FaceSet) bool { return fs.Command != nil },
 	"view":       func(fs v1.FaceSet) bool { return fs.View != nil },
 	"settings":   func(fs v1.FaceSet) bool { return fs.Settings != nil },
+	"input":      func(fs v1.FaceSet) bool { return fs.Input != nil },
+	"prompt":     func(fs v1.FaceSet) bool { return fs.Prompt != nil },
 }
 
 // checkFaces FaceSet 与清单 provides 的一致性：声明了面但字段为 nil

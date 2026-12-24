@@ -31,6 +31,8 @@ var zhLogTexts = map[string]string{
 	"log.act.voice_input_off":          "本次不识别语音，键入照常",
 	"log.act.use_whole_recording":      "本次按整段录音处理，语音照常可用",
 	"log.act.keep_raw":                 "保留原文，照常识别",
+	"log.act.keep_original":            "按原文继续，不拦这次发送",
+	"log.act.changed":                  "已采用改写后的文本",
 	"log.act.dropped":                  "已丢弃这条回执，对话照常",
 	"log.act.drop_rest":                "当日其余记录不再写入",
 	"log.act.deferred_next_start":      "留到下次启动再处理",
@@ -204,6 +206,11 @@ var zhLogTexts = map[string]string{
 
 	// 插件宿主与插件面
 	"log.plugin.manifest_read_failed": "读 {name}/plugin.json 失败：{err}",
+	"log.plugin.input_failed":         "插件 {plugin} 的输入改写没成功，按原文继续：{err}",
+	"log.plugin.input_rewritten":      "插件 {plugin} 改写了用户输入，原文 {old_bytes} 字节、改写后 {new_bytes} 字节",
+	"log.plugin.inject_over_quota":    "插件 {name} 的注入超过配额，已拒绝（会话 {session}）",
+	"log.plugin.inject_no_session":    "插件 {name} 想注入但目标会话没打开，已拒绝（会话 {session}）",
+	"log.plugin.signal_over_quota":    "插件 {name} 发信号超过每分钟配额，已拒绝（话题 {topic}）",
 	"log.plugin.manifest_rejected":    "拒载插件 {name}：{err}",
 	"log.plugin.notify_failed":        "插件 {name} 的通知没发出去：{err}",
 	"log.plugin.t1_active":            "插件 {name} 已启用（供给面：{provides}）",

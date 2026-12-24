@@ -453,6 +453,11 @@ type wiring struct {
 	// plugins1 Tier-1 注册表（装配期建，关停时 Close）；启停状态另存 config plugins 段。
 	// 外部插件的工厂从 pluginext.go 的 externalFactories 来，本结构不持有。
 	plugins1 *tierone.Registry
+	// 插件入站面的消费侧视图（PLGIN）与 Host 注入/信号配额；装配期惰性建。
+	inboundRoute *inboundRoute
+	pluginQuota  *pluginQuota
+	// now 入站配额等用的时钟（nil = time.Now；测试可覆盖）。
+	now func() time.Time
 	// pluginSets 已挂进 Runner 的插件工具源（停用时按名摘除；接口值相等靠这张表）。
 	pluginSets map[string]*plugingo.ToolSet
 	// cmdTables 动态命令的两个来源合并处：Tier-2 的 MCP prompts 与 Tier-1 插件的
@@ -869,6 +874,7 @@ func (w *wiring) newSessionAgent(p sessionParts, ui port.Presenter) (*app.Agent,
 		Tools: p.tools, Memory: w.memRoute, Blobs: w.blobs,
 		Characters: w.characters, // D294：世界书条目按会话绑的 slug 现取
 		Budget:     w.budget,     // BUDGET：每日预算闸门与台账（多会话共享）
+		Inbound:    w.inbound(),  // PLGIN：插件 prompt 贡献与尾注
 	}, p.cfg)
 }
 
@@ -938,6 +944,8 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 		SignalTopics:     w.cfg.signalTopics(),
 		SignalAuto:       w.cfg.signalAuto(),
 		SignalLog:        w.signals,
+		Inbound:          w.inbound(), // PLGIN：input 改写链
+		InputAudit:       w.audit,     // PLGIN：改写审计（只记长度）
 	}
 }
 

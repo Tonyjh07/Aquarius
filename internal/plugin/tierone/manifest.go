@@ -22,13 +22,19 @@ const (
 	PortCommand    = "command"
 	PortView       = "view"
 	PortSettings   = "settings"
+	PortInput      = "input"
+	PortPrompt     = "prompt"
 )
 
 // providesPorts 词表全集，顺序即 /plugin 的展示序。
 var providesPorts = []string{
 	PortLLM, PortTool, PortMemory, PortIngest, PortOutput,
 	PortTranscribe, PortSynthesize, PortSecrets, PortCommand, PortView, PortSettings,
+	PortInput, PortPrompt,
 }
+
+// inboundChannels 合法的 Manifest.Inbound 通道名（1.8：inject / signal）。
+var inboundChannels = []string{"inject", "signal"}
 
 // validateManifest 启动期的清单校验（§7 第 2 条）。只查**声明**，不碰实例——
 // 「声明 llm 就必须实现 LanguageModel」要 Create 之后才验得了（见 checkProvides）。
@@ -47,6 +53,11 @@ func validateManifest(m v1.Manifest, taken func(string) bool) error {
 	for _, p := range m.Provides {
 		if !slices.Contains(providesPorts, p) {
 			return errors.New(i18n.Tf("plugin.t1.unknown_provides", "name", m.Name, "port", p))
+		}
+	}
+	for _, ch := range m.Inbound {
+		if !slices.Contains(inboundChannels, ch) {
+			return errors.New(i18n.Tf("plugin.t1.unknown_inbound", "name", m.Name, "channel", ch))
 		}
 	}
 	if m.Version != "" {
@@ -135,6 +146,12 @@ func implements(inst v1.Instance, port string) bool {
 		return ok
 	case PortSettings:
 		_, ok := inst.(v1.SettingsSectionProvider)
+		return ok
+	case PortInput:
+		_, ok := inst.(v1.InputTransformer)
+		return ok
+	case PortPrompt:
+		_, ok := inst.(v1.PromptContributor)
 		return ok
 	}
 	return false

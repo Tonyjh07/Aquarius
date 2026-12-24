@@ -288,6 +288,10 @@ type SessionDeps struct {
 	SignalLog port.SignalHistory
 	// Actor / Client 留痕里的「谁改的、从哪个端」（`user` + `gui`/`tui`/`repl`）。
 	Actor, Client string
+	// Inbound 插件入站视图（PLGIN input 改写链）；nil = 未接入。
+	Inbound port.PluginInbound
+	// InputAudit 输入改写审计（kind=plugin / hook=input）；nil = 不记。
+	InputAudit InputAudit
 }
 
 // CommandHandler 动态命令处理器（§6.1 扩展点 #4 / §7.3 MCP prompts）：
@@ -405,6 +409,9 @@ type Session struct {
 	signalAuto   bool
 	// signalLog 流水查询面（/signal 命令读它）。
 	signalLog port.SignalHistory
+	// inbound / inputAudit 插件入站改写链与审计（PLGIN）；nil = 未接入。
+	inbound    port.PluginInbound
+	inputAudit InputAudit
 	// treeEdit 树编辑会话（D258）：非 nil 时改父只改内存、退出时统一写入磁盘；
 	// nil = 不在模式里。状态只在这里存一份，UI 经 TreeEditActive 读。
 	treeEdit *treeEditSession
@@ -588,6 +595,8 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		client:           d.Client,
 		envDir:           d.EnvDirectory,
 		envAudit:         d.EnvAudit,
+		inbound:          d.Inbound,
+		inputAudit:       d.InputAudit,
 		confirmJournal:   d.ConfirmJournal,
 		doctor:           d.Doctor,
 		diagLint:         d.DiagramLint,
@@ -871,6 +880,8 @@ func (s *Session) Handle(ctx context.Context, in port.UserInput) (string, error)
 	}
 	// 真实用户输入到来 = 停手结束（D272）：停止键只停当前轮与自动续跑，用户再开口就恢复。
 	s.pendingQ.setPaused(false)
+	// 插件输入改写（PLGIN）：提交前同步链，改写结果就是落树与发给模型的同一份。
+	text, _ = s.rewriteUserInput(ctx, text)
 	// 用户开口就是新内容：上一段图连续失败的计数不该带过来。
 	s.diagAttempts = 0
 	s.maybeSetTitle(text)

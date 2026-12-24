@@ -27,6 +27,7 @@ type decl struct {
 	Risk         string    `json:"risk,omitempty"`
 	Version      string    `json:"version,omitempty"`
 	Depends      []depDecl `json:"depends,omitempty"`
+	Inbound      []string  `json:"inbound,omitempty"`
 }
 
 // depDecl plugin.json 里的一条依赖声明，字段名用 snake_case 与其余键一致。
@@ -98,6 +99,7 @@ func (d decl) manifest() v1.Manifest {
 		Locales:      append([]string(nil), d.Locales...),
 		Version:      d.Version,
 		Depends:      deps,
+		Inbound:      append([]string(nil), d.Inbound...),
 	}
 }
 

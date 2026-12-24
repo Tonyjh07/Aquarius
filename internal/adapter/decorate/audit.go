@@ -81,6 +81,10 @@ type auditLine struct {
 	Session *sessionAudit `json:"session,omitempty"`
 	// kind=config：部署级配置改了什么（PERM 起记 permissions.max 的变更）。
 	Config *configAudit `json:"config,omitempty"`
+	// kind=plugin 入站动作：哪个 hook、前后字节数（只记长度不记正文，PLGIN）。
+	Hook        string `json:"hook,omitempty"`
+	BeforeBytes int    `json:"before_bytes,omitempty"`
+	AfterBytes  int    `json:"after_bytes,omitempty"`
 }
 
 // configAudit kind=config 的载荷：哪个部署键、从什么改到什么、谁改的。
@@ -438,6 +442,19 @@ func (a *Audit) Plugin(name, action, actor, client string, ok bool, errMsg strin
 	_ = a.record(auditLine{
 		TS: tsNow(), Kind: "plugin", Name: name, OK: ok, Err: errMsg,
 		Actor: actor, Client: client, Action: action,
+	})
+}
+
+// PluginInput 记一次插件输入改写（kind=plugin，hook=input）：只记插件名与会话、
+// 前后字节数，不记原文（改写常见用途就是脱敏）。
+func (a *Audit) PluginInput(plugin, session string, oldLen, newLen int, ok bool, errMsg string) {
+	if a == nil {
+		return
+	}
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "plugin", Name: plugin, SessionID: session,
+		Action: "input", Hook: "input", BeforeBytes: oldLen, AfterBytes: newLen,
+		OK: ok, Err: errMsg,
 	})
 }
 

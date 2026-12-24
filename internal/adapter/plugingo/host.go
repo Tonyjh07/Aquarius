@@ -35,6 +35,13 @@ type HostOptions struct {
 	// Environ 非 nil 时返回的 Host 额外实现 UIEnviron（D352）：界面环境只读快照。
 	// 存函数而不是快照：深浅色、DPI 都会变，插件每次问都要拿到当时的值。
 	Environ func() v1.UIEnvironment
+	// Inbound 插件声明的入站扩展通道（已过滤掉静音项）：含 inject 才实现 v1.Injector，
+	// 含 signal 才实现 v1.SignalEmitter。未声明的通道断言落空。
+	Inbound []string
+	// Inject 插件注入回调（nil = 返回未接线错误）。Source 已由 Host 盖章，session 已换键。
+	Inject func(ctx context.Context, in port.Injection) error
+	// Signal 插件信号回调（nil = 返回未接线错误）。
+	Signal func(ctx context.Context, sig port.Signal) error
 }
 
 // Host v1 Host 的实现：八项内核服务的转发壳。
@@ -45,10 +52,42 @@ type Host struct {
 // NewHost 按 HostOptions 造 Host。返回的是 v1.Host 而不是 *Host：需要时换成带可选扩展
 // 的包装类型，插件对句柄做 type assertion 才有意义。
 func NewHost(opts HostOptions) v1.Host {
-	if opts.Notice == nil && opts.LegacyMemory == nil && opts.Environ == nil {
+	ui := opts.Notice != nil || opts.LegacyMemory != nil || opts.Environ != nil
+	inj := hasInbound(opts.Inbound, "inject")
+	sig := hasInbound(opts.Inbound, "signal")
+	if !ui && !inj && !sig {
 		return &Host{opts: opts}
 	}
-	return &hostExt{Host: Host{opts: opts}}
+	if ui {
+		ext := &hostExt{Host: Host{opts: opts}}
+		switch {
+		case inj && sig:
+			return &hostExtInjSig{hostExt: ext, injectMixin: injectMixin{opts: opts}, signalMixin: signalMixin{opts: opts}}
+		case inj:
+			return &hostExtInj{hostExt: ext, injectMixin: injectMixin{opts: opts}}
+		case sig:
+			return &hostExtSig{hostExt: ext, signalMixin: signalMixin{opts: opts}}
+		}
+		return ext
+	}
+	switch {
+	case inj && sig:
+		return &hostInjSig{Host: &Host{opts: opts}, injectMixin: injectMixin{opts: opts}, signalMixin: signalMixin{opts: opts}}
+	case inj:
+		return &hostInj{Host: &Host{opts: opts}, injectMixin: injectMixin{opts: opts}}
+	default:
+		return &hostSig{Host: &Host{opts: opts}, signalMixin: signalMixin{opts: opts}}
+	}
+}
+
+// hasInbound 通道是否在声明的清单里。
+func hasInbound(list []string, want string) bool {
+	for _, ch := range list {
+		if ch == want {
+			return true
+		}
+	}
+	return false
 }
 
 // hostExt 带可选扩展的 Host。三个扩展都是「实现即被探测到」，不需要开关位。

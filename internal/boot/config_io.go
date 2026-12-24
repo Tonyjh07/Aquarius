@@ -516,6 +516,9 @@ func (c *cfgWriter) persistPlugins(states map[string]plugin.State) error {
 			if st.Trusted != "" {
 				entry["trusted"] = st.Trusted
 			}
+			if len(st.InboundMuted) > 0 {
+				entry["inbound_muted"] = st.InboundMuted
+			}
 			pm[name] = entry
 		}
 		generic["plugins"] = pm

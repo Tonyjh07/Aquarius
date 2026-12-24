@@ -228,11 +228,32 @@ func (c *fileConfig) contextOff() (app.ContextOff, error) {
 			off.Unattended = true
 		case "signals":
 			off.Signals = true
+		case "plugin_prompt":
+			off.PluginPrompt = true
 		default:
 			return app.ContextOff{}, fmt.Errorf("%s", i18n.Tf("cmd.config.err.context_part", "value", raw))
 		}
 	}
-	return off, nil
+	return off, c.validateInboundMuted()
+}
+
+// validateInboundMuted 逐插件静音词表校验（拼错启动即报，不静默忽略）。
+func (c *fileConfig) validateInboundMuted() error {
+	for name, st := range c.Plugins {
+		for _, ch := range st.InboundMuted {
+			ok := false
+			for _, want := range inboundChannelNames {
+				if ch == want {
+					ok = true
+					break
+				}
+			}
+			if !ok {
+				return fmt.Errorf("%s", i18n.Tf("cmd.config.err.inbound_part", "name", name, "value", ch))
+			}
+		}
+	}
+	return nil
 }
 
 // contextManage 解析 `context.manage`（2026-12-03）。词表外、区间外、阈值双写、提示词读不到

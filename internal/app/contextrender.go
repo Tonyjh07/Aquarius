@@ -37,6 +37,14 @@ func (a *Agent) contextOffNames() []string {
 	if a.cfg.ContextOff.Signals {
 		out = append(out, "signals")
 	}
+	if a.cfg.ContextOff.PluginPrompt {
+		out = append(out, "plugin_prompt")
+	}
+	if a.inbound != nil {
+		for _, name := range a.inbound.MutedPrompts() {
+			out = append(out, "plugin_prompt:"+name)
+		}
+	}
 	return out
 }
 
@@ -203,6 +211,16 @@ func contextPreview(secs []ContextSection, msg int) string {
 // sectionTitle 一段的标题：类别名 + 类别自带的补充（世界书条数、记忆构成、注入来源）。
 func sectionTitle(sec ContextSection) string {
 	switch sec.Kind {
+	case labelPluginPrompt:
+		if sec.Detail != "" {
+			return i18n.Tf("session.ctx.kind.plugin_prompt_by", "plugin", sec.Detail)
+		}
+		return i18n.T("session.ctx.kind.plugin_prompt")
+	case labelPluginNote:
+		if sec.Detail != "" {
+			return i18n.Tf("session.ctx.kind.plugin_note_by", "plugin", sec.Detail)
+		}
+		return i18n.T("session.ctx.kind.plugin_note")
 	case labelLore:
 		return i18n.Tf("session.ctx.kind.lore", "n", sec.Detail)
 	case labelMemory:
@@ -304,6 +322,10 @@ func contextKindKey(kind string) string {
 	switch kind {
 	case labelPersona:
 		return "session.ctx.kind.persona"
+	case labelPluginPrompt:
+		return "session.ctx.kind.plugin_prompt"
+	case labelPluginNote:
+		return "session.ctx.kind.plugin_note"
 	case labelSummary:
 		return "session.ctx.kind.summary"
 	case labelLore:

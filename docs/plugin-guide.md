@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-12-23 @ 02f0e9f -->
+<!-- docs-sync: 2026-12-24 @ d221a40 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -157,6 +157,7 @@ go run ./cmd/aqbuild -plugin ../myplug
 | `Provides` | 供给面自述，宿主据此做「声明了就得实现」的自检 |
 | `Version` | 插件版本，填语义化版本 `MAJOR.MINOR.PATCH`（三段非负整数，不接受前导零、额外段与 `v` 前缀）。空串合法，按 `0.0.0` 展示，不能满足任何非空的 `MinVersion` 约束 |
 | `Depends` | 对其他插件的声明依赖 `[]pluginapi.Dependency`。`Name` 是目标插件名，`MinVersion` 是可选的版本下限（含），`Optional` 为真表示软依赖 |
+| `Inbound` | 你要用的宿主入站扩展：`inject`（注入消息）、`signal`（发信号）。没声明的通道，`Host` 句柄不实现对应接口（断言落空） |
 | `Locales` | 你自带的界面语种（`zh` / `en`）。空 = 不贡献设置页与面板 |
 
 `Provides` 的词表：
@@ -164,6 +165,7 @@ go run ./cmd/aqbuild -plugin ../myplug
 ```
 llm  tool  command  memory  ingest  output
 transcribe  synthesize  secrets  view  settings
+input  prompt
 ```
 
 写错一个词等于声明了宿主不认识的面，校验会拒载并报出是哪个词。
@@ -380,6 +382,84 @@ type SecretProvider interface {
 | `NoticePoster` | `Host` | 把轻量提示放进消息流；未命中就退回 `Notify` |
 | `LegacyMemoryHost` | `Host` | 内置记忆一次性只读快照 |
 | `UIEnviron` | `Host` | 宿主界面长什么样（见「想自己开窗口」） |
+| `Injector` | `Host` | 向当前会话注入一条消息（需 `Manifest.Inbound` 含 `inject`） |
+| `SignalEmitter` | `Host` | 往 `plugin.<你的名字>.*` 发一条信号（需 `Manifest.Inbound` 含 `signal`） |
+
+### 4.10 入站：改写输入与贡献提示词（`input` / `prompt`）
+
+两个面是宿主调你（`Provides` 里声明 `input` / `prompt`），把内容交回会话——方向与工具、
+命令相反，所以按提供面自检实现：
+
+```go
+type InputTransformer interface { // Provides: "input"
+	Transform(ctx context.Context, in InputDraft) (InputDraft, error)
+}
+type InputDraft struct {
+	Text  string
+	Parts []InputAttachment // Name / MIME / Size；不给字节
+}
+
+type PromptContributor interface { // Provides: "prompt"
+	Sections(ctx context.Context) []PromptSection
+	Notes(ctx context.Context, info PromptInfo) []PromptNote
+}
+type PromptSection struct{ Title, Text string }
+type PromptNote struct {
+	Text  string
+	Trust Trust // "" / "external"（缺省）；"host"
+}
+type PromptInfo struct{ Request int; Tools bool; LastUser string }
+```
+
+- **`input`**：只对普通文本消息（命令、唤醒、多模态 Raw 不走）。链式按硬依赖拓扑序 + 启用序
+  调用，上一步输出是下一步输入；整条链总预算 3 秒。你报错、超时或返回空文本 = 这一步按原文
+  继续，**不能拦用户发送**。改写后的文本就是最终用户消息——落树与发给模型是同一份；成功时
+  审计只记前后字节数，不记正文。
+- **`prompt`**：`Sections` 是静态 system 段，并进首条 system 的 persona 之后、历史之前，不套
+  围栏（你安装即信任）；单段 ≤4KiB、合计 ≤16KiB，**请保持内容稳定**——每轮变会顶掉缓存
+  前缀。`Notes` 是每请求尾注，排在缓存断点之后作为临时 user 消息追加，不落树、不进摘要；
+  缺省 `external` 套数据围栏，显式 `TrustHost` 不套；单条 ≤2KiB、合计 ≤8KiB。
+  `PromptInfo` 只给第几次请求（1 起）、当轮是否带工具、最近一条用户输入。
+- **开关**：用户可全局用 `context.disabled: ["plugin_prompt"]` 关掉 `prompt`，或按插件在配置
+  `plugins.<你>.<inbound_muted>` 里静音具体通道（`input` / `prompt` / `inject` / `signal`）。
+  关掉后宿主不调用你，请求体与关闭前相同；`/context` 会标出每段的插件来源与已关闭项。
+- **来源与信任**：你没法伪造来源（宿主盖章为 `plugin:<你的名字>`）；内容的 `Trust` 你按条
+  声明（缺省外部数据），`Trigger` 也可按条覆盖（缺省不触发）。不需要安全声明，没人替你裁决
+  功能面。
+
+### 入站扩展：注入与发信号
+
+在 `Manifest.Inbound` 里声明 `inject` / `signal` 后，`Create` 收到的 `Host` 句柄可以断言成
+对应接口；没声明的断言落空：
+
+```go
+type Injector interface {
+	Inject(ctx context.Context, in Injection) error
+}
+type Injection struct {
+	Text     string
+	Delivery Delivery // "" 或 "queue"；"steer" 在下一请求边界插入
+	Trust    Trust    // "" / "external"（缺省）；"host" 不套围栏
+	Trigger  *bool    // nil = 插件来源默认 false；显式 true 可起轮
+	Session  string
+}
+type SignalEmitter interface {
+	Emit(ctx context.Context, sig Signal) error
+}
+type Signal struct {
+	Topic   string // 必须 plugin.<你的名字>.<topic>
+	Payload string // ≤64KiB
+	Trust   Trust
+	Trigger *bool
+}
+```
+
+- 来源由宿主盖成 `plugin:<你的名字>`，你传不进来。目标会话取调用 ctx 里的会话。
+- 注入单条 ≤64KiB；每插件每会话每轮 ≤8 条、每分钟 ≤30 条，超限立即报错。`Trigger=true` 走
+  与任务汇报同级的起轮路径，受既有队列与预算约束；缺省只进上下文不起轮。
+- 信号只在 `plugin.<你的名字>.*` 命名空间内；只有订阅了该 topic 的会话才收到（总线投递、
+  四道闸与流水照旧），每分钟 ≤60 条。想定向某会话用注入。
+- 两个扩展都需在 `Manifest.Inbound` 里声明；用户可在 `plugins.<你>.<inbound_muted>` 静音。
 
 ## 5. Host：你能从宿主拿到什么
 
@@ -803,8 +883,9 @@ i := inst.(*plugin) // 同一个包里的具体类型，解释器内断言成立
 
 - **动会话树**：插件拿不到写面；改写用户输入、注入消息、以用户身份提交这些动作，由内核
   决定经哪条入站通道开放；开放后落树与模型看到的是同一份，并带来源标识。
-- **注入模型上下文**：当前入口是记忆段的 `Memory.Recall`，统一标为外部内容；不能冒充
-  system 指令或替换 persona。
+- **注入模型上下文**：`prompt` 的 `Sections` 是受信任的系统段（不能替换 persona），`Notes`
+  与 `Injector` 按条声明 `Trust`（缺省外部内容套围栏，显式 `host` 不套），`input` 改写最终
+  用户消息（写进树与发给模型的同一份）；记忆段走 `Memory.Recall`。没有替换 system / persona 的入口。
 - **界面贡献**：使用契约面的面板、设置页与通知；不暴露 Gio、不改宿主主题。
 
 **接口未提供（有真实用例再开）**：
@@ -824,7 +905,8 @@ i := inst.(*plugin) // 同一个包里的具体类型，解释器内断言成立
 ## 12. 发布前自查
 
 - [ ] `Manifest.Name` 唯一、能当目录名；`API` 用 `pluginapi.APIVersion`。
-- [ ] `Provides` 里每一项都有对应实现；没有多余声明。
+- [ ] `Provides` 里每一项都有对应实现；没有多余声明。声明了 `input` / `prompt` 就实现了对应接口。
+- [ ] 用到 `Injector` / `SignalEmitter` 时，`Manifest.Inbound` 里已声明对应通道。
 - [ ] 工具名满足 `[A-Za-z0-9_-]{1,64}`，同轮稳定；`Tools` 不做 IO。
 - [ ] 所有需要确认的动作走 `Host.Confirm`；没有自造确认 UI。
 - [ ] 没有自开日志文件；日志走 `Host.Logger`，kv 名用英文。

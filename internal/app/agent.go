@@ -69,6 +69,8 @@ type Deps struct {
 	Characters port.CharacterCatalog
 	// Budget 每日花费预算台账（BUDGET）：nil = 不设预算闸门（直接构造 Agent 的测试路径保持旧行为）。
 	Budget port.Budget
+	// Inbound 插件入站贡献（PLGIN）：nil = 未接入插件面（直接构造 Agent 的测试保持旧形状）。
+	Inbound port.PluginInbound
 }
 
 // Config Agent 行为配置。
@@ -166,6 +168,9 @@ type ContextOff struct {
 	// Signals 信号订阅清单（modeltext.SignalSubscriptionsNote）：关掉后首条 system 不再
 	// 声明本会话订阅了哪些信号话题（事件内容本来就不进 system）。
 	Signals bool
+	// PluginPrompt 关掉插件提示词通道（PLGIN）：关掉后插件 Sections/Notes 都不调用，
+	// 请求体与关闭前逐字节相同。
+	PluginPrompt bool
 }
 
 // Agent Turn 循环：一次"模型生成 + 0..n 次工具执行"（§7.1，内核唯一的编排）。
@@ -177,6 +182,7 @@ type Agent struct {
 	tools     port.ToolRunner
 	blobs     port.AttachmentStore
 	memory    port.MemorySource
+	inbound   port.PluginInbound
 	dayBudget port.Budget // BUDGET：每日花费预算闸门（nil = 不启用）
 	cfg       Config
 	// signalSubs 本会话信号订阅清单（BUS）：nil = 未接入总线，system 不声明订阅。
@@ -301,6 +307,7 @@ func New(d Deps, cfg Config) (*Agent, error) {
 		tools:         d.Tools,
 		blobs:         d.Blobs,
 		memory:        d.Memory,
+		inbound:       d.Inbound,
 		dayBudget:     d.Budget,
 		cfg:           cfg,
 		persona:       persona,
@@ -484,6 +491,7 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 	}
 	// 工具执行上下文：会话 ID（port，memory_* 会话作用域）+ 会话对象（app 内部，context_compact）。
 	ctx = port.WithSessionID(ctx, c.ID)
+	ctx = port.WithTurnScope(ctx) // PLGIN：插件注入的每轮配额需要知道当前第几轮
 	ctx = withConversation(ctx, c)
 	autoTried := false // 自动压缩轨每次 Run 至多尝试一次（D21 轨2）
 
@@ -492,6 +500,7 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 	buf.turnStart = a.clock.Now() // D317：时钟段的「已跑多久」从 Turn 起点起算
 
 	for turn := 0; turn < a.maxTurns; turn++ {
+		port.AdvanceTurn(ctx)
 		// 请求边界先过每日预算闸门（BUDGET）：到线就在发请求前停，收场并落可见记录。
 		if berr := a.budgetGateChecked(ctx, c, buf); berr != nil {
 			return berr
@@ -515,7 +524,11 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 			}
 			return fmt.Errorf("%s: %w", i18n.T("agent.err_assemble"), ierr)
 		}
-		req, marks, err := a.buildRequestTracked(ctx, c, buf)
+		req, marks, err := a.buildRequestTracked(withPromptInfo(ctx, port.InboundPromptInfo{
+			Request:  turn + 1,
+			Tools:    a.tools != nil && a.cfg.Caps.Tools,
+			LastUser: lastUserText(c.Path()),
+		}), c, buf)
 		if err != nil {
 			if buf.onlyInjects() {
 				_, _ = a.finishTurn(ctx, c, buf, conversation.OutcomeError) // 退回队列，不提交空节点
@@ -850,6 +863,8 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 		msgs = append(msgs, am.Msg)
 		marks = append(marks, sectionMark{Msg: base + i, Part: -1, Kind: am.Label, Detail: am.Detail})
 	}
+	// 插件静态提示词段（PLGIN）：persona 之后、历史之前的前缀区；关掉 plugin_prompt 不调用。
+	msgs, marks = a.attachPluginSections(ctx, msgs, marks)
 	msgs, marks = a.attachLore(ctx, c, treePath, msgs, marks)
 	msgs, marks = a.attachSystemNotes(ctx, c, msgs, marks)
 	// 会话尾部指令（§5.17/D243）：角色卡的 post_history_instructions 展开稿存在会话元数据
@@ -910,6 +925,9 @@ func (a *Agent) buildRequestTracked(ctx context.Context, c *conversation.Convers
 			req.Params.ReasoningEffort = a.Effort()
 		}
 	}
+	// 插件每请求尾注（PLGIN）：在缓存断点之后（时间注记同槽位），Trust 缺省围栏。
+	msgs, marks = a.appendPluginNotes(ctx, req, msgs, marks)
+	req.Messages = msgs
 	// 工具清单（D173）：链上没有工具能力就整份不发。只省声明不够——模型会因为
 	// 看到工具而尝试调用，而那条路本来就走不通。
 	//

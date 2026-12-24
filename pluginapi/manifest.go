@@ -27,7 +27,8 @@ type Manifest struct {
 	// 空 = 不宣称任何能力。
 	Capabilities []string
 	// Provides 供给面自述（"llm" / "tool" / "memory" / "ingest" / "output" /
-	// "transcribe" / "synthesize" / "secrets" / "command" / "view" / "settings"）：宿主据此做 provides
+	// "transcribe" / "synthesize" / "secrets" / "command" / "view" / "settings" /
+	// "input" / "prompt"）：宿主据此做 provides
 	// 自检（声明 llm 必须实现 LanguageModel）。"memory" 是独占的：同一时刻至多
 	// 一个插件启用，两个同时启用由宿主拒绝（D337）。空 = 不供给任何端口。
 	Provides []string
@@ -43,6 +44,9 @@ type Manifest struct {
 	// 拓扑排序与级联启停；软依赖只作可见性展示，不阻塞也不参与排序。
 	// 空 = 无依赖。
 	Depends []Dependency
+	// Inbound 插件要用的宿主入站扩展通道（"inject" / "signal"）。未声明时宿主构造的
+	// Host 不实现对应扩展（断言落空）。空 = 不使用任何入站扩展。
+	Inbound []string
 }
 
 // Dependency 一条插件间依赖声明。

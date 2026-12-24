@@ -89,6 +89,9 @@ type State struct {
 	// 启动描述指纹（`Decl.Fingerprint()`）。**随 profile 走**（config 就在 profiles/<name>/）。
 	// 空 = 从未确认（启动期弹一次）；与当前声明指纹不符 = 描述被改过，重新问。
 	Trusted string `json:"trusted,omitempty"`
+	// InboundMuted 逐通道静音（PLGIN）：列出 input / prompt / inject / signal 中被关掉的
+	// 入站通道。空 = 全部按 Manifest 声明生效。
+	InboundMuted []string `json:"inbound_muted,omitempty"`
 }
 
 // IsEnabled 键缺失按启用（D31 默认值）。
