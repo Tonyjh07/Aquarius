@@ -323,50 +323,55 @@ func readAll(ctx context.Context, store port.BackupStore, key string, limit int6
 }
 
 type repoSession struct {
-	repo    *Repo
-	keys    *keyMaterial
-	created bool
+	repo *Repo
+	keys *keyMaterial
 }
 
-func openOrCreateRepo(ctx context.Context, store port.BackupStore, profile, passphraseRef string, resolveSecret func(context.Context, string) (string, error), checkProfile bool) (*repoSession, error) {
+// openRepo 只读打开已有仓库：repo.json 缺失返回 found=false，绝不写入远端。
+func openRepo(ctx context.Context, store port.BackupStore, profile, passphraseRef string, resolveSecret func(context.Context, string) (string, error), checkProfile bool) (*repoSession, bool, error) {
 	data, err := readAll(ctx, store, "repo.json", 1<<20)
-	if err == nil {
-		repo, derr := decodeRepo(data)
-		if derr != nil {
-			return nil, derr
+	if err != nil {
+		if errors.Is(err, port.ErrBackupNotFound) {
+			return nil, false, nil
 		}
-		s := &repoSession{repo: repo}
-		if repo.Encryption == EncryptionAES {
-			if passphraseRef == "" {
-				return nil, fmt.Errorf("%s", i18n.T("backup.err.repo_encrypted_no_passphrase"))
-			}
-			if resolveSecret == nil {
-				return nil, fmt.Errorf("%s", i18n.T("backup.err.secret_unresolved"))
-			}
-			pass, perr := resolveSecret(ctx, passphraseRef)
-			if perr != nil || pass == "" {
-				return nil, fmt.Errorf("%s", i18n.T("backup.err.passphrase_unavailable"))
-			}
-			master, uerr := unwrapMasterKey(repo, pass)
-			if uerr != nil {
-				return nil, uerr
-			}
-			keys, kerr := deriveKeys(master)
-			if kerr != nil {
-				return nil, kerr
-			}
-			s.keys = keys
-		} else if passphraseRef != "" {
-			return nil, fmt.Errorf("%s", i18n.T("backup.err.repo_plain_with_passphrase"))
-		}
-		if checkProfile && repo.Profile != profile {
-			return nil, fmt.Errorf("%s", i18n.Tf("backup.err.repo_profile_mismatch", "want", profile, "got", repo.Profile))
-		}
-		return s, nil
+		return nil, false, err
 	}
-	if !errors.Is(err, port.ErrBackupNotFound) {
-		return nil, err
+	repo, derr := decodeRepo(data)
+	if derr != nil {
+		return nil, true, derr
 	}
+	s := &repoSession{repo: repo}
+	if repo.Encryption == EncryptionAES {
+		if passphraseRef == "" {
+			return nil, true, fmt.Errorf("%s", i18n.T("backup.err.repo_encrypted_no_passphrase"))
+		}
+		if resolveSecret == nil {
+			return nil, true, fmt.Errorf("%s", i18n.T("backup.err.secret_unresolved"))
+		}
+		pass, perr := resolveSecret(ctx, passphraseRef)
+		if perr != nil || pass == "" {
+			return nil, true, fmt.Errorf("%s", i18n.T("backup.err.passphrase_unavailable"))
+		}
+		master, uerr := unwrapMasterKey(repo, pass)
+		if uerr != nil {
+			return nil, true, uerr
+		}
+		keys, kerr := deriveKeys(master)
+		if kerr != nil {
+			return nil, true, kerr
+		}
+		s.keys = keys
+	} else if passphraseRef != "" {
+		return nil, true, fmt.Errorf("%s", i18n.T("backup.err.repo_plain_with_passphrase"))
+	}
+	if checkProfile && repo.Profile != profile {
+		return nil, true, fmt.Errorf("%s", i18n.Tf("backup.err.repo_profile_mismatch", "want", profile, "got", repo.Profile))
+	}
+	return s, true, nil
+}
+
+// createRepo 首次初始化仓库：仅在备份运行且已确认有可备份内容时调用。
+func createRepo(ctx context.Context, store port.BackupStore, profile, passphraseRef string, resolveSecret func(context.Context, string) (string, error)) (*repoSession, error) {
 	// 首次初始化前确认根下没有看起来像既有备份的目录，避免覆盖别人的仓库。
 	for _, prefix := range []string{"snapshots/", "objects/"} {
 		objs, lerr := store.List(ctx, prefix)
@@ -383,7 +388,7 @@ func openOrCreateRepo(ctx context.Context, store port.BackupStore, profile, pass
 		Encryption: EncryptionNone,
 		Chunking:   Chunking{Name: "fastcdc", Min: DefaultChunkMin, Avg: DefaultChunkAvg, Max: DefaultChunkMax},
 	}
-	s := &repoSession{repo: repo, created: true}
+	s := &repoSession{repo: repo}
 	if passphraseRef != "" {
 		if resolveSecret == nil {
 			return nil, fmt.Errorf("%s", i18n.T("backup.err.secret_unresolved"))

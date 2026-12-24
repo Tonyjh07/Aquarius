@@ -165,6 +165,7 @@ type settingsForm struct {
 	backupShowSnaps   string
 	backupSnaps       []BackupSnapshotView
 	backupSnapTitle   string
+	backupRes         chan backupActionOutcome // 备份页异步动作回投（检查/快照/恢复探测）
 
 	restoreKind       selectField
 	restoreDir        widget.Editor

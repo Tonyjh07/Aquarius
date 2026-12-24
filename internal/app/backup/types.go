@@ -59,12 +59,25 @@ func (t TargetConfig) EffectiveKeep() int {
 	return t.Keep
 }
 
+// ValidTargetName 目标名校验：非空、无首尾空白、无斜杠/反斜杠/控制字符，长度不超过 64。
+func ValidTargetName(name string) bool {
+	if name == "" || len(name) > 64 || strings.TrimSpace(name) != name {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseTarget 严格解码一个目标配置并校验公共字段；options 由调用方按 kind 再校验。
 func ParseTarget(name string, raw json.RawMessage) (TargetConfig, error) {
 	var t TargetConfig
 	t.Name = name
-	if strings.TrimSpace(name) == "" {
-		return t, fmt.Errorf("%s", i18n.T("backup.err.target_name_empty"))
+	if !ValidTargetName(name) {
+		return t, fmt.Errorf("%s", i18n.Tf("backup.err.target_name", "name", name))
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -99,6 +112,9 @@ func validSecretRef(ref string) bool {
 func ParseRestoreTarget(name string, raw json.RawMessage) (TargetConfig, error) {
 	var t TargetConfig
 	t.Name = name
+	if !ValidTargetName(name) {
+		return t, fmt.Errorf("%s", i18n.Tf("backup.err.target_name", "name", name))
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&t); err != nil {
@@ -286,3 +302,17 @@ func randomHex(n int) (string, error) {
 }
 
 func nowText(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// StatusText 最近一次运行状态的展示文案（ok / partial / failed；未知值原样返回）。
+func StatusText(status string) string {
+	switch status {
+	case "ok":
+		return i18n.T("backup.status.ok")
+	case "partial":
+		return i18n.T("backup.status.partial")
+	case "failed":
+		return i18n.T("backup.status.failed")
+	default:
+		return status
+	}
+}

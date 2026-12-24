@@ -121,6 +121,8 @@ func skipReasonText(code string) string {
 		return i18n.T("backup.skip.attachment_read")
 	case "memory_read":
 		return i18n.T("backup.skip.memory_read")
+	case "tree_read":
+		return i18n.T("backup.skip.tree_read")
 	default:
 		return code
 	}
@@ -181,7 +183,7 @@ func formatBackupStatus(list []backup.TargetStatus) string {
 			b.WriteString("\n" + i18n.T("backup.cmd.last_never"))
 		} else {
 			b.WriteString("\n" + i18n.Tf("backup.cmd.last",
-				"status", st.LastStatus, "time", formatBackupTime(st.LastAttemptAt),
+				"status", backup.StatusText(st.LastStatus), "time", formatBackupTime(st.LastAttemptAt),
 				"snapshot", st.LastSnapshot, "chunks", st.LastUploadedChunks, "bytes", st.LastUploadedBytes))
 		}
 		if st.LastError != "" {

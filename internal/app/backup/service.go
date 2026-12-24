@@ -33,6 +33,8 @@ type TargetState struct {
 	LastUploadedBytes  int64                 `json:"last_uploaded_bytes"`
 	LastSkipped        []SkippedConversation `json:"last_skipped,omitempty"`
 	NextDueAt          string                `json:"next_due_at,omitempty"`
+	// Encryption 最近一次运行或探测见过的仓库模式（设置窗快照用它避免同步网络探测）。
+	Encryption string `json:"encryption,omitempty"`
 }
 
 // TargetStatus 命令面、设置页与测试消费的目标状态快照。
@@ -242,7 +244,8 @@ func (s *Service) Stop() {
 	}
 }
 
-// catchUp 启动补跑：最近已到期计划时刻之后没有尝试或成功过，就立即补跑一次（不加抖动）。
+// catchUp 启动补跑：最近已到期计划时刻之后没有成功快照，就立即补跑一次（不加抖动）。
+// 失败的尝试不算满足：该 due 失败后重启会再补跑一次。
 func (s *Service) catchUp(now time.Time) {
 	for _, rt := range s.targets {
 		if !rt.cfg.IsEnabled() || rt.rule == nil {
@@ -253,11 +256,8 @@ func (s *Service) catchUp(now time.Time) {
 			continue
 		}
 		st := s.copyState(rt.cfg.Name)
-		last := parseStateTime(st.LastAttemptAt)
-		if succ := parseStateTime(st.LastSuccessAt); succ.After(last) {
-			last = succ
-		}
-		if last.Before(latest) {
+		lastSuccess := parseStateTime(st.LastSuccessAt)
+		if lastSuccess.Before(latest) {
 			if err := s.trigger(rt, true); err != nil {
 				s.scheduleTick(now)
 				continue
@@ -395,6 +395,9 @@ func (s *Service) runAndRecord(ctx context.Context, rt *targetRuntime, scheduled
 		st.LastUploadedBytes = res.UploadedBytes
 		st.LastSkipped = append([]SkippedConversation(nil), res.Skipped...)
 		st.LastError = res.Warning
+		if res.Encryption != "" {
+			st.Encryption = res.Encryption
+		}
 	}
 	st.NextDueAt = s.nextDue(rt, s.eng.now())
 	if rt.rule == nil {
@@ -500,6 +503,16 @@ func (s *Service) Status(ctx context.Context) []TargetStatus {
 	return out
 }
 
+// StatusCached 汇总所有目标的状态但不访问远端（加密模式取状态文件里最近一次记录）。
+// 设置窗刷新用这个入口，避免在界面线程上做网络探测。
+func (s *Service) StatusCached() []TargetStatus {
+	out := make([]TargetStatus, 0, len(s.targets))
+	for _, rt := range s.targets {
+		out = append(out, s.statusOf(context.Background(), rt, false))
+	}
+	return out
+}
+
 // StatusOne 单个目标状态。
 func (s *Service) StatusOne(ctx context.Context, name string) (TargetStatus, error) {
 	rt, err := s.find(name)
@@ -507,6 +520,15 @@ func (s *Service) StatusOne(ctx context.Context, name string) (TargetStatus, err
 		return TargetStatus{}, err
 	}
 	return s.statusOf(ctx, rt, true), nil
+}
+
+// CachedStatusOne 单个目标的缓存状态（不访问远端）。
+func (s *Service) CachedStatusOne(name string) (TargetStatus, error) {
+	rt, err := s.find(name)
+	if err != nil {
+		return TargetStatus{}, err
+	}
+	return s.statusOf(context.Background(), rt, false), nil
 }
 
 func (s *Service) statusOf(ctx context.Context, rt *targetRuntime, probe bool) TargetStatus {
@@ -533,6 +555,22 @@ func (s *Service) statusOf(ctx context.Context, rt *targetRuntime, probe bool) T
 			defer cancel()
 		}
 		out.Encryption = s.repoEncryption(pctx, rt.cfg)
+		if out.Encryption != "" && out.Encryption != "unknown" && out.Encryption != st.Encryption {
+			s.stateMu.Lock()
+			cur := s.state.Targets[rt.cfg.Name]
+			if cur == nil {
+				cur = &TargetState{}
+				s.state.Targets[rt.cfg.Name] = cur
+			}
+			cur.Encryption = out.Encryption
+			_ = s.saveStateLocked()
+			s.stateMu.Unlock()
+		}
+	} else {
+		out.Encryption = st.Encryption
+		if out.Encryption == "" {
+			out.Encryption = "unknown"
+		}
 	}
 	return out
 }

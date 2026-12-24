@@ -84,13 +84,6 @@ func (e *Engine) Run(ctx context.Context, target TargetConfig) (*RunResult, erro
 	if err != nil {
 		return res, err
 	}
-	sess, err := openOrCreateRepo(ctx, store, e.ProfileName, target.Passphrase, e.ResolveSecret, true)
-	if err != nil {
-		res.FinishedAt = e.now()
-		e.logf(port.LogError, "log.backup.failed", "log.act.backup_failed", "target", target.Name, "err", err)
-		return res, err
-	}
-	res.Encryption = sess.repo.Encryption
 	selectors, err := parseTargetSelectors(target.Items)
 	if err != nil {
 		return res, err
@@ -102,6 +95,22 @@ func (e *Engine) Run(ctx context.Context, target TargetConfig) (*RunResult, erro
 	if err := e.reportScan(target, scan, res); err != nil {
 		return res, err
 	}
+	// 确认有可备份内容后才打开或初始化仓库：只读路径与空选择都不会在目标上写 repo.json。
+	sess, found, err := openRepo(ctx, store, e.ProfileName, target.Passphrase, e.ResolveSecret, true)
+	if err != nil {
+		res.FinishedAt = e.now()
+		e.logf(port.LogError, "log.backup.failed", "log.act.backup_failed", "target", target.Name, "err", err)
+		return res, err
+	}
+	if !found {
+		sess, err = createRepo(ctx, store, e.ProfileName, target.Passphrase, e.ResolveSecret)
+		if err != nil {
+			res.FinishedAt = e.now()
+			e.logf(port.LogError, "log.backup.failed", "log.act.backup_failed", "target", target.Name, "err", err)
+			return res, err
+		}
+	}
+	res.Encryption = sess.repo.Encryption
 	existing := map[string]bool{}
 	objs, err := store.List(ctx, "objects/")
 	if err != nil {
@@ -247,12 +256,18 @@ func objectIDFromKey(key string) (string, bool) {
 
 func (e *Engine) chunkAndUpload(ctx context.Context, store port.BackupStore, sess *repoSession, in *inputFile,
 	existing, uploaded map[string]bool, res *RunResult) (ManifestFile, error) {
-	f, err := os.Open(in.Source)
-	if err != nil {
-		return ManifestFile{}, fmt.Errorf("%s", i18n.Tf("backup.err.read_file", "path", in.Source, "err", err))
+	var src io.Reader
+	if in.Data != nil {
+		src = bytes.NewReader(in.Data)
+	} else {
+		f, err := os.Open(in.Source)
+		if err != nil {
+			return ManifestFile{}, fmt.Errorf("%s", i18n.Tf("backup.err.read_file", "path", in.Source, "err", err))
+		}
+		defer f.Close()
+		src = f
 	}
-	defer f.Close()
-	ch := newChunker(f, sess.repo.Chunking)
+	ch := newChunker(src, sess.repo.Chunking)
 	whole := sha256.New()
 	mf := ManifestFile{Path: in.Path, Chunks: []ManifestChunk{}}
 	for {
@@ -284,6 +299,9 @@ func (e *Engine) chunkAndUpload(ctx context.Context, store port.BackupStore, ses
 		res.UploadedBytes += int64(len(blob))
 	}
 	mf.SHA256 = hex.EncodeToString(whole.Sum(nil))
+	if in.WantSHA != "" && mf.SHA256 != in.WantSHA {
+		return ManifestFile{}, fmt.Errorf("%s", i18n.Tf("backup.err.file_changed", "path", in.Path))
+	}
 	return mf, nil
 }
 
@@ -387,11 +405,11 @@ func (e *Engine) ListSnapshots(ctx context.Context, target TargetConfig) ([]Snap
 	if err != nil {
 		return nil, err
 	}
-	sess, err := openOrCreateRepo(ctx, store, "", target.Passphrase, e.ResolveSecret, false)
+	sess, found, err := openRepo(ctx, store, "", target.Passphrase, e.ResolveSecret, false)
 	if err != nil {
 		return nil, err
 	}
-	if sess.created {
+	if !found {
 		return []SnapshotInfo{}, nil
 	}
 	objs, err := store.List(ctx, "snapshots/")
@@ -456,11 +474,11 @@ func (e *Engine) Restore(ctx context.Context, target TargetConfig, opts RestoreO
 	if opts.Progress != nil {
 		opts.Progress("open_repo", 0, 1)
 	}
-	sess, err := openOrCreateRepo(ctx, store, "", target.Passphrase, e.ResolveSecret, false)
+	sess, found, err := openRepo(ctx, store, "", target.Passphrase, e.ResolveSecret, false)
 	if err != nil {
 		return nil, err
 	}
-	if sess.created {
+	if !found {
 		return nil, fmt.Errorf("%s", i18n.T("backup.err.restore_empty_repo"))
 	}
 	id, m, err := loadRestoreManifest(ctx, store, sess, opts)

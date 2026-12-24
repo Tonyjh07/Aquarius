@@ -59,6 +59,17 @@ func retryable(err error) (bool, time.Duration) {
 	return false, 0
 }
 
+func (b *BackupRetry) delay(attempt int, after time.Duration) time.Duration {
+	delay := b.opts.BaseDelay << attempt
+	if after > delay {
+		delay = after
+	}
+	if delay > 5*time.Minute {
+		delay = 5 * time.Minute
+	}
+	return delay
+}
+
 func (b *BackupRetry) call(ctx context.Context, fn func() error) error {
 	var last error
 	for attempt := 0; attempt < b.opts.MaxAttempts; attempt++ {
@@ -71,14 +82,7 @@ func (b *BackupRetry) call(ctx context.Context, fn func() error) error {
 		if !ok || attempt == b.opts.MaxAttempts-1 {
 			return err
 		}
-		delay := b.opts.BaseDelay << attempt
-		if after > delay {
-			delay = after
-		}
-		if delay > 5*time.Minute {
-			delay = 5 * time.Minute
-		}
-		if serr := b.opts.Sleep(ctx, delay); serr != nil {
+		if serr := b.opts.Sleep(ctx, b.delay(attempt, after)); serr != nil {
 			return serr
 		}
 	}
@@ -118,7 +122,79 @@ func (b *BackupRetry) Get(ctx context.Context, key string) (io.ReadCloser, int64
 		rc, size, err = b.inner.Get(ctx, key)
 		return err
 	})
-	return rc, size, err
+	if err != nil {
+		return nil, 0, err
+	}
+	return &retryGetReader{b: b, key: key, ctx: ctx, rc: rc}, size, nil
+}
+
+// retryGetReader 让响应体读取阶段的瞬时断连也能重试：重新 Get 并丢弃已读前缀，
+// 调用方看到的仍是同一份字节流。已读偏移与尝试次数在 Close 前持续累计。
+type retryGetReader struct {
+	b        *BackupRetry
+	key      string
+	ctx      context.Context
+	rc       io.ReadCloser
+	off      int64
+	attempts int
+}
+
+func (r *retryGetReader) Close() error {
+	if r.rc == nil {
+		return nil
+	}
+	err := r.rc.Close()
+	r.rc = nil
+	return err
+}
+
+// wait 判断读取阶段的错误是否还能退避重试；次数上限与 call 共用同一份配置。
+func (r *retryGetReader) wait(err error) bool {
+	if r.ctx.Err() != nil {
+		return false
+	}
+	ok, after := retryable(err)
+	if !ok || r.attempts >= r.b.opts.MaxAttempts-1 {
+		return false
+	}
+	delay := r.b.delay(r.attempts, after)
+	r.attempts++
+	return r.b.opts.Sleep(r.ctx, delay) == nil
+}
+
+func (r *retryGetReader) Read(p []byte) (int, error) {
+	for {
+		if r.rc == nil {
+			rc, _, err := r.b.inner.Get(r.ctx, r.key)
+			if err == nil && r.off > 0 {
+				if _, serr := io.CopyN(io.Discard, rc, r.off); serr != nil {
+					_ = rc.Close()
+					rc = nil
+					err = serr
+				}
+			}
+			if err != nil {
+				if !r.wait(err) {
+					return 0, err
+				}
+				continue
+			}
+			r.rc = rc
+		}
+		n, err := r.rc.Read(p)
+		r.off += int64(n)
+		if err == nil || err == io.EOF {
+			return n, err
+		}
+		_ = r.rc.Close()
+		r.rc = nil
+		if !r.wait(err) {
+			return n, err
+		}
+		if n > 0 {
+			return n, nil
+		}
+	}
 }
 
 func (b *BackupRetry) Stat(ctx context.Context, key string) (port.BackupObject, error) {

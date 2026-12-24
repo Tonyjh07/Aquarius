@@ -20,6 +20,11 @@ type inputFile struct {
 	Path   string
 	Source string
 	Size   int64
+	// Data 非 nil 时作为上传内容（扫描时一次读到的会话树/会话记忆），
+	// 避免扫描与上传之间文件被改写导致清单与内容/附件闭包不一致。
+	Data []byte
+	// WantSHA 非空时上传后核对整文件 SHA-256（附件按内容寻址，必须与文件名一致）。
+	WantSHA string
 }
 
 type scanResult struct {
@@ -120,12 +125,16 @@ func scanProfile(dir string, selectors []Selector) (*scanResult, error) {
 		if err := res.addOptionalFile(dir, "skill-installs.json", "skill-installs.json"); err != nil {
 			return nil, err
 		}
-		if err := res.addTree(dir, "skills", func(string) bool { return true }); err != nil {
+		if err := res.addTree(dir, "skills", func(rel string) bool {
+			return !strings.HasPrefix(rel, "skill-cache/")
+		}); err != nil {
 			return nil, err
 		}
 	}
 	if groups["plugins"] {
-		if err := res.addTree(dir, "plugins", func(string) bool { return true }); err != nil {
+		if err := res.addTree(dir, "plugins", func(rel string) bool {
+			return !strings.HasPrefix(rel, "plugin-tmp/")
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -275,6 +284,10 @@ func parseTreeFile(path string) (*treeMeta, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseTreeBytes(data)
+}
+
+func parseTreeBytes(data []byte) (*treeMeta, error) {
 	var tree rawTree
 	if err := json.Unmarshal(data, &tree); err != nil {
 		return nil, err
@@ -323,12 +336,30 @@ func parseTreeFile(path string) (*treeMeta, error) {
 }
 
 // addSession 把选中会话的树、会话记忆与全部引用附件加入文件集；任何一部分失败都跳过整会话。
-func (r *scanResult) addSession(dir, id string, meta *treeMeta) (string, bool) {
+// 会话树与记忆在这一步一次读入并解析：上传使用同一份字节，清单元数据与附件闭包来自同一版本。
+func (r *scanResult) addSession(dir, id string, _ *treeMeta) (string, bool) {
 	treeRel := "conversations/" + id + ".json"
 	treeSrc := filepath.Join(dir, "conversations", id+".json")
 	info, err := os.Lstat(treeSrc)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "missing", false
+		}
+		return "tree_read", false
+	}
+	if !info.Mode().IsRegular() {
 		return "missing", false
+	}
+	treeData, rerr := os.ReadFile(treeSrc)
+	if rerr != nil {
+		if errors.Is(rerr, os.ErrNotExist) {
+			return "missing", false
+		}
+		return "tree_read", false
+	}
+	meta, perr := parseTreeBytes(treeData)
+	if perr != nil {
+		return "parse", false
 	}
 	attachments := make([]string, 0, len(meta.hashes))
 	for _, h := range meta.hashes {
@@ -343,7 +374,7 @@ func (r *scanResult) addSession(dir, id string, meta *treeMeta) (string, bool) {
 			}
 			return "attachment_corrupt", false
 		}
-		r.files["attachments/"+h] = &inputFile{Path: "attachments/" + h, Source: src, Size: st.Size()}
+		r.files["attachments/"+h] = &inputFile{Path: "attachments/" + h, Source: src, Size: st.Size(), WantSHA: h}
 		attachments = append(attachments, h)
 	}
 	memRel := "conversations/" + id + ".memory.md"
@@ -353,12 +384,16 @@ func (r *scanResult) addSession(dir, id string, meta *treeMeta) (string, bool) {
 		if !st.Mode().IsRegular() {
 			return "memory_read", false
 		}
-		r.files[memRel] = &inputFile{Path: memRel, Source: memSrc, Size: st.Size()}
+		memData, merr := os.ReadFile(memSrc)
+		if merr != nil {
+			return "memory_read", false
+		}
+		r.files[memRel] = &inputFile{Path: memRel, Source: memSrc, Size: int64(len(memData)), Data: memData}
 		hasMemory = true
 	} else if !errors.Is(serr, os.ErrNotExist) {
 		return "memory_read", false
 	}
-	r.files[treeRel] = &inputFile{Path: treeRel, Source: treeSrc, Size: info.Size()}
+	r.files[treeRel] = &inputFile{Path: treeRel, Source: treeSrc, Size: int64(len(treeData)), Data: treeData}
 	r.conversations = append(r.conversations, ManifestConversation{
 		ID: id, Title: meta.title, Nodes: meta.nodes, HasMemory: hasMemory, Attachments: attachments,
 	})
@@ -422,6 +457,12 @@ func (r *scanResult) addTree(dir, sub string, include func(rel string) bool) err
 			}
 			return nil
 		}
+		if isBackupTempRel(rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if d.IsDir() {
 			// tasks/runs、scripts/runs 整棵跳过：运行产物不属于 backup 范围。
 			if rel == "runs" && (sub == "tasks" || sub == "scripts") {
@@ -444,4 +485,14 @@ func (r *scanResult) addTree(dir, sub string, include func(rel string) bool) err
 		return fmt.Errorf("%s", i18n.Tf("backup.err.scan_dir", "path", root, "err", err))
 	}
 	return nil
+}
+
+// isBackupTempRel 任何 .bak / .bak.N / .tmp 都不进备份（崩溃残片与轮转历史属于本机回退）。
+func isBackupTempRel(rel string) bool {
+	for _, seg := range strings.Split(rel, "/") {
+		if strings.HasSuffix(seg, ".tmp") || strings.HasSuffix(seg, ".bak") || strings.Contains(seg, ".bak.") {
+			return true
+		}
+	}
+	return false
 }

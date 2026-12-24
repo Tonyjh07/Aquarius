@@ -112,18 +112,6 @@ func targetEntryRaw(in uiapi.BackupTargetInput) (json.RawMessage, error) {
 	return json.Marshal(entry)
 }
 
-func validBackupTargetName(name string) bool {
-	if name == "" || len(name) > 64 || strings.TrimSpace(name) != name {
-		return false
-	}
-	for _, r := range name {
-		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
-			return false
-		}
-	}
-	return true
-}
-
 func backupEncLabel(enc string) string {
 	switch enc {
 	case backup.EncryptionAES:
@@ -189,6 +177,8 @@ func skipLabel(code string) string {
 		return i18n.T("backup.skip.attachment_read")
 	case "memory_read":
 		return i18n.T("backup.skip.memory_read")
+	case "tree_read":
+		return i18n.T("backup.skip.tree_read")
 	default:
 		return code
 	}
@@ -225,7 +215,7 @@ func statusView(st backup.TargetStatus) uiapi.BackupTargetStatusView {
 	if st.LastAttemptAt.IsZero() {
 		lines = append(lines, i18n.T("backup.cmd.last_never"))
 	} else {
-		lines = append(lines, i18n.Tf("backup.cmd.last", "status", st.LastStatus, "time", backupTimeLabel(st.LastAttemptAt),
+		lines = append(lines, i18n.Tf("backup.cmd.last", "status", backup.StatusText(st.LastStatus), "time", backupTimeLabel(st.LastAttemptAt),
 			"snapshot", st.LastSnapshot, "chunks", st.LastUploadedChunks, "bytes", st.LastUploadedBytes))
 	}
 	if st.LastError != "" {
@@ -281,7 +271,7 @@ func (a *backupUIAdmin) activeStatus() map[string]backup.TargetStatus {
 	if a.w == nil || a.w.backupSvc == nil {
 		return out
 	}
-	for _, st := range a.w.backupSvc.Status(context.Background()) {
+	for _, st := range a.w.backupSvc.StatusCached() {
 		out[st.Name] = st
 	}
 	return out
@@ -338,7 +328,7 @@ func (a *backupUIAdmin) Snapshot() uiapi.BackupSnapshot {
 func (a *backupUIAdmin) SaveTarget(in uiapi.BackupTargetInput) error {
 	name := strings.TrimSpace(in.Name)
 	orig := strings.TrimSpace(in.OriginalName)
-	if !validBackupTargetName(name) {
+	if !backup.ValidTargetName(name) {
 		return fmt.Errorf("%s", i18n.T("backup.ui.err.name"))
 	}
 	raw, err := targetEntryRaw(in)
@@ -358,11 +348,10 @@ func (a *backupUIAdmin) SaveTarget(in uiapi.BackupTargetInput) error {
 			return fmt.Errorf("%s", i18n.Tf("backup.ui.err.exists", "name", name))
 		}
 	}
-	// 已有仓库的加密模式不可通过改配置静默切换：保存前探测 repo.json。
+	// 已有仓库的加密模式不可通过改配置静默切换：用启动期服务缓存的状态判断，
+	// 不在界面线程同步访问远端；未知模式留给运行时 openRepo 再拦。
 	if a.w != nil && a.w.backupSvc != nil {
-		eng := a.w.backupEngine()
-		probeSvc := backup.NewService(eng, []backup.TargetConfig{t})
-		if st, perr := probeSvc.StatusOne(context.Background(), name); perr == nil {
+		if st, perr := a.w.backupSvc.CachedStatusOne(name); perr == nil {
 			if st.Encryption == backup.EncryptionNone && t.Passphrase != "" {
 				return fmt.Errorf("%s", i18n.T("backup.err.mode_conflict_plain"))
 			}
@@ -405,6 +394,16 @@ func (a *backupUIAdmin) DeleteTarget(name string) error {
 		targets := ensureSection(bSec, "targets")
 		delete(targets, name)
 	})
+}
+
+// RefreshStatus 显式刷新：状态查询会读远端 repo.json 并把加密模式写回状态缓存，
+// 供设置窗「刷新」异步调用（界面打开本身只读缓存，不访问网络）。
+func (a *backupUIAdmin) RefreshStatus() error {
+	if a.w == nil || a.w.backupSvc == nil {
+		return fmt.Errorf("%s", i18n.T("backup.err.store_unavailable"))
+	}
+	a.w.backupSvc.Status(context.Background())
+	return nil
 }
 
 func (a *backupUIAdmin) CheckTarget(name string) error {

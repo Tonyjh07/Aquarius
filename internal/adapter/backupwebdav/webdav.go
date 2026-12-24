@@ -257,13 +257,33 @@ func (s *Store) do(ctx context.Context, op, method, target string, body io.Reade
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		// 调用方 ctx 取消/超时不重试；单次 HTTP 客户端超时或网络断连属于可重试瞬时错误。
+		if ctx.Err() != nil {
 			return nil, err
 		}
 		return nil, &Error{Op: op, retry: true, cause: err}
 	}
+	resp.Body = &errorBody{ctx: ctx, rc: resp.Body, op: op}
 	return resp, nil
 }
+
+// errorBody 把响应体读取阶段的网络错误标成可重试的 *Error（调用方 ctx 取消除外），
+// 交给外层重试装饰器决定重发；http 层原始错误本身不带重试标记。
+type errorBody struct {
+	ctx context.Context
+	rc  io.ReadCloser
+	op  string
+}
+
+func (b *errorBody) Read(p []byte) (int, error) {
+	n, err := b.rc.Read(p)
+	if err != nil && err != io.EOF && b.ctx.Err() == nil {
+		return n, &Error{Op: b.op, retry: true, cause: err}
+	}
+	return n, err
+}
+
+func (b *errorBody) Close() error { return b.rc.Close() }
 
 func (s *Store) ensureParents(ctx context.Context, segs []string) error {
 	// 逐级 MKCOL 仓库根与父集合；已存在（405）视为成功。

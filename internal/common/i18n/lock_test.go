@@ -108,6 +108,8 @@ var i18nDynamicKeyPrefixes = []string{
 	"ui.jobs.state.",
 	// BACKUP：备份项目勾选文案按选择器名拼（`"ui.page.backup.item." + 归一化选择器`）。
 	"ui.page.backup.item.",
+	// BACKUP：恢复进度阶段名按引擎阶段码拼（`"ui.page.backup.restore_stage." + 阶段码`）。
+	"ui.page.backup.restore_stage.",
 }
 
 // TestNoCJKLiterals 守住「界面文案只来自文案表」：非测试源码里出现中文字面量即失败。

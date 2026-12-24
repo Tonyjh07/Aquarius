@@ -168,6 +168,8 @@ type BackupManager interface {
 	StartRestore(req BackupRestoreRequest) error
 	// RestoreState 轻量读取恢复进度（不读盘、不探测仓库）。
 	RestoreState() BackupRestoreState
+	// RefreshStatus 访问远端刷新各目标的加密模式与状态缓存（供「刷新」显式触发）。
+	RefreshStatus() error
 	// ResetRestore 清除恢复进度与回执（运行中拒绝）。
 	ResetRestore() error
 }

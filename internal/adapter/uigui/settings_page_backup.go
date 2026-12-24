@@ -28,7 +28,116 @@ var backupSchedulePresets = []string{"", "every", "hourly", "daily", "weekly", "
 
 type backupPage struct{}
 
+// backupActionOutcome 备份页一次后台动作的回投（检查连接 / 快照列表 / 恢复向导探测）。
+type backupActionOutcome struct {
+	kind  string // check / snaps / rconnect
+	name  string
+	err   error
+	snaps []BackupSnapshotView
+	probe BackupRestoreProbeResult
+}
+
 func (backupPage) Key() string { return "backup" }
+
+func backupPresetLabel(preset string) string {
+	switch preset {
+	case "":
+		return i18n.T("ui.page.backup.schedule_manual")
+	case "every":
+		return i18n.T("ui.page.backup.sched.every")
+	case "hourly":
+		return i18n.T("ui.page.backup.sched.hourly")
+	case "daily":
+		return i18n.T("ui.page.backup.sched.daily")
+	case "weekly":
+		return i18n.T("ui.page.backup.sched.weekly")
+	case "monthly":
+		return i18n.T("ui.page.backup.sched.monthly")
+	case "cron":
+		return i18n.T("ui.page.backup.sched.cron")
+	default:
+		return preset
+	}
+}
+
+func restoreStageLabel(stage string) string {
+	switch stage {
+	case "open_repo", "read_manifest", "download", "finalize":
+		return i18n.T("ui.page.backup.restore_stage." + stage)
+	default:
+		return stage
+	}
+}
+
+func (f *settingsForm) backupResCh() chan backupActionOutcome {
+	if f.backupRes == nil {
+		f.backupRes = make(chan backupActionOutcome, 8)
+	}
+	return f.backupRes
+}
+
+// startBackupAsync 把一次远端动作放到后台 goroutine，结果经 backupRes 回投 UI 线程；
+// 界面线程只拼参数与读状态，不直接做网络 IO。
+func (f *settingsForm) startBackupAsync(kind, name string, status string, fn func() backupActionOutcome) {
+	win := f.win
+	ch := f.backupResCh()
+	f.backupStatusSet(status, false)
+	go func() {
+		out := fn()
+		out.kind, out.name = kind, name
+		ch <- out
+		if win != nil {
+			win.Invalidate()
+		}
+	}()
+}
+
+// drainBackupResults 帧首认领本页后台回投；返回是否改动了状态。
+func (f *settingsForm) drainBackupResults() bool {
+	if f.backupRes == nil {
+		return false
+	}
+	changed := false
+	for {
+		select {
+		case out := <-f.backupRes:
+			changed = true
+			f.applyBackupOutcome(out)
+		default:
+			return changed
+		}
+	}
+}
+
+func (f *settingsForm) applyBackupOutcome(out backupActionOutcome) {
+	switch out.kind {
+	case "check":
+		if out.err != nil {
+			f.backupStatusSet(i18n.Tf("ui.page.backup.status.check_failed", "name", out.name, "err", out.err), true)
+			return
+		}
+		f.backupStatusSet(i18n.Tf("ui.page.backup.status.check_ok", "name", out.name), false)
+		f.syncBackupSnapshot()
+	case "snaps":
+		if out.err != nil {
+			f.backupStatusSet(out.err.Error(), true)
+			return
+		}
+		f.backupShowSnaps = out.name
+		f.backupSnapTitle = i18n.Tf("ui.page.backup.snapshots_title", "name", out.name)
+		f.backupSnaps = out.snaps
+		f.backupStatusSet("", false)
+	case "refresh":
+		if out.err != nil {
+			f.backupStatusSet(out.err.Error(), true)
+			return
+		}
+		f.syncBackupSnapshot()
+		f.backupStatusSet(i18n.T("ui.page.backup.status.refreshed"), false)
+	case "rconnect":
+		f.applyRestoreProbe(out.probe, out.err)
+	}
+}
 
 func (backupPage) Rows(f *settingsForm) []rowDesc {
 	rows := []rowDesc{{kind: rowBackupNote, text: i18n.T("ui.page.backup.intro")}}
@@ -124,11 +233,7 @@ func (f *settingsForm) initBackup(u *UI) {
 	f.backupKind = selectField{displays: []string{i18n.T("ui.page.backup.kind_local"), i18n.T("ui.page.backup.kind_webdav")}, values: []string{"local", "webdav"}}
 	disp := make([]string, len(backupSchedulePresets))
 	for i, p := range backupSchedulePresets {
-		if p == "" {
-			disp[i] = i18n.T("ui.page.backup.schedule_manual")
-		} else {
-			disp[i] = p
-		}
+		disp[i] = backupPresetLabel(p)
 	}
 	f.backupSchedPreset = selectField{displays: disp, values: backupSchedulePresets}
 	f.restoreKind = selectField{displays: []string{i18n.T("ui.page.backup.kind_local"), i18n.T("ui.page.backup.kind_webdav")}, values: []string{"local", "webdav"}}
@@ -203,26 +308,33 @@ func (f *settingsForm) backupTargetRow(gtx layout.Context, th *material.Theme, v
 	}
 	body = append(body, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+			actions := []layout.FlexChild{
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return f.backupButton(gtx, th, "edit:"+v.Name, i18n.T("ui.page.backup.edit"), paperBtnSecondary)
 				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.backupButton(gtx, th, "check:"+v.Name, i18n.T("ui.page.backup.check"), paperBtnSecondary)
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.backupButton(gtx, th, "run:"+v.Name, i18n.T("ui.page.backup.run"), paperBtnSecondary)
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return f.backupButton(gtx, th, "snaps:"+v.Name, i18n.T("ui.page.backup.snapshots"), paperBtnSecondary)
-					})
-				}),
-			)
+			}
+			if v.Active {
+				// 未在启动期加载的目标（新增或改名、重启后生效）没有运行期服务可调用，
+				// 不摆会报未知目标的按钮。
+				actions = append(actions,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return f.backupButton(gtx, th, "check:"+v.Name, i18n.T("ui.page.backup.check"), paperBtnSecondary)
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return f.backupButton(gtx, th, "run:"+v.Name, i18n.T("ui.page.backup.run"), paperBtnSecondary)
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return f.backupButton(gtx, th, "snaps:"+v.Name, i18n.T("ui.page.backup.snapshots"), paperBtnSecondary)
+						})
+					}),
+				)
+			}
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, actions...)
 		})
 	}))
 	if f.backupConfirmDel == v.Name {
@@ -571,7 +683,7 @@ func (f *settingsForm) restoreOutcomeRows(th *material.Theme, children []layout.
 	if f.backupSnap.Restore.Running {
 		return append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sessStatusRow(gtx, th, i18n.Tf("ui.page.backup.restore_progress",
-				"stage", f.backupSnap.Restore.Stage, "done", f.backupSnap.Restore.Done, "total", f.backupSnap.Restore.Total), false)
+				"stage", restoreStageLabel(f.backupSnap.Restore.Stage), "done", f.backupSnap.Restore.Done, "total", f.backupSnap.Restore.Total), false)
 		}))
 	}
 	if f.backupSnap.Restore.Error != "" {
@@ -663,8 +775,10 @@ func (f *settingsForm) handleBackupAction(key string) {
 	case key == "save":
 		f.saveBackupForm()
 	case key == "refresh":
-		f.syncBackupSnapshot()
-		f.backupStatusSet(i18n.T("ui.page.backup.status.refreshed"), false)
+		admin := f.backup
+		f.startBackupAsync("refresh", "", i18n.T("ui.page.backup.status.refreshing"), func() backupActionOutcome {
+			return backupActionOutcome{err: admin.RefreshStatus()}
+		})
 	case strings.HasPrefix(key, "edit:"):
 		f.openBackupEdit(strings.TrimPrefix(key, "edit:"))
 	case strings.HasPrefix(key, "delete:"):
@@ -682,12 +796,10 @@ func (f *settingsForm) handleBackupAction(key string) {
 		f.syncBackupSnapshot()
 	case strings.HasPrefix(key, "check:"):
 		name := strings.TrimPrefix(key, "check:")
-		if err := f.backup.CheckTarget(name); err != nil {
-			f.backupStatusSet(i18n.Tf("ui.page.backup.status.check_failed", "name", name, "err", err), true)
-			return
-		}
-		f.backupStatusSet(i18n.Tf("ui.page.backup.status.check_ok", "name", name), false)
-		f.syncBackupSnapshot()
+		admin := f.backup
+		f.startBackupAsync("check", name, i18n.Tf("ui.page.backup.status.checking", "name", name), func() backupActionOutcome {
+			return backupActionOutcome{err: admin.CheckTarget(name)}
+		})
 	case strings.HasPrefix(key, "run:"):
 		name := strings.TrimPrefix(key, "run:")
 		if err := f.backup.RunTarget(name); err != nil {
@@ -702,14 +814,11 @@ func (f *settingsForm) handleBackupAction(key string) {
 			f.backupShowSnaps = ""
 			return
 		}
-		list, err := f.backup.Snapshots(name)
-		if err != nil {
-			f.backupStatusSet(err.Error(), true)
-			return
-		}
-		f.backupShowSnaps = name
-		f.backupSnapTitle = i18n.Tf("ui.page.backup.snapshots_title", "name", name)
-		f.backupSnaps = list
+		admin := f.backup
+		f.startBackupAsync("snaps", name, i18n.Tf("ui.page.backup.status.snapshots_loading", "name", name), func() backupActionOutcome {
+			list, err := admin.Snapshots(name)
+			return backupActionOutcome{snaps: list, err: err}
+		})
 	case key == "rconnect":
 		f.connectRestore()
 	case key == "rreset":
@@ -886,7 +995,15 @@ func (f *settingsForm) connectRestore() {
 	if f.backup == nil {
 		return
 	}
-	res, err := f.backup.ProbeRestore(f.restoreInput())
+	input := f.restoreInput() // 编辑档在界面线程读取后再进后台
+	admin := f.backup
+	f.startBackupAsync("rconnect", "", i18n.T("ui.page.backup.status.connecting"), func() backupActionOutcome {
+		res, err := admin.ProbeRestore(input)
+		return backupActionOutcome{probe: res, err: err}
+	})
+}
+
+func (f *settingsForm) applyRestoreProbe(res BackupRestoreProbeResult, err error) {
 	if err != nil {
 		f.restoreProbed = false
 		f.restoreNeedsPass = false
