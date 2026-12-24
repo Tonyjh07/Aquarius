@@ -50,3 +50,9 @@ type SecretAdmin interface {
 type SecretAudit interface {
 	Secret(name, source string, ok bool, errMsg string)
 }
+
+// PluginSecretAudit 插件密钥命名空间的写删审计（PLGSEC）：只记插件、键名、动作与字节数，
+// 不记值；读取不审计。
+type PluginSecretAudit interface {
+	PluginSecret(plugin, key, action string, bytes int, ok bool, errMsg string)
+}

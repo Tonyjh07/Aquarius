@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tonyjh07/Aquarius/internal/adapter/plugingo"
 	"github.com/Tonyjh07/Aquarius/internal/plugin/tierone"
 	v1 "github.com/Tonyjh07/Aquarius/pluginapi"
 )
@@ -87,6 +88,60 @@ func TestLoadEchoTool(t *testing.T) {
 	if res.Output != `echo: {"x":1}` {
 		t.Fatalf("回传不符：%q", res.Output)
 	}
+}
+
+// TestDynamicPluginSecretStore 动态插件对 Host 做 SecretStore 断言也能工作：
+// 断言成功、读写往返，并把值存在宿主给的命名空间里。
+func TestDynamicPluginSecretStore(t *testing.T) {
+	p := find(t, loadAll(t), "secrettool")
+	if p.Err != nil {
+		t.Fatalf("secrettool 拒载：%v", p.Err)
+	}
+	store := &memSecretStore{vals: map[string]string{}}
+	h := plugingo.NewHost(plugingo.HostOptions{Plugin: "secrettool", SecretStore: store})
+	reg := tierone.New(tierone.Options{
+		Factories: []v1.Factory{p.Factory},
+		NewHost:   func(v1.Manifest) v1.Host { return h },
+	})
+	if err := reg.SetEnabled(context.Background(), "secrettool", true); err != nil {
+		t.Fatalf("启用失败：%v", err)
+	}
+	inst, _, ok := reg.Active("secrettool")
+	if !ok {
+		t.Fatal("启用后取不到实例")
+	}
+	tp, ok := inst.(v1.ToolProvider)
+	if !ok {
+		t.Fatal("实例断不出 ToolProvider")
+	}
+	res, err := tp.Execute(context.Background(), v1.ToolCall{Name: "show_secret"})
+	if err != nil || !res.OK || res.Output != "dynamic-secret" {
+		t.Fatalf("执行失败：res=%+v err=%v", res, err)
+	}
+	if store.vals["token"] != "dynamic-secret" {
+		t.Fatalf("值没落到宿主命名空间：%v", store.vals)
+	}
+}
+
+type memSecretStore struct{ vals map[string]string }
+
+func (m *memSecretStore) Get(_ context.Context, key string) (string, error) {
+	v, ok := m.vals[key]
+	if !ok {
+		return "", errors.New("missing")
+	}
+	return v, nil
+}
+func (m *memSecretStore) Put(_ context.Context, key, value string) error {
+	m.vals[key] = value
+	return nil
+}
+func (m *memSecretStore) Delete(_ context.Context, key string) error {
+	if _, ok := m.vals[key]; !ok {
+		return errors.New("missing")
+	}
+	delete(m.vals, key)
+	return nil
 }
 
 // TestLoadSkipsNonEntryManifest 没有 entry 段的清单是 Tier-2 的对象：静默跳过，

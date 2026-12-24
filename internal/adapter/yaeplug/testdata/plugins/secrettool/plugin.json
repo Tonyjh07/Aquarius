@@ -1,0 +1,1 @@
+{"name": "secrettool", "entry": {"pkg": "plugin", "func": "New"}, "provides": ["tool"], "risk": "safe"}

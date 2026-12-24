@@ -85,6 +85,9 @@ type auditLine struct {
 	Hook        string `json:"hook,omitempty"`
 	BeforeBytes int    `json:"before_bytes,omitempty"`
 	AfterBytes  int    `json:"after_bytes,omitempty"`
+	// kind=secret 的插件命名空间写删：哪个插件、值有多少字节（只记长度不记值，PLGSEC）。
+	Plugin string `json:"plugin,omitempty"`
+	Bytes  int    `json:"bytes,omitempty"`
 }
 
 // configAudit kind=config 的载荷：哪个部署键、从什么改到什么、谁改的。
@@ -406,6 +409,15 @@ func (t *auditTool) Execute(ctx context.Context, call tool.Call) (tool.Result, e
 func (a *Audit) Secret(name, source string, ok bool, errMsg string) {
 	_ = a.record(auditLine{
 		TS: tsNow(), Kind: "secret", Name: name, Origin: source, OK: ok, Err: errMsg,
+	})
+}
+
+// PluginSecret 记一次插件密钥写入或删除（PLGSEC）：kind=secret，带插件名、键名、动作
+// 与字节数，**不记值**；读取不落审计。
+func (a *Audit) PluginSecret(plugin, key, action string, bytes int, ok bool, errMsg string) {
+	_ = a.record(auditLine{
+		TS: tsNow(), Kind: "secret", Plugin: plugin, Name: key, Origin: "plugin",
+		Action: action, Bytes: bytes, OK: ok, Err: errMsg,
 	})
 }
 

@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
+<!-- docs-sync: 2026-12-24 @ 9f38d49 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1651,6 +1651,9 @@ type SecretAdmin interface {
 - 每次 `secret_put` / `secret_forget` 落一条 `kind=secret` 审计行（`name` + `origin=model`，
   不含值）；`kind=tool` 行照旧另记一条。设置窗按 `m/` 前缀标出来源，并提供「清除全部
   模型创建」（行内二次确认，只按前缀删，用户条目不动）。
+- 插件命名空间的 `SecretStore` 是同一份密钥库里的另一组内部条目，内核面向的方法
+  （`Get` / `GetForModel` / `UsableNames` / `Set` / `Delete` / `Entries` / 模型可用位）看不到
+  也改不了它们；接口、限制与审计见 §6.9。
 
 ### 5.22 `draft.go` —— 输入草稿端口（DRAFT/D397）
 
@@ -1994,7 +1997,7 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 | `ingest` | 叠加（内置优先） | 插件摄取器排在内置 file/clip/mic 之后，只接内置不认的 kind；`Accepts` 路由语义不变 |
 | `output` | 叠加（扇出） | 插件输出器按名加进输出扇出，失败只记日志（§5.7 规则不变） |
 | `transcribe` / `synthesize` | 接管（独占） | 启用即替换内置语音槽（停用还原内置选型）；同类多插件第一个赢，第二个该面不挂 |
-| `secrets` | 兜底 | 读链 = 密钥库 → 环境变量 → 插件；写侧仍是密钥库唯一入口 |
+| `secrets` | 兜底 | 读链 = 密钥库 → 环境变量 → 插件；内核条目的写侧仍只有密钥库；插件自己的命名空间经可选扩展 `SecretStore` 读写删（§6.9），不参与这条读链 |
 
 启停顺序照记忆接管的骨架（D340：撤面 → 启用 → 挂面 → 同步，停用严格反序，失败还原）；
 单面挂载失败只 warn 不拖垮插件。
@@ -2078,9 +2081,29 @@ config `mcpServers` 条目与 `plugin.json` 的 `mcp` 段字段一致。
 - **测试替身与自检**：新增子包 `pluginapi/plugintest`（只依赖标准库与 `pluginapi`）：
   `Host` 假 Host 记录日志（上下文 `plugin:<name>`）/通知/提示/重绘/确认，提供内存密钥表与按
   sha256 去重的内存附件库，`SessionCtx` 构造会话 ctx，并实现 `NoticePoster` /
-  `ContextNoticePoster` / `ViewRefresher`；`CheckManifest` / `CheckFaces` / `CheckProvides`
+  `ContextNoticePoster` / `ViewRefresher` / `SecretStore`（`SecretsMap` 与 `PluginSecretsMap`
+  分开）；`CheckManifest` / `CheckFaces` / `CheckProvides`
   自检清单与实现是否一致（名字、API 版本、词表、版本、依赖、`FaceSet` 与实例双向供给面对照），
   错误消息英文（该包不引 i18n）。自检是作者侧便利，不替代宿主启动校验。
+
+### 6.9 插件密钥命名空间（PLGSEC）
+
+`Host` 的可选扩展，插件对 `Host` 句柄断言 `pluginapi.SecretStore` 探测；宿主没有这个扩展或它不可用时插件自行降级。
+
+```go
+type SecretStore interface {
+    Get(ctx context.Context, key string) (string, error)
+    Put(ctx context.Context, key, value string) error
+    Delete(ctx context.Context, key string) error
+}
+```
+
+- **命名空间**：宿主按插件身份绑定命名空间，插件不能选择或越过；`Get` / `Put` / `Delete` 都只作用于本插件命名空间。看不到也改不了内核密钥与其他插件命名空间。键名限 `[A-Za-z0-9._-]{1,64}`，不含分隔符；找不到返回错误而不是空串。
+- **限制**：值非空且不超过 16KiB（16384 字节）；每插件至多 64 条，覆盖已有键不占新名额，删除后释放名额。空值、超长、非法键名、超配额与密钥库不可读都返回错误；库不可读时拒绝写入，不重建空表。
+- **与内核读链隔离**：`secret:<name>` 解析与 `SecretResolver`（密钥库 → 环境变量 → 插件兜底）不读插件命名空间，插件命名空间也不回落到环境变量或 `SecretProvider`。`Host.Secrets()` 与 `SecretStore` 是两条路径。
+- **落盘**：条目与内核密钥存于同一份 `<profile>/secrets.bin` 加密表，内部键前缀为 `\x00plugin:<插件名>:`（`secretref` 名字规则禁止控制字符，内核引用永远拼不出该前缀）。内核面向的读取、列举、模型可用名与授权切换统一跳过或拒绝内部条目。随 profile 持久，插件停用或卸载不自动清除，只能由插件显式 `Delete`（或用户删除密钥库文件）。异机备份与内核密钥一样不包含 `secrets.bin`。
+- **审计**：成功或失败的 `Put` / `Delete` 都写一条 `kind=secret` 审计行：`plugin`（插件名）、`name`（键名）、`action`（`put` / `delete`）、`bytes`（写入值或删除前值的字节数；删除失败为 0）、`origin=plugin`、`ok` 与失败时的 `err`；**不记值**。`Get` 不写审计。
+- **未接密钥库**：宿主不实现该扩展或调用返回不可用错误；插件仍正常装载与启用，不因缺少密钥库拒绝加载。
 
 ## 7. 应用层
 

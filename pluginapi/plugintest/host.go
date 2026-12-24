@@ -17,7 +17,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/pluginapi"
 )
 
-// Host 假 Host：实现完整 Host 接口与通知/重绘可选扩展，并记录调用供断言。
+// Host 假 Host：实现完整 Host 接口与通知/重绘/插件密钥可选扩展，并记录调用供断言。
 //
 // 零值可用（字段都可直接改）；NewHost 只是把常用字段填上（Plugin 名、locale "en"）。
 // 字段请在调用插件之前改；记录读方法并发安全。
@@ -30,7 +30,11 @@ type Host struct {
 	DataDirPath string
 	WorkDirPath string
 	// SecretsMap 内存密钥表：Secrets().Resolve 按键查询；nil 视为空表。
+	// 与 PluginSecretsMap 分开：内核密钥引用与插件自己命名空间的密钥互不可见。
 	SecretsMap map[string]string
+	// PluginSecretsMap 插件自己命名空间的内存密钥表（SecretStore.Get/Put/Delete）；
+	// nil 视为空表，写入时自动建表。它模拟本插件命名空间，不含内核密钥。
+	PluginSecretsMap map[string]string
 	// ConfirmAnswer / ConfirmErr 控制 Host.Confirm 的应答与错误。
 	ConfirmAnswer pluginapi.ConfirmAnswer
 	ConfirmErr    error
@@ -140,6 +144,42 @@ func (h *Host) RefreshView(viewID string) {
 	h.mu.Unlock()
 }
 
+// Get 实现 pluginapi.SecretStore：读 PluginSecretsMap；找不到返回错误而不是空串。
+func (h *Host) Get(_ context.Context, key string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	v, ok := h.PluginSecretsMap[key]
+	if !ok {
+		return "", errors.New("plugintest: plugin secret not found: " + key)
+	}
+	return v, nil
+}
+
+// Put 实现 pluginapi.SecretStore：写 PluginSecretsMap；空值拒绝，与真宿主同口径。
+func (h *Host) Put(_ context.Context, key, value string) error {
+	if value == "" {
+		return errors.New("plugintest: plugin secret value is empty: " + key)
+	}
+	h.mu.Lock()
+	if h.PluginSecretsMap == nil {
+		h.PluginSecretsMap = map[string]string{}
+	}
+	h.PluginSecretsMap[key] = value
+	h.mu.Unlock()
+	return nil
+}
+
+// Delete 实现 pluginapi.SecretStore：删 PluginSecretsMap；找不到返回错误。
+func (h *Host) Delete(_ context.Context, key string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.PluginSecretsMap[key]; !ok {
+		return errors.New("plugintest: plugin secret not found: " + key)
+	}
+	delete(h.PluginSecretsMap, key)
+	return nil
+}
+
 // Logs 已记录的插件日志（副本）。
 func (h *Host) Logs() []LogEntry {
 	h.mu.Lock()
@@ -209,6 +249,7 @@ var (
 	_ pluginapi.NoticePoster        = (*Host)(nil)
 	_ pluginapi.ContextNoticePoster = (*Host)(nil)
 	_ pluginapi.ViewRefresher       = (*Host)(nil)
+	_ pluginapi.SecretStore         = (*Host)(nil)
 )
 
 // ---------- Logger ----------

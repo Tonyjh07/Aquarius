@@ -92,6 +92,23 @@ type SecretResolver interface {
 	Resolve(ctx context.Context, name string) (string, error)
 }
 
+// SecretStore Host 的可选扩展：插件按自己的命名空间读写删少量私有凭据（如 OAuth 令牌、
+// 临时会话）。命名空间由宿主按插件身份绑定，插件不能选择或越过。键名限
+// [A-Za-z0-9._-]{1,64}；单值 ≤16KiB，每插件至多 64 条；找不到返回错误而不是空串。
+// 与 Host.Secrets / SecretProvider 是两条路径：这里读写不到内核密钥与其他插件，也没有
+// 环境变量回落；内核的 secret:<name> 引用同样不读本命名空间。写入与删除由宿主记审计，
+// 只记键名与字节数，不记值。宿主没接密钥库时断言可能落空或调用返回不可用错误。
+//
+// 兼容承诺：改本接口会破坏已实现它的宿主与断言使用它的插件。
+type SecretStore interface {
+	// Get 取本插件命名空间下 key 的值；不存在或 store 不可用返回错误。
+	Get(ctx context.Context, key string) (string, error)
+	// Put 写入或覆盖本插件命名空间下的一条值；空值与超限拒绝。
+	Put(ctx context.Context, key, value string) error
+	// Delete 删除本插件命名空间下的一条值；不存在返回错误。
+	Delete(ctx context.Context, key string) error
+}
+
 // BlobStore 内容寻址附件库。同一份字节只存一份；插件得到的是 BlobRef，不是路径。
 //
 // 没有 GC：清扫的 keep 集来自会话树，插件交上来的 keep 会把别人引用的字节删掉

@@ -38,6 +38,10 @@ type HostOptions struct {
 	// Environ 非 nil 时返回的 Host 额外实现 UIEnviron（D352）：界面环境只读快照。
 	// 存函数而不是快照：深浅色、DPI 都会变，插件每次问都要拿到当时的值。
 	Environ func() v1.UIEnvironment
+	// SecretStore 插件命名空间的读写删实现（PLGSEC）：须由宿主绑定插件身份，插件
+	// 拿到的句柄只能动自己的命名空间。nil 时实现仍存在但返回未接线错误；要彻底
+	// 让扩展断言落空，就传 nil 且不要同时触发其它可选扩展的包装。
+	SecretStore v1.SecretStore
 	// Inbound 插件声明的入站扩展通道（已过滤掉静音项）：含 inject 才实现 v1.Injector，
 	// 含 signal 才实现 v1.SignalEmitter。未声明的通道断言落空。
 	Inbound []string
@@ -55,13 +59,13 @@ type Host struct {
 // NewHost 按 HostOptions 造 Host。返回的是 v1.Host 而不是 *Host：需要时换成带可选扩展
 // 的包装类型，插件对句柄做 type assertion 才有意义。
 func NewHost(opts HostOptions) v1.Host {
-	ui := opts.Notice != nil || opts.Refresh != nil || opts.LegacyMemory != nil || opts.Environ != nil
+	hasExt := opts.Notice != nil || opts.Refresh != nil || opts.LegacyMemory != nil || opts.Environ != nil || opts.SecretStore != nil
 	inj := hasInbound(opts.Inbound, "inject")
 	sig := hasInbound(opts.Inbound, "signal")
-	if !ui && !inj && !sig {
+	if !hasExt && !inj && !sig {
 		return &Host{opts: opts}
 	}
-	if ui {
+	if hasExt {
 		ext := &hostExt{Host: Host{opts: opts}}
 		switch {
 		case inj && sig:
@@ -105,6 +109,7 @@ var (
 	_ v1.ViewRefresher       = (*hostExt)(nil)
 	_ v1.LegacyMemoryHost    = (*hostExt)(nil)
 	_ v1.UIEnviron           = (*hostExt)(nil)
+	_ v1.SecretStore         = (*hostExt)(nil)
 )
 
 // Logger 插件日志出口。上下文段由宿主填成 plugin:<name>，插件改不了——日志按来源
@@ -203,6 +208,30 @@ func (x *hostExt) Environ() v1.UIEnvironment {
 		return v1.UIEnvironment{}
 	}
 	return x.opts.Environ()
+}
+
+// Get 读本插件命名空间的密钥（可选扩展，PLGSEC）。未接线时返回明确错误。
+func (x *hostExt) Get(ctx context.Context, key string) (string, error) {
+	if x.opts.SecretStore == nil {
+		return "", errNoService("secret-store")
+	}
+	return x.opts.SecretStore.Get(ctx, key)
+}
+
+// Put 写本插件命名空间的密钥（可选扩展，PLGSEC）。未接线时返回明确错误。
+func (x *hostExt) Put(ctx context.Context, key, value string) error {
+	if x.opts.SecretStore == nil {
+		return errNoService("secret-store")
+	}
+	return x.opts.SecretStore.Put(ctx, key, value)
+}
+
+// Delete 删本插件命名空间的密钥（可选扩展，PLGSEC）。未接线时返回明确错误。
+func (x *hostExt) Delete(ctx context.Context, key string) error {
+	if x.opts.SecretStore == nil {
+		return errNoService("secret-store")
+	}
+	return x.opts.SecretStore.Delete(ctx, key)
 }
 
 // ---------- Logger ----------

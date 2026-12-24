@@ -84,6 +84,7 @@ var exportedSymbols = map[string]reflect.Value{
 	"Sampling":                reflect.ValueOf((*Sampling)(nil)),
 	"SecretProvider":          reflect.ValueOf((*SecretProvider)(nil)),
 	"SecretResolver":          reflect.ValueOf((*SecretResolver)(nil)),
+	"SecretStore":             reflect.ValueOf((*SecretStore)(nil)),
 	"ServerBlock":             reflect.ValueOf((*ServerBlock)(nil)),
 	"SettingsPatch":           reflect.ValueOf((*SettingsPatch)(nil)),
 	"SettingsPlacement":       reflect.ValueOf((*SettingsPlacement)(nil)),

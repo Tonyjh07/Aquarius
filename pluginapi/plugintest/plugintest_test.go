@@ -169,6 +169,33 @@ func TestCheckProvides(t *testing.T) {
 	}
 }
 
+func TestHostSecretStoreIsolatedFromSecretsMap(t *testing.T) {
+	h := plugintest.NewHost("demo")
+	h.SecretsMap = map[string]string{"kernel_only": "k"}
+	ctx := context.Background()
+	if _, err := h.Get(ctx, "kernel_only"); err == nil {
+		t.Fatal("plugin namespace must not read SecretsMap")
+	}
+	if err := h.Put(ctx, "token", "v"); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if got, err := h.Get(ctx, "token"); err != nil || got != "v" {
+		t.Fatalf("Get = %q, %v", got, err)
+	}
+	if _, err := h.Secrets().Resolve(ctx, "token"); err == nil {
+		t.Fatal("SecretsResolver must not read plugin namespace")
+	}
+	if err := h.Put(ctx, "empty", ""); err == nil {
+		t.Fatal("empty value should fail")
+	}
+	if err := h.Delete(ctx, "token"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if err := h.Delete(ctx, "token"); err == nil {
+		t.Fatal("deleting missing key should fail")
+	}
+}
+
 func TestCheckFaces(t *testing.T) {
 	fs := pluginapi.FaceSet{Instance: faceInst{}, Tool: faceInst{}}
 	m := pluginapi.Manifest{Name: "demo", API: pluginapi.APIVersion, Provides: []string{"tool"}}

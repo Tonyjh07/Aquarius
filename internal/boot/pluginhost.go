@@ -117,6 +117,8 @@ func (w *wiring) pluginHostFor(confirmer port.Confirmer) func(v1.Manifest) v1.Ho
 			Confirmer: confirmer,
 			// D352：环境快照按需现取（方法值绑定 w，读的是当时的 w.ui 与主题）。
 			Environ: w.uiEnvironment,
+			// PLGSEC：插件私有密钥命名空间（按插件身份绑定；没接密钥库时为 nil）。
+			SecretStore: w.pluginSecretStoreFor(name),
 			// PLGDX：系统通知、消息流内联提示（带相应会话 ctx）与面板重绘。
 			Notify:  w.pluginNotify,
 			Notice:  func(ctx context.Context, level, text string) { w.pluginNotice(ctx, name, level, text) },

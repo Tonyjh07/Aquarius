@@ -18,6 +18,7 @@ func TestNilAuditIsSafe(t *testing.T) {
 	a.Policy("user", "write", "allow", "workdir", "write", "", true, "")
 	a.Decide(DecideRecord{})
 	a.Secret("m/x", "model", true, "")
+	a.PluginSecret("demo", "token", "put", 12, true, "")
 	a.Plugin("web", "enable", "user", "plugin", true, "")
 	a.ConfigSetting("permissions.max", "none", "strict", "user", "gui")
 	if err := a.record(auditLine{Kind: "llm"}); !errors.Is(err, errAuditClosed) {
@@ -70,6 +71,35 @@ func TestAuditSecretLine(t *testing.T) {
 	}
 	if lines[1].OK || lines[1].Err == "" {
 		t.Fatalf("失败行应带原因: %+v", lines[1])
+	}
+}
+
+func TestAuditPluginSecretLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	a, err := NewAudit(path, 0)
+	if err != nil {
+		t.Fatalf("new audit: %v", err)
+	}
+	a.PluginSecret("demo", "oauth_token", "put", 42, true, "")
+	a.PluginSecret("demo", "oauth_token", "delete", 42, true, "")
+	a.PluginSecret("demo", "bad key", "put", 0, false, "invalid key")
+	if err := a.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	lines := readLines(t, path)
+	if len(lines) != 3 {
+		t.Fatalf("行数 = %d, want 3", len(lines))
+	}
+	ln := lines[0]
+	if ln.Kind != "secret" || ln.Plugin != "demo" || ln.Name != "oauth_token" || ln.Origin != "plugin" ||
+		ln.Action != "put" || ln.Bytes != 42 || !ln.OK {
+		t.Fatalf("put 行 = %+v", ln)
+	}
+	if lines[1].Action != "delete" || lines[1].Bytes != 42 || lines[1].Plugin != "demo" {
+		t.Fatalf("delete 行 = %+v", lines[1])
+	}
+	if lines[2].OK || lines[2].Err == "" || lines[2].Bytes != 0 {
+		t.Fatalf("失败行 = %+v", lines[2])
 	}
 }
 

@@ -42,6 +42,9 @@ func TestOptionalExtensionsAreDiscoverable(t *testing.T) {
 	if _, ok := plain.(v1.UIEnviron); ok {
 		t.Fatal("没给 Environ 时不该被断言到 UIEnviron")
 	}
+	if _, ok := plain.(v1.SecretStore); ok {
+		t.Fatal("没给 SecretStore 时裸 Host 不该被断言到 SecretStore")
+	}
 	rich := NewHost(HostOptions{
 		Plugin: "p",
 		Notice: func(context.Context, string, string) {},
@@ -52,6 +55,12 @@ func TestOptionalExtensionsAreDiscoverable(t *testing.T) {
 	if _, ok := rich.(v1.NoticePoster); !ok {
 		t.Fatal("给了 Notice 就该命中 NoticePoster")
 	}
+	// 没给 SecretStore 但走了可选扩展包装时，调用返回明确的未接线错误而不是 panic。
+	if ss, ok := rich.(v1.SecretStore); ok {
+		if _, err := ss.Get(context.Background(), "k"); err == nil {
+			t.Fatal("未接线 SecretStore 的 Get 应返回错误")
+		}
+	}
 	lm, ok := rich.(v1.LegacyMemoryHost)
 	if !ok {
 		t.Fatal("给了 LegacyMemory 就该命中 LegacyMemoryHost")
@@ -60,6 +69,58 @@ func TestOptionalExtensionsAreDiscoverable(t *testing.T) {
 	if err != nil || snap.Global.Content != "g" {
 		t.Fatalf("快照没转发：%+v %v", snap, err)
 	}
+}
+
+func TestSecretStoreExtensionDelegates(t *testing.T) {
+	fs := &fakeSecretStore{vals: map[string]string{}}
+	h := NewHost(HostOptions{Plugin: "p", SecretStore: fs})
+	ss, ok := h.(v1.SecretStore)
+	if !ok {
+		t.Fatal("给了 SecretStore 就该命中 SecretStore")
+	}
+	ctx := context.Background()
+	if err := ss.Put(ctx, "token", "v"); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if got, err := ss.Get(ctx, "token"); err != nil || got != "v" {
+		t.Fatalf("Get = (%q, %v)", got, err)
+	}
+	if err := ss.Delete(ctx, "token"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if fs.putKey != "token" || fs.putVal != "v" || fs.delKey != "token" {
+		t.Fatalf("转发不保真: %+v", fs)
+	}
+}
+
+type fakeSecretStore struct {
+	vals   map[string]string
+	putKey string
+	putVal string
+	delKey string
+}
+
+func (f *fakeSecretStore) Get(_ context.Context, key string) (string, error) {
+	v, ok := f.vals[key]
+	if !ok {
+		return "", errors.New("missing")
+	}
+	return v, nil
+}
+
+func (f *fakeSecretStore) Put(_ context.Context, key, value string) error {
+	f.putKey, f.putVal = key, value
+	f.vals[key] = value
+	return nil
+}
+
+func (f *fakeSecretStore) Delete(_ context.Context, key string) error {
+	f.delKey = key
+	if _, ok := f.vals[key]; !ok {
+		return errors.New("missing")
+	}
+	delete(f.vals, key)
+	return nil
 }
 
 // TestUIEnvironIsLive 环境快照是「现问」而不是「造 Host 时冻结」：深浅色会在运行中变，

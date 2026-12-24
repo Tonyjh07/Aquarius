@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/atomicfile"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
@@ -103,6 +104,38 @@ func (secretModelFullError) Error() string {
 
 var ErrModelFull error = secretModelFullError{}
 
+// ErrPluginKey 插件命名空间键名不合规：只允许 [A-Za-z0-9._-]{1,64}。
+type pluginKeyError struct{}
+
+func (pluginKeyError) Error() string { return i18n.T("secret.err.plugin_key") }
+
+var ErrPluginKey error = pluginKeyError{}
+
+// ErrPluginFull 某个插件命名空间已达 64 条上限。
+type pluginFullError struct{}
+
+func (pluginFullError) Error() string {
+	return i18n.Tf("secret.err.plugin_full", "max", maxPluginEntries)
+}
+
+var ErrPluginFull error = pluginFullError{}
+
+// ErrPluginNamespace 插件名为空或含内部保留字符（调用方应按已校验的插件名传）。
+type pluginNamespaceError struct{}
+
+func (pluginNamespaceError) Error() string { return i18n.T("secret.err.plugin_namespace") }
+
+var ErrPluginNamespace error = pluginNamespaceError{}
+
+// 插件命名空间的内部键前缀与上限（PLGSEC / D423）：条目与内核密钥存在同一份加密
+// 表里，靠控制字符开头的内部前缀隔离——secretref 的名字规则禁止控制字符，内核侧
+// 引用永远拼不出这个前缀。所有内核面方法必须跳过或拒绝内部条目。
+const (
+	pluginRecordPrefix = "\x00plugin:"
+	pluginKeyMaxLen    = 64
+	maxPluginEntries   = 64
+)
+
 // 模型自建条目的命名空间与上限（SEC-7）：`m/` 与用户条目分开，删/清都能按前缀批量做。
 const (
 	modelPrefix     = "m/"
@@ -134,6 +167,7 @@ var cipherFor = platformCipher
 type Store struct {
 	path    string // secrets.bin
 	keyPath string // secrets.key（仅 AES 档用）
+	mu      sync.Mutex
 }
 
 // New 绑定密钥库文件路径（父目录须已存在，由调用方 MkdirAll——同 atomicfile 规则）。
@@ -160,6 +194,11 @@ func (s *Store) Get(ctx context.Context, name string) (string, error) {
 	if err := ctxErr(ctx); err != nil {
 		return "", err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if isPluginRecord(name) {
+		return "", ErrNotFound
+	}
 	m, err := s.load(ctx)
 	if err != nil {
 		return "", err
@@ -178,6 +217,11 @@ func (s *Store) GetForModel(ctx context.Context, name string) (string, error) {
 	if err := ctxErr(ctx); err != nil {
 		return "", err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if isPluginRecord(name) {
+		return "", ErrNotAvailable
+	}
 	m, err := s.load(ctx)
 	if err != nil {
 		return "", err
@@ -194,13 +238,15 @@ func (s *Store) UsableNames(ctx context.Context) ([]string, error) {
 	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	m, err := s.load(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]string, 0, len(m))
 	for n, r := range m {
-		if r.Model {
+		if r.Model && !isPluginRecord(n) {
 			out = append(out, n)
 		}
 	}
@@ -217,6 +263,8 @@ func (s *Store) PutByModel(ctx context.Context, name, value string) error {
 	if err := ctxErr(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !strings.HasPrefix(name, modelPrefix) || len(name) == len(modelPrefix) {
 		return ErrModelName
 	}
@@ -255,6 +303,8 @@ func (s *Store) ForgetByModel(ctx context.Context, name string) error {
 	if err := ctxErr(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !strings.HasPrefix(name, modelPrefix) || len(name) == len(modelPrefix) {
 		return ErrModelName
 	}
@@ -275,6 +325,8 @@ func (s *Store) ClearModelCreated(ctx context.Context) (int, error) {
 	if err := ctxErr(ctx); err != nil {
 		return 0, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	m, err := s.load(ctx)
 	if err != nil {
 		return 0, err // 解不开时也删不了（不知道有什么），报因不动文件
@@ -300,6 +352,11 @@ func (s *Store) SetModelUsable(ctx context.Context, name string, usable bool) er
 	if err := ctxErr(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if isPluginRecord(name) {
+		return ErrNotFound
+	}
 	m, err := s.load(ctx)
 	if err != nil {
 		return err
@@ -322,6 +379,8 @@ func (s *Store) Set(ctx context.Context, name, value string) error {
 	if err := ctxErr(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := validName(name); err != nil {
 		return err
 	}
@@ -350,6 +409,11 @@ func (s *Store) Delete(ctx context.Context, name string) error {
 	if err := ctxErr(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if isPluginRecord(name) {
+		return ErrNotFound
+	}
 	m, err := s.load(ctx)
 	if err != nil && !errors.Is(err, ErrUnreadable) {
 		return err
@@ -369,12 +433,17 @@ func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
 	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	m, err := s.load(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Entry, 0, len(m))
 	for n, r := range m {
+		if isPluginRecord(n) {
+			continue
+		}
 		out = append(out, Entry{Name: n, Mask: maskOf(r.Value), ModelUsable: r.Model})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -537,6 +606,128 @@ func validName(name string) error {
 		return errors.New(i18n.Tf("secret.err.name_chars", "name", name))
 	}
 	return errors.New(i18n.Tf("secret.err.name_control", "name", name))
+}
+
+// PluginGet 读插件命名空间下的一条值；只查自己的前缀，找不到返回 ErrNotFound。
+func (s *Store) PluginGet(ctx context.Context, plugin, key string) (string, error) {
+	if err := ctxErr(ctx); err != nil {
+		return "", err
+	}
+	if !validPluginNamespace(plugin) {
+		return "", ErrPluginNamespace
+	}
+	if !validPluginKey(key) {
+		return "", ErrPluginKey
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.load(ctx)
+	if err != nil {
+		return "", err
+	}
+	r, ok := m[pluginRecordKey(plugin, key)]
+	if !ok {
+		return "", ErrNotFound
+	}
+	return r.Value, nil
+}
+
+// PluginPut 写或覆盖插件命名空间下的一条值。空值、超长与超键名上限直接拒绝；
+// 新增条目在达到每插件 64 条上限时拒绝（覆盖已有键不占新名额）。库不可读时返回
+// 错误，不重建空表。
+func (s *Store) PluginPut(ctx context.Context, plugin, key, value string) error {
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
+	if !validPluginNamespace(plugin) {
+		return ErrPluginNamespace
+	}
+	if !validPluginKey(key) {
+		return ErrPluginKey
+	}
+	if value == "" {
+		return errors.New(i18n.T("secret.err.plugin_value_empty"))
+	}
+	if len(value) > maxValueLen {
+		return errors.New(i18n.Tf("secret.err.plugin_value_too_long", "max", maxValueLen))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	recKey := pluginRecordKey(plugin, key)
+	if _, exists := m[recKey]; !exists {
+		prefix := pluginRecordPrefix + plugin + ":"
+		n := 0
+		for k := range m {
+			if strings.HasPrefix(k, prefix) {
+				n++
+			}
+		}
+		if n >= maxPluginEntries {
+			return ErrPluginFull
+		}
+	}
+	m[recKey] = record{Value: value}
+	return s.save(ctx, m)
+}
+
+// PluginDelete 删除插件命名空间下的一条值，返回被删值的字节数；找不到返回 ErrNotFound。
+func (s *Store) PluginDelete(ctx context.Context, plugin, key string) (int, error) {
+	if err := ctxErr(ctx); err != nil {
+		return 0, err
+	}
+	if !validPluginNamespace(plugin) {
+		return 0, ErrPluginNamespace
+	}
+	if !validPluginKey(key) {
+		return 0, ErrPluginKey
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.load(ctx)
+	if err != nil {
+		return 0, err
+	}
+	recKey := pluginRecordKey(plugin, key)
+	r, ok := m[recKey]
+	if !ok {
+		return 0, ErrNotFound
+	}
+	delete(m, recKey)
+	if err := s.save(ctx, m); err != nil {
+		return 0, err
+	}
+	return len(r.Value), nil
+}
+
+func pluginRecordKey(plugin, key string) string {
+	return pluginRecordPrefix + plugin + ":" + key
+}
+
+func isPluginRecord(name string) bool {
+	return strings.HasPrefix(name, pluginRecordPrefix)
+}
+
+func validPluginNamespace(plugin string) bool {
+	return plugin != "" && !strings.ContainsAny(plugin, ":\x00")
+}
+
+func validPluginKey(key string) bool {
+	if len(key) == 0 || len(key) > pluginKeyMaxLen {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+			c == '.' || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // ctxErr 取消传播（本地小文件 IO 很快，但契约上仍尊重调用方 ctx）。

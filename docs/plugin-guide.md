@@ -1,5 +1,5 @@
 # 写一个进程内 Go 插件
-<!-- docs-sync: 2026-12-24 @ 2cca5ac -->
+<!-- docs-sync: 2026-12-24 @ 9f38d49 -->
 
 > 读者：要给 Aquarius 写插件的人。假定你会写 Go，不必读过这个项目的源码。
 > 读完能拿到什么：一个能被宿主认出来的插件、一个带这个插件的可执行文件，以及一份
@@ -386,7 +386,10 @@ type SecretProvider interface {
 错误，别用空串兼作失败（空串可能是合法值）。
 
 **启用后会发生什么**：你是读链的**兜底档**——宿主先查本机密钥库、再查同名环境变量，
-两处都没有的引用才会问你。已有引用不会被你覆盖；写侧（本机密钥库）不开放给插件。
+两处都没有的引用才会问你。已有引用不会被你覆盖；本机密钥库的内核条目仍不开放写入，
+插件要保存自己的凭据（OAuth 令牌、API 会话等）用 Host 可选扩展 `SecretStore`，见 Host 一节的
+「插件密钥存储」——它读写的是按插件身份隔离的独立命名空间，与这里的读链互不可见，也
+没有环境变量或 `SecretProvider` 回落。
 
 ### 4.9 可选扩展
 
@@ -404,6 +407,7 @@ type SecretProvider interface {
 | `ViewRefresher` | `Host` | 请求宿主重绘已打开的本插件面板（指定视图 ID；多次请求合并到下一帧） |
 | `LegacyMemoryHost` | `Host` | 内置记忆一次性只读快照 |
 | `UIEnviron` | `Host` | 宿主界面长什么样（见「想自己开窗口」） |
+| `SecretStore` | `Host` | 读写删本插件命名空间的私有凭据（见「插件密钥存储」） |
 | `Injector` | `Host` | 向当前会话注入一条消息（需 `Manifest.Inbound` 含 `inject`） |
 | `SignalEmitter` | `Host` | 往 `plugin.<你的名字>.*` 发一条信号（需 `Manifest.Inbound` 含 `signal`） |
 
@@ -487,10 +491,11 @@ type Signal struct {
 
 `pluginapi/plugintest` 是给插件测试用的最小替身包（只依赖标准库与 `pluginapi`，不引宿主内部包）：
 
-- `Host`：实现完整 `Host` 接口与 `NoticePoster` / `ContextNoticePoster` / `ViewRefresher`；
-  `Secrets` 用内存 `SecretsMap`、`Blobs` 是内存附件库（sha256 去重）、`Confirm` 按
-  `ConfirmAnswer` / `ConfirmErr` 应答；记录 `Logs()` / `Notifications()` / `Notices()` /
-  `Refreshes()` / `Confirms()` 供断言。
+- `Host`：实现完整 `Host` 接口与 `NoticePoster` / `ContextNoticePoster` / `ViewRefresher` /
+  `SecretStore`；`Secrets` 用内存 `SecretsMap`（内核密钥引用），插件自己的命名空间用独立的
+  `PluginSecretsMap`（`Get` / `Put` / `Delete`）；`Blobs` 是内存附件库（sha256 去重）、
+  `Confirm` 按 `ConfirmAnswer` / `ConfirmErr` 应答；记录 `Logs()` / `Notifications()` /
+  `Notices()` / `Refreshes()` / `Confirms()` 供断言。
 - `SessionCtx(id)`：构造带会话身份的 ctx，等价宿主在每个入口注入的 `WithSession`。
 - `CheckManifest(m)`：自检名字、`API`、`Provides` / `Inbound` 词表、版本号与依赖；
   `CheckFaces(m, fs)` 自检动态插件 `FaceSet` 与 `Provides` 的双向一致；
@@ -498,7 +503,8 @@ type Signal struct {
 
 ```go
 h := plugintest.NewHost("my-plugin")
-h.SecretsMap["api_key"] = "test-key"
+h.SecretsMap["api_key"] = "test-key"          // Host.Secrets() 解析的内核密钥引用
+h.PluginSecretsMap["oauth_token"] = "tok"     // 插件自己命名空间（SecretStore）
 // 用 h 调 Create / 供给面方法；结束后断言 h.Logs()、h.Notices() ...
 if err := plugintest.CheckManifest(myManifest); err != nil { t.Fatal(err) }
 ```
@@ -536,6 +542,30 @@ type Host interface {
 
 `Host` 只给这八项，**方法集会一直只加独立接口、不扩本体**——扩了会破坏所有实现方。
 `Host` 句柄不跨实例使用：`Shutdown` 之后宿主把句柄置失效，再调直接报错。
+
+### 插件密钥存储（`SecretStore`）
+
+插件要自己保存少量凭据（OAuth 令牌、临时 API 会话等）时，对 `Host` 句柄断言可选扩展：
+
+```go
+type SecretStore interface {
+	Get(ctx context.Context, key string) (string, error)
+	Put(ctx context.Context, key, value string) error
+	Delete(ctx context.Context, key string) error
+}
+
+store, ok := h.(pluginapi.SecretStore)
+if !ok {
+	// 宿主没接密钥库：按「不留存凭据」降级，不要因此拒绝启用插件
+}
+```
+
+- **只能读写自己的命名空间**：宿主按插件身份绑定命名空间，插件不能选择或越过；看不到也改不了内核密钥与其他插件。`Host.Secrets()` 与 `secret:<name>` 解析也不读这里，两条路径互不相通。
+- **没有回落**：`Get` 只查本插件命名空间；找不到返回错误而不是空串。不回落到环境变量，也不回落到 `SecretProvider`。
+- **键名与上限**：键名只允许 `[A-Za-z0-9._-]`，1 到 64 字节，不含分隔符；值非空且不超过 16KiB；每个插件至多 64 条（覆盖已有键不占新名额，删除后释放名额）。空值、超长、非法键名、超配额与密钥库不可读都返回错误。
+- **审计**：`Put` 与 `Delete` 由宿主记审计，只记插件名、键名、动作与字节数，**不记值**；`Get` 不记。
+- **持久化**：条目随 profile 存在宿主密钥库里，跨重启存活；插件停用或卸载不会自动清除，要清掉请自己调用 `Delete`。密钥库不随异机备份，插件密钥同样不备份。
+- **宿主未接密钥库**：断言可能落空或调用返回不可用错误，插件照常装载；按上面的降级分支处理即可。`pluginapi/plugintest.Host` 的 `PluginSecretsMap` 用来在测试里模拟这一命名空间。
 
 ### 会话身份：从 ctx 拿
 
