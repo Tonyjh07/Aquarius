@@ -1,5 +1,5 @@
 # 数据布局与备份
-<!-- docs-sync: 2026-12-23 @ 188f0fe -->
+<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
 
 > 本文与 `storejson` 的实际写入磁盘行为一致；**磁盘形状以本文为准**。
 > 原则：**本地优先、用户数据主权**——全部明文，卸载 = 删二进制 + 删目录，
@@ -26,6 +26,7 @@
     │   ├── <id>.json            # 与 conversations/ 同形（含备份与 .tmp）
     │   └── <id>.memory.md       # 会话记忆随会话一起移入
     ├── jobs/<任务号>.log        # 后台任务日志（命令头 + 输出 + 退出标记行；任务表只在内存）
+    ├── backups/state.json       # 异机备份服务状态（最近结果、跳过清单与下次计划；不存口令与内容）
     ├── logs/                    # 运行日志（按天切、超量轮转；与审计日志分开）
     ├── audit.log                # 审计日志（JSONL：每次模型调用/工具调用一行）
     ├── audit.log.1              # 上一代审计日志（超过 4 MB 轮转一代）
@@ -192,6 +193,27 @@ Move-Item ~/.aquarius/profiles/<name>/conversations/<id>.json.bak `
 - `<id>.memory.md` 与会话 JSON 是两份独立文件：会话记忆只有 `/memory` 与 `memory_*`
   工具会写，删会话不联动。
 
+## 异机备份仓库格式
+
+`backup.targets.<名字>` 指向一个**仓库**：`local` 用本机绝对目录，`webdav` 用远端目录（可带 `prefix`）。仓库里只有三种对象，键都相对于仓库根：
+
+```
+<仓库>/
+├── repo.json                  # 仓库元数据（明文 JSON；格式 aquarius-backup，版本 1）
+├── snapshots/<快照 ID>.aqb    # 一份快照清单（明文 JSON 或 AES-256-GCM 密文）
+└── objects/<块 ID 前 2 位>/<块 ID>  # 内容寻址数据块（明文或 AES-256-GCM 密文）
+```
+
+- **快照 ID**：`YYYYMMDDTHHMMSSZ-<6 位随机十六进制>`（UTC 时间戳），按字典序倒排即最新在前。
+- **`repo.json`**：字段 `format`（`aquarius-backup`）、`version`（1）、`profile`（创建时所属 profile）、`created_at`、`encryption`（`none` 或 `aes-256-gcm`）、`chunking`（`name: fastcdc` 与 `min`/`avg`/`max`，缺省 64 KiB / 256 KiB / 1 MiB）。加密仓库另有 `kdf`（Argon2id 参数 `name`/`salt`/`time`/`memory_kib`/`threads`/`key_len`）与 `wrapped_key`（被口令密钥包装的主密钥 `nonce`/`ciphertext`）。加密模式在建库时写死，之后不静默切换；明文仓库出现 `kdf`/`wrapped_key` 或加密仓库缺少它们都拒绝加载。仓库已有 `snapshots/` 或 `objects/` 但缺合法 `repo.json` 时拒绝初始化，避免覆盖别人的备份。
+- **分块与去重**：文件按 FastCDC 流式切块（固定种子保证跨版本边界稳定）；明文块 ID 是全文件内容 SHA-256，加密仓库的块 ID 是主密钥派生 `idKey` 对明文做的 HMAC-SHA256。上传前先列出现有 `objects/`，已存在的块不重传；同一内容跨文件、跨快照共享。空文件在清单里记零块、哈希为 SHA-256 空串。
+- **加密形态**：`aes-256-gcm` 下主密钥随机生成并用口令经 Argon2id 派生密钥包装；主密钥再经 HKDF 派生 `idKey`、`encKey`、`manifestKey`。块与清单都带 4 字节魔数（块 `AQBC`、清单 `AQBM`）+ 版本字节 + 12 字节随机 nonce + GCM 密文，AAD 绑定用途与对象 ID。`repo.json` 本身明文，暴露 profile 名、加密模式、KDF 参数、创建时间以及仓库里的快照与对象键名；文件内容、标题、会话正文、附件字节与清单都只在密文里。明文仓库则整份可直接读取。
+- **快照清单**：`Manifest` JSON 字段为 `format`（`aquarius-backup-manifest`）、`version`（1）、`snapshot_id`、`created_at`（RFC 3339）、`app_version`、`selectors`、`conversations`（`id`/`title`/`nodes`/`has_memory`/`attachments`）、`files`（`path`/`size`/`sha256`/`chunks[{id,size}]`）。路径全部是 `/` 相对路径，文件与目录不得互占；文件大小必须等于块大小之和且与 `sha256` 对应；清单里的每个会话必须有 `conversations/<id>.json`，`has_memory` 与 `<id>.memory.md` 是否存在一致，列出的附件必须存在且不得出现未被任何会话引用的附件。会话与文件按字典序排序。
+- **备份范围**：`conversations/<id>.json`、`<id>.memory.md`、被树中分片（含注入分片递归）引用的 `attachments/<sha256>`、以及选择器命中的 `config.json`、`memories.md`、`characters/`、`skills/`（含 `skill-installs.json`）、`plugins/`、`plugin-data/`、自动化（`tasks/` 只收 `.aqt` 与 `tasks/data/**`，不收 `tasks/state.json` 与 `tasks/runs/`；`scripts/*.aqs`）。不备份：`secrets.bin` / `secrets.key`、`sandbox/`、`logs/`、`audit.log*`、`signals/`、`jobs/`、`exports/`、`trash/`、`import-sources/`、`drafts/`、`input_history.jsonl`、`gui_pos.json`、`ui_identity.json`、`skill-cache/`、`plugin-tmp/`、`backups/`、任何 `.bak` / `.tmp`、`quota-*.json`。符号链接不跟随；任何选中内容为零文件时报错，不提交空快照。
+- **保留与回收**：每次成功提交快照后，按目标 `keep`（缺省 7）从新到旧保留清单，超出保留数的旧清单直接删除 `snapshots/<id>.aqb`。随后扫描剩余清单收集所有被引用的块 ID，删除 `objects/` 下不在标记集、且修改时间早于 24 小时的块（留一天窗口避免误删刚上传还未进清单的块）。保留清理或 GC 失败不推翻已提交的快照，但把原因写进本次运行状态的 `warning`；GC 一旦在读某份清单或列目录时出错就整体中止、本次不删任何块。
+- **状态文件 `<profile>/backups/state.json`**：`version` 为 1，`targets` 按目标名记录 `last_attempt_at`、`last_success_at`、`last_snapshot`、`last_status`（`ok` / `partial` / `failed`）、`last_error`（失败原因或告警文本）、`last_uploaded_chunks`、`last_uploaded_bytes`、`last_skipped`（`conversation` + `reason`：`missing` / `parse` / `attachment_missing` / `attachment_corrupt` / `attachment_read` / `memory_read`）、`next_due_at`。时间用 UTC RFC 3339。文件写临时文件再原子换入，不含口令、凭据或备份内容；损坏时启动按空状态继续并记一条 warn 日志。
+- **恢复落点**：恢复只写新 profile。过程是先在 `<data>/profiles/.restore-<12 位随机十六进制>/` 逐块下载、解密并校验每个块与整文件大小/SHA-256，再原子改名成 `<data>/profiles/<新名>`；目标名已存在直接拒绝，任何一步失败都删掉暂存目录。`config.json` 里的 `secret:<名>` 引用会被收集成回执里的「需重新配置密钥」清单，但密钥值本身不在备份里，恢复后仍需在本机密钥库或环境变量重新提供。恢复前先确认仓库的加密模式并按需取口令，模式不符与口令错误都在写盘前拒绝。
+
 ## 早期格式数据处置
 
 现在的格式要求每个会话都有真实根节点。更早的原型数据（无 root 节点、`head` 为空，
@@ -215,6 +237,7 @@ Remove-Item ~/.aquarius/profiles/<name>/conversations/<id>.json,
 
 - **全量备份**：整个 `~/.aquarius/` 拷走即可（全明文、无数据库、无锁文件）；
   单 profile 备份 = 拷 `profiles/<name>/` + 根指针。
+- **异机备份**：配置 `backup.targets` 后由设置窗「备份」页或 `/backup` 做增量快照，仓库格式与范围见上节「异机备份仓库格式」；恢复只写新 profile，不覆盖当前 profile，也不恢复密钥库。
 - **单会话迁移**：拷 `<id>.json` 到目标机 `conversations/`；`head` / `nodes` 自洽，
   加载时会跑不变量自检，坏树直接报因。
 - **换机续聊**：连同 `config.json` 一起拷；密钥不在这——本机密钥库（`secrets.bin`）
@@ -225,7 +248,7 @@ Remove-Item ~/.aquarius/profiles/<name>/conversations/<id>.json,
 - **附件占用与清理**：设置窗「存储」页报出附件库占了多少、其中多少没有任何会话引用、
   哪些会话占得多、最大的若干条各是什么。清理只删无引用的文件，写入不到一小时的不动
   （可能属于一条还没发出的消息）；不做自动清理。删掉的字节进不了回收站，要留就先备份。
-- **输入草稿**：`drafts/` 一个会话一份 `<会话 id>.txt`，就是输入框里的原文。
+- **输入草稿**：`drafts/` 一个会话一份 `<会话 id>.txt`，就是输入框里的原文；不参与 `backup.targets` 异机备份。
   打字时不写，停手一版才落（原子替换，断电不留半截 UTF-8）；发送成功即删，把字删光也删。
   它不是会话数据：拷 `conversations/` 不会带走它，删了也只丢「还没发出去的那半句」。启动时
   清一遍——30 天没写过的、以及超过 200 份之后最旧的那些（会话删了草稿不会跟着删，只能靠

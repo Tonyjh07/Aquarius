@@ -142,6 +142,16 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 	if err := cfg.normalizeSignals(); err != nil {
 		return err
 	}
+	// 异机备份目标（BACKUP）：字段与适配器选项严格校验，写错启动即报并点名目标。
+	backupTargets, backupWarns, err := parseBackupTargets(cfg)
+	if err != nil {
+		return err
+	}
+	w.backupTargets = backupTargets
+	for _, name := range backupWarns {
+		w.note(logging.LevelWarn, logging.Backup, "log.backup.webdav_http", "log.act.backup_warned",
+			"target", name)
+	}
 	// 模型辅助决策（D290）：未知 mode 与越界阈值在这里就拦下；端点缺失留到装配根。
 	if opts, err := cfg.decideOptions(); err != nil {
 		return err

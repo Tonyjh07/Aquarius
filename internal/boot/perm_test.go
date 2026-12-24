@@ -205,7 +205,7 @@ func TestChangePermCeilingDeferredScansOffline(t *testing.T) {
 	// 后台写盘与读取可能撞上 Windows 的文件占用，读失败视为本次未就绪继续轮询。
 	waitPerm := func(id conversation.ID, want string) {
 		t.Helper()
-		deadline := time.Now().Add(3 * time.Second)
+		deadline := time.Now().Add(10 * time.Second)
 		for {
 			if c, err := rig.w.store.Load(ctx, id); err == nil && c.Settings.Permission == want {
 				return

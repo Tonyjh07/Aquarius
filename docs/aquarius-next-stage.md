@@ -1,5 +1,5 @@
 # Aquarius 2.0：设计与实施参考
-<!-- docs-sync: 2026-12-23 @ 8c44e44 -->
+<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
 
 > **状态**：规划稿，2026-12-13 收口。本文汇总 2.0 的全部改动，供规划与实现时参考。
 >
@@ -553,11 +553,11 @@ schema 不划算。
 `input` 给插件看的最小面：当前输入加附件引用，**不给会话历史**。链式总预算 3 秒，失败原样放行。
 
 `input` 进 `providesPorts` 与 FaceSet，因为它的语义与现有面同向（宿主调插件）；`prompt` 与
-`peer` 同属追加面（§16）。`InputProxy` / `Injector` / `SignalEmitter` / `PeerHost` 是独立接口加
+`prompt`、`peer` 与 `backup` 同属追加面（§16）。`InputProxy` / `Injector` / `SignalEmitter` / `PeerHost` / `BackupAdapter` 是独立接口加
 对 Host 句柄的类型断言，与 NoticePoster、UIEnviron 同款。
 
 **结构不改，所以不开 v2**：`Host` 方法集与 `Instance` 不动；`Provides` 词表与 `FaceSet` 只做
-追加（`input` / `prompt` / `peer`，§16）。Host 扩展进 PLGFACE 的宿主面清单，不进 `Provides`。
+追加（`input` / `prompt` / `backup` / `peer`，§16）。Host 扩展进 PLGFACE 的宿主面清单，不进 `Provides`。
 
 ### 5.2 确认靠命令完成
 
@@ -694,7 +694,7 @@ schema 不划算。
 第三方宿主可能只实现一个子集。**这条必须在冻结之前立住**，否则面词表从此不能再增长。
 
 三层语义，共用一份面词表（`llm` / `tool` / `memory` / `ingest` / `output` / `transcribe` /
-`synthesize` / `secrets` / `command` / `view` / `settings`，加 §16 的 `input` / `prompt` / `peer` 共 14 面）：
+`synthesize` / `secrets` / `command` / `view` / `settings`，加 §16 的 `input` / `prompt` / `backup` / `peer` 共 15 面）：
 
 | 层 | 谁声明 | 作用 |
 |---|---|---|
@@ -2557,12 +2557,15 @@ type PeerEvent struct {
 
 ### 16.5 PLGFACE 与 2.0 冻结
 
-- 面词表新增 `input`、`prompt`（1.8 PLGIN），`peer`（随 PLGLINK 在 2.0 落地；若提前实现则
-  同版加入），总数 14。`Manifest` 现有 `Version`、`Depends`，PLGIN 追加 `Inbound`；`Requires`
+- 面词表新增 `input`、`prompt`（1.8 PLGIN），`backup`（随插件备份适配器面在 2.0 落地，D422），
+  `peer`（随 PLGLINK 在 2.0 落地；若提前实现则同版加入），总数 15。`Manifest` 现有 `Version`、`Depends`，PLGIN 追加 `Inbound`；`Requires`
   仍只管宿主面。全部为只增不改，不开 v2。
+- 插件备份适配器面（2.0）：`BackupAdapter`（`Open(ctx, adapter, options) (BackupStore, error)`）由插件实现，
+  目标 `kind` 用 `plugin:<插件>:<适配器名>` 选中，插件只拿到引擎给的对象原语（加密仓库下只见密文与块 ID），
+  凭据经 `Host.Secrets()` 自行解析；当前 1.8 只实现内置 `local` / `webdav`。
 - PLGFACE（1.9）的交集规则与宿主面清单覆盖新面；`inject` / `signal` / `inputproxy` / `events`
   等 Host 扩展进宿主面清单，不进 `Provides`。
-- 2.0 冻结清单第 6 项按 14 面与上述字段定版；定版之后不再长面。
+- 2.0 冻结清单第 6 项按 15 面与上述字段定版；定版之后不再长面。
 
 ### 16.6 验收
 
@@ -2577,7 +2580,8 @@ type PeerEvent struct {
   插件；假 Host 可独立测试插件。
 - **PLGEXT**：插件按会话名提交（`InputProxy`）或注入（`Injector.Session`）只落目标会话并带来源；
   名字不存在返回 `gone`、重名 `ambiguous`；无会话 ctx 调 `Host.LLM` 被拒且不计费；
-  ToolGuard 只能拒绝、不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义。
+  ToolGuard 只能拒绝、不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义；测试插件以
+  `plugin:<插件>:<适配器名>` 完成加密与明文仓库备份/增量/保留/GC/恢复，停用或缺失不影响已有快照。
 - **PLGLINK**：未声明依赖的调用被拒；A→B→A 调用链与超深度被拒；对端停用/崩溃后调用返回不可用
   且无需重启恢复；大内容经 `BlobStore`；进程内事件不影响会话 Inbox、树与上下文；硬依赖图无环。
 

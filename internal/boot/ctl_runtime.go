@@ -71,5 +71,8 @@ func runSubcommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (in
 	if isCtlCmd(args) {
 		return ctl.Run(args[1:], stdin, stdout, stderr), true
 	}
+	if isBackupCmd(args) {
+		return runBackupCLI(args[1:], stdin, stdout, stderr), true
+	}
 	return 0, false
 }

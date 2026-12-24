@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-24 @ 2cca5ac -->
+<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -700,6 +700,7 @@ jobproc 在适配器内按行解码（D41），端口契约不暴露字节编码
 | `Presenter` / `Prompter` | uitui（TUI）、repl、uigui（GUI 悬浮球，D43/M5） | Tier-1（v1 不开放） | 收集器 / 脚本队列 |
 | `Clock` / `IDGen` / `Secrets` | 系统时钟 / ULID / env | Tier-1（keychain） | 固定 / map |
 | `DraftStore` | draftfs（`<profile>/drafts/<会话 ID>.txt`，原子写、空即删、启动清理；D397） | — | 内存 map |
+| `BackupStore` | backuplocal（本机目录）/ backupwebdav（WebDAV，https 缺省、429/5xx 可重试）；decorate.BackupRetry 串有限重试（BACKUP，D421） | 2.0 插件备份适配器面（D422） | 假对象存储 |
 
 ### 5.12 `screencap` —— Windows 截屏原语（D178，S1 收编）
 
@@ -1806,6 +1807,17 @@ type Computer interface {
 - **命令与工具**：`/signal [limit]`（当前订阅去重分列可投递与只观察、最近流水含 observe 标记、dead letter；`SignalHistory` 未接时命令报错）；`signal_history` 内置工具（Risk=Safe，仅配置了 `signals.agent` 时声明到工具表；参数 `topic`/`since_minutes`/`query`/`limit`（缺省 20、上限 200），只读流水，不读会话树、不触发投递）。
 - **生产者**：`JobWatcher`（`job.done` / `job.failed`，`Source=job:<id>`、`Trust=Host`、`Await=true`，送达并写盘后才 `settle` 台账）、`Watcher`（`watch.match`，`Source=poller:<id>`、`Trust=Host`，保留 `Trigger` 覆盖）、`DelegateWatcher`（`delegate.done`，`Source=delegate:<agent>`、`Trust=External`）。三者接 `Bus`（装配根注入 w.signals）；`Bus == nil` 时保留旧 `port.Injector` 直接注入路径（测试与未接总线装配，仍按 `injectAttempts`/`injectRetryStep` 重试）。总线路径每条信号只调用一次 `Bus.Publish`（重试与 dead letter 由 Hub 单层负责，外层不叠加重复 dead letter），失败记原日志键。
 - **职责边界**：总线只负责订阅命中后的投递与 hop 护栏；判据过滤、合并窗、配额与预算闸、定时与自主起轮不在总线内。会话订阅来自部署级配置，随会话构造重建，不跨重启持久化。
+
+### 5.27 `backup.go` —— 异机备份端口与引擎（BACKUP，D421）
+
+- **端口**（`internal/port/backup.go`）：`BackupStore` 只做对象原语——`Put(ctx, key, io.Reader, size)`、`Get(ctx, key) (io.ReadCloser, int64, error)`、`Stat(ctx, key)`、`List(ctx, prefix)`、`Delete(ctx, key)`、`Check(ctx)`；`BackupObject{Key, Size, ModTime}`；缺失返回 `ErrBackupNotFound`（与损坏区分）。key 是 POSIX 相对路径，不允许绝对路径、反斜杠、控制字符、`.`/`..` 段或盘符形态。适配器不碰分块、加密、清单、保留或恢复——那些全在 `internal/app/backup`。
+- **内置适配器**：`backuplocal`（本机绝对目录，按 key 原子写入：临时文件 + 换入）、`backupwebdav`（WebDAV：MKCOL/PUT/GET/DELETE/PROPFIND，默认只允许 https，`allow_http` 才放行 http，`password` 只接受 `secret:` 引用；HTTP 429 与 5xx/网络错误实现 `BackupRetryable` 并带 `Retry-After`）。`decorate.BackupRetry` 包装任何 `BackupStore`：只重试适配器声明可重试的错误，最多 4 次、退避 200ms 起指数增长、尊重 `Retry-After`、封顶 5 分钟，`Put` 先把请求体落临时文件以便重放；不可重试错误立即返回，ctx 取消中止等待。
+- **引擎**（`internal/app/backup`）：选择器见 [configuration.md](configuration.md#backup会话备份轮转与异机备份)。扫描 profile 时对选中会话解析树里所有分片（含注入分片递归）的附件哈希，逐个校验文件存在且 SHA-256 与哈希一致；任何一步失败整会话跳过（原因码 `missing` / `parse` / `attachment_missing` / `attachment_corrupt` / `attachment_read` / `memory_read`），其余会话照常继续，结果状态 `partial`。符号链接不跟随并计数。`all` 等于全部会话加七个组项。零文件报错且不提交空快照。
+- **分块、加密与仓库**：文件流式 FastCDC 切块（缺省 64 KiB / 256 KiB / 1 MiB，固定种子）；明文块 ID = 内容 SHA-256，加密块 ID = HMAC-SHA256(`idKey`, 明文)。上传前列出 `objects/` 已存在块跳过，本次已上传的块同样去重；清单在全部块写完后才 `Put`，清单写失败不算成功快照。仓库元数据 `repo.json` 建库时写入 `profile`/`encryption`/`chunking`，有口令则生成随机 32 字节主密钥，Argon2id 派生 KEK 包装主密钥，HKDF 派生 `idKey`/`encKey`/`manifestKey`；块与清单各用独立 AES-256-GCM 加密，AAD 绑定用途与对象 ID。已有仓库按元数据强制加密模式与口令引用一致（明文填口令、加密未填口令、profile 不一致都拒绝），模式不自动切换；目标目录已有 `snapshots/` 或 `objects/` 但无合法 `repo.json` 时拒绝建库。仓库磁盘形状见 [storage.md](storage.md#异机备份仓库格式)。
+- **保留与 GC**：成功提交后按目标 `keep`（缺省 7）删除多余旧清单，再扫剩余清单求块标记集，删除不在标记集且修改时间早于 24 小时的块；读清单/列目录出错时整个 GC 中止、不删任何块。清理报因写入运行结果 `warning`，不推翻快照。
+- **服务**（`internal/app/backup.Service`）：按目标单飞（同一目标同时只跑一次；定时撞忙跳过并顺延，手动撞忙报错），每次运行 30 分钟超时；状态落 `<profile>/backups/state.json`（原子写，损坏按空状态重启）；启动补跑最近已到期的计划（若该时刻之后无尝试也无成功），之后每 30 秒检查；抖动只加在定时触发的下次计划上，手动运行不改已排计划。目标 `enabled=false` 不调度也不允许手动触发。
+- **恢复**：只写新 profile，不覆盖、不合并。校验新 profile 名（非空、无首尾空白、非 `.`/`..`、不含 `/`、`\`、`:`、≤64 字节、无控制字符）；目标已存在直接拒绝；先落 `<data>/profiles/.restore-<12hex>/`，逐块校验 ID/解密/大小，逐文件校验总大小与 SHA-256，验证通过后原子改名为新 profile，失败删除暂存。恢复前先按目标 `passphrase` 打开仓库（模式不符或口令错在写盘前拒绝），`SnapshotID` 空取最新；回执列出 `config.json` 中出现的 `secret:` 名供重新配置，但不恢复密钥库。
+- **管理面与入口**：`/backup status|run|list` 与设置窗「备份」页共用启动期服务；`uiapi.BackupManager` 负责编辑目标（写回 `config.json` 保留未知字段，保存前探测仓库加密模式并拒绝冲突）、测试连接、立即运行、快照列表与恢复向导状态机（直接输入的口令只经本次引擎解析，不落配置与日志）。`aquarius backup restore` 在装配前运行，按 `--target-file` 单目标 JSON 恢复，口令来源依次为环境变量、当前 profile 密钥库、仅备份口令的终端隐藏输入。详见 [usage.md](usage.md#异机备份backup-与-aquarius-backup-restore)。
 
 ## 6. 插件架构
 

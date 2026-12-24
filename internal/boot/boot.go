@@ -45,6 +45,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/upgrade"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/app/backup"
 	appsignal "github.com/Tonyjh07/Aquarius/internal/app/signal"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
@@ -351,6 +352,9 @@ type wiring struct {
 	dir         string // 数据根 <data>
 	profileName string
 	profileDir  string
+	// backupTargets 校验后的异机备份目标；backupSvc 在日志打开后随 profile 装配启停。
+	backupTargets []backup.TargetConfig
+	backupSvc     *backup.Service
 	// 插件供给面的消费侧容器（D356）：装配期插入既有链路，插件启停换内里。
 	llmRoute *llmRoute        // primary 链最内层：按请求模型名路由到插件模型
 	ingRoute *ingestRoute     // SessionDeps.Ingestors 尾位：插件摄取器集合
@@ -650,6 +654,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	defer stop()
 
 	w.stage("wizard")
+	defer w.startBackupService(ctx)()
 	if err := w.assembleStores(ctx); err != nil {
 		return w.abort("%v", err)
 	}
@@ -914,6 +919,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 			mcp: hostAdmin{h: w.host, auditPath: filepath.Join(w.profileDir, "audit.log")},
 			t1:  tierOneAdmin{w: w},
 		},
+		Backup:           backupAdmin{w: w},
 		Models:           modelCatalog{w: w},
 		DefaultSettings:  w.defaultSettings,  // CFGSC：建会话时物化的那一份（现取，权限档会变）
 		PermCeiling:      w.permCeilingNow(), // 部署上限：会话档位压在这条线以下（PERM 起可热更）

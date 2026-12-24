@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-24 @ 2cca5ac -->
+<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY、PLGDEP、PLGIN、PLGDX 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、CONNFIX、PERM、BUDGET、BUS、NOTIFY、PLGDEP、PLGIN、PLGDX、BACKUP 已完成） |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | SCRIPT 脚本化自动化；MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
@@ -67,7 +67,7 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | SRV5（1.8） | 六步切片验收与四篇文档 | 设计 9.16 的六步一次走通 |
 | SRV6a（1.8） | Linux 与 macOS 纯运行端 | 两个平台纯运行端可用 |
 | SRV6b（待排，2.0 前交付） | 移动端适配与 Android 客户端：Android 壳四件事（系统通知、后台保活、令牌加密存储、文件选择与配对扫码）加移动布局；Android 客户端可能拆去独立仓库 | 壳四件事与移动布局可用 |
-| PLGFACE（1.9） | 插件面按宿主取交集：`Provides` 与 `Requires` 求交，未知面按「不认识就不给」处理。与 CONN 同版——CONN 要往面里加「工具发现」，改的是同一处；面词表含 1.8 PLGIN 的 `input` / `prompt` 与 2.0 PLGLINK 的 `peer`（共 14 面）；**面词表的定版在 2.0**（冻结清单第 6 项） | 两个宿主暴露不同面时插件只拿到交集；未知面不静默通过；1.9 收口后 2.0 只定版不加面 |
+| PLGFACE（1.9） | 插件面按宿主取交集：`Provides` 与 `Requires` 求交，未知面按「不认识就不给」处理。与 CONN 同版——CONN 要往面里加「工具发现」，改的是同一处；面词表含 1.8 PLGIN 的 `input` / `prompt`、2.0 PLGEXT 的 `backup` 与 2.0 PLGLINK 的 `peer`（共 15 面）；**面词表的定版在 2.0**（冻结清单第 6 项） | 两个宿主暴露不同面时插件只拿到交集；未知面不静默通过；1.9 收口后 2.0 只定版不加面 |
 
 拆批四处：前三处理由都是「没有消费者就别先写协议」——SRV1 分两半，1a 事件寻址随 MA2（1.5）、
 1b 线格式随 SRV3a（1.6）；SRV3 分两半，只有一个浏览器时「平权入队、命令通道、重连快照」全用
@@ -87,7 +87,7 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | SANDBOX（1.9） | 运行环境沙盒：容器隔离、挂载按映射表、离线可启 | 工具在容器里跑，宿主路径不泄漏；同路径挂载按 `{host,target,mode}` 换算（S1 实测：Windows 不能同路径）；无网络时能起；非 full-access 档才开写 |
 | CONN（1.9） | 连接器：MCP 工具面按需发现（协议层优先、宿主兜底），422 时整份去掉 defer 重发 | 装第三个 server 后工具面不撑爆，折叠的工具能被搜索到并调用；422 回落且请求形状不变 |
 | ENVTOOL（1.9） | 运行环境查询与切换工具：`env_list`（Safe）与 `env_switch`（Confirm），都是内核工具；切换在工具批结束后切段生效，同响应里排在 `env_switch` 之后的调用一律不执行（栅栏），下一请求换工具面并落环境注记（设计 15.4） | 确认后下一请求切段：当前段提交、落注记、新段绑新环境；同响应后续调用有「未执行」回执；目标掉线不漂移；用户 `/bind` 仍只在 turn 边界 |
-| PLGEXT（2.0） | 插件面扩展：`InputProxy`（按会话名提交、可见来源、不能指定 ID，照设计 §5.5）、按会话名跨会话注入（2.0 的 `Injection.Session`，与 `InputProxy` 同解析）、插件事件订阅、`Host.LLM`（仅带会话 ctx、记该会话与日桶、受档位与预算约束）、`Host.Ask`、`Host.OpenExternal`、ToolGuard（宿主判定后只收紧、不放宽不改参数）（设计 16.2、16.4） | 按会话名提交或注入只落目标会话且带来源，名字不存在/重名不猜；无会话 ctx 调 `Host.LLM` 被拒且不计费；ToolGuard 不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义 |
+| PLGEXT（2.0） | 插件面扩展：`InputProxy`（按会话名提交、可见来源、不能指定 ID，照设计 §5.5）、按会话名跨会话注入（2.0 的 `Injection.Session`，与 `InputProxy` 同解析）、插件事件订阅、`Host.LLM`（仅带会话 ctx、记该会话与日桶、受档位与预算约束）、`Host.Ask`、`Host.OpenExternal`、ToolGuard（宿主判定后只收紧、不放宽不改参数）、**插件备份适配器面**（第 15 面 `backup`：`BackupAdapter` 按 `plugin:<插件>:<适配器名>` 选中，插件只拿对象原语、凭据经 `Host.Secrets()` 解析，见 D422；设计 16.2、16.4） | 按会话名提交或注入只落目标会话且带来源，名字不存在/重名不猜；无会话 ctx 调 `Host.LLM` 被拒且不计费；ToolGuard 不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义；测试插件以 `plugin:<插件>:<适配器名>` 完成加密与明文仓库备份/增量/保留/GC/恢复，停用或缺失不影响已有快照；面词表 15 面覆盖 `backup` |
 | PLGLINK（2.0） | 插件间联动：`peer` 面（`PeerService`）与 Host 扩展 `PeerHost`（`Peers` / `Call`，只调已声明依赖、JSON 载荷、超时、回环与深度、panic 恢复、配额）；`PeerEvents` 进程内订阅（仅依赖方、at-most-once、不触发起轮）（设计 16.4） | 未声明依赖的调用被拒；A→B→A 调用链被拒；对端停用或崩溃后调用返回不可用且无需重启；大内容经附件库；进程内事件不影响会话 Inbox、树与上下文 |
 
 **逐批清单·随版附带**（每版一件当前形态就能用上的；这些不依赖新形态，独立可发）：
@@ -95,7 +95,6 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c 与 SRV4b 已做完、已从下表删去�
 | 批次 | 做什么 | 验收 |
 |---|---|---|
 | NOTIFY（1.8） | 通知改自家进程气泡：弃外部命令，复用托盘基建在进程内发，顺带升级系统 toast | 后台完成时出气泡、点击回到该会话；全程无子进程；关掉通知后不出；发送失败不打断主流程 |
-| BACKUP（1.8） | 备份增量与加密：归档只写变更块，口令加密。定时不在本批（由 `.aqt` 任务 `action: script` 驱动） | 增量归档显著小于全量；无口令解不开、有口令能完整恢复；旧归档仍可读 |
 | EXPORT（1.8） | 导出文件输出器：每条回答镜像到一个文件（`OutputAdapter` 形态） | 开启后每条回答追加到指定文件；工具内部数据不进；关闭即停；写失败不影响主流程 |
 | THEME（1.8） | 多颜色主题预设：在现有令牌系统上加 3–4 套纯数据预设（浅深各一版）。**不做会话背景**——窗口是自绘异形圆角，背景图会露出裁切边缘，每处自绘都要单独处理，收益不抵 | 切预设即时生效、重启记得住；每套都覆盖全部令牌；不留任何一格未定义颜色 |
 | SCRIPT（1.9） | 脚本化自动化（设计定稿 2026-12-22）：`<profile>/scripts/*.aqs` 行式命令脚本，一行一条不带斜杠的命令（既有命令按原名调用 + 内置 `set`/`send`/`wait`/`cancel`/`sleep`/`echo`/`notify`），`$名`/`${名}` 插值与只读预定义变量（`date`/`time`/`profile`/`script`/`current`），通用步骤选项 `--var`（捕获主值）/`--session`/`--timeout`/`--on-error continue`；脚本自有当前会话（`new`/`switch` 只改脚本指针，不切界面焦点、不清屏回放），运行结束界面按 Head 刷新被改的当前会话；两个入口——运行中实例（`/script list\|run\|stop\|status\|logs\|check`，`run` 异步启动；`ctl -i <profile>` 增加 `script run\|stop\|status`）与一次性无头实例（`aquarius script run`，完整装配但不开窗、不恢复最近会话不回放、初始当前会话为空需 `--session`）；`aquarius script run` 缺省自动选入口：探活该 profile 默认实例 ctl socket → 有则转发、无则取运行目录一次性槽锁（OS 文件锁）后复核，被另一个一次性脚本占用则退 3 不并跑，`--where auto\|instance\|local` 强制与 `--wait <时长>` 轮询可覆盖；确认口径——命令二次确认默认拒绝、`--confirm deny\|allow` 放行并进审计，脚本发起的轮不弹确认（矩阵外按无人可问拒绝）；脚本正常结束等所有未 `wait` 的轮落树（轮失败也判运行失败）；运行记录落 `<profile>/scripts/runs/<时间戳>-<脚本>.jsonl`（保留 30 天，不进会话树）；退出码 `0` 成功、`1` 步失败、`2` 参数/解析错、`3` 忙、`130` 中断 | 一条脚本可建会话、发消息、等回复、导出并通知，变量/引号/Windows 反斜杠路径按定稿工作；既有命令在脚本里与界面同源同权限，不切焦点、不清屏；两入口的结果、退出码、确认口径、未 `wait` 轮收尾一致，只差界面可见性；同 profile 有活实例走 ctl、无实例自动一次性、被占退 3；破坏性二次确认默认拒绝、`--confirm allow` 才放行并进审计；同一会话仍守单执行槽；v1 不做条件/循环/函数/子脚本/并行/持久变量/回滚/shell 直通/界面点击模拟/模型与插件自动触发，`wait` 只等回合句柄（信号等待留后续；AUTO 任务以 `action: script` 调用脚本随 AUTO 批接入） |
@@ -259,8 +258,8 @@ helper 出去）；把私有符号当必需依赖（缺失就降级，能力里�
 SRV4b 先落，否则 1.8 收口前文档不能承诺多机巡检；CFGSC 是 MA1 的输入，不是它的后续。
 
 **插件扩充的顺序**：1.8 的 `PLGIN` 排在 `BUS` 之后（`SignalEmitter` 接总线，钩子链序读取已落地的
-硬依赖拓扑）；`PLGEXT` / `PLGLINK` 在 2.0 冻结前落，`PLGLINK` 的 `peer` 面与 1.8 加的
-`input` / `prompt` 一并进冻结清单第 6 项。
+硬依赖拓扑）；`PLGEXT` / `PLGLINK` 在 2.0 冻结前落，`PLGLINK` 的 `peer` 面、`PLGEXT` 的
+`backup` 面与 1.8 加的 `input` / `prompt` 一并进冻结清单第 6 项。
 
 ### 2.0 冻结清单（十一项）
 
@@ -274,7 +273,7 @@ SRV4b 先落，否则 1.8 收口前文档不能承诺多机巡检；CFGSC 是 MA
 3. 设备配对与令牌。
 4. 内核工具与环境工具两类。
 5. 审计的 `actor`、`client`、`turn` 三个字段。
-6. 插件契约 v1：面词表（含 `input` / `prompt` / `peer`，共 14 面）、`Provides`、`Requires`、
+6. 插件契约 v1：面词表（含 `input` / `prompt` / `backup` / `peer`，共 15 面）、`Provides`、`Requires`、
    `Inbound`、`Version` / `Depends`、交集规则、未知面处理。实现由 1.9 的 PLGFACE 立住（1.8 的
    PLGIN 先追加面，`Version` / `Depends` 已落地），本版只把面词表定版——定版之后不再长面。
 7. 配置三层与 `settings` 块：部署、会话、客户端的划分，会话 JSON 顶层字段名与继承规则。
@@ -537,7 +536,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - MCP 插件主动健康检查与按需懒加载（当前：启动即连接 + 被动 `Wait` 感知，[contracts.md](contracts.md) §6.4 #4）。
   MCP 管理界面随 v1.2.0 交付后，这条不再是「可选优化」：`Wait` 判不出 HTTP 插件的死活，连接器批先按「已知未修项」改判活，
   再谈主动检查
-- **备份的定时化**：增量与归档加密已排 1.8（BACKUP）；定时由 AUTO 的任务文件（`.aqt` 的 `action: script`）驱动，密钥库那条仍是另一件事
+- **密钥库的异机迁移**：异机备份不含密钥库（BACKUP），换机后密钥需重配；导出密钥库那条是另一件事
 - **GUI 后续（M5/D43 之外，[gui-design.md](design/gui-design.md) 预留）**：悬浮球本体转常规窗口形态（D43 只预留设计
   不实现；功能窗用独立常规窗已入正册 D60）、多颜色主题预设（M5 只做品牌色
   `#00AEEF` + 深/浅两版）；转写气泡内嵌图片缩略图仍留在此处

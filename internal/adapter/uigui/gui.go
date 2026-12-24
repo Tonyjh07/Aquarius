@@ -135,6 +135,9 @@ type Options struct {
 	// Presets 提示词预设管理面（PRESET）：设置窗「预设」页的预设表与删除动作。
 	// nil = 该页只读占位。
 	Presets PresetsAdmin
+	// Backup 异机备份管理面（BACKUP）：设置窗「备份」页的目标编辑、状态、快照与恢复向导。
+	// nil = 该页只读占位。
+	Backup BackupManager
 	// ApplySettings 设置窗单一写回调（§15.7 装配根实现）：持久化核心档文本键并
 	// 返回待执行内核命令（diff 运行态；设置窗经 inCh 与键入同路径串行执行）；
 	// nil = 设置窗只读占位。

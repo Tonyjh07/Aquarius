@@ -9,6 +9,7 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -327,8 +328,11 @@ func (c *fileConfig) contextManage(profileDir string) (app.ManageConfig, error) 
 
 // backupConfig 备份轮转（D254）。只有会话树用这段配置——密钥库按自己的单代规则走。
 type backupConfig struct {
-	// Keep 保留的备份代数（>=1）；0/省略 = 默认 3。
+	// Keep 保留的备份代数（>=1）；0/省略 = 默认 3。只管会话树 .bak 轮转。
 	Keep int `json:"keep,omitempty"`
+	// Targets 异机备份目标表（BACKUP）：名字 → 目标对象；这里保留原始 JSON，
+	// 启动与保存时由备份目标校验器严格解码。
+	Targets map[string]json.RawMessage `json:"targets,omitempty"`
 }
 
 // backupKeep 有效的备份代数：键缺失或 <=0 一律归默认 3（D254）。

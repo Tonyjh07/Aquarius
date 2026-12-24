@@ -131,6 +131,58 @@ type settingsForm struct {
 	presetStatus   string                       // 反馈文案（状态行）
 	presetErr      bool                         // 反馈为错误态
 
+	// 备份页（BACKUP）：目标编辑、状态、快照与恢复向导。
+	backup            BackupManager
+	backupSnap        BackupSnapshot
+	backupWired       bool
+	backupLoaded      bool
+	backupBtns        map[string]*widget.Clickable
+	backupOpen        string
+	backupName        widget.Editor
+	backupDir         widget.Editor
+	backupURL         widget.Editor
+	backupUser        widget.Editor
+	backupPass        widget.Editor
+	backupPassphrase  widget.Editor
+	backupPrefix      widget.Editor
+	backupExtra       widget.Editor
+	backupKind        selectField
+	backupSchedPreset selectField
+	backupSchedEvery  widget.Editor
+	backupSchedAt     widget.Editor
+	backupSchedDay    widget.Editor
+	backupSchedCron   widget.Editor
+	backupSchedTZ     widget.Editor
+	backupSchedJitter widget.Editor
+	backupKeepN       widget.Editor
+	backupEnabled     widget.Bool
+	backupAllowHTTP   widget.Bool
+	backupItems       map[string]*widget.Bool
+	backupConvs       map[string]*widget.Bool
+	backupStatus      string
+	backupErr         bool
+	backupConfirmDel  string
+	backupShowSnaps   string
+	backupSnaps       []BackupSnapshotView
+	backupSnapTitle   string
+
+	restoreKind       selectField
+	restoreDir        widget.Editor
+	restoreURL        widget.Editor
+	restoreUser       widget.Editor
+	restorePass       widget.Editor
+	restorePrefix     widget.Editor
+	restorePassphrase widget.Editor
+	restoreInto       widget.Editor
+	restoreAllowHTTP  widget.Bool
+	restoreSnaps      []BackupSnapshotView
+	restoreSnapID     string
+	restoreNeedsPass  bool
+	restoreEnc        string
+	restoreProbed     bool
+	restoreStatus     string
+	restoreErr        bool
+
 	// 密钥库页（D161）：数据面见 settings_secrets.go。动作**同步**（本地小文件 IO），
 	// 故没有工具页那套结果通道；`secretBtns` 按键名分派（动作按钮 + 行内二次确认）。
 	secrets       SecretsAdmin                 // nil = 只读占位（未接线）
@@ -550,6 +602,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.initCharacters(u)
 	f.charSource.SingleLine = true // §5.17：角色卡清单（nil = 只读占位）
 	f.initPresets(u)               // PRESET：设置窗预设页管理面（nil = 只读占位）
+	f.initBackup(u)                // BACKUP：设置窗备份页管理面（nil = 只读占位）
 	f.wireSession(u.opts.Session)  // CFGSC：本会话页数据面（细节见 settings_session.go）
 	if u.opts.Settings == nil {
 		return f

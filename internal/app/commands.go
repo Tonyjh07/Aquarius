@@ -247,6 +247,31 @@ func bindCommandEntry() commandEntry {
 	}
 }
 
+// presetCommandEntry /preset 的静态表项：独立成函数是为了 runtimeCommands 守住行数上限。
+func presetCommandEntry() commandEntry {
+	return commandEntry{
+		Names:  []string{"preset"},
+		Usage:  "cmd.preset.usage",
+		Desc:   "cmd.preset.desc",
+		Params: []port.CommandParam{{Name: "cmd.preset.p1.name", Kind: port.ParamText, Desc: "cmd.preset.p1.desc"}},
+		Run:    argsOnly((*Session).execPreset),
+	}
+}
+
+// backupCommandEntry /backup 的静态表项：独立成函数是为了 runtimeCommands 守住行数上限。
+func backupCommandEntry() commandEntry {
+	return commandEntry{
+		Names: []string{"backup"},
+		Usage: "cmd.backup.usage",
+		Desc:  "cmd.backup.desc",
+		Params: []port.CommandParam{
+			{Name: "cmd.backup.p1.name", Kind: port.ParamChoice, Values: []string{"status", "run", "list"}, Desc: "cmd.backup.p1.desc"},
+			{Name: "cmd.backup.p2.name", Kind: port.ParamText, Desc: "cmd.backup.p2.desc"},
+		},
+		Run: argsOnly((*Session).execBackup),
+	}
+}
+
 // runtimeCommands 收运行期、任务与扩展命令。分段只为把表字面量拆开，不改任何记录；
 // 三段的拼接顺序就是 /help 与补全浮层的行序，调段序会改掉帮助输出。
 func runtimeCommands() []commandEntry {
@@ -261,9 +286,7 @@ func runtimeCommands() []commandEntry {
 			Run:    (*Session).execPermission},
 		{Names: []string{"settings"}, Usage: "cmd.settings.usage", Desc: "cmd.settings.desc",
 			Run: argsOnly((*Session).execSettings)},
-		{Names: []string{"preset"}, Usage: "cmd.preset.usage", Desc: "cmd.preset.desc",
-			Params: []port.CommandParam{{Name: "cmd.preset.p1.name", Kind: port.ParamText, Desc: "cmd.preset.p1.desc"}},
-			Run:    argsOnly((*Session).execPreset)},
+		presetCommandEntry(),
 		{Names: []string{"unattended"}, Usage: "cmd.unattended.usage",
 			Desc:   "cmd.unattended.desc",
 			Params: onOffParams,
@@ -272,6 +295,7 @@ func runtimeCommands() []commandEntry {
 			Params: []port.CommandParam{{Name: "cmd.memory.p1.name", Kind: port.ParamText, Desc: "cmd.memory.p1.desc"}},
 			Run:    (*Session).execMemory},
 		{Names: []string{"usage"}, Desc: "cmd.usage.desc", Run: (*Session).execUsage},
+		backupCommandEntry(),
 		{Names: []string{"cost"}, Usage: "cmd.cost.usage", Desc: "cmd.cost.desc",
 			Params: []port.CommandParam{
 				{Name: "cmd.cost.p1.name", Kind: port.ParamChoice, Values: []string{"session", "model", "day"}, Desc: "cmd.cost.p1.desc"},

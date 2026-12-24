@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-23 @ 8c44e44 -->
+<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
 
 > **权威文档之一**：决策与 [contracts.md](contracts.md) 同级同权威。编号**跨文件不变**
 > （D69 实施后已撤销），编号范围以本文件**索引表**为准；全仓的 `Dn` 引用都指本文件。
@@ -470,3 +470,5 @@
 | [D418](decisions-records.md#d418) | 插件依赖声明与编排（PLGDEP）：Version/Depends、仅硬依赖成图、意图与运行态分离、等待依赖与级联启停按意图恢复 | 生效 |
 | [D419](decisions-records.md#d419) | 插件信任模型：安装即信任，功能面不做安全裁决；能力经内核端口，来源可追、注入可关、确认走内核，Capabilities 只作展示 | 生效 |
 | [D420](decisions-records.md#d420) | 插件入站：来源宿主盖章，内容信任与起轮由调用方声明（缺省外部/不起轮） | 生效 |
+| [D421](decisions-records.md#d421) | 异机备份（BACKUP）：按 profile 的会话闭包增量快照、可选加密且模式固定、内建调度、恢复只进新 profile | 生效 |
+| [D422](decisions-records.md#d422) | 插件备份适配器面排 2.0 插件面更新，作为第 15 面；1.8 只做内置 local/WebDAV | 待实现 |

@@ -208,6 +208,8 @@ type SessionDeps struct {
 	MemoryState MemoryStateFunc
 	// Plugins 插件管理面（/plugin，§7.3 / M4）；nil 时 /plugin 报"未配置"。
 	Plugins PluginAdmin
+	// Backup 异机备份管理面（/backup）；nil 时报未接入。
+	Backup BackupAdmin
 	// Models 模型服务读侧（/model 无参展示，D32）；nil 时报"未配置模型服务"。
 	Models ModelCatalog
 	// ModelOwners 模型 → provider 名的离线映射（USAGEUI/P4-7）：用量视图按商家分项用。
@@ -326,6 +328,7 @@ type Session struct {
 	memories    MemoryOpener
 	memState    MemoryStateFunc
 	plugins     PluginAdmin
+	backup      BackupAdmin
 	models      ModelCatalog
 	// owners 模型 → provider 的离线映射（USAGEUI/P4-7）：只读，装配期建一次。
 	owners           ModelOwners
@@ -547,7 +550,36 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 	if persona == nil { // nil = 空规格默认人格（内置 @default + @env）
 		persona = NewPersonaComposer(PromptSpec{}, RuntimeEnv{}, nil)
 	}
-	s := &Session{
+	s := newSessionState(d, persona)
+	// 用户侧的破坏性命令确认也接入跨重启标记（工具确认走 toolrun 的 ConfirmWait 钩子）。
+	if s.confirmer != nil && s.confirmJournal != nil {
+		s.confirmer = sessionJournalConfirmer{s: s, inner: s.confirmer}
+	}
+	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
+	d.Agent.setPending(s.pendingQ)
+	// 信号总线（BUS）：先接字段与订阅清单，打开会话成功后再登记为订阅者（失败不留空槽）。
+	s.bindSignals(d)
+	// 轮内注入桥（INJECT）：Agent 在模型请求边界取 steer 注入并回调持久化/回执。
+	d.Agent.setInjectBridge(s)
+	// 任何 steer 项入队即让位：唤回本会话当前 Turn 里仍阻塞等待的前台任务（不杀进程）。
+	s.pendingQ.onSteer = s.yieldSteerWaiters
+	s.defaultMode = d.Agent.modeState() // prompts.mode 解析后的初值（MODE-4）
+	s.setPermCeiling(d.PermCeiling)
+
+	if err := s.openConversation(ctx, want); err != nil {
+		return nil, err
+	}
+	s.registerSignals()
+	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
+	s.publishFacts(ctx) // D82/§7.6：事实快照同组发布（恢复会话首帧 tooltip 即可用）
+	s.publishSessions(ctx)
+	s.publishTrash(ctx)
+	return s, nil
+}
+
+// newSessionState 按依赖生成会话字段表；拆分只为守住 newSession 的函数体上限。
+func newSessionState(d SessionDeps, persona *PersonaComposer) *Session {
+	return &Session{
 		store:            d.Store,
 		agent:            d.Agent,
 		ids:              d.IDs,
@@ -571,6 +603,7 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		memories:         d.Memories,
 		memState:         d.MemoryState,
 		plugins:          d.Plugins,
+		backup:           d.Backup,
 		models:           d.Models,
 		owners:           d.ModelOwners,
 		modelSwitch:      d.ModelSwitch,
@@ -605,30 +638,6 @@ func newSession(ctx context.Context, d SessionDeps, want conversation.ID) (*Sess
 		injectQ:          newInjectionQueue(),
 		pendingQ:         newPendingList(),
 	}
-	// 用户侧的破坏性命令确认也接入跨重启标记（工具确认走 toolrun 的 ConfirmWait 钩子）。
-	if s.confirmer != nil && s.confirmJournal != nil {
-		s.confirmer = sessionJournalConfirmer{s: s, inner: s.confirmer}
-	}
-	// 待发清单归会话持有，Agent 只借用待发清单做两个取用边界（§7.1.2 轮内 / 轮末）。
-	d.Agent.setPending(s.pendingQ)
-	// 信号总线（BUS）：先接字段与订阅清单，打开会话成功后再登记为订阅者（失败不留空槽）。
-	s.bindSignals(d)
-	// 轮内注入桥（INJECT）：Agent 在模型请求边界取 steer 注入并回调持久化/回执。
-	d.Agent.setInjectBridge(s)
-	// 任何 steer 项入队即让位：唤回本会话当前 Turn 里仍阻塞等待的前台任务（不杀进程）。
-	s.pendingQ.onSteer = s.yieldSteerWaiters
-	s.defaultMode = d.Agent.modeState() // prompts.mode 解析后的初值（MODE-4）
-	s.setPermCeiling(d.PermCeiling)
-
-	if err := s.openConversation(ctx, want); err != nil {
-		return nil, err
-	}
-	s.registerSignals()
-	s.publishTree()     // D80/§7.5：构造完成即发布树只读快照（UI 早于首帧即可读）
-	s.publishFacts(ctx) // D82/§7.6：事实快照同组发布（恢复会话首帧 tooltip 即可用）
-	s.publishSessions(ctx)
-	s.publishTrash(ctx)
-	return s, nil
 }
 
 // openConversation 选定本实例的会话：want 非空就打开它，否则恢复最近的（没有则新建）。

@@ -106,6 +106,8 @@ var i18nDynamicKeyPrefixes = []string{
 	"ui.overlay.parts.kind.",
 	// JOBUI：任务面板里的状态词按 port.JobStatus / 转交状态拼（`"ui.jobs.state." + state`）。
 	"ui.jobs.state.",
+	// BACKUP：备份项目勾选文案按选择器名拼（`"ui.page.backup.item." + 归一化选择器`）。
+	"ui.page.backup.item.",
 }
 
 // TestNoCJKLiterals 守住「界面文案只来自文案表」：非测试源码里出现中文字面量即失败。

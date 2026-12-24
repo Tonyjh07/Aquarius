@@ -340,6 +340,13 @@ const (
 	rowPresetSaveNote
 	rowPresetSaveRow
 	rowPresetStatus
+	// 备份页（BACKUP）：目标清单/编辑表单、状态、快照与恢复向导。
+	rowBackupNote
+	rowBackupTarget
+	rowBackupForm
+	rowBackupSnapshots
+	rowBackupRestore
+	rowBackupStatus
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出
