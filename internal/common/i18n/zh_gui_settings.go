@@ -28,9 +28,13 @@ var zhGuiSettingsTexts = map[string]string{
 
 	// ── 表单与行渲染（settings.go / settings_row_body.go / settings_select.go /
 	// settings_provider_form.go）。枚举档的展示名走「函数」取值，见 settings.go 注释。
-	"ui.settings.level.theme.system": "跟随系统",
-	"ui.settings.level.theme.light":  "浅色",
-	"ui.settings.level.theme.dark":   "深色",
+	"ui.settings.level.theme.system":        "跟随系统",
+	"ui.settings.level.theme.light":         "浅色",
+	"ui.settings.level.theme.dark":          "深色",
+	"ui.settings.level.theme_preset.aqua":   "晴空",
+	"ui.settings.level.theme_preset.amber":  "暖砂",
+	"ui.settings.level.theme_preset.forest": "松林",
+	"ui.settings.level.theme_preset.plum":   "暮紫",
 
 	"ui.settings.level.lang.auto":     "自动识别",
 	"ui.settings.level.lang.zh":       "中文",

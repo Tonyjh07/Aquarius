@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-24 @ 1123f40 -->
+<!-- docs-sync: 2026-12-25 @ 03883fb -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -219,6 +219,7 @@ provider 各记一行「端点能力：家族 … 认 …」，某项能力没�
 | `ui.log_level` | string | `info`（键缺失） | 设置窗「日志」页可选级别。**运行日志级别**：`debug` / `info` / `warn` / `error`；低于该级别的行一律不写（`debug` 记请求与装配细节）。`-log-level` 与 `AQUARIUS_LOG_LEVEL` 可覆盖本键；非法值启动报错。日志落 `profiles/<name>/logs/`；`warn` 以上同时进 `stderr`；从终端启动的 GUI 另把整份日志回显到该终端（双击启动不回显，看文件） |
 | `ui.hotkey` | string | `""`（= `Alt+A`） | **GUI** 全局呼出/收起快捷键：`修饰键+键`（如 `Alt+A`）；注册失败回退 `Ctrl+Alt+A`；仅 gui 生效 |
 | `ui.theme` | string | `system`（键缺失） | **GUI** 深浅主题：`system`/`light`/`dark`，切换热生效；仅 gui 生效 |
+| `ui.theme_preset` | string | `aqua`（键缺失） | **GUI** 配色预设：`aqua`（晴空，默认）/`amber`（暖砂）/`forest`（松林）/`plum`（暮紫），每套自带浅深两版，与 `ui.theme` 正交。缺失或未知值按 `aqua` 读取，保存时非法值拒写；切换热生效，设置窗「常规」页可选；仅 gui 生效 |
 | `ui.scale` | number | `1.0` | **GUI** 元素缩放倍率：夹 [0.75, 2.5]；设置窗百分比档；热生效；仅 gui 生效 |
 | `ui.font_size` | number | `15` | **GUI** 正文字号 sp：最终字号 = font_size × scale；夹 [10, 28]；热生效；仅 gui 生效 |
 | `ui.window_width` / `ui.window_height` | int | `0`（= 缺省 608×460dp） | **GUI** 主窗像素尺寸；UI 侧按下限与粗略上限夹取；热生效；仅 gui 生效 |

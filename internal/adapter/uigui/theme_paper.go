@@ -9,11 +9,9 @@ package uigui
 // 仍是窗灰底。故次窗改用**自己的快照**：`palette.paper` 随原子快照一起传播，
 // 主窗的包级令牌（brandColor/windowBg/...）完全不动。
 //
-// **强调色为什么分成两个**：品牌色 #00AEEF 上放白字只有 2.53:1（不达 AA 4.5:1），
-// 而按钮必须写字。故：
-//   - `accent`（#0A76AE）= 承载白字的实心按钮底与链接文字，4.98:1；
-//   - `brand`（#00AEEF）= 纯标识：焦点环、选中态描边、进度、图标——不与文字叠。
-// 两者同色相（198°），观感连续，不会读成两套配色。
+// **强调色为什么分成两个**：各预设的 brand 上放白字都不到 4.5:1（不达 AA），而按钮必须
+// 写字；因此承载文字的实心按钮底与链接文字一律用同色相更深的 `accent`（过 AA），
+// `brand` 只做纯标识：焦点环、选中态描边、进度、图标——不与文字叠。
 
 import (
 	"image"
@@ -26,6 +24,8 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
 // paperPalette 次窗 Paper 令牌（浅色）。深色版见 paperDarkPalette。
@@ -57,97 +57,31 @@ type paperPalette struct {
 	dark bool
 }
 
-// paperLight 次窗浅色 Paper。
-func paperLight() paperPalette {
-	return paperPalette{
-		win:      paperRGB(0xFF, 0xFF, 0xFF),
-		card:     paperRGB(0xFF, 0xFF, 0xFF),
-		sunken:   paperRGB(0xF4, 0xF6, 0xF9),
-		hairline: paperRGB(0xE4, 0xE7, 0xEC),
+// paperLight 默认预设（aqua）的浅色 Paper；既有测试与兜底路径继续用这个入口。
+func paperLight() paperPalette { return defaultThemePreset().paperLight }
 
-		text:  paperRGB(0x0F, 0x17, 0x2A),
-		text2: paperRGB(0x5A, 0x64, 0x74),
-		// 第三档（说明/微标）必须仍能读清：白面 5.02:1、下沉面 4.64:1。
-		// 早先取 #8A93A3 只有 3.1:1——灰得很"干净"，但低视力与高亮屏下就是读不动。
-		text3: paperRGB(0x66, 0x70, 0x7E),
+// paperDark 默认预设（aqua）的深色 Paper（几何与浅色完全一致，只换颜色数据）。
+func paperDark() paperPalette { return defaultThemePreset().paperDark }
 
-		accent:    paperRGB(0x0A, 0x76, 0xAE), // 白字 4.98:1（AA）
-		accentFg:  paperRGB(0xFF, 0xFF, 0xFF),
-		brand:     paperRGB(0x00, 0xAE, 0xEF), // 只做标识，不与文字叠
-		brandSoft: paperRGB(0xE7, 0xF3, 0xFA),
-
-		sel: paperRGB(0xF2, 0xF5, 0xF8),
-
-		// 语义色也按 AA 定档：语义色在白面与下沉面上都要能读清（原 ok/warn 只有 3.1/3.6）。
-		danger: paperRGB(0xC6, 0x2F, 0x2F), // 白面 5.46:1；作实底时配白字 5.9:1（AA）
-		ok:     paperRGB(0x1B, 0x7F, 0x3F), // 白面 5.06:1
-		warn:   paperRGB(0x9A, 0x5B, 0x00), // 白面 5.43:1
-
-		scrim: paperRGB(0x10, 0x14, 0x18),
-		tipBg: paperRGB(0x26, 0x2A, 0x2E),
-
-		depth: [4]color.NRGBA{
-			paperRGB(0x0A, 0x76, 0xAE), paperRGB(0x2E, 0x9E, 0xC4),
-			paperRGB(0x46, 0xB0, 0x93), paperRGB(0xA8, 0x8F, 0x2E),
-		},
-
-		rWin: 16, rCard: 12, rCtl: 10, rChip: 8,
-		shadow: true,
-	}
-}
-
-// paperDark 次窗深色 Paper：几何与浅色**完全一致**，只换颜色数据——深色不依赖
-// 系统材质（主窗 ULW 吃不到材质，次窗也不该假设有）。
-func paperDark() paperPalette {
-	return paperPalette{
-		win:      paperRGB(0x16, 0x19, 0x1E),
-		card:     paperRGB(0x1B, 0x1F, 0x26),
-		sunken:   paperRGB(0x22, 0x26, 0x2E),
-		hairline: paperRGB(0x2C, 0x31, 0x3A),
-
-		text:  paperRGB(0xE8, 0xEA, 0xEE),
-		text2: paperRGB(0xA2, 0xAA, 0xB6),
-		// 深色版同样要过 AA：卡面 5.34:1、下沉面 4.9:1（原 #747C8A 只有 4.19／3.8）。
-		text3: paperRGB(0x8A, 0x93, 0xA3),
-
-		// 深色底上白字对比度反过来：亮青更合适，白字仍达标。
-		accent:    paperRGB(0x2E, 0x9B, 0xD6),
-		accentFg:  paperRGB(0x06, 0x12, 0x1B),
-		brand:     paperRGB(0x4A, 0xA8, 0xE0),
-		brandSoft: paperRGB(0x1B, 0x30, 0x3F),
-
-		sel: paperRGB(0x22, 0x26, 0x2E),
-
-		danger: paperRGB(0xE8, 0x6B, 0x6B), // 卡面 5.31:1（作实底时配 accentFg 近黑字，AA）
-		ok:     paperRGB(0x3E, 0xB5, 0x6B),
-		warn:   paperRGB(0xE0, 0xA3, 0x3C),
-
-		scrim: paperRGB(0x06, 0x08, 0x0A),
-		tipBg: paperRGB(0x2E, 0x32, 0x38),
-
-		depth: [4]color.NRGBA{
-			paperRGB(0x4A, 0xA8, 0xE0), paperRGB(0x5C, 0xC0, 0xC8),
-			paperRGB(0x6E, 0xC8, 0x9B), paperRGB(0xC8, 0xB0, 0x5A),
-		},
-
-		rWin: 16, rCard: 12, rCtl: 10, rChip: 8,
-		shadow: true,
-		dark:   true,
-	}
-}
-
-// resolvePaper 次窗 Paper 预设（跟随系统深浅；与 palette 同一套解析规则）。
+// resolvePaper 默认预设下的次窗 Paper 解析（既有调用口；新代码走 resolvePaperFor）。
 func resolvePaper(mode string, dark bool) paperPalette {
+	return resolvePaperFor(port.ThemePresetDefault, mode, dark)
+}
+
+// resolvePaperFor 预设 + 档位 → 次窗 Paper：与 palette 同一套选择规则（浅深档 ×
+// 配色预设），预设缺失/未知回落 aqua。几何令牌与明暗标注已在数据表收尾时补齐。
+func resolvePaperFor(preset, mode string, dark bool) paperPalette {
+	pr := themePresetFor(preset)
 	switch mode {
 	case "light":
-		return paperLight()
+		return pr.paperLight
 	case "dark":
-		return paperDark()
+		return pr.paperDark
 	}
 	if dark {
-		return paperDark()
+		return pr.paperDark
 	}
-	return paperLight()
+	return pr.paperLight
 }
 
 // paperRGB 按十六进制字面量构造不透明色（与既有 palette 的写法同观感）。

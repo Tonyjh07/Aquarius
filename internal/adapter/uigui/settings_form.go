@@ -236,6 +236,8 @@ type settingsForm struct {
 	promptModeSeg  segmented
 	promptModeFSeg segmented
 	theme          selectField
+	// themePreset 配色预设（§15.4/THEME）：与深浅主题正交，保存后热生效。
+	themePreset selectField
 	// uiLang 界面语言（D275/§7.8）：保存只写 config，本进程的文案不换（提示重启）。
 	// 与 asrLang（录音语种）是两个字段，两者不互相推断。
 	uiLang selectField
@@ -485,6 +487,7 @@ func newSettingsFormState() *settingsForm {
 		permMax:      selectField{displays: permMaxLevels(), values: permMaxValues},
 		effort:       selectField{displays: effortLevels(), values: effortValues},
 		theme:        selectField{displays: themeLevels(), values: themeValues},
+		themePreset:  selectField{displays: themePresetLevels(), values: port.ThemePresetValues()},
 		uiLang:       selectField{displays: uiLangLevels(), values: uiLangValues},
 		scale:        selectField{displays: zoomLevels, values: zoomValues},
 		asrLang:      selectField{displays: langLevels(), values: langValues},
@@ -647,8 +650,9 @@ func newSettingsForm(u *UI) *settingsForm {
 	// 一个选中项；写回侧按启动期同一套词表再校验一遍。
 	f.promptMode = promptModeNorm(s.PromptMode)
 	f.promptModeForm = promptModeFormNorm(s.PromptModeForm)
-	f.theme.setValue(s.Theme) // "" 未命中 → 首项 = 跟随系统
-	f.uiLang.setValue(s.Lang) // "" 未命中 → 首项 = 跟随系统（与 config 键缺失同义）
+	f.theme.setValue(s.Theme)                                        // "" 未命中 → 首项 = 跟随系统
+	f.themePreset.setValue(port.NormalizeThemePreset(s.ThemePreset)) // 缺失/未知 → 首项 aqua
+	f.uiLang.setValue(s.Lang)                                        // "" 未命中 → 首项 = 跟随系统（与 config 键缺失同义）
 	f.placeholder.SetText(s.Placeholder)
 	f.scale.setValue(fmt.Sprintf("%g", s.Scale))
 	f.fontSize.SetText(fmt.Sprintf("%g", s.FontSize))

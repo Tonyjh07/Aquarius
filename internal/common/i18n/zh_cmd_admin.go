@@ -157,6 +157,7 @@ var zhCmdAdminTexts = map[string]string{
 
 	// 设置窗保存前校验（主题、降级链、语音、高级页整文件替换）
 	"cmd.settings.err.theme":             "主题取值 {theme} 不认识（可选 system | light | dark）",
+	"cmd.settings.err.theme_preset":      "配色预设 {preset} 不认识（可选 aqua | amber | forest | plum）",
 	"cmd.settings.err.fallback_required": "降级链每项都要选提供者",
 	"cmd.settings.err.fallback_unknown":  "降级链的提供者 {provider} 不在 provider 列表内（先在「模型服务」页添加或改名）",
 	"cmd.settings.err.fallback_primary":  "降级链不应含当前生效的 {provider}/{model}（那就是主模型本身）",

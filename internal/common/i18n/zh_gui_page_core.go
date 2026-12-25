@@ -43,6 +43,7 @@ var zhGuiPageCoreTexts = map[string]string{
 	"ui.page.general.key_newline_label":    "换行键",
 	"ui.page.general.key_newline_hint":     "输入框内换行（空 = Ctrl+Enter）",
 	"ui.page.general.theme_label":          "主题",
+	"ui.page.general.theme_preset_label":   "配色",
 	"ui.page.general.lang_label":           "界面语言",
 	"ui.page.general.lang_hint":            "重启后生效；AQUARIUS_UI_LANG 环境变量优先",
 	"ui.page.general.placeholder_label":    "输入框占位",

@@ -202,6 +202,8 @@ type SettingsSnapshot struct {
 	Effort     string // "" = 未设（D34 清除态）
 	Hotkey     string // "" = 默认 Alt+A
 	Theme      string // "" = system
+	// ThemePreset 配色预设：读侧已归一为有效键值（缺失/未知 = aqua）。
+	ThemePreset string
 	// Lang 界面语言（D275/§7.8）：auto | zh | en；"" = auto。**启动时定一次**，保存只
 	// 改配置，本进程的文案不换（界面提示重启）。
 	Lang string
@@ -991,8 +993,9 @@ type WelcomeSnapshot struct {
 
 // SetupRequest 装配前向导窗请求（internal/boot 在「配置不完整」时调用）。
 type SetupRequest struct {
-	Theme string // ui.theme（system | light | dark；空 = system）
-	Mgr   WelcomeManager
+	Theme       string // ui.theme（system | light | dark；空 = system）
+	ThemePreset string // ui.theme_preset（aqua | amber | forest | plum；空 = aqua）
+	Mgr         WelcomeManager
 	// NeedKey 本次向导是为「密钥取不到」而来（第 3 页据此要求填钥匙）。缺什么不在这里报：
 	// 「启动前检查」在末页（D278），那时语言已经定下来、用户也刚看完摘要。
 	NeedKey bool

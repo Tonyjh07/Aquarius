@@ -30,7 +30,7 @@ func (generalPage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.general.section.appearance")),
 		{kind: rowLang}, {kind: rowPlaceholder}, {kind: rowHotkey},
 		{kind: rowKeySend}, {kind: rowKeySteer}, {kind: rowKeyNewline},
-		{kind: rowTheme}, {kind: rowScale},
+		{kind: rowTheme}, {kind: rowThemePreset}, {kind: rowScale},
 		{kind: rowFontSize}, {kind: rowWinSize}, {kind: rowDiagramRepair},
 		sec(i18n.T("ui.page.general.section.output")), {kind: rowNotify}, {kind: rowTTS},
 		sec(i18n.T("ui.page.general.section.data")), {kind: rowBackupKeep}, {kind: rowDataWipe},
@@ -73,6 +73,8 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 		return f.keyBindingRow(gtx, th, rows[i].kind), true
 	case rowTheme:
 		return f.fieldRow(gtx, th, i18n.T("ui.page.general.theme_label"), selectBtn(th, &f.theme)), true
+	case rowThemePreset:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.theme_preset_label"), selectBtn(th, &f.themePreset)), true
 	case rowScale:
 		return f.fieldRow(gtx, th, i18n.T("ui.page.general.scale_label"), selectBtn(th, &f.scale)), true
 	case rowFontSize:
@@ -132,6 +134,7 @@ func (generalPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	f.openPicker(gtx, i18n.T("ui.page.general.perm_max_label"), &f.permMax)
 	f.openPicker(gtx, i18n.T("ui.page.general.lang_label"), &f.uiLang)
 	f.openPicker(gtx, i18n.T("ui.page.general.theme_label"), &f.theme)
+	f.openPicker(gtx, i18n.T("ui.page.general.theme_preset_label"), &f.themePreset)
 	f.openPicker(gtx, i18n.T("ui.page.general.scale_label"), &f.scale)
 }
 

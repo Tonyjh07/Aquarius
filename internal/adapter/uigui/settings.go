@@ -81,6 +81,16 @@ func themeLevels() []string {
 	}
 }
 
+// themePresetLevels 配色预设展示名（§15.4/THEME），与 port.ThemePresetValues 同序。
+func themePresetLevels() []string {
+	return []string{
+		i18n.T("ui.settings.level.theme_preset.aqua"),
+		i18n.T("ui.settings.level.theme_preset.amber"),
+		i18n.T("ui.settings.level.theme_preset.forest"),
+		i18n.T("ui.settings.level.theme_preset.plum"),
+	}
+}
+
 // langLevels 录音语种提示的展示名（D179）。
 func langLevels() []string {
 	return []string{

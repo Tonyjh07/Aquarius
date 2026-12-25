@@ -507,7 +507,7 @@ func (u *UI) runSecondary(w *app.Window, key winKey, ctl *winHandle, title strin
 			if p := ctl.pal.Load(); p != nil && p != applied {
 				// 次窗套 Paper：材料主题的默认文字/底与按钮对比色都取 Paper 令牌。
 				// 主窗的 th 不经过这里，配色因此保持原样（D148）。
-				applyPaperTheme(th, resolvePaper(p.mode(), p.isDark()))
+				applyPaperTheme(th, resolvePaperFor(p.preset(), p.mode(), p.isDark()))
 				applied = p
 			}
 			gtx := app.NewContext(&ops, e)

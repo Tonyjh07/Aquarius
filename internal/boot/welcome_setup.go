@@ -64,6 +64,7 @@ func (w *wiring) setupWizard(ctx context.Context, dataDir, profileFlag, modelNam
 	}
 	outcome, err := setupWindowRunner(uigui.SetupRequest{
 		Theme:       w.cfg.UI.Theme,
+		ThemePreset: w.cfg.UI.ThemePreset,
 		Mgr:         mgr,
 		NeedKey:     len(issues) > 0,
 		ConsentOnly: consentOnly,

@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"image/color"
 	"image/png"
 	"io"
 	"runtime"
@@ -530,19 +531,21 @@ var (
 	aboutIconSrc  image.Image
 )
 
-// aboutIconCache 按目标像素边长缓存一档预缩放图（表单字段，本窗 goroutine 独占）。
+// aboutIconCache 按（目标颜色，目标像素边长）缓存一档预缩放图（表单字段，本窗 goroutine
+// 独占）。切换配色预设后同尺寸也要重算，不能串用上一套的图。
 type aboutIconCache struct {
-	px  int
-	op  paint.ImageOp
-	has bool
+	px    int
+	brand color.NRGBA
+	op    paint.ImageOp
+	has   bool
 }
 
-// aboutIconOp 取 side 像素见方的图标（解码失败 → ok=false，退回纯色圆）。
+// aboutIconOp 取指定品牌色下 side 像素见方的图标（解码失败 → ok=false，退回纯色圆）。
 //
-// **不复用主窗的 logoImageOp**：那边是「单档缓存 + 包级变量」，主窗与设置窗各在自己的
-// 事件循环里请求不同尺寸时会互相顶掉缓存，并构成数据竞争。这里缓存挂在表单上，源图
-// 各自解一次（128×128，代价可忽略）。
-func aboutIconOp(c *aboutIconCache, side int) (paint.ImageOp, bool) {
+// **不复用主窗的 logoImageOpFor**：那边缓存挂在包级、主窗与设置窗共用一把锁；设置窗
+// 的表单字段自己缓存更贴合生命周期（表单销毁缓存即放），源图各自解一次（128×128，
+// 代价可忽略）。
+func aboutIconOp(c *aboutIconCache, side int, brand color.NRGBA) (paint.ImageOp, bool) {
 	if side <= 0 || c == nil {
 		return paint.ImageOp{}, false
 	}
@@ -559,22 +562,25 @@ func aboutIconOp(c *aboutIconCache, side int) (paint.ImageOp, bool) {
 	if aboutIconSrc == nil {
 		return paint.ImageOp{}, false
 	}
-	if c.has && c.px == side {
+	if c.has && c.px == side && c.brand == brand {
 		return c.op, true
 	}
-	c.px, c.op, c.has = side, paint.NewImageOp(scaleBox(aboutIconSrc, image.Pt(side, side))), true
+	c.px, c.brand = side, brand
+	c.op = paint.NewImageOp(scaleBox(tintLogoRegion(aboutIconSrc, brand), image.Pt(side, side)))
+	c.has = true
 	return c.op, true
 }
 
-// aboutIcon 品牌色圆底 + 内嵌图标（图标透明角露出品牌色，与主窗悬浮球同款观感）。
+// aboutIcon 当前主题品牌色圆底 + 同色重着色图标（与主窗悬浮球同款观感）。
 func aboutIcon(gtx layout.Context, c *aboutIconCache, side int) layout.Dimensions {
 	if side <= 0 {
 		return layout.Dimensions{}
 	}
 	box := image.Rect(0, 0, side, side)
 	st := clip.UniformRRect(box, side/2).Push(gtx.Ops)
-	paint.Fill(gtx.Ops, paperOf().brand)
-	if im, ok := aboutIconOp(c, side); ok {
+	brand := paperOf().brand // 一帧只取一次：底与图标同一快照
+	paint.Fill(gtx.Ops, brand)
+	if im, ok := aboutIconOp(c, side, brand); ok {
 		im.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops) // ImageOp 只设材质，必须紧跟 PaintOp 才出图
 	}

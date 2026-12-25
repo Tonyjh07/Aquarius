@@ -38,6 +38,7 @@ var enGuiPageCoreTexts = map[string]string{
 	"ui.page.general.key_newline_label":    "Newline key",
 	"ui.page.general.key_newline_hint":     "Insert a line break in the box (empty = Ctrl+Enter)",
 	"ui.page.general.theme_label":          "Theme",
+	"ui.page.general.theme_preset_label":   "Color preset",
 	"ui.page.general.lang_label":           "Interface language",
 	"ui.page.general.lang_hint":            "takes effect after restart; the AQUARIUS_UI_LANG environment variable takes precedence",
 	"ui.page.general.placeholder_label":    "Input placeholder",

@@ -6,14 +6,39 @@ package uigui
 import (
 	"image/color"
 	"math"
+	"reflect"
 	"testing"
+
+	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// slots 只剥离来源标注（themeMode/dark）：resolvePalette 写入来源标注而预设本身不带，
-// 其余字段一律逐一比对——这就是「预设 ↔ 活动快照同步完整」的判据。
+// slots 只剥离来源标注（themeMode/themePreset/dark）：resolvePalette 写入来源标注而
+// 预设本身不带，其余字段一律逐一比对——这就是「预设 ↔ 活动快照同步完整」的判据。
 func slots(p palette) palette {
-	p.themeMode, p.dark = "", false
+	p.themeMode, p.themePreset, p.dark = "", "", false
 	return p
+}
+
+// allThemeVariants 全部预设的浅/深两版（测试遍历用）。
+func allThemeVariants() []struct {
+	name string
+	p    palette
+} {
+	var out []struct {
+		name string
+		p    palette
+	}
+	for _, pr := range themePresetTable {
+		out = append(out, struct {
+			name string
+			p    palette
+		}{pr.key + "/light", pr.light})
+		out = append(out, struct {
+			name string
+			p    palette
+		}{pr.key + "/dark", pr.dark})
+	}
+	return out
 }
 
 // storeTokens 测试写入活动快照（与 applyTheme 同一个原子写；store 的值是副本，
@@ -31,26 +56,73 @@ func restoreLight(t *testing.T) {
 	})
 }
 
-// TestPalettePresetsTwoVersions 两版预设同构异值：底/文字/卡片全套成对换值，
-// 品牌色与 tips 白字恒定（§15.4 品牌色两版同值）。
+// TestPalettePresetsTwoVersions 各预设的浅深两版同构异值：底/文字/卡片成对换值，白字
+// 恒定，fg/bg 明暗配对正确；默认 aqua 的品牌色深浅同值（旧配方不变），其余预设允许
+// 深浅各给一档更合适的品牌色。
 func TestPalettePresetsTwoVersions(t *testing.T) {
 	t.Parallel()
-	l, d := lightPalette(), darkPalette()
-	if l.pillBg == d.pillBg || l.windowBg == d.windowBg || l.fg == d.fg {
-		t.Fatal("深浅预设底色应不同")
+	for _, pr := range themePresetTable {
+		l, d := pr.light, pr.dark
+		if l.pillBg == d.pillBg || l.windowBg == d.windowBg || l.fg == d.fg {
+			t.Errorf("%s: 深浅预设底色应不同", pr.key)
+		}
+		if l.cardThinking == d.cardThinking || l.textDim == d.textDim {
+			t.Errorf("%s: 深浅预设卡片/文字应不同", pr.key)
+		}
+		if l.brandColor == (color.NRGBA{}) || d.brandColor == (color.NRGBA{}) {
+			t.Errorf("%s: 品牌色不能缺", pr.key)
+		}
+		if pr.key == port.ThemePresetAqua && l.brandColor != d.brandColor {
+			t.Errorf("aqua 品牌色两版应同值（旧配方不变）: %v vs %v", l.brandColor, d.brandColor)
+		}
+		if l.whiteText != d.whiteText {
+			t.Errorf("%s: 白字两版应同值: %v vs %v", pr.key, l.whiteText, d.whiteText)
+		}
+		// 深色底必须配浅色文字（fg 亮于底）：防手滑把深色 fg 配深色 bg。
+		if !isLighter(d.fg, d.bg) || isLighter(l.fg, l.bg) {
+			t.Errorf("%s: fg/bg 亮度配对错误（深版 fg 应亮于底，浅版 fg 应暗于底）", pr.key)
+		}
 	}
-	if l.cardThinking == d.cardThinking || l.textDim == d.textDim {
-		t.Fatal("深浅预设卡片/文字应不同")
+}
+
+// TestThemePresetTokensComplete 每套预设的每个颜色令牌都显式写了（alpha != 0），不靠
+// 零值冒充颜色；这覆盖「加字段漏填某套预设」——零值 alpha=0 一眼可判，浅色 fg 纯黑也因
+// alpha=255 而合法。
+func TestThemePresetTokensComplete(t *testing.T) {
+	t.Parallel()
+	if got, want := len(themePresetTable), len(port.ThemePresetValues()); got != want {
+		t.Fatalf("预设表数量 %d != 词表 %d", got, want)
 	}
-	if l.brandColor != d.brandColor {
-		t.Errorf("品牌色两版应同值: %v vs %v", l.brandColor, d.brandColor)
+	for i, key := range port.ThemePresetValues() {
+		if themePresetTable[i].key != key {
+			t.Fatalf("预设表顺序 %q != 词表 %q", themePresetTable[i].key, key)
+		}
 	}
-	if l.whiteText != d.whiteText {
-		t.Errorf("tips 白字两版应同值: %v vs %v", l.whiteText, d.whiteText)
+	check := func(name string, v any) {
+		rv := reflect.ValueOf(v)
+		rt := rv.Type()
+		ct := reflect.TypeOf(color.NRGBA{})
+		for i := 0; i < rt.NumField(); i++ {
+			f := rv.Field(i)
+			if f.Kind() == reflect.Struct && f.Type() == ct {
+				if f.FieldByName("A").Uint() == 0 {
+					t.Errorf("%s: 令牌 %s 未写（alpha=0）", name, rt.Field(i).Name)
+				}
+			}
+			if f.Kind() == reflect.Array && f.Type().Elem() == ct {
+				for j := 0; j < f.Len(); j++ {
+					if f.Index(j).FieldByName("A").Uint() == 0 {
+						t.Errorf("%s: 令牌 %s[%d] 未写（alpha=0）", name, rt.Field(i).Name, j)
+					}
+				}
+			}
+		}
 	}
-	// 深色底必须配浅色文字（fg 亮于底）：防手滑把深色 fg 配深色 bg。
-	if !isLighter(d.fg, d.bg) || isLighter(l.fg, l.bg) {
-		t.Error("fg/bg 亮度配对错误（深版 fg 应亮于底，浅版 fg 应暗于底）")
+	for _, pr := range themePresetTable {
+		check(pr.key+"/light", pr.light)
+		check(pr.key+"/dark", pr.dark)
+		check(pr.key+"/paper-light", pr.paperLight)
+		check(pr.key+"/paper-dark", pr.paperDark)
 	}
 }
 
@@ -120,6 +192,42 @@ func TestResolvePalette(t *testing.T) {
 	}
 }
 
+// TestThemePresetMessagesHeadless 配色预设的装配、热切换、空 preset 保持当前预设与
+// 未知键回落默认；与深浅档正交组合。
+func TestThemePresetMessagesHeadless(t *testing.T) {
+	restoreLight(t)
+	u := newHeadless(t, Options{Theme: "dark", ThemePreset: "forest"})
+	if got := currentPalette(); got.preset() != port.ThemePresetForest || got.mode() != "dark" || !got.isDark() {
+		t.Fatalf("初始预设未生效: preset=%q mode=%q dark=%v", got.preset(), got.mode(), got.isDark())
+	}
+	if slots(currentPalette()) != slots(resolvePaletteFor(port.ThemePresetForest, "dark", true)) {
+		t.Error("forest/dark 活动快照与解析不一致")
+	}
+	if !u.post(themeMsg{mode: "light", preset: "amber"}) {
+		t.Fatal("事件循环已退出")
+	}
+	drainSync(t, u)
+	if got := currentPalette(); got.preset() != port.ThemePresetAmber || got.mode() != "light" {
+		t.Errorf("切 amber/light 未生效: preset=%q mode=%q", got.preset(), got.mode())
+	}
+	// 空 preset = 只换深浅档，沿用当前配色。
+	if !u.post(themeMsg{mode: "dark"}) {
+		t.Fatal("事件循环已退出")
+	}
+	drainSync(t, u)
+	if got := currentPalette(); got.preset() != port.ThemePresetAmber || got.mode() != "dark" {
+		t.Errorf("空 preset 应保留 amber: preset=%q mode=%q", got.preset(), got.mode())
+	}
+	// 未知预设回落默认 aqua。
+	if !u.post(themeMsg{mode: "light", preset: "bogus"}) {
+		t.Fatal("事件循环已退出")
+	}
+	drainSync(t, u)
+	if got := currentPalette(); got.preset() != port.ThemePresetAqua || got.mode() != "light" {
+		t.Errorf("未知 preset 应回落 aqua: preset=%q mode=%q", got.preset(), got.mode())
+	}
+}
+
 // TestThemeMessagesHeadless 消息热切换路径（与运行时同一条 apply 链）：
 // 初始档、themeMsg 切换、sysThemeMsg 仅 system 档重解析。
 func TestThemeMessagesHeadless(t *testing.T) {
@@ -179,10 +287,7 @@ func TestPillLatestTint(t *testing.T) {
 		}
 		return v >= lo && v <= hi
 	}
-	for _, tc := range []struct {
-		name string
-		p    palette
-	}{{"light", lightPalette()}, {"dark", darkPalette()}} {
+	for _, tc := range allThemeVariants() {
 		c := tc.p.pillLatest
 		if !between(c.R, tc.p.pillBg.R, tc.p.brandColor.R) ||
 			!between(c.G, tc.p.pillBg.G, tc.p.brandColor.G) ||

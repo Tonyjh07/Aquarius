@@ -1,5 +1,5 @@
 # GUI 设计规格（`internal/adapter/uigui`）
-<!-- docs-sync: 2026-12-24 @ 6b8a6d7 -->
+<!-- docs-sync: 2026-12-25 @ 03883fb -->
 
 > `ui.kind=gui` 那一层壳的实现规格：悬浮球形态、输入栏与转写浮层、主题令牌、多窗宿主、
 > 响应式缩放、气泡菜单、三态标示。**内核设计不在这里**——领域、端口、应用层与存储见
@@ -353,7 +353,7 @@ MATH-1a/D362）是独立一块：`go-tex` 排好、`textmask` 光栅成图，按
 ## 15.4 主题
 
 - **令牌化主题系统**（颜色/圆角/间距/字号为令牌）；预设 = 纯数据，加色不改代码。
-- **MVP**：品牌色 `#00AEEF`（logo、发送键；取自 `assets/icon`）+ 输入框浅白/浅灰；
+- **默认预设**：品牌色 `#00AEEF`（logo、发送键；取自 `assets/icon`）+ 输入框浅白/浅灰；
   深/浅两版，**默认跟随系统**。
 - **实施规则（D61，先于设置窗完成）**：v1 先落**颜色令牌**（背景/文字/气泡双色/思考
   暗块/状态行/错误色/禁用态等）**深浅两版纯数据预设**，主界面自绘路径与 material 主题
@@ -362,6 +362,16 @@ MATH-1a/D362）是独立一块：`go-tex` 排好、`textmask` 光栅成图，按
   §8）：`system` 经 Win32 `AppsUseLightTheme` 注册表读取、主窗 `WM_SETTINGCHANGE`
   广播实时刷新；切换**热生效**（下一帧重绘），设置窗主题档同一套规则；次窗经原子快照
   同读同一预设（§15.7 并发模型）。
+- **配色预设（D424）**：深浅档之外的第二维 **`ui.theme_preset` = `aqua | amber | forest | plum`**
+  （晴空 / 暖砂 / 松林 / 暮紫；缺省或未知值按 `aqua` 读取，保存时非法值拒写），两轴正交。
+  四套预设各自带浅色与深色两版，颜色数据统一在 `theme_presets.go` 这一张表里逐项写全，
+  不从默认预设复制后局部覆盖；几何令牌固定不随预设变，`pillLatest` 由各预设的 `pillBg`
+  与 `brandColor` 半混派生。`aqua` 逐值保留原浅白/灰蓝与深蓝灰配方，旧配置升级后外观
+  不变。切预设与切深浅档同样热生效（下一帧重绘）、重启记得住，设置窗「常规」页有入口。
+- **应用内 logo 随品牌色重着色（D424）**：源图是牌色底 + 白色波纹的位图，绘制前按当前
+  预设的 `brandColor` 把底换成目标色，白波纹与 alpha 保持；主窗悬浮球与设置「关于」页
+  图标同一规则。托盘、exe 与窗口图标保持固定品牌色。预缩放缓存按（目标颜色，像素边长）
+  区分，切换预设后同尺寸也重建，不串用上一套的图。
 - **浮层跟主题走（D289）**：提示卡（含事实卡/启动提示）、命令补全候选、确认框里的档位
   列表共用一组 `pop*` 令牌——浅色版白面 + `#DCE1E8` 细描边 + 深字，深色版比窗底亮一阶的
   深面 + `#3A414A` 描边 + 亮字。主窗没有阴影可用（整窗一张 ULW 位图），浮层的分层只能靠
@@ -399,10 +409,11 @@ MATH-1a/D362）是独立一块：`go-tex` 排好、`textmask` 光栅成图，按
 > 本节 `palette`，次窗用 `paperPalette`。**这不是过渡态**——主窗是悬浮胶囊形态的自绘面板，
 > 次窗是常规窗，两者的底色/阴影/密度前提本来就不同。
 
-- **令牌层**：`theme_paper.go`（`paperPalette`：`win/card/sunken/hairline`、`text/text2/text3`、
-  `accent/accentFg/brand/brandSoft`、`sel`、`danger/ok/warn`、`scrim/tipBg`、`depth[4]`、
-  圆角阶梯、`shadow/dark`）；绘制原语在 `theme_paper_draw.go`（`paperPanel`/`paperShadow`/
-  `paperCard`/`paperSurface`）。
+- **令牌层**：`theme_presets.go`（四套配色预设的唯一颜色表：主窗 `palette` 与次窗
+  `paperPalette` 各含浅深两版）、`theme_paper.go`（`paperPalette`：`win/card/sunken/hairline`、
+  `text/text2/text3`、`accent/accentFg/brand/brandSoft`、`sel`、`danger/ok/warn`、`scrim/tipBg`、
+  `depth[4]`、圆角阶梯、`shadow/dark`）；绘制原语在 `theme_paper_draw.go`（`paperPanel`/
+  `paperShadow`/`paperCard`/`paperSurface`）。
 - **进程级快照**：`activePaper atomic.Pointer[paperPalette]` + `applyPaper()` + `paperOf()`。
   **不做每窗一份**：全进程只有一档主题（`ui.theme` 是全局配置），每窗一份只会让装配前的
   独立向导窗（没有 `*UI`）读不到令牌。写入点只有两处——装配期（goroutine 启动前）与
@@ -434,12 +445,13 @@ MATH-1a/D362）是独立一块：`go-tex` 排好、`textmask` 光栅成图，按
   （`Fg/Bg` + `ContrastBg/ContrastFg`）。**必须投影**：`material.Button` 默认取
   `ContrastBg`（Gio 靛蓝 `#3f51b5`），不投影的次窗按钮是蓝底白字。复选框另有
   `paperCheckBox`：勾选框属标识性图形，走 `brand` 而非主按钮的 `accent`。
-- **对比度守卫**（`theme_paper_test.go`）：`text/text2/text3` 在 win/card/sunken **三种面**
-  上都过 AA 4.5:1；`accentFg on accent` 过 AA，并反向断言 `brand` 上白字**不达标**
-  （两条令牌被合并时该断言失败）；`danger/ok/warn` 落卡面过 AA。第三档文字最初取
-  `#8A93A3`（白面 3.1:1）——灰得「干净」但读不动，已改 `#66707E`（5.02:1）。
-- **深色档**：同一套令牌的深色预设（`win #16191E / card #1B1F26 / sunken #22262E`），
-  由 `applyTheme` 与主窗主题同步切换。
+- **对比度守卫**（`theme_paper_test.go`）：四套预设的浅深两版（8 套变体）均须
+  `text/text2/text3` 在 win/card/sunken **三种面**上过 AA 4.5:1；`accentFg on accent`
+  过 AA，并反向断言 `brand` 上白字**不达标**（两条令牌被合并时该断言失败）；
+  `danger/ok/warn` 落卡面过 AA。第三档文字最初取 `#8A93A3`（白面 3.1:1）——灰得
+  「干净」但读不动，已改 `#66707E`（5.02:1）。
+- **深色档**：每套预设各有一份深色配方的 Paper 令牌（`aqua` 为 `win #16191E /
+  card #1B1F26 / sunken #22262E`），由 `applyThemeFor` 按当前深浅档与配色预设同步切换。
 
 ## 15.5 契约与并发
 

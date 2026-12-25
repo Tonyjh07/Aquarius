@@ -1,5 +1,7 @@
 package port
 
+import "strings"
+
 // 设置窗的提交与视图 DTO（D229）。
 //
 // 这些类型为什么在 port 而不在 uigui：设置窗的**语义规则**（哪个字段落到 config 哪个
@@ -12,6 +14,45 @@ package port
 //
 // uigui 侧保留同名类型别名（`type SettingsPatch = port.SettingsPatch`），所以既有的
 // 约 90 处 `uigui.SettingsPatch{...}` 字面量不用改。
+
+// 主题配色预设（§15.4/THEME）：与深浅档分开的第二个维度，每套预设自带浅色与深色版。
+// 键值写在 config `ui.theme_preset`；这里集中维护枚举，写回校验与界面选项共用一份。
+const (
+	ThemePresetAqua    = "aqua"
+	ThemePresetAmber   = "amber"
+	ThemePresetForest  = "forest"
+	ThemePresetPlum    = "plum"
+	ThemePresetDefault = ThemePresetAqua
+)
+
+// ThemePresetValues 有效配色预设的稳定顺序（设置窗选项顺序同此）。
+func ThemePresetValues() []string {
+	return []string{ThemePresetAqua, ThemePresetAmber, ThemePresetForest, ThemePresetPlum}
+}
+
+// CanonicalThemePreset 归一配色预设键值；词表外返回 false。
+func CanonicalThemePreset(v string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case ThemePresetAqua:
+		return ThemePresetAqua, true
+	case ThemePresetAmber:
+		return ThemePresetAmber, true
+	case ThemePresetForest:
+		return ThemePresetForest, true
+	case ThemePresetPlum:
+		return ThemePresetPlum, true
+	default:
+		return "", false
+	}
+}
+
+// NormalizeThemePreset 读侧归一：缺失或未知值回落默认预设（不阻断开窗与启动）。
+func NormalizeThemePreset(v string) string {
+	if n, ok := CanonicalThemePreset(v); ok {
+		return n
+	}
+	return ThemePresetDefault
+}
 
 // SettingsPatch 设置窗保存提交（表单全量）。
 //
@@ -31,6 +72,9 @@ type SettingsPatch struct {
 	Effort     string
 	Hotkey     string
 	Theme      string
+	// ThemePreset 配色预设：aqua|amber|forest|plum。"" = 本条写路径不改（窄写回与旧
+	// 客户端不带这个字段，不能把用户选的预设静默拨回默认）；表单保存恒带有效选项。
+	ThemePreset string
 	// Lang 界面语言（D275/§7.8）：auto | zh | en；"" = auto。**启动时定一次**，写回只
 	// 改配置，进程内不换语言——界面照常提示重启（与 profile 切换同一套规则）。
 	Lang string

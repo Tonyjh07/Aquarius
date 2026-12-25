@@ -182,35 +182,40 @@ func TestAboutPageCopyLink(t *testing.T) {
 	}
 }
 
-// TestAboutPageIcon 图标按目标像素取预缩放图并缓存一档；非法尺寸不取图。
+// TestAboutPageIcon 图标按（品牌色，目标像素）取预缩放图并缓存一档；非法尺寸不取图。
 func TestAboutPageIcon(t *testing.T) {
 	t.Parallel()
 	var c aboutIconCache
-	if _, ok := aboutIconOp(&c, 0); ok {
+	brand := lightPalette().brandColor
+	if _, ok := aboutIconOp(&c, 0, brand); ok {
 		t.Fatal("边长 0 不应取图")
 	}
-	if _, ok := aboutIconOp(nil, 64); ok {
+	if _, ok := aboutIconOp(nil, 64, brand); ok {
 		t.Fatal("无缓存槽时不应取图")
 	}
-	if _, ok := aboutIconOp(&c, 72); !ok {
+	if _, ok := aboutIconOp(&c, 72, brand); !ok {
 		t.Fatal("内嵌图标应可解码")
 	}
 	if err := func() error {
-		first, _ := aboutIconOp(&c, 72)
-		second, _ := aboutIconOp(&c, 72)
+		first, _ := aboutIconOp(&c, 72, brand)
+		second, _ := aboutIconOp(&c, 72, brand)
 		if first != second {
-			return errors.New("同尺寸应命中缓存（每帧新建 ImageOp 会让纹理键每帧变化）")
+			return errors.New("同色同尺寸应命中缓存（每帧新建 ImageOp 会让纹理键每帧变化）")
 		}
-		third, _ := aboutIconOp(&c, 48)
+		third, _ := aboutIconOp(&c, 48, brand)
 		if third == first {
 			return errors.New("换尺寸应重建")
+		}
+		other, _ := aboutIconOp(&c, 48, amberLightPalette().brandColor)
+		if other == third {
+			return errors.New("换品牌色应重建（不能沿用上一套预设的图）")
 		}
 		return nil
 	}(); err != nil {
 		t.Fatal(err)
 	}
-	if c.px != 48 {
-		t.Fatalf("缓存边长 = %d, want 48（最近一档）", c.px)
+	if c.px != 48 || c.brand != amberLightPalette().brandColor {
+		t.Fatalf("缓存档 = (%d, %v)，want 最近一档 (48, amber)", c.px, c.brand)
 	}
 }
 

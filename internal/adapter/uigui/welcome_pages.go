@@ -823,10 +823,10 @@ func RunSetupWindow(req SetupRequest) (SetupOutcome, error) {
 	if req.Mgr == nil {
 		return SetupCancelled, errors.New(i18n.T("ui.welcome.err.wizard_unwired"))
 	}
-	plat := newPlatform(Options{Theme: req.Theme}, true)
-	p := resolvePalette(req.Theme, plat.DarkMode())
+	plat := newPlatform(Options{Theme: req.Theme, ThemePreset: req.ThemePreset}, true)
+	p := resolvePaletteFor(req.ThemePreset, req.Theme, plat.DarkMode())
 	activeTokens.Store(&p) // 装配前：主窗 goroutine 尚未启动，写活动快照无并发（同 newUI 规则）
-	applyPaper(resolvePaper(req.Theme, p.isDark()))
+	applyPaper(resolvePaperFor(req.ThemePreset, req.Theme, p.isDark()))
 	th := newTheme(plat.SystemFontCandidates(), plat.SymbolFontCandidates())
 	th.Palette.Fg, th.Palette.Bg = p.fg, p.bg
 

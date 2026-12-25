@@ -33,19 +33,36 @@ func wcagRatio(a, b color.NRGBA) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
+// allPaperVariants 全部配色预设的浅/深两版 Paper（8 套变体）。
+func allPaperVariants() []struct {
+	name string
+	p    paperPalette
+} {
+	var out []struct {
+		name string
+		p    paperPalette
+	}
+	for _, pr := range themePresetTable {
+		out = append(out, struct {
+			name string
+			p    paperPalette
+		}{pr.key + "/light", pr.paperLight})
+		out = append(out, struct {
+			name string
+			p    paperPalette
+		}{pr.key + "/dark", pr.paperDark})
+	}
+	return out
+}
+
 // TestPaperTextContrast 文字各档在可能落在的每个面上都过 AA（4.5:1）。
 //
 // **面要逐个列**：同一档文字会同时出现在窗体面、卡面与下沉面（输入框/状态栏）；
-// 只按白面算会漏掉最暗的那个组合（下沉面比白面低 0.4 左右）。
+// 只按白面算会漏掉最暗的那个组合（下沉面比白面低 0.4 左右）。覆盖全部配色预设的
+// 浅深两版：新增预设的色值表也走同一道数值门禁。
 func TestPaperTextContrast(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		p    paperPalette
-	}{
-		{"light", paperLight()},
-		{"dark", paperDark()},
-	} {
+	for _, tc := range allPaperVariants() {
 		surfaces := []struct {
 			name string
 			c    color.NRGBA
@@ -78,13 +95,7 @@ func TestPaperTextContrast(t *testing.T) {
 //     这正是当初拆成两个令牌的原因——把这条性质写成断言，防止以后又被合并回去）。
 func TestPaperAccentContrast(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		p    paperPalette
-	}{
-		{"light", paperLight()},
-		{"dark", paperDark()},
-	} {
+	for _, tc := range allPaperVariants() {
 		if r := wcagRatio(tc.p.accentFg, tc.p.accent); r < 4.5 {
 			t.Errorf("%s: accentFg on accent = %.2f:1，低于 AA 4.5:1", tc.name, r)
 		}
@@ -97,13 +108,7 @@ func TestPaperAccentContrast(t *testing.T) {
 // TestPaperSemanticContrast 语义色（错误/成功/警告）落在卡面上也要能读。
 func TestPaperSemanticContrast(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		p    paperPalette
-	}{
-		{"light", paperLight()},
-		{"dark", paperDark()},
-	} {
+	for _, tc := range allPaperVariants() {
 		for _, fg := range []struct {
 			name string
 			c    color.NRGBA
@@ -119,17 +124,31 @@ func TestPaperSemanticContrast(t *testing.T) {
 	}
 }
 
+// TestPaperResolveForPreset 预设与深浅档正交选择：浅/深直取对应版本，system 与未知
+// 预设回落默认 aqua，并带正确的 dark 标注。
+func TestPaperResolveForPreset(t *testing.T) {
+	t.Parallel()
+	for _, pr := range themePresetTable {
+		if got := resolvePaperFor(pr.key, "light", true); got != pr.paperLight || got.dark {
+			t.Errorf("%s/light 应直取浅色 Paper", pr.key)
+		}
+		if got := resolvePaperFor(pr.key, "dark", false); got != pr.paperDark || !got.dark {
+			t.Errorf("%s/dark 应直取深色 Paper", pr.key)
+		}
+		if got := resolvePaperFor("bogus", "dark", false); got != paperDark() {
+			t.Error("未知预设应回落 aqua")
+		}
+		if got := resolvePaperFor(pr.key, "system", true); got != pr.paperDark {
+			t.Errorf("%s/system 深色应取深色 Paper", pr.key)
+		}
+	}
+}
+
 // TestPaperGeometryLadder 圆角阶梯四档必须严格递减（窗体 > 卡 > 控件 > chip）。
 // 相等或倒挂会让"大容器更圆、小控件更方"的直觉失效——观感上像随手给的数字。
 func TestPaperGeometryLadder(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		p    paperPalette
-	}{
-		{"light", paperLight()},
-		{"dark", paperDark()},
-	} {
+	for _, tc := range allPaperVariants() {
 		p := tc.p
 		if !(p.rWin > p.rCard && p.rCard > p.rCtl && p.rCtl > p.rChip && p.rChip > 0) {
 			t.Errorf("%s: 圆角阶梯不成立：win=%d card=%d ctl=%d chip=%d",

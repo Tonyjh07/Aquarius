@@ -116,6 +116,8 @@ type Options struct {
 	Drafts port.DraftStore
 	// Theme 主题档（§15.4/D61）：system | light | dark；空 = system（跟随系统）。
 	Theme string
+	// ThemePreset 配色预设（§15.4/THEME）：aqua | amber | forest | plum；空/未知 = aqua。
+	ThemePreset string
 	// Scale 元素缩放倍率（D90/§15.8）：默认 1.0，夹 [0.75,2.5]，越界回落 1.0；设置窗热更。
 	Scale float64
 	// FontSize 正文字号 sp（D90/§15.8）：默认 15，夹 [10,28]；最终字号 = FontSize × Scale。
@@ -713,6 +715,8 @@ type UI struct {
 	// themeMode 当前主题档归一值（system|light|dark）：初始写于 goroutine 启动前、
 	// 运行时仅事件循环 goroutine 读写（sysThemeMsg 判定 system 档才重解析）。
 	themeMode string
+	// themePreset 当前配色预设归一值（aqua|amber|forest|plum）；并发约束同 themeMode。
+	themePreset string
 }
 
 // New 启动 GUI 前端（Gio 窗口事件循环即刻在后台运行，退出经 Close 收尾）。
@@ -757,7 +761,7 @@ func newUI(opts Options, window bool) *UI {
 	u.charPicks = make(chan charPathPick, 4)
 	u.filePicks = make(chan filePick, 4)
 	u.imagePicks = make(chan string, 2)
-	u.applyTheme(opts.Theme)                            // 主题初始应用（goroutine 启动前，无并发；§15.4/D61）
+	u.applyThemeFor(opts.Theme, opts.ThemePreset)       // 主题初始应用（goroutine 启动前，无并发；§15.4/D61+THEME）
 	u.hotkeyCfg.Store(opts.Hotkey)                      // 快捷键槽预存（托盘线程 hotkeySetting 读）
 	u.placeholder.Store(opts.Placeholder)               // D279：占位文字槽预存（空 = 内置文案）
 	u.zoom.Store(clampKnobs(opts.Scale, opts.FontSize)) // 缩放槽预存（D90，夹取回落）

@@ -27,9 +27,13 @@ var enGuiSettingsTexts = map[string]string{
 
 	// Form and row rendering (settings.go / settings_row_body.go / settings_select.go /
 	// settings_provider_form.go). Enum display names are read through functions, see settings.go.
-	"ui.settings.level.theme.system": "Follow system",
-	"ui.settings.level.theme.light":  "Light",
-	"ui.settings.level.theme.dark":   "Dark",
+	"ui.settings.level.theme.system":        "Follow system",
+	"ui.settings.level.theme.light":         "Light",
+	"ui.settings.level.theme.dark":          "Dark",
+	"ui.settings.level.theme_preset.aqua":   "Aqua",
+	"ui.settings.level.theme_preset.amber":  "Amber",
+	"ui.settings.level.theme_preset.forest": "Forest",
+	"ui.settings.level.theme_preset.plum":   "Plum",
 
 	"ui.settings.level.lang.auto":     "Auto-detect",
 	"ui.settings.level.lang.zh":       "Chinese",

@@ -3,6 +3,7 @@ package uigui
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/png"
 	"math"
@@ -23,20 +24,26 @@ import (
 // 图标本体（用户实测：100% 缩放下 logo 边缘被截掉、看起来被放大裁切）。
 const logoIconPx = 60
 
-// logoState 解码一次 + 按目标像素边长预缩放（缓存最近一档；帧循环懒调，DPI/尺寸变化
-// 才重建）。失败留 nil 并记日志，圆钮退回纯色。
+// logoState 解码一次 + 按（目标颜色，目标像素边长）预缩放（帧循环懒调，DPI/尺寸/主题
+// 变化才重建）。失败留 nil 并记日志，圆钮退回纯色。
 //
-// logoMu 守缓存档位（logoPx/logoOp/logoOK）：主窗与设置窗各自在自己那一侧绘制圆钮，
-// 两边都可能撞上 DPI 变化而重算同一档，裸读写就是数据竞争。解码本身由 logoOnce 守，
-// logoOnce 同时把 logoSrc/logoErr 的写变成了对所有调用者可见。
+// 源图是「纯牌色底 + 白色波纹」的位图；绘制前把底换成当前主题的 brand 色（白波纹与
+// alpha 保持），应用内 logo 随配色预设变化，而托盘/窗口图标仍是固定的品牌蓝。
+//
+// logoMu 守缓存表（logoCache）：主窗与设置窗各自在自己那一侧绘制圆钮，两边都可能撞上
+// DPI 或主题变化而重算同一档，裸读写就是数据竞争。解码本身由 logoOnce 守，logoOnce
+// 同时把 logoSrc/logoErr 的写变成了对所有调用者可见。
+type logoKey struct {
+	px    int
+	brand color.NRGBA
+}
+
 var (
-	logoOnce sync.Once
-	logoMu   sync.Mutex
-	logoErr  bool          // 源图解码失败（只报一次）
-	logoSrc  image.Image   // 解码后的源图（128×128）
-	logoPx   int           // 当前缓存对应的球径（px）
-	logoOp   paint.ImageOp // 该球径的预缩放图
-	logoOK   bool
+	logoOnce  sync.Once
+	logoMu    sync.Mutex
+	logoErr   bool        // 源图解码失败（只报一次）
+	logoSrc   image.Image // 解码后的源图（128×128）
+	logoCache = map[logoKey]paint.ImageOp{}
 )
 
 // logoBleedPx 图标相对球径四周多放的出血像素：图标自身的圆边（含 1px 抗锯齿半透明带）
@@ -87,10 +94,34 @@ func logoTrimSource(src image.Image) image.Rectangle {
 	return image.Rect(minX, minY, maxX+1, maxY+1)
 }
 
-// logoImageOp 取目标球径 pxPx 的预缩放图标（缺失/失败 → ok=false）。图标裁掉透明留白、
-// 缩放到「球径 + 两侧出血」并居中铺在球上（出血部分由球圆角裁掉）。绘制只做纯平移——
-// 不用每帧仿射缩放（实证渲染不稳），ImageOp 单实例缓存纹理键稳定。
-func logoImageOp(pxPx int) (paint.ImageOp, bool) {
+// tintLogoRegion 把源图牌色底换成目标品牌色：源图底 R=0、白色标记 R=255，按红通道
+// 取出「白度」w，输出 lerp(brand, white, w) 并保留原 alpha——不透明底整体换成目标色，
+// 白波纹保持白，透明外沿与抗锯齿半透明带不丢。
+func tintLogoRegion(src image.Image, brand color.NRGBA) *image.NRGBA {
+	b := src.Bounds()
+	out := image.NewNRGBA(image.Rectangle{Max: b.Size()})
+	lerp := func(x, y uint8, w float64) uint8 {
+		return uint8(math.Round(float64(x)*(1-w) + float64(y)*w))
+	}
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			c := color.NRGBAModel.Convert(src.At(x, y)).(color.NRGBA)
+			w := float64(c.R) / 255
+			out.SetNRGBA(x-b.Min.X, y-b.Min.Y, color.NRGBA{
+				R: lerp(brand.R, 0xFF, w),
+				G: lerp(brand.G, 0xFF, w),
+				B: lerp(brand.B, 0xFF, w),
+				A: c.A,
+			})
+		}
+	}
+	return out
+}
+
+// logoImageOpFor 取目标品牌色与球径下的预缩放图标（缺失/失败 → ok=false）。图标先按
+// 主题色重着色、裁掉透明留白、缩放并铺在球上（出血部分由球圆角裁掉）。缓存按
+// （颜色，球径）区分——切换预设后同尺寸也要得到新图，不能串用上一套的缓存。
+func logoImageOpFor(pxPx int, brand color.NRGBA) (paint.ImageOp, bool) {
 	if pxPx <= 0 {
 		return paint.ImageOp{}, false
 	}
@@ -115,15 +146,17 @@ func logoImageOp(pxPx int) (paint.ImageOp, bool) {
 	}
 	logoMu.Lock()
 	defer logoMu.Unlock()
-	if logoOK && logoPx == pxPx {
-		return logoOp, true
+	key := logoKey{px: pxPx, brand: brand}
+	if op, ok := logoCache[key]; ok {
+		return op, true
 	}
-	trim := logoTrimSource(logoSrc)
+	tinted := tintLogoRegion(logoSrc, brand)
+	trim := logoTrimSource(tinted)
 	body := image.NewRGBA(image.Rectangle{Max: trim.Size()})
-	draw.Draw(body, body.Bounds(), logoSrc, trim.Min, draw.Src)
+	draw.Draw(body, body.Bounds(), tinted, trim.Min, draw.Src)
 	full := pxPx + 2*logoBleedPx(pxPx)
 	op := paint.NewImageOp(scaleBox(body, image.Pt(full, full)))
-	logoOp, logoPx, logoOK = op, pxPx, true
+	logoCache[key] = op
 	return op, true
 }
 
@@ -174,13 +207,14 @@ func drawLogo(gtx layout.Context, box image.Rectangle) {
 		return
 	}
 	st := clip.UniformRRect(box, box.Dx()/2).Push(gtx.Ops)
-	paint.Fill(gtx.Ops, tok().brandColor) // 图标透明处露出品牌蓝底
+	brand := tok().brandColor  // 一帧只取一次：底与外圈/图标用同一快照，防切换中途串色
+	paint.Fill(gtx.Ops, brand) // 图标透明处露出当前预设品牌色底
 	// 球为正方形时图标按边长取；非方（理论上不会有）取短边，避免越界。
 	side := box.Dx()
 	if box.Dy() < side {
 		side = box.Dy()
 	}
-	if im, ok := logoImageOp(side); ok {
+	if im, ok := logoImageOpFor(side, brand); ok {
 		sz := im.Size()
 		x := box.Min.X + (box.Dx()-sz.X)/2
 		y := box.Min.Y + (box.Dy()-sz.Y)/2

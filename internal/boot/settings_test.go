@@ -218,6 +218,44 @@ func TestReadTextSettingsMCPNames(t *testing.T) {
 	}
 }
 
+// TestPersistSettingsTextKeysThemePreset 配色预设写回：非空归一后写入 ui.theme_preset，
+// 空串 = 不改（保留原值），词表外拒写且原文件不动；读侧缺失/非法回落 aqua。
+func TestPersistSettingsTextKeysThemePreset(t *testing.T) {
+	t.Parallel()
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(cfgPath, []byte(defaultConfig), 0o644); err != nil {
+		t.Fatalf("写模板: %v", err)
+	}
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system", ThemePreset: "  Forest "}); err != nil {
+		t.Fatalf("写配色预设: %v", err)
+	}
+	if s := readTextSettings(cfgPath); s.ThemePreset != "forest" {
+		t.Fatalf("theme_preset 写入磁盘 = %q, want forest", s.ThemePreset)
+	}
+	cfg, err := loadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("回读配置: %v", err)
+	}
+	if cfg.UI.ThemePreset != "forest" {
+		t.Fatalf("config ui.theme_preset = %q, want forest", cfg.UI.ThemePreset)
+	}
+	// 空串 = 本条写路径不改（窄写回与旧客户端不带该键），不能把用户选的预设拨回默认。
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system"}); err != nil {
+		t.Fatalf("空预设保存: %v", err)
+	}
+	if s := readTextSettings(cfgPath); s.ThemePreset != "forest" {
+		t.Fatalf("空预设保存后 theme_preset = %q, want 保留 forest", s.ThemePreset)
+	}
+	before, _ := os.ReadFile(cfgPath)
+	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{Theme: "system", ThemePreset: "neon"}); err == nil {
+		t.Fatal("词表外配色预设应拒写")
+	}
+	after, _ := os.ReadFile(cfgPath)
+	if string(before) != string(after) {
+		t.Error("拒写后文件应保持不变")
+	}
+}
+
 // TestPersistSettingsTextKeysTheme 主题档归一与拒写："" → system 写入磁盘；枚举外拒写
 // 且原文件不动（D61 写入磁盘规则）。
 func TestPersistSettingsTextKeysTheme(t *testing.T) {

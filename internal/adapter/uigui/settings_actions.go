@@ -53,8 +53,14 @@ func (u *UI) commitSettings(f *settingsForm, p SettingsPatch) {
 		c := cmds[i]
 		u.inCh <- port.UserInput{Command: &c}
 	}
-	if p.Theme != f.snap.Theme {
-		_ = u.post(themeMsg{mode: p.Theme}) // 主窗主题热生效（事件循环串行，§15.4）
+	themeChanged := p.Theme != f.snap.Theme
+	presetChanged := p.ThemePreset != "" && p.ThemePreset != port.NormalizeThemePreset(f.snap.ThemePreset)
+	if themeChanged || presetChanged {
+		preset := ""
+		if presetChanged {
+			preset = p.ThemePreset
+		}
+		_ = u.post(themeMsg{mode: p.Theme, preset: preset}) // 只换深浅档时沿用当前配色；事件循环串行，§15.4
 	}
 	if p.Hotkey != f.snap.Hotkey {
 		u.setHotkey(p.Hotkey) // 原子槽 + 托盘线程重注册（失败回退 Ctrl+Alt+A，§15.1）
@@ -211,6 +217,15 @@ func permMaxOfRaw(raw string) (string, bool) {
 	return strings.ToLower(strings.TrimSpace(probe.Permissions.Max)), true
 }
 
+// themePresetAfterSave 保存后快照里的配色预设：patch 非空按词表归一（表单选项恒合法），
+// 空 = 本次未提交该键，沿用旧快照。
+func themePresetAfterSave(patch, old string) string {
+	if patch == "" {
+		return old
+	}
+	return port.NormalizeThemePreset(patch)
+}
+
 // nextSnapshot 保存后的快照基准：文本键直接取 patch，密钥形态按 patch 的新值与旧形态
 // 推出（值不回显，界面只记「已存 / 明文 / 引用名」），联网提供商按 kind 对齐地重算。
 func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
@@ -328,7 +343,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 	}
 	return SettingsSnapshot{
 		Permission: p.Permission, PermMax: permMax, Model: p.Model, Think: p.Think, Effort: p.Effort,
-		Hotkey: p.Hotkey, Theme: p.Theme, Lang: p.Lang,
+		Hotkey: p.Hotkey, Theme: p.Theme, ThemePreset: themePresetAfterSave(p.ThemePreset, snap.ThemePreset), Lang: p.Lang,
 		Scale: p.Scale, FontSize: p.FontSize,
 		WindowWidth: p.WindowWidth, WindowHeight: p.WindowHeight,
 		Notify: p.Notify, TTS: p.TTS,
@@ -401,14 +416,15 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 // 字段按零值写进配置——那比整份不动危险得多。
 func (f *settingsForm) patch() (SettingsPatch, error) {
 	p := SettingsPatch{
-		Permission: f.perm.value(),
-		Unattended: f.unattend.Value,
-		Model:      strings.TrimSpace(f.model.Text()),
-		Think:      f.think.Value,
-		Effort:     f.effort.value(),
-		Hotkey:     strings.TrimSpace(f.hotkey.Text()),
-		Theme:      f.theme.value(),
-		Lang:       f.uiLang.value(),
+		Permission:  f.perm.value(),
+		Unattended:  f.unattend.Value,
+		Model:       strings.TrimSpace(f.model.Text()),
+		Think:       f.think.Value,
+		Effort:      f.effort.value(),
+		Hotkey:      strings.TrimSpace(f.hotkey.Text()),
+		Theme:       f.theme.value(),
+		ThemePreset: port.NormalizeThemePreset(f.themePreset.value()),
+		Lang:        f.uiLang.value(),
 		// D279：占位文字恒写（"" = 清空自定义、回落内置），单行档已在表单侧限定。
 		Placeholder: strings.TrimSpace(f.placeholder.Text()),
 	}

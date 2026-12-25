@@ -157,6 +157,7 @@ var enCmdAdminTexts = map[string]string{
 
 	// Settings pre-save validation (theme, fallback chain, audio, raw JSON page)
 	"cmd.settings.err.theme":             "Invalid theme {theme} (must be system|light|dark)",
+	"cmd.settings.err.theme_preset":      "Invalid color preset {preset} (must be aqua|amber|forest|plum)",
 	"cmd.settings.err.fallback_required": "Every fallback link needs a provider",
 	"cmd.settings.err.fallback_unknown":  "Fallback provider {provider} is not in the provider list (add or rename it on the \"Model services\" page)",
 	"cmd.settings.err.fallback_primary":  "The fallback chain must not contain the active {provider}/{model} (that is the primary model itself)",

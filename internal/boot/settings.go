@@ -65,6 +65,7 @@ type textSettings struct {
 		InputPlaceholder string  `json:"input_placeholder"`
 		Hotkey           string  `json:"hotkey"`
 		Theme            string  `json:"theme"`
+		ThemePreset      string  `json:"theme_preset"`
 		Scale            float64 `json:"scale"`         // D90：元素缩放倍率（0 = 缺省 1.0）
 		FontSize         float64 `json:"font_size"`     // D90：正文字号 sp（0 = 缺省 15）
 		WindowWidth      int     `json:"window_width"`  // D90：主窗像素宽（0 = 缺省）
@@ -141,6 +142,7 @@ func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 		Placeholder:      raw.UI.InputPlaceholder,
 		Hotkey:           raw.UI.Hotkey,
 		Theme:            raw.UI.Theme,
+		ThemePreset:      port.NormalizeThemePreset(raw.UI.ThemePreset),
 		Scale:            raw.UI.Scale,
 		FontSize:         raw.UI.FontSize,
 		WindowWidth:      raw.UI.WindowWidth,
@@ -454,6 +456,20 @@ func decideThresholdText(v *float64, def float64) float64 {
 	return *v
 }
 
+// validateThemePresetPatch 校验并归一设置补丁里的配色预设：空串表示本条路径不改；非空
+// 必须在词表内，非法拒写（不改磁盘），避免把界面认不出的键值落盘。
+func validateThemePresetPatch(p *port.SettingsPatch) error {
+	if p.ThemePreset == "" {
+		return nil
+	}
+	preset, ok := port.CanonicalThemePreset(p.ThemePreset)
+	if !ok {
+		return errors.New(i18n.Tf("cmd.settings.err.theme_preset", "preset", strconv.Quote(p.ThemePreset)))
+	}
+	p.ThemePreset = preset
+	return nil
+}
+
 // persistSettingsTextKeys 无内核命令覆盖的键一次泛键改写（ui.theme/hotkey + D90 三
 // 旋钮 scale/font_size/window_width/window_height。D110②：provider/base_url/api_key
 // 由 ProviderManager.Apply 全量写回，不在此列。有覆盖的键由命令各自写回，cfgWriteMu
@@ -467,6 +483,10 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 	case "system", "light", "dark":
 	default:
 		return errors.New(i18n.Tf("cmd.settings.err.theme", "theme", strconv.Quote(p.Theme)))
+	}
+	// 配色预设（THEME）：空 = 不改；非空按词表校验归一，词表外拒写。
+	if err := validateThemePresetPatch(&p); err != nil {
+		return err
 	}
 	// 界面语言（D275/§7.8）：三态归一（"" = auto），枚举外拒写——与启动期 i18n.Parse 用
 	// 同一个解析器，界面存得进去的值必定过得了下次启动的校验。
@@ -566,6 +586,9 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 		generic["ui"] = uiSec
 	}
 	uiSec["theme"] = p.Theme
+	if p.ThemePreset != "" {
+		uiSec["theme_preset"] = p.ThemePreset
+	}
 	uiSec["lang"] = p.Lang
 	// PERM：权限上限写进 permissions.max（空 = 删键，不设上限）。
 	if p.PermMaxSet {

@@ -66,6 +66,7 @@ const (
 	// 紧跟在界面语言下面：两者都是「界面长什么样」，且热/冷生效的属性不同，并排才好对比。
 	rowPlaceholder
 	rowTheme
+	rowThemePreset // §15.4/THEME：配色预设（与深浅档正交，保存后热生效）
 	rowScale
 	rowFontSize
 	rowWinSize

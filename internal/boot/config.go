@@ -775,6 +775,9 @@ type uiConfig struct {
 	// Theme GUI 深浅主题（§15.4/D61）：system | light | dark；空 = system（跟随系统，
 	// 其余未识别值亦按 system 处理）。仅 ui.kind=gui 用。
 	Theme string `json:"theme,omitempty"`
+	// ThemePreset GUI 配色预设（§15.4/THEME）：aqua | amber | forest | plum；空或未识别 =
+	// aqua（与 Theme 正交：深浅档决定明暗，预设决定整套颜色令牌）。仅 ui.kind=gui 用。
+	ThemePreset string `json:"theme_preset,omitempty"`
 	// Scale 元素缩放倍率（D90/§15.8）：默认 1.0；界面按 port.SettingsScale* 夹取，越界回落
 	// 1.0（这是显示规则的兜底，不是拒绝启动——手改过配置的旧值仍照旧被夹到可用档位）。
 	Scale float64 `json:"scale,omitempty"`

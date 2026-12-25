@@ -101,8 +101,12 @@ type (
 	openImageMsg struct{ ref imgRef }
 	// toggleExpandMsg 快捷键在窗口可见时：展开 ↔ 收起互切（§15.1）。
 	toggleExpandMsg struct{}
-	// themeMsg 主题档切换（设置窗保存/启动校正；mode = system|light|dark）。
-	themeMsg struct{ mode string }
+	// themeMsg 主题档与配色预设切换（设置窗保存/启动校正；mode = system|light|dark，
+	// preset = aqua|amber|forest|plum；空 preset = 沿用当前预设）。
+	themeMsg struct {
+		mode   string
+		preset string
+	}
 	// sysThemeMsg 系统深浅变化（主窗 WM_SETTINGCHANGE 广播 → 仅 system 档重解析）。
 	sysThemeMsg struct{}
 	// jobCallMsg 工具调用绑定了任务（TASK：运行中的聊天工具卡显示转后台/停止按钮）。
@@ -265,12 +269,16 @@ func (u *UI) apply(msg uiMsg) bool {
 	case toggleExpandMsg:
 		u.toggleExpand() // 互切；动画中反向续跑（D54）
 	case themeMsg:
-		u.applyTheme(m.mode) // 热生效（下一帧重绘，§15.4；事件循环 goroutine 独占）
+		preset := m.preset
+		if preset == "" {
+			preset = u.themePreset
+		}
+		u.applyThemeFor(m.mode, preset) // 热生效（下一帧重绘，§15.4；事件循环 goroutine 独占）
 	case sysThemeMsg:
 		u.refreshHaloMotion() // 系统动效偏好可能同时变了（WM_SETTINGCHANGE）
 		u.invalidate()
 		if u.themeMode == "system" {
-			u.applyTheme("system") // 仅 system 档跟随；固定档忽略广播
+			u.applyThemeFor("system", u.themePreset) // 仅 system 档跟随；固定档忽略广播
 		}
 	case voiceMsg:
 		u.finishVoice(m.text, m.err)

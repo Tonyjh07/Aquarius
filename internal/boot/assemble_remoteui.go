@@ -65,6 +65,7 @@ func (w *wiring) runRemoteUI(ctx context.Context) int {
 		Placeholder:  w.cfg.UI.InputPlaceholder,
 		Keys:         w.keys,
 		Theme:        w.cfg.UI.Theme,
+		ThemePreset:  w.cfg.UI.ThemePreset,
 		Scale:        w.cfg.UI.Scale,
 		FontSize:     w.cfg.UI.FontSize,
 		WindowWidth:  w.cfg.UI.WindowWidth,

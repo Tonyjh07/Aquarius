@@ -56,6 +56,7 @@ func (w *wiring) newGUIUI(stdin io.Reader, stdout io.Writer) uiFrontend {
 		Drafts:              w.draftStore(),       // 输入历史写入磁盘（与 TUI 同一份文件）
 		Keys:                w.keys,               // §5.19：三键（启动时已校验）                                                                                                                                                   // 全局呼出快捷键（§15.1；空 = 默认 Alt+A）
 		Theme:               w.cfg.UI.Theme,       // 主题档 system|light|dark（§15.4/D61；空 = system）
+		ThemePreset:         w.cfg.UI.ThemePreset, // 配色预设（§15.4/THEME；空/未知 = aqua）
 		Scale:               w.cfg.UI.Scale,       // 元素缩放倍率（D90/§15.8；0 = 1.0，UI 侧夹取）
 		FontSize:            w.cfg.UI.FontSize,    // 正文字号 sp（D90；0 = 15）
 		WindowWidth:         w.cfg.UI.WindowWidth, // 主窗像素尺寸（D90；0 = 缺省 608×460dp）

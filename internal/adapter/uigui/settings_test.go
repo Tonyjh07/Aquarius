@@ -293,6 +293,64 @@ func TestSaveSettingsErrors(t *testing.T) {
 	})
 }
 
+// TestSaveSettingsThemePreset 配色预设的填表、保存进 patch、热生效与二次保存基准：
+// 只改配色不改深浅档时也要发 themeMsg（带新预设），并把快照基准更新为新预设。
+func TestSaveSettingsThemePreset(t *testing.T) {
+	restoreLight(t)
+	var gotPatch SettingsPatch
+	snap := fillSnapshot()
+	snap.Theme = "light"
+	snap.ThemePreset = "aqua"
+	u := newHeadless(t, Options{
+		Theme:         "light",
+		ThemePreset:   "forest",
+		Settings:      func() SettingsSnapshot { return snap },
+		ApplySettings: func(p SettingsPatch) ([]port.Command, error) { gotPatch = p; return nil, nil },
+	})
+	drainSync(t, u)
+	f := newSettingsForm(u)
+	if got := f.themePreset.value(); got != "aqua" {
+		t.Fatalf("配色预设填表 = %q, want aqua", got)
+	}
+	if got := f.themePreset.displays; len(got) != len(port.ThemePresetValues()) {
+		t.Fatalf("配色预设选项数 = %d, want %d", len(got), len(port.ThemePresetValues()))
+	}
+	f.themePreset.setValue("plum")
+	u.saveSettings(f)
+	drainSync(t, u)
+	if f.err {
+		t.Fatalf("保存失败: %s", f.status)
+	}
+	if gotPatch.ThemePreset != "plum" {
+		t.Fatalf("patch.ThemePreset = %q, want plum", gotPatch.ThemePreset)
+	}
+	if got := currentPalette(); got.preset() != "plum" || got.mode() != "light" {
+		t.Errorf("热生效结果 = %q/%q, want plum/light", got.preset(), got.mode())
+	}
+	if f.snap.ThemePreset != "plum" {
+		t.Errorf("保存后快照基准 ThemePreset = %q, want plum", f.snap.ThemePreset)
+	}
+	// 再存一次未改动：不应再投递 themeMsg（快照基准已同步）。
+	u.saveSettings(f)
+	drainSync(t, u)
+	if got := currentPalette(); got.preset() != "plum" {
+		t.Errorf("未改动二次保存后预设 = %q, want plum", got.preset())
+	}
+}
+
+// TestSaveSettingsThemePresetFallback 空快照的配色预设填表回落首项 aqua（读侧归一）。
+func TestSaveSettingsThemePresetFallback(t *testing.T) {
+	t.Parallel()
+	u := newHeadless(t, Options{Settings: func() SettingsSnapshot { return SettingsSnapshot{} }})
+	f := newSettingsForm(u)
+	if got := f.themePreset.value(); got != port.ThemePresetDefault {
+		t.Errorf("空快照配色预设 = %q, want %q", got, port.ThemePresetDefault)
+	}
+	if got := f.themePreset.value(); got != "aqua" {
+		t.Errorf("空快照配色预设应展示为 aqua: %q", got)
+	}
+}
+
 // TestSaveSettingsThemeUnchanged 主题档未改动 = 不投递 themeMsg（活动快照指针
 // 不换；applyTheme 每次投递都会存新指针，可作跳过判据）。
 func TestSaveSettingsThemeUnchanged(t *testing.T) {
