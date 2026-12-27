@@ -23,6 +23,50 @@ import (
 // ErrBudgetBlocked 每日预算到线：本轮在原请求发出前停住，已写可见记录，不是故障。
 var ErrBudgetBlocked = errors.New("agent: daily budget blocked")
 
+// ErrRunBudgetBlocked 任务单次运行预算到线：本轮在下一请求发出前停住并已写可见记录；
+// 不是基础设施故障，但任务运行按失败记（超预算）。
+var ErrRunBudgetBlocked = errors.New("agent: run budget blocked")
+
+// runBudgetGateChecked 任务单次运行预算闸门（AUTO limits.budget_per_run_usd）：
+// 按本轮新增节点与当前缓冲累计的花费判断；到线先提交已生成部分，再落一条宿主事实记录。
+func (a *Agent) runBudgetGateChecked(ctx context.Context, c *conversation.Conversation, buf *turnBuffer, start int) error {
+	limit := port.RunBudgetUSD(ctx)
+	if limit <= 0 {
+		return nil
+	}
+	spent := buf.usage.CostUSD
+	path := c.Path()
+	if start >= 0 && start < len(path) {
+		for _, m := range path[start:] {
+			spent += m.Usage.CostUSD
+		}
+	}
+	if spent < limit {
+		return nil
+	}
+	if buf.onlyInjects() {
+		a.dropInjectsNoCommit(buf)
+	} else if !buf.empty() {
+		if _, err := a.finishTurn(ctx, c, buf, conversation.OutcomeDone); err != nil {
+			return fmt.Errorf("%s: %w", i18n.T("agent.err_commit"), err)
+		}
+	}
+	note := conversation.Message{
+		ID:        a.ids.MessageID(),
+		Parent:    c.Head,
+		Role:      conversation.RoleInject,
+		Content:   []conversation.Part{{Kind: conversation.PartText, Text: modeltext.RunBudgetStopNote(fmtMoney(spent, "USD"), fmtMoney(limit, "USD"))}},
+		Source:    "task.budget",
+		Trust:     conversation.TrustHost,
+		CreatedAt: a.clock.Now(),
+	}
+	if err := c.AppendCommitted(note); err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("agent.err_commit"), err)
+	}
+	_ = a.ui.Emit(ctx, port.HistoryEvent{Message: note})
+	return ErrRunBudgetBlocked
+}
+
 // budgetStopSource 预算停止记录的注入来源（展示用，不匹配触发默认表里的任何前缀）。
 const budgetStopSource = "budget"
 

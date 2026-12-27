@@ -19,6 +19,7 @@ import (
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/starlarkrun"
 	"github.com/Tonyjh07/Aquarius/internal/app"
+	"github.com/Tonyjh07/Aquarius/internal/app/task"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 	"github.com/Tonyjh07/Aquarius/internal/domain/toolsearch"
 	"github.com/Tonyjh07/Aquarius/internal/plugin"
@@ -841,10 +842,36 @@ type limitsConfig struct {
 	ToolTimeoutSec   int      `json:"tool_timeout_sec"`            // 前台工具默认等待上限（TASK：job_run 缺省等待，也是 Runner 非交互工具超时）
 }
 
-// tasksConfig 命令任务行为开关（TASK）：两键缺省都开。
+// tasksConfig 后台任务与主动任务的行为配置：命令任务两键缺省都开，主动任务并发缺省 2。
 type tasksConfig struct {
 	Notify         *bool `json:"notify,omitempty"`          // 后台任务完成时注入完成报告；关 = 只能 job_wait/list/logs 查
 	AutoBackground *bool `json:"auto_background,omitempty"` // job_run 等待到上限自动转后台；关 = 到点终止（旧行为）
+	// MaxConcurrent 主动任务同时运行的部署上限（缺省 2；必须 ≥ 1）。
+	MaxConcurrent *int `json:"max_concurrent,omitempty"`
+}
+
+// normalizeAuto 校验信号与主动任务两段。
+func (c *fileConfig) normalizeAuto() error {
+	if err := c.normalizeSignals(); err != nil {
+		return err
+	}
+	return c.normalizeTasks()
+}
+
+// normalizeTasks 校验 tasks 段（并发上限必须是正整数）。
+func (c *fileConfig) normalizeTasks() error {
+	if c.Tasks.MaxConcurrent != nil && *c.Tasks.MaxConcurrent < 1 {
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.tasks_max_concurrent", "value", *c.Tasks.MaxConcurrent))
+	}
+	return nil
+}
+
+// tasksMaxConcurrent 主动任务并发槽数（缺省 2）。
+func (c *fileConfig) tasksMaxConcurrent() int {
+	if c == nil || c.Tasks.MaxConcurrent == nil {
+		return task.DefaultMaxConcurrent
+	}
+	return *c.Tasks.MaxConcurrent
 }
 
 // tasksNotifyEnabled 后台完成注入是否开启（键缺失 = 开）。

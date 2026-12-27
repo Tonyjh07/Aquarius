@@ -25,6 +25,7 @@ type fakeBackend struct {
 	reloaded  string
 	lastSince uint64
 	lastWait  time.Duration
+	taskArgs  Args
 }
 
 func (f *fakeBackend) Status(context.Context) (Status, error) { return f.status, nil }
@@ -88,6 +89,12 @@ func (f *fakeBackend) Goal(_ context.Context, text string) (SendResult, error) {
 func (f *fakeBackend) Agent(_ context.Context, text string) (SendResult, error) {
 	f.calls = append(f.calls, "agent")
 	return SendResult{Delivered: true, Queued: 1}, nil
+}
+
+func (f *fakeBackend) Task(_ context.Context, args Args) (string, error) {
+	f.calls = append(f.calls, "task:"+args.Sub)
+	f.taskArgs = args
+	return "task " + args.Sub + " " + args.ID, nil
 }
 
 func shortTempDir(t *testing.T) string {

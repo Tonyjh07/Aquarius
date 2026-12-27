@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-25 @ 03883fb -->
+<!-- docs-sync: 2026-12-27 @ c4e0e2c -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -398,13 +398,13 @@ Confirm 仅 full-access 免）。**执行接入已生效**；MCP 插件的能力
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `signals.budget_global_per_day_usd` | float | `0` | 主动性花费的全局日预算（`0` = 不设；负数启动报错） |
+| `signals.budget_global_per_day_usd` | float | `0` | 主动性花费的全局日预算（`0` = 不设；负数启动报错）；任务与会话自动轮共用 |
 | `signals.agent` | object | 缺失 | 主动性子块，**缺失 = 不启用显式订阅与主动行为**；存在时 `quota` 两项必须显式写出 |
 | `signals.agent.mode` | string | `observe` | `observe`（只记流水不投递）/ `auto`（显式订阅真投递）；缺省 `observe`：新订阅先观察再放行 |
-| `signals.agent.topics` | []string | `[]` | 显式订阅的话题（去空白去重）。可用：`job.done`、`job.failed`、`watch.match`、`delegate.done`、`schedule.fire`、`goal.heartbeat`、`file.changed`、`mcp.notify`，以及 `peer.*` / `plugin.<名>.<topic>`；交互两类 `user.message` / `confirm.reply` 不可订阅。当前只有自动四类与前四个已接生产者 |
-| `signals.agent.quota.per_hour` | int | 必填 | 每小时配额（`0` 合法 = 明确不要）；缺失启动报错，负数报错；由 AUTO 消费 |
-| `signals.agent.quota.per_day_unanswered` | int | 必填 | 每日未应答上限（同上） |
-| `signals.agent.budget.per_day_usd` | float | `0` | 主动性的每日预算（`0` = 不设；负数启动报错）；由 AUTO 消费 |
+| `signals.agent.topics` | []string | `[]` | 显式订阅的话题（去空白去重）。可用：`job.done`、`job.failed`、`watch.match`、`delegate.done`、`schedule.fire`、`goal.heartbeat`、`file.changed`、`mcp.notify`、`task.done`、`task.failed`，以及 `peer.*` / `plugin.<名>.<topic>`；交互两类 `user.message` / `confirm.reply` 不可订阅。当前只有自动四类与前面已接生产者 |
+| `signals.agent.quota.per_hour` | int | 必填 | 每小时配额（`0` 合法 = 明确不要）；缺失启动报错，负数报错；约束会话订阅触发的自动轮，任务不消费 |
+| `signals.agent.quota.per_day_unanswered` | int | 必填 | 每日未应答上限（同上）；约束会话订阅触发的自动轮，任务不消费 |
+| `signals.agent.budget.per_day_usd` | float | `0` | 会话订阅触发的自动轮每日预算（`0` = 不设；负数启动报错）；任务不消费 |
 
 `observe` 模式下的显式订阅：判据照跑、流水记一条 `observe` 标记（`/signal` 与 `signal_history`
 可见），但**不落树、不进上下文、不起轮**。把 `mode` 改成 `auto` 后同一话题即按正常投递；
@@ -413,12 +413,50 @@ Confirm 仅 full-access 免）。**执行接入已生效**；MCP 插件的能力
 
 ### tasks
 
-任务行为开关，默认都开；只写进 config，设置窗 v1 不提供这两项（改完重启生效）。
+任务行为开关，默认都开；只写进 config，设置窗 v1 不提供这些项（改完重启生效）。
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `tasks.notify` | bool | true | 后台任务完成时是否注入完成报告。关 = 不注入；任务记录与日志仍保留，可用 `job_wait` / `job_list` / `job_logs` 查询，台账也按已收尾销账，下次启动不再重复报告 |
 | `tasks.auto_background` | bool | true | `job_run` 等待到 `wait_sec` 上限时是否自动转后台。关 = 到点终止仍附着的前台任务并按终态回执（旧行为）；显式 `wait_sec: 0` 是调用方要求立即脱附，不受此开关影响 |
+| `tasks.max_concurrent` | int | 2 | 主动任务同时运行的部署上限（必须为正整数，写 0 或负数启动报错）；满则后来任务协程等槽 |
+
+### 自动任务（任务文件）
+
+主动任务由 `<profile>/tasks/<id>.aqt` 定义：YAML frontmatter + Markdown 正文，文件名去后缀即任务 id（非空、≤128 字节、不以 `.` 开头、不含空白/控制字符/路径分隔符）。文件开头必须有 `---` 与闭合 `---`；`extensions` 之外的未知核心键与重复键都会报错（错误带 `文件:行:列`，该文件不调度，其余任务照常）。任务定义在启动或 `/task reload` 时读取；改文件后用 `/task reload` 或重启生效（不做文件监听）。`/task run`、`/task show` 与 `scripts/` 见 [usage.md](usage.md)。
+
+| 字段 | 取值 | 缺省 | 说明 |
+|---|---|---|---|
+| `aqt` | 整数 `1`（必填） | — | 版本门；缺失或不支持报错 |
+| `name` / `description` | 字符串 | id / 空 | 仅展示 |
+| `enabled` | bool | `true` | `false` 时不自动触发、不按信号触发；手动 `/task run` 仍可试跑 |
+| `tz` | `local` 或 IANA 时区名 | `local` | 作用于全部 `schedule` / `cron`、`window`、`quiet_hours`、配额窗口与运行记录切日 |
+| `window` | `"HH:MM-HH:MM"` | 不设 | 自动触发时间窗口（含左不含右，支持跨午夜）；窗口外记 `skipped(out_of_window)`，不起轮、不花钱；手动试跑不受限 |
+| `triggers` | 列表，1–16 项 | 必填 | 每项 `schedule` / `cron` / `signal` 恰好填一项；`jitter` 仅定时类；`source_prefix` 仅 signal |
+| `triggers[].schedule` | `every <n><m\|h>`、`hourly [MM]`、`daily HH:MM`、`weekly <mon…sun> HH:MM`、`monthly <1–28> HH:MM`、`once YYYY-MM-DD HH:MM` | — | 定时预设；最短间隔 15 分钟（`every` 写更短报错）；`once` 加载时已过标过期不报错 |
+| `triggers[].cron` | 5 段 cron（不认宏） | — | 相邻两次触发间隔 < 15 分钟报错 |
+| `triggers[].signal` | 话题名 | — | 须为可订阅话题（`task.done` / `task.failed` / `job.done` / `job.failed` / `watch.match` / `delegate.done` / `goal.heartbeat` / `file.changed` / `mcp.notify` / `schedule.fire` / `plugin.<名>.<topic>` / `peer.*`） |
+| `triggers[].source_prefix` | 字符串 | 空 | 仅 signal 触发器；按事件 `Source` 前缀过滤 |
+| `triggers[].jitter` | 时长 `0–1h` | 不设 | 仅定时类；须小于调度间隔，实际触发时刻在计划点后随机推迟 `[0, jitter)` |
+| `action` | `prompt` / `script` / `notify` | `prompt` | `prompt` 正文作提示词；`notify` 正文作通知文案；`script` 必须填 `script` 且正文必须为空 |
+| `script` | 脚本名或绝对路径 | — | `action: script` 必填；脚本名在 `<profile>/scripts/` 下找（可省 `.aqs`）；其余动作不得填写 |
+| `gate` | 脚本名或绝对路径 | 不设 | 过闸后、动作前跑 `.aqs` 预检（不触模型、不能调会话命令，可发通知）；预检非零退出记 `skipped(gated)`，不起模型轮 |
+| `session.mode` | `fresh` / `reuse` | `fresh` | `fresh` 每次新建会话；`reuse` 复用任务专用会话，ID 记在状态里，被删则重建并记录 |
+| `session.title` | 字符串，可插值 | `${task}` | 仅新建会话时使用 |
+| `perm` | `read-only` / `strict` / `permissive` / `full-access` | `read-only` | 拒 `always-ask`；宽于部署 `permissions.max` 时取更严者并在 `check` 与运行记录标「降档」；任务发起的轮非交互，矩阵外当场拒绝、不挂起 |
+| `model` | 模型名（可带 `provider/`） | 配置默认 | 须已在 `provider.models` 中声明，否则文件无效 |
+| `overlap` | `skip` / `queue` | `skip` | 同一任务上次未结束时：`skip` 记 `skipped(busy)`；`queue` 只排 1 条待跑 |
+| `missed` | `skip` / `once` | `skip` | 进程不在期间错过的定时点：只补最近一次（仍受 `until`、窗口、配额与预算约束）；`skip` 取下一未来点 |
+| `limits.timeout` | 时长，`0` = 不限 | `10m` | 支持 `<n>s\|m\|h\|d` 与 Go 时长写法；超时取消并记失败 |
+| `limits.max_per_hour` / `limits.max_per_day` | 非负整数（0 = 不设） | 不设 | 按任务时区的自然小时 / 自然日计数，持久化 |
+| `limits.budget_per_run_usd` / `limits.budget_per_day_usd` | ≥ 0（0 = 不设） | 不设 | 单次运行预算到线在下一模型请求前停并记失败（含脚本多次 `send` 合计）；日预算按任务记账，全局日预算读 `signals.budget_global_per_day_usd` |
+| `limits.max_failures` | 非负整数（`0` = 不自动停） | `3` | 连续失败达数自动暂停并通知一次；`/task resume` 清零 |
+| `limits.until` | `YYYY-MM-DD` 或 `YYYY-MM-DD HH:MM` | 永久 | 只写日期 = 当天 23:59:59 前有效；到期后不触发，列表显示到期 |
+| `notify.when` | `findings` / `always` / `failure` / `never` | `findings` | `findings` = 成功、非静默且结果非空才通知；失败（含取消、超时）除 `never` 外始终通知 |
+| `notify.quiet_hours` | `"HH:MM-HH:MM"` | 不设 | 窗口内不推送、记录标 `suppressed`；支持跨午夜 |
+| `extensions` | 命名空间映射 | 不设 | 插件私有扩展位；不得越过核心 `perm` / `limits` |
+
+**插值**：`${date}` `${time}` `${profile}` `${task}` `${trigger}` `${run}` `${signal}` `${task_dir}` 可用；`$${` 表示字面 `${`；未知变量加载报错；`${task_dir}` 指向 `<profile>/tasks/data/<id>/`（起跑前自动创建）；`${signal}` 在非信号触发时为空。**静默协议**：`prompt` 成功结束且回答最后一条非空行恰为 `TASK_QUIET` 时本轮记静默（不推送但留记录）。状态与运行记录落 `<profile>/tasks/state.json`、`<profile>/tasks/runs/<id>/<YYYY-MM-DD>.jsonl`（保留 30 天），形状见 [storage.md](storage.md)。
 
 ### decide（模型辅助决策，实验性）
 

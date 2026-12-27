@@ -305,6 +305,8 @@ func runCommand(ctx context.Context, client *Client, line string, out io.Writer)
 		return false, sendText(ctx, client, rest, out)
 	case "goal", "agent":
 		return false, sendNamed(ctx, client, strings.ToLower(cmd), rest, out)
+	case "task":
+		return false, taskCommand(ctx, client, strings.Fields(rest), out)
 	case "cancel":
 		return false, cancelTurn(ctx, client, rest, out)
 	case "events", "trace":
@@ -327,6 +329,53 @@ func runCommand(ctx context.Context, client *Client, line string, out io.Writer)
 	default:
 		return false, errors.New(i18n.Tf("cmd.ctl.err.unknown_cmd", "cmd", cmd))
 	}
+}
+
+// taskCommand ctl task 动词组：解析子命令与三个开关后交给后端任务服务。
+func taskCommand(ctx context.Context, client *Client, rest []string, out io.Writer) error {
+	var req Args
+	var pos []string
+	for i := 0; i < len(rest); i++ {
+		a := rest[i]
+		switch a {
+		case "--dry-run":
+			req.DryRun = true
+		case "--session":
+			if i+1 >= len(rest) {
+				return errors.New(i18n.Tf("task.cmd.missing_value", "flag", a))
+			}
+			i++
+			req.Session = rest[i]
+		case "--limit":
+			if i+1 >= len(rest) {
+				return errors.New(i18n.Tf("task.cmd.missing_value", "flag", a))
+			}
+			i++
+			n, err := strconv.Atoi(rest[i])
+			if err != nil || n <= 0 {
+				return errors.New(i18n.T("task.cmd.limit"))
+			}
+			req.Limit = n
+		default:
+			pos = append(pos, a)
+		}
+	}
+	if len(pos) == 0 {
+		return errors.New(i18n.T("usage.task"))
+	}
+	if len(pos) > 2 {
+		return errors.New(i18n.Tf("task.cmd.unknown_arg", "arg", pos[2]))
+	}
+	req.Sub = strings.ToLower(pos[0])
+	if len(pos) == 2 {
+		req.ID = pos[1]
+	}
+	var text string
+	if err := client.Do(ctx, "task", req, &text); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, text)
+	return nil
 }
 
 func showStatus(ctx context.Context, client *Client, out io.Writer) error {

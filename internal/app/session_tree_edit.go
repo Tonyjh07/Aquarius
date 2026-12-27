@@ -179,6 +179,10 @@ func (s *Session) exitTreeEditForSwitch(ctx context.Context) (string, bool, erro
 // confirm 包一层确认器：没有确认器时按「允许」处理——树编辑的退出确认不该让
 // 无交互环境（测试、无人值守）卡死；真正的守卫是「拒绝保存就不退出」。
 func (s *Session) confirm(ctx context.Context, prompt string) (bool, error) {
+	// 任务发起的一轮一律非交互（AUTO）：破坏性命令的二次确认当场拒绝，不挂起等人。
+	if port.TaskRunFrom(ctx) {
+		return false, nil
+	}
 	if s.confirmer == nil {
 		return true, nil
 	}

@@ -34,6 +34,10 @@ const (
 	SignalGoalHeartbeat = "goal.heartbeat"
 	SignalFileChanged   = "file.changed"
 	SignalMCPNotify     = "mcp.notify"
+	// SignalTaskDone / SignalTaskFailed 任务实际执行完的完成事件：载荷含任务、运行、
+	// 状态、静默标记与会话摘要；skipped / gated 不发。
+	SignalTaskDone   = "task.done"
+	SignalTaskFailed = "task.failed"
 )
 
 // 载荷与 hop 上限（§2.8/§2.10）：超限截断标 Truncated；hop 超 SignalMaxHop 丢弃。
@@ -116,6 +120,12 @@ type SignalBus interface {
 	Publish(ctx context.Context, sig Signal) error
 }
 
+// SignalObserver 总线旁路观察者（任务触发器）：不看会话订阅，按 topic 与来源前缀
+// 自行筛选；在发布 goroutine 里被同步调用，实现只该做非阻塞入队。
+type SignalObserver interface {
+	ObserveSignal(ctx context.Context, sig Signal)
+}
+
 // SignalHub 总线注册面（装配根与会话使用）：Hub 实现 SignalBus 与订阅注册。
 type SignalHub interface {
 	SignalBus
@@ -123,6 +133,15 @@ type SignalHub interface {
 	Register(sink SignalSink)
 	// Unregister 摘除一个订阅者。
 	Unregister(sink SignalSink)
+}
+
+// SignalObserverHub 旁路观察者注册面（任务触发器使用）：与订阅面分开，
+// 观察者不占会话订阅、不进流水命中数。
+type SignalObserverHub interface {
+	// RegisterObserver 登记旁路观察者（重复登记幂等）。
+	RegisterObserver(obs SignalObserver)
+	// UnregisterObserver 摘除旁路观察者。
+	UnregisterObserver(obs SignalObserver)
 }
 
 // SignalRecord 全局流水的一条（append-only，不进任何会话上下文；只服务 /signal、
@@ -181,6 +200,8 @@ var signalTopics = map[string]struct{}{
 	SignalGoalHeartbeat: {},
 	SignalFileChanged:   {},
 	SignalMCPNotify:     {},
+	SignalTaskDone:      {},
+	SignalTaskFailed:    {},
 }
 
 // ValidSignalTopic 判定一个 topic 是否属于已知词表或命名空间（plugin.<名>.<topic> / peer.*）。

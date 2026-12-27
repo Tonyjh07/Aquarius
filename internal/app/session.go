@@ -210,6 +210,8 @@ type SessionDeps struct {
 	Plugins PluginAdmin
 	// Backup 异机备份管理面（/backup）；nil 时报未接入。
 	Backup BackupAdmin
+	// Tasks 主动任务管理面（/task，AUTO）；nil 时报未接入。
+	Tasks TaskAdmin
 	// Models 模型服务读侧（/model 无参展示，D32）；nil 时报"未配置模型服务"。
 	Models ModelCatalog
 	// ModelOwners 模型 → provider 名的离线映射（USAGEUI/P4-7）：用量视图按商家分项用。
@@ -329,6 +331,7 @@ type Session struct {
 	memState    MemoryStateFunc
 	plugins     PluginAdmin
 	backup      BackupAdmin
+	tasks       TaskAdmin
 	models      ModelCatalog
 	// owners 模型 → provider 的离线映射（USAGEUI/P4-7）：只读，装配期建一次。
 	owners           ModelOwners
@@ -604,6 +607,7 @@ func newSessionState(d SessionDeps, persona *PersonaComposer) *Session {
 		memState:         d.MemoryState,
 		plugins:          d.Plugins,
 		backup:           d.Backup,
+		tasks:            d.Tasks,
 		models:           d.Models,
 		owners:           d.ModelOwners,
 		modelSwitch:      d.ModelSwitch,

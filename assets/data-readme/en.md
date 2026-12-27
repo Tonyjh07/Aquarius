@@ -32,6 +32,7 @@ can open and change it. Uninstalling means deleting the program and this directo
 | `trash/` | Conversation trash: conversations removed with `/rmconv` land here whole, auto-cleaned after 30 days at startup | program | Holds deleted conversations; `/trash` restores them, gone for good once emptied |
 | `jobs/` | Background job logs, one `.log` per job | program | Yes |
 | `backups/state.json` | Backup service state: last results, skipped conversations, next schedule | program | Yes; only status, snapshots in the repository are untouched |
+| `tasks/` | Proactive tasks: `.aqt` files plus state, runs, per-task data and `scripts/` | program / user | Yes; deleting a task file disables it; `data/` is task-owned |
 | `logs/` | Run logs, split by day and rotated | program | Yes |
 | `audit.log` | Audit trail: one JSON line per model and tool call | program | Yes; history is lost |
 | `attachments/` | Attachment store, file names are content sha256 | program | Yes; references break |

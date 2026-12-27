@@ -24,6 +24,10 @@ type Args struct {
 	Reason  string `json:"reason,omitempty"`
 	Persist bool   `json:"persist,omitempty"`
 	Session string `json:"session,omitempty"`
+	// Sub / DryRun / Limit 供 task 动词组使用（其余动词忽略）。
+	Sub    string `json:"sub,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
 }
 
 // Response 一条控制台响应（一行 JSON）。
@@ -171,4 +175,6 @@ type Backend interface {
 	Env(ctx context.Context) (EnvResult, error)
 	Goal(ctx context.Context, text string) (SendResult, error)
 	Agent(ctx context.Context, text string) (SendResult, error)
+	// Task 主动任务管理动词组（AUTO）：与 /task 命令共用同一路子命令解析。
+	Task(ctx context.Context, args Args) (string, error)
 }

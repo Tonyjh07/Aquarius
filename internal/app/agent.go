@@ -493,7 +493,8 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 	ctx = port.WithSessionID(ctx, c.ID)
 	ctx = port.WithTurnScope(ctx) // PLGIN：插件注入的每轮配额需要知道当前第几轮
 	ctx = withConversation(ctx, c)
-	autoTried := false // 自动压缩轨每次 Run 至多尝试一次（D21 轨2）
+	runStart := len(c.Path()) // 任务单次预算只算本轮新增节点（RequestBoundary 闸门用）
+	autoTried := false        // 自动压缩轨每次 Run 至多尝试一次（D21 轨2）
 
 	mid := a.ids.MessageID() // 段预分配关联 ID（一段一节点，D95 由 D273 修订）
 	buf := newTurnBuffer(mid)
@@ -501,6 +502,10 @@ func (a *Agent) Run(ctx context.Context, c *conversation.Conversation) error {
 
 	for turn := 0; turn < a.maxTurns; turn++ {
 		port.AdvanceTurn(ctx)
+		// 单次运行预算（任务 limits.budget_per_run_usd）：在请求边界按本轮已花累计判断。
+		if berr := a.runBudgetGateChecked(ctx, c, buf, runStart); berr != nil {
+			return berr
+		}
 		// 请求边界先过每日预算闸门（BUDGET）：到线就在发请求前停，收场并落可见记录。
 		if berr := a.budgetGateChecked(ctx, c, buf); berr != nil {
 			return berr

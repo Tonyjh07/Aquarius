@@ -95,6 +95,7 @@ func buildCommandTable() []commandEntry {
 	table = append(table, sessionCommands()...)
 	table = append(table, runtimeCommands()...)
 	table = append(table, signalCommands()...)
+	table = append(table, taskCommands()...)
 	table = append(table, configCommands()...)
 	// host 命令也挂真实命名空间前缀（D358）：主名 = `host:<名>`，裸名降级为短名别名
 	// （补全与分派都认）。将来用户自定义优先级把 host 从裸名上顶掉时，主名形态不受影响；
@@ -383,6 +384,25 @@ func signalCommands() []commandEntry {
 				{Name: "cmd.signal.p1.name", Kind: port.ParamText, Desc: "cmd.signal.p1.desc"},
 			},
 			Run: argsOnly((*Session).execSignal)},
+	}
+}
+
+// taskCommands 主动任务（AUTO）命令段：用户面管理入口，不进模型工具面与插件面。
+func taskCommands() []commandEntry {
+	return []commandEntry{
+		{Names: []string{"task"}, Usage: "cmd.task.usage", Desc: "cmd.task.desc",
+			Params: []port.CommandParam{
+				{Name: "cmd.task.p1.name", Kind: port.ParamChoice,
+					Values: []string{"list", "show", "check", "run", "pause", "resume", "stop", "reload", "logs"},
+					Desc:   "cmd.task.p1.desc"},
+				{Name: "cmd.task.p2.name", Kind: port.ParamText, Desc: "cmd.task.p2.desc"},
+				{Name: "cmd.task.p3.name", Kind: port.ParamFlag, Desc: "cmd.task.p3.desc"},
+				{Name: "cmd.task.p4.name", Kind: port.ParamFlag, ValueName: "cmd.task.p4.valuename",
+					Desc: "cmd.task.p4.desc"},
+				{Name: "cmd.task.p5.name", Kind: port.ParamFlag, ValueName: "cmd.task.p5.valuename",
+					Desc: "cmd.task.p5.desc"},
+			},
+			Run: argsOnly((*Session).execTask)},
 	}
 }
 

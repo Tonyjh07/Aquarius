@@ -1,11 +1,11 @@
 # 模型面英文文案清单
-<!-- docs-sync: 2026-12-22 @ fde1372 -->
+<!-- docs-sync: 2026-12-27 @ c4e0e2c -->
 
 > 本文由 `go run ./cmd/modelsurface` 生成，不要手改。改动入口在 `internal/common/modeltext`
 > （原文与 key）与 `docs/model-surface/annotations.zh.yaml`（中文参考译文、可选说明与原文指纹）；
 > 设计、范围与门禁约定见主文档 [model-surface.md](../model-surface.md)。
 
-- 固定文案：148 条（`internal/common/modeltext.Catalog()`）
+- 固定文案：149 条（`internal/common/modeltext.Catalog()`）
 - 内置工具声明：36 个（遍历真实注册结果）
 
 固定文案里的「原文」是代码里的常量或格式串，也就是模型实际读到的英文；
@@ -737,6 +737,25 @@ This turn stopped before the next model request because today's %s budget %s was
 
 - **何时写入**：每日花费预算到达软线或硬线、在模型请求边界被拦下时，以 `Source=budget`、`Trust=host` 的 `RoleInject` 节点写入会话树并随响应广播；正文含档位（全局/会话日预算）、软线/硬线与金额。
 - **为何写入**：让用户和后续上下文看清这一轮为何在请求前停住、是哪一档限制，并明确禁止模型自动重试。
+
+#### `note.run_budget_stop`
+
+- **类别**：`note`
+- **类型**：格式串（含 `fmt` 占位符）
+- **原文**：
+
+```text
+This task run stopped before the next model request because its per-run budget was reached (%s spent of %s limit). Do not retry automatically; report what is done and what remains.
+```
+
+- **参考译文**：
+
+```text
+本次任务运行已在下一次模型请求前停止：单次运行预算已到（已花 %s，上限 %s）。不要自动重试；汇报已完成与未完成的事项。
+```
+
+- **何时写入**：主动任务的 `limits.budget_per_run_usd` 到线、在模型请求边界被拦下时，以 `Source=task.budget`、`Trust=host` 的 `RoleInject` 节点写入任务会话树；正文含本次运行已花与上限金额。
+- **为何写入**：让用户与后续上下文看清任务为何在请求前停住，并明确禁止模型自动重试、要求交代剩余工作。
 
 ### signal（signal）
 

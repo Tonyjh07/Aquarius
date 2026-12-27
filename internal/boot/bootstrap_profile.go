@@ -139,7 +139,8 @@ func (w *wiring) bootstrap(dataDir, profileFlag, modelName, baseURL string) erro
 	if err := cfg.normalizeBudget(); err != nil {
 		return err
 	}
-	if err := cfg.normalizeSignals(); err != nil {
+	// 信号与主动任务两段的校验（AUTO 与 BUS 共用启动 fail-fast 口径）。
+	if err := cfg.normalizeAuto(); err != nil {
 		return err
 	}
 	// 异机备份目标（BACKUP）：字段与适配器选项严格校验，写错启动即报并点名目标。

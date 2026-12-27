@@ -34,4 +34,5 @@ var zhTexts = mergeTables(
 	zhReplayTexts,
 	zhCtlTexts,
 	zhBackupTexts,
+	zhTaskTexts,
 )

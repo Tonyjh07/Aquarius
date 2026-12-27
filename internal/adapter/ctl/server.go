@@ -198,6 +198,8 @@ func (s *Server) dispatch(req Request) (any, error) {
 		return s.backend.Goal(ctx, a.Text)
 	case "agent":
 		return s.backend.Agent(ctx, a.Text)
+	case "task":
+		return s.backend.Task(ctx, a)
 	case "schedules", "deadletter":
 		return map[string]any{"items": []any{}}, nil
 	case "version":

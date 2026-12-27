@@ -32,4 +32,5 @@ var enTexts = mergeTables(
 	enReplayTexts,
 	enCtlTexts,
 	enBackupTexts,
+	enTaskTexts,
 )

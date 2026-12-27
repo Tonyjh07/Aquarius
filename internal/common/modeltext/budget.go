@@ -12,3 +12,13 @@ const budgetStopNoteFmt = "This turn stopped before the next model request becau
 func BudgetStopNote(scope, line, spent, limit string) string {
 	return fmt.Sprintf(budgetStopNoteFmt, scope, line, spent, limit)
 }
+
+// runBudgetStopNoteFmt 任务单次运行预算到线时的可见记录正文：这是任务给的上限，不是每日
+// 预算；到线后不再发请求，交给下一轮或用户决定。
+const runBudgetStopNoteFmt = "This task run stopped before the next model request because its per-run budget was " +
+	"reached (%s spent of %s limit). Do not retry automatically; report what is done and what remains."
+
+// RunBudgetStopNote 任务单次运行预算到线时的可见记录正文（AUTO limits.budget_per_run_usd）。
+func RunBudgetStopNote(spent, limit string) string {
+	return fmt.Sprintf(runBudgetStopNoteFmt, spent, limit)
+}

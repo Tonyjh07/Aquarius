@@ -47,6 +47,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/app/backup"
 	appsignal "github.com/Tonyjh07/Aquarius/internal/app/signal"
+	"github.com/Tonyjh07/Aquarius/internal/app/task"
 	"github.com/Tonyjh07/Aquarius/internal/app/update"
 	"github.com/Tonyjh07/Aquarius/internal/boot/logging"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
@@ -355,6 +356,9 @@ type wiring struct {
 	// backupTargets 校验后的异机备份目标；backupSvc 在日志打开后随 profile 装配启停。
 	backupTargets []backup.TargetConfig
 	backupSvc     *backup.Service
+	// taskSvc 主动任务服务（AUTO）：会话外壳与工具面就绪后启动，停止函数随退出链先于会话。
+	taskSvc     *task.Service
+	taskBaseCtx context.Context
 	// 插件供给面的消费侧容器（D356）：装配期插入既有链路，插件启停换内里。
 	llmRoute *llmRoute        // primary 链最内层：按请求模型名路由到插件模型
 	ingRoute *ingestRoute     // SessionDeps.Ingestors 尾位：插件摄取器集合
@@ -833,6 +837,10 @@ func (w *wiring) finishAndLoop(ctx context.Context) int {
 	// 最后登记的 defer = 最先收：先停会话（取消在跑的轮次、等 goroutine 退出、落盘热值），
 	// 再关插件宿与前端。反过来收，可能在插件已经断开、窗口已经销毁之后还有一轮在跑。
 	defer w.sessHost.shutdown()
+	// 主动任务服务（AUTO）：会话外壳、工具面与插件宿主都就绪后才启动；停止早于会话收尾
+	//（最后注册的 defer 最先执行）。
+	w.stage("tasks")
+	defer w.startTaskService(ctx)()
 	return w.mainLoop(ctx)
 }
 
@@ -920,6 +928,7 @@ func (w *wiring) sessionDeps(agent *app.Agent, ui port.Presenter, p sessionParts
 			t1:  tierOneAdmin{w: w},
 		},
 		Backup:           backupAdmin{w: w},
+		Tasks:            taskAdminProxy{w: w},
 		Models:           modelCatalog{w: w},
 		DefaultSettings:  w.defaultSettings,  // CFGSC：建会话时物化的那一份（现取，权限档会变）
 		PermCeiling:      w.permCeilingNow(), // 部署上限：会话档位压在这条线以下（PERM 起可热更）

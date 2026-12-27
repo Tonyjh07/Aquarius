@@ -1102,6 +1102,10 @@ func (w *wiring) levelFor(ctx context.Context) perm.Level {
 
 // unattendedFor 同一条规则，管的是无人值守开关（确认链与提问链现取）。
 func (w *wiring) unattendedFor(ctx context.Context) bool {
+	// 任务发起的轮一律非交互（AUTO）：矩阵内照常执行、矩阵外当场拒绝，不弹确认不挂起。
+	if port.TaskRunFrom(ctx) {
+		return true
+	}
 	if h := w.sessHostPtr.Load(); h != nil {
 		if s := h.sessionFor(ctx); s != nil {
 			return s.UnattendedNow()

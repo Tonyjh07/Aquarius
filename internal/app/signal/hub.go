@@ -52,8 +52,9 @@ type Options struct {
 type Hub struct {
 	opts Options
 
-	mu    sync.RWMutex
-	sinks []port.SignalSink
+	mu        sync.RWMutex
+	sinks     []port.SignalSink
+	observers []port.SignalObserver
 
 	// 流水写状态（writeMu 保护 appendRecord/appendDeadLetter 的计数与打开）。
 	writeMu         sync.Mutex
@@ -64,8 +65,9 @@ type Hub struct {
 }
 
 var (
-	_ port.SignalHub     = (*Hub)(nil)
-	_ port.SignalHistory = (*Hub)(nil)
+	_ port.SignalHub         = (*Hub)(nil)
+	_ port.SignalObserverHub = (*Hub)(nil)
+	_ port.SignalHistory     = (*Hub)(nil)
 )
 
 // New 创建总线并清理过期流水；目录不存在时等第一次写入再建（只读装配不碰磁盘）。
@@ -140,9 +142,50 @@ func (h *Hub) Unregister(sink port.SignalSink) {
 	}
 }
 
+// RegisterObserver 登记旁路观察者（同一指针重复登记幂等）。
+func (h *Hub) RegisterObserver(obs port.SignalObserver) {
+	if h == nil || obs == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, o := range h.observers {
+		if o == obs {
+			return
+		}
+	}
+	h.observers = append(h.observers, obs)
+}
+
+// UnregisterObserver 摘除旁路观察者（按指针身份）。
+func (h *Hub) UnregisterObserver(obs port.SignalObserver) {
+	if h == nil || obs == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i, o := range h.observers {
+		if o == obs {
+			h.observers = append(h.observers[:i], h.observers[i+1:]...)
+			return
+		}
+	}
+}
+
+// notifyObservers 把已校验的信号交给旁路观察者：先拷一份名单再锁外调用，
+// 免得观察者回调总线时在同一把锁上死锁。
+func (h *Hub) notifyObservers(ctx context.Context, sig port.Signal) {
+	h.mu.RLock()
+	obs := append([]port.SignalObserver(nil), h.observers...)
+	h.mu.RUnlock()
+	for _, o := range obs {
+		o.ObserveSignal(ctx, sig)
+	}
+}
+
 // Publish 发布一条信号：校验 → 截断 → 按订阅投递（定向只给目标会话；广播逐订阅者）→
 // 写流水（含命中数/投递数/观察标记）→ 失败落 dead letter。返回第一个投递错误（若有），
-// 流水写盘失败只记日志不影响返回。
+// 流水写盘失败只记日志不影响返回。旁路观察者（任务触发器）验过与截断后收到同一份信号。
 func (h *Hub) Publish(ctx context.Context, sig port.Signal) error {
 	if h == nil {
 		return errors.New("signal: hub is not configured")
@@ -168,6 +211,7 @@ func (h *Hub) Publish(ctx context.Context, sig port.Signal) error {
 		err = h.publishBroadcast(ctx, sig, sinks, &rec)
 	}
 	h.appendRecord(rec)
+	h.notifyObservers(ctx, sig)
 	return err
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -163,6 +164,28 @@ func (b *ctlBackend) Goal(ctx context.Context, text string) (ctl.SendResult, err
 
 func (b *ctlBackend) Agent(ctx context.Context, text string) (ctl.SendResult, error) {
 	return b.namedCommand(ctx, "agent", text)
+}
+
+// Task 主动任务管理动词组：把协议参数折成 /task 子命令参数，复用任务服务的解析与输出。
+func (b *ctlBackend) Task(ctx context.Context, a ctl.Args) (string, error) {
+	sub := strings.ToLower(strings.TrimSpace(a.Sub))
+	if sub == "" {
+		return "", errors.New(i18n.T("usage.task"))
+	}
+	args := []string{sub}
+	if id := strings.TrimSpace(a.ID); id != "" {
+		args = append(args, id)
+	}
+	if a.DryRun {
+		args = append(args, "--dry-run")
+	}
+	if s := strings.TrimSpace(a.Session); s != "" {
+		args = append(args, "--session", s)
+	}
+	if a.Limit > 0 {
+		args = append(args, "--limit", strconv.Itoa(a.Limit))
+	}
+	return (taskAdminProxy{w: b.w}).Exec(ctx, args)
 }
 
 func (b *ctlBackend) namedCommand(ctx context.Context, name, text string) (ctl.SendResult, error) {

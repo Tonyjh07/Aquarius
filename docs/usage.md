@@ -1,5 +1,5 @@
 # 参考手册
-<!-- docs-sync: 2026-12-24 @ 1123f40 -->
+<!-- docs-sync: 2026-12-27 @ c4e0e2c -->
 
 > **第一次使用请先看[用户手册](guide.md)**——那本按「怎么用起来」写，不要求懂编程；
 > 本文是逐条命令与参数的速查，写给要抠细节的人。
@@ -93,6 +93,14 @@ GUI 输入框的键位：`Enter` 发送、`Tab` 换补全候选（打 `/` 开头
 | `/jobs [list\|logs <id> [行数]\|kill <id>]` | 任务管理（运行中的前台任务也在此列出）：缺省 `list`；`logs` 取末尾行（缺省 50）；`kill` 终止（连同子进程）。任务由模型经 `job_run` 启动，ID 支持唯一前缀。界面上也能看（走同一张任务表）：主窗状态行左端的任务入口，见 `guide.md` 12.1 |
 | `/watch [list\|stop <id>]` | 观察器：模型声明的定时观察（看一条命令的输出、一个文件、一个网页，命中什么就回报）。缺省 `list` 看观察器在盯什么、已查几次、什么时候结束；`stop` 叫停。声明由模型经 `watch_start` 发起，用户不在这里写探针 |
 | `/signal [limit]` | 信号：本会话订阅的话题（自动订阅：`job.done` / `job.failed` / `watch.match` / `delegate.done`，加配置 `signals.agent.topics` 的显式订阅；observe 模式的显式订阅另列并注明只观察不投递），以及最近 `limit` 条（缺省 20、上限 200）全局信号流水——时间、话题、来源、投递/命中数或「仅观察」、载荷摘要——末尾附最近投递失败（dead letter）。流水是进程级的，不进会话上下文；配置了 `signals.agent` 时模型另有 `signal_history` 工具可查更早记录 |
+| `/task list` | 列出 `<profile>/tasks/*.aqt` 任务：启用 / 停用 / 已暂停（含原因）/ 已到期 / 已完成、触发器摘要、下次触发、上次结果与原因、运行中 / 排队标记；无效文件列出校验错误。任务文件字段见 [configuration.md](configuration.md#自动任务任务文件) |
+| `/task show <id>` | 解析后的任务定义：文件、说明、状态、动作、会话模式、权限档与生效档（降档时标明）、模型、时区、窗口、预检/脚本/正文、限额、通知口径、已用配额与今日花费、上次结果、各触发器未来 3 次触发（`once` 显示已完成/过期） |
+| `/task check [id]` | 只校验任务文件语法、触发写法、脚本与预检存在、模型声明；不执行、不起轮 |
+| `/task run <id> [--dry-run] [--session <id>]` | 立即试跑一次（运行记录标 `manual`）：跳过 `enabled` / `paused` / `window` / `until` / 配额 / 重叠闸，仍受日预算、`gate`、权限档与超时约束；`--session` 临时指定已有会话；`--dry-run` 只打印展开后的提示词/脚本与生效配置，不执行、不写记录。任务在跑时排队（最多 4 条） |
+| `/task pause <id>` / `/task resume <id>` | 运行态暂停（不改文件，到点记 `paused`）/ 恢复并清零连续失败计数 |
+| `/task stop <id>` | 取消在跑的轮并清空待跑（清掉的待跑记 `cancelled`） |
+| `/task reload` | 重新扫描任务目录并原子切换：无效文件不调度并报错，在跑轮不打断 |
+| `/task logs <id> [--limit n]` | 查看某任务最近的运行记录（最新在前，缺省 20 条）：时间、状态与原因、触发、会话、花费、运行号，附静默/通知与错误标记 |
 | `/mic [秒数]` | 录一段话（缺省 60 秒，上限由服务端体积反推）→ 按说话分段逐段转写 → 作为一条用户输入提交（说几句就有几个分片，仍是一条消息）；纯静音不提交并提示没录到声音；录音中再触发会提示正在录音。需配好 `audio.asr`，非 Windows 平台明确报不支持 |
 | `/bind [环境 ID\|名称\|none]` | 仅服务器角色（无环境子系统时隐藏）：无参列出当前绑定与已知运行端；有参换绑本会话的默认运行环境，`none` 明确清空绑定。只在 turn 边界生效；换绑后下一轮追加环境注记，环境离线时工具调用报 `env_offline`、不漂移、不回落服务器本机。远端 `job_run` 的等待上限/自动转后台按服务器配置随调用下发，命令/环境变量中的密钥引用由服务器解析后随调用下发；远端任务当前不显示在本机任务表与任务面板 |
 | `/clock [off\|live\|tree]` | 时间感知档位，会话内切换、不写配置：`off` 不注入；`live` 在请求末尾附一条当前时间（含本轮已跑多久、上一批工具各自耗时）；`tree` 再给历史里的用户消息补上各自时刻。末尾那条是**临时消息**：不进树、不进历史、每轮重建，所以你看到的历史里不含它 |
@@ -154,9 +162,59 @@ aquarius ctl -i work -c "status"     # 指定实例（缺省 default）
 
 常用命令：`status`、`sessions`、`session <id>`、`pending`、`confirm <id> [--persist]`、
 `deny <id> [原因]`、`send <文本>`、`cancel [id]`、`events [--since <游标>] [--wait <时长>]`、
-`quota`、`env`、`reload`、`stop`、`quit`。`send` 把文本当作用户输入投给当前会话，`goal` 与
-`agent` 转给对应的斜杠命令；`confirm` 与桌面界面的确认同权，先答者生效。没有运行实例时直接
+`quota`、`env`、`task <子命令> [参数…]`、`reload`、`stop`、`quit`。`send` 把文本当作用户输入投给当前会话，`goal` 与
+`agent` 转给对应的斜杠命令，`task` 与 `/task` 同一套子命令；`confirm` 与桌面界面的确认同权，先答者生效。没有运行实例时直接
 说明原因并列出可用 socket，不会卡住；非 UTF-8 控制台（如 Windows 936）输出按控制台代码页转码。
+
+## 主动任务（`/task` 与 `.aqt`）
+
+把任务写成 `<profile>/tasks/<id>.aqt` 即可让助手按时间或信号自己做事：文件存在即启用，不需要别的开关；没有开了界面的窗口也能跑。字段逐项见 [configuration.md](configuration.md#自动任务任务文件)。
+
+```markdown
+---
+aqt: 1
+name: 收件箱巡检
+tz: Asia/Shanghai
+window: "08:00-22:00"
+triggers:
+  - schedule: every 30m
+    jitter: 2m
+  - signal: task.done
+    source_prefix: "task:每日日报"
+action: prompt
+gate: 巡检预检.aqs
+session:
+  mode: reuse
+  title: "收件箱巡检"
+perm: read-only
+model: cheap-model
+overlap: skip
+missed: skip
+limits:
+  timeout: 3m
+  max_per_hour: 2
+  max_per_day: 20
+  budget_per_run_usd: 0.05
+  budget_per_day_usd: 0.9
+  max_failures: 3
+  until: 2027-01-31
+notify:
+  when: findings
+  quiet_hours: "23:00-08:00"
+---
+
+读取 ${task_dir}/last-seen.json 与当前收件箱，只汇报需要我处理的新邮件；
+把本次水位写回 ${task_dir}/last-seen.json。
+无事时最后一行只输出 TASK_QUIET。
+```
+
+- **触发**：`schedule`（`every` / `hourly` / `daily` / `weekly` / `monthly` / `once`）、5 段 `cron`（最短间隔 15 分钟）或 `signal`（可订阅话题，可加 `source_prefix`）。每个任务 1–16 个触发器；同一任务同时只跑一个，不同任务可并行（`tasks.max_concurrent` 缺省 2）。
+- **闸门**：窗口外、`enabled: false`、暂停、到期、小时/日配额满、任务或全局日预算到线、同任务上次未完（`overlap: skip`）或 `gate` 预检不通过，都不起模型轮、不花模型钱，只在运行记录写明原因。
+- **动作**：`prompt` 在任务会话里起一轮；`script` 跑 `.aqs`（脚本名在 `<profile>/scripts/` 下找）；`notify` 直接发桌面通知、不建会话。任务发起的轮一律非交互：需要确认或提问的调用当场拒绝，不会挂起等你；权限档高于部署上限时按更严的档位运行。
+- **静默与通知**：回答最后一条非空行恰为 `TASK_QUIET` 时不推送（结果仍落在会话与运行记录里）；`notify.when` 决定何时推送（缺省 `findings`），失败始终可见（除非 `never`）；`quiet_hours` 内不推送、记录标为已抑制。
+- **状态与记录**：`<profile>/tasks/state.json` 存运行态；`<profile>/tasks/runs/<id>/<日期>.jsonl` 每次触发/跳过一行（保留 30 天）；`<profile>/tasks/data/<id>/` 是任务自己的数据目录（`${task_dir}`）。改文件后 `/task reload` 或重启生效，单文件写错只影响那一个任务并报出 `文件:行:列`。
+- **任务接力**：任务成功/失败/取消的结束会发出 `task.done` / `task.failed` 信号（来源 `task:<id>`，载荷带任务、运行号、状态、静默标记、会话与摘要；跳过与 gate 拦下的不发）；下游任务用 `signal: task.done` + `source_prefix` 接。链式触发最多 3 层，超过记 `depth` 跳过。不要用「A 6:00、B 6:30」的时间错位表达依赖：需要上游结果就用完成事件，或把步骤写进同一个 `script` 任务。
+- **命令**：`/task list`、`show <id>`、`check [id]`、`run <id> [--dry-run] [--session <id>]`、`pause <id>`、`resume <id>`、`stop <id>`、`reload`、`logs <id> [--limit n]`；`aquarius ctl` 里有同名的 `task` 子命令。这些只有用户能调用，模型与插件用不到。
 
 ## 异机备份（`/backup` 与 `aquarius backup restore`）
 
