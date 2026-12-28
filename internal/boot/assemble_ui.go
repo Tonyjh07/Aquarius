@@ -136,6 +136,8 @@ func (w *wiring) applySettings(p uiapi.SettingsPatch) ([]port.Command, error) {
 	if w.ttsOut != nil {
 		w.ttsOut.SetStyle(p.TTSVoice, p.TTSDesign, p.TTSStyle, p.TTSTags)
 	}
+	// 回答镜像路径热生效：清空即停写并摘除，非空立即挂上或改道。
+	w.applyOutputFile(p.OutputFile)
 	return settingsCommands(w.settingsSnapshot(), p), nil
 }
 

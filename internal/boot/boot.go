@@ -37,6 +37,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/inhistory"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/jobproc"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/memoryfs"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/outputfile"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/outputtts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/plugingo"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/secretbin"
@@ -500,6 +501,7 @@ type wiring struct {
 	ttsSynth port.Synthesizer
 	mic      *ingestmic.Ingestor
 	ttsOut   *outputtts.Adapter
+	fileOut  *outputfile.Adapter
 
 	// buildLLMs / stackDecorators 填充（D382：逐 provider 一套客户端与装饰链）
 	providerClients  map[string]port.LLM

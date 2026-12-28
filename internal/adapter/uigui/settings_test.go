@@ -168,6 +168,50 @@ func TestSettingsBackupKeepRow(t *testing.T) {
 	}
 }
 
+// TestSettingsOutputFileRow 常规页输出区镜像文件行：快照回填、恒写（空 = 关）、
+// 控制字符就地拦下不触达写回调。
+func TestSettingsOutputFileRow(t *testing.T) {
+	t.Parallel()
+	snap := fillSnapshot()
+	snap.OutputFile = "notes/a.md"
+	var got SettingsPatch
+	u := newHeadless(t, Options{
+		Settings:      func() SettingsSnapshot { return snap },
+		ApplySettings: func(p SettingsPatch) ([]port.Command, error) { got = p; return nil, nil },
+	})
+	f := newSettingsForm(u)
+	found := false
+	for _, r := range f.pageRows(pageGeneral) {
+		if r.kind == rowOutputFile {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("「常规」页缺 rowOutputFile")
+	}
+	if f.outputFile.Text() != "notes/a.md" {
+		t.Fatalf("快照回填 = %q", f.outputFile.Text())
+	}
+	f.outputFile.SetText("  logs/b.md ")
+	u.saveSettings(f)
+	if f.err || got.OutputFile != "logs/b.md" {
+		t.Fatalf("保存 OutputFile = %q (err=%v)", got.OutputFile, f.err)
+	}
+	f.outputFile.SetText("bad\x01path")
+	got = SettingsPatch{}
+	u.saveSettings(f)
+	if !f.err || got.OutputFile != "" {
+		t.Fatalf("含控制字符应就地拦下: err=%v patch=%+v", f.err, got)
+	}
+	f.err = false
+	f.outputFile.SetText("")
+	u.saveSettings(f)
+	if f.err || got.OutputFile != "" {
+		t.Fatalf("清空应写空串: err=%v file=%q", f.err, got.OutputFile)
+	}
+}
+
 // TestNewSettingsFormReadOnly 无任何回调 = 只读占位（空表 + 保存报错）。
 func TestNewSettingsFormReadOnly(t *testing.T) {
 	t.Parallel()

@@ -53,6 +53,8 @@ var enGuiPageCoreTexts = map[string]string{
 	"ui.page.general.diagram_repair_hint":  "with this off a broken diagram stays a code card; manual redraw still works (restart to apply)",
 	"ui.page.general.notify_check":         "desktop notification (when the answer is done)",
 	"ui.page.general.tts_check":            "speak the answer (plays automatically when done)",
+	"ui.page.general.output_file_label":    "Mirror file",
+	"ui.page.general.output_file_hint":     "append every answer to this file (empty = off; relative paths resolve against the profile directory)",
 	"ui.page.general.backup_keep_label":    "Backup generations",
 	"ui.page.general.backup_keep_hint":     "backups kept for the session tree: {min}–{max} (empty = default 3)",
 	"ui.page.general.data_wipe_label":      "Delete data",

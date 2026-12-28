@@ -33,4 +33,5 @@ var enTexts = mergeTables(
 	enCtlTexts,
 	enBackupTexts,
 	enTaskTexts,
+	enOutputFileTexts,
 )

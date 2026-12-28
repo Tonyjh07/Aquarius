@@ -215,8 +215,10 @@ type SettingsSnapshot struct {
 	WindowHeight int
 
 	// 全量分组页（D110③）：输出 / 限制 / 提示词 / MCP 与插件 / 高级。
-	Notify           bool
-	TTS              bool
+	Notify bool
+	TTS    bool
+	// OutputFile 回答镜像文件路径（config `output.file`；空 = 关）。
+	OutputFile       string
 	MaxTurns         int
 	MaxContextTokens int
 	CompactThreshold float64

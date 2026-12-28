@@ -346,7 +346,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		Hotkey: p.Hotkey, Theme: p.Theme, ThemePreset: themePresetAfterSave(p.ThemePreset, snap.ThemePreset), Lang: p.Lang,
 		Scale: p.Scale, FontSize: p.FontSize,
 		WindowWidth: p.WindowWidth, WindowHeight: p.WindowHeight,
-		Notify: p.Notify, TTS: p.TTS,
+		Notify: p.Notify, TTS: p.TTS, OutputFile: p.OutputFile,
 		MaxTurns: p.MaxTurns, MaxContextTokens: p.MaxContextTokens,
 		CompactThreshold: p.CompactThreshold, ToolOutputChars: p.ToolOutputChars,
 		ToolTimeoutSec: p.ToolTimeoutSec, SystemPrompt: p.SystemPrompt,
@@ -405,6 +405,16 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		DecideDenyEnabled:  decDeny,
 		DecideHumanAbove:   decDenyAbove,
 	}
+}
+
+// setOutputFile 采集回答镜像路径（去空白；控制字符就地拦下）。
+func setOutputFile(p *SettingsPatch, raw string) error {
+	v, ok := port.CleanOutputFilePath(raw)
+	if !ok {
+		return errors.New(i18n.T("ui.settings.err.output_file"))
+	}
+	p.OutputFile = v
+	return nil
 }
 
 // patch 采集表单成提交 patch（纯读：只碰表单与快照，无副作用，可单独测）。
@@ -472,6 +482,10 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	// raw JSON 改动 = 整文件替换（cmd 侧 JSON 校验，解析失败原文件不动）。
 	p.Notify = f.notify.Value
 	p.TTS = f.tts.Value
+	// 回答镜像文件路径恒写（空 = 关）；控制字符在界面侧先拦一道，写回侧按同一规则再校验。
+	if err := setOutputFile(&p, f.outputFile.Text()); err != nil {
+		return SettingsPatch{}, err
+	}
 	if v := strings.TrimSpace(f.maxTurns.Text()); v != "" {
 		n, perr := strconv.Atoi(v)
 		if perr != nil || n < 1 || n > port.SettingsMaxTurnsMax {

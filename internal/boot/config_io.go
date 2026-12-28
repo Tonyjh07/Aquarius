@@ -160,7 +160,7 @@ const defaultConfig = `{
   "backup": { "keep": 3 },
   "input": { "language": "auto" },
   "audio": { "asr": {}, "tts": {}, "vad": { "enabled": true } },
-  "output": { "tts": false, "notify": true },
+  "output": { "tts": false, "notify": true, "file": "" },
   "web": {
     "search": { "providers": [], "count": 8 },
     "fetch": { "providers": [ { "kind": "local" } ], "max_chars": 16000 },

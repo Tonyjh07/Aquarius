@@ -124,14 +124,13 @@ func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 	}
 	_ = json.Unmarshal(data, &raw) // 解析失败 = 快照零值 + 原文照呈（高级页手工修）
 	snap := uiapi.SettingsSnapshot{
-		SystemPrompt:     raw.SystemPrompt,
-		PromptModules:    promptViewsOf(raw.Prompts),
-		PromptPersona:    append([]string(nil), raw.Prompts.Persona...),
-		PromptMode:       promptModeText(raw.Prompts.Mode),
-		PromptModeForm:   promptModeFormText(raw.Prompts.ModeForm),
-		Builtins:         builtinModuleViews(),
-		Notify:           raw.Output.Notify,
-		TTS:              raw.Output.TTS,
+		SystemPrompt:   raw.SystemPrompt,
+		PromptModules:  promptViewsOf(raw.Prompts),
+		PromptPersona:  append([]string(nil), raw.Prompts.Persona...),
+		PromptMode:     promptModeText(raw.Prompts.Mode),
+		PromptModeForm: promptModeFormText(raw.Prompts.ModeForm),
+		Builtins:       builtinModuleViews(),
+		Notify:         raw.Output.Notify, TTS: raw.Output.TTS, OutputFile: raw.Output.File,
 		MaxTurns:         raw.Limits.MaxTurns,
 		MaxContextTokens: raw.Limits.MaxContextTokens,
 		CompactThreshold: effectiveThreshold(&raw),
@@ -500,24 +499,16 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 	if p.Placeholder, err = placeholderForWrite(p.Placeholder); err != nil {
 		return err
 	}
+	// 回答镜像文件（output.file）：去空白并拒控制字符；非空且是已有目录时拒写。
+	if err := normalizeOutputFile(cfgPath, &p); err != nil {
+		return err
+	}
 	if err := validatePromptModules(p.PromptModules); err != nil {
 		return err
 	}
-	// MODE-2：默认档与判据落位按启动期同一套词表归一，词表外拒写——存得进去的值
-	// 必定过得了下次启动的校验（与 theme / lang 同一条规矩）。空 = 本路径不管这两项。
-	switch strings.ToLower(strings.TrimSpace(p.PromptMode)) {
-	case "":
-	case "a", "b", "c":
-		p.PromptMode = strings.ToLower(strings.TrimSpace(p.PromptMode))
-	default:
-		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode", "value", p.PromptMode))
-	}
-	switch strings.ToLower(strings.TrimSpace(p.PromptModeForm)) {
-	case "":
-	case "resident", "inline", "off":
-		p.PromptModeForm = strings.ToLower(strings.TrimSpace(p.PromptModeForm))
-	default:
-		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", p.PromptModeForm))
+	// MODE-2：默认档与判据落位按启动期同一套词表归一，词表外拒写。
+	if err := normalizePromptModes(&p); err != nil {
+		return err
 	}
 	// 降级链（D176）：仅当 patch 带链（nil = 本条路径不管链）时才校验与写回；
 	// 高级页整文件替换时跳过校验（那时 facts 来自用户手写的文件本身）。
@@ -575,6 +566,46 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 	return persistConfig(cfgPath, func(generic map[string]any) {
 		applySettingsPatch(generic, p, sampling)
 	})
+}
+
+// normalizePromptModes 按启动期同一套词表归一默认档与判据落位（空 = 本路径不管这两项）。
+func normalizePromptModes(p *uiapi.SettingsPatch) error {
+	switch strings.ToLower(strings.TrimSpace(p.PromptMode)) {
+	case "":
+	case "a", "b", "c":
+		p.PromptMode = strings.ToLower(strings.TrimSpace(p.PromptMode))
+	default:
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode", "value", p.PromptMode))
+	}
+	switch strings.ToLower(strings.TrimSpace(p.PromptModeForm)) {
+	case "":
+	case "resident", "inline", "off":
+		p.PromptModeForm = strings.ToLower(strings.TrimSpace(p.PromptModeForm))
+	default:
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.mode_form", "value", p.PromptModeForm))
+	}
+	return nil
+}
+
+// normalizeOutputFile 归一设置提交的 output.file：去空白、拒控制字符；非空时按
+// profile 目录解析并拒绝指向已有目录（写文件必然失败）。
+func normalizeOutputFile(cfgPath string, p *uiapi.SettingsPatch) error {
+	clean, ok := port.CleanOutputFilePath(p.OutputFile)
+	if !ok {
+		return errors.New(i18n.T("cmd.settings.err.output_file"))
+	}
+	p.OutputFile = clean
+	if clean == "" {
+		return nil
+	}
+	resolved := clean
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(filepath.Dir(cfgPath), resolved)
+	}
+	if st, err := os.Stat(resolved); err == nil && st.IsDir() {
+		return errors.New(i18n.Tf("cmd.settings.err.output_file_is_dir", "path", clean))
+	}
+	return nil
 }
 
 // applySettingsPatch 把设置窗的一段 patch 写进配置映射。抽出来只搬写回动作，
@@ -655,6 +686,7 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 	}
 	outSec["notify"] = p.Notify
 	outSec["tts"] = p.TTS
+	outSec["file"] = p.OutputFile
 	applyAudioPatch(generic, p)
 	// 限额（数值 0 = 不改，表单留空规则）。
 	limSec, _ := generic["limits"].(map[string]any)

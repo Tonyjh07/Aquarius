@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-27 @ c4e0e2c -->
+<!-- docs-sync: 2026-12-28 @ 1932c41 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -2540,7 +2540,7 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
       → []Part → Append(RoleUser) → Agent.Run
 
 输出：CommittedEvent → Presenter.Emit（文本渲染 / 图片占位 / 音频播放器）
-                  └→ 各 OutputAdapter.Deliver（TTS 播报 / 通知 / 导出），失败只记日志
+                  └→ 各 OutputAdapter.Deliver（TTS 播报 / 通知 / 回答镜像），失败只记日志
       —— 扇出点在装配根的 Presenter 装饰器上（D28/D14）：包装实际 UI，仅对
       Outcome=done 的 assistant 提交文本 Deliver；app 与 UI 适配器均不感知输出器。
 ```
@@ -2551,6 +2551,14 @@ system（`characters.apply_post_history = false` 时不发）。因为 `Tail` �
   `port.OutputRequest` 带 `Session`，点击通知经 `/switch` 呼出主窗并切回对应会话（空会话
   ID 只呼出）。当前界面或平台没有该能力（repl / TUI / 服务器、非 Windows）时启动记一行
   警告并跳过，不挂反复报错的输出器；发送失败由装饰器记日志，不打断主流程。
+
+- **文件镜像输出器（`output.file`，D425）**：已提交且 `Outcome=done` 的 assistant 回答
+  只取 `PartText` 追加到指定文件（绝对路径或相对 profile 目录解析；空 = 关）。每条回答
+  一块：头行 `## <本地时间含时区> · <会话 id>`、正文原样（多分片以空行连接）、块末空行；
+  思考分片、工具调用与结果、附件、注入与历史回放都不进。每次投递现开 `O_APPEND` 追加并
+  关闭（适配器互斥锁覆盖整块，父目录自动创建），不持有长句柄；写失败只经
+  `log.ui.output_failed` 记一行警告，不打断主流程。设置窗「常规 → 输出」保存路径或清空
+  时立即挂载、改道或摘除，清空即停写；手改 config 后重启生效。与 `/export` 是两件事。
 
 - **多附件（D186）**：一次输入可带多个附件（`RawInput.Attachments`，`File` 为单附件简写）。
   `Ingestor` 逐个摄取、合并分片，**允许部分成功**：失败项写进 `IngestReport.Note`

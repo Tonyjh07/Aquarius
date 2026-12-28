@@ -58,6 +58,8 @@ var zhGuiPageCoreTexts = map[string]string{
 	"ui.page.general.diagram_repair_hint":  "关掉后坏图只停在代码卡；手动重画不受影响（改后重启生效）",
 	"ui.page.general.notify_check":         "桌面通知（回答完成时）",
 	"ui.page.general.tts_check":            "语音播报（回答完成后自动播放）",
+	"ui.page.general.output_file_label":    "镜像文件",
+	"ui.page.general.output_file_hint":     "每条回答追加到这个文件（空 = 关；相对路径按 profile 目录解析）",
 	"ui.page.general.backup_keep_label":    "备份代数",
 	"ui.page.general.backup_keep_hint":     "会话树保留的备份份数 {min}–{max}（空 = 默认 3）",
 	"ui.page.general.data_wipe_label":      "删除数据",

@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-27 @ c4e0e2c -->
+<!-- docs-sync: 2026-12-28 @ 1932c41 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -1057,6 +1057,7 @@ system，列出「还有哪些工具没声明」。没有一条规则匹配上�
 |---|---|---|---|
 | `output.notify` | bool | 模板 `true`；键缺失 = `false` | 已提交的回答触发进程内系统通知，同时也是插件 `Host.Notify` 的总开关（关掉后插件系统通知静默）：Windows 图形界面走托盘气泡/系统 toast，点击通知回到对应会话；不拉子进程。其它界面或平台不支持时启动记一行并跳过；发送失败只记日志。插件消息流内的轻量提示（`NoticePoster`）不受它管 |
 | `output.tts` | bool | `false` | 语音播报**总开关**：开启后已提交的回答自动合成并播放（需 `audio.tts` 配好） |
+| `output.file` | string | `""` | 回答镜像文件：非空时每条已提交且完成的回答只取正文追加到该文件（空 = 关）；绝对路径或相对 profile 目录解析。每条一块：`## 时间 · 会话 id` 头行、正文、空行；思考/工具/附件/注入与历史回放不进。每次投递现开追加，父目录自动创建；写失败只记日志、不打断主流程。设置窗「常规 → 输出 → 镜像文件」保存立即挂载、改道，清空立即停写；手改 config 后重启生效 |
 
 ### web（联网搜索与抓取）
 
@@ -1239,7 +1240,7 @@ profile 配置 `<data>/profiles/default/config.json`：
   "backup": { "keep": 3 },
   "input": { "language": "auto" },
   "audio": { "asr": {}, "tts": {}, "vad": { "enabled": true } },
-  "output": { "tts": false, "notify": true },
+  "output": { "tts": false, "notify": true, "file": "" },
   "web": {
     "search": { "providers": [], "count": 8 },
     "fetch": { "providers": [ { "kind": "local" } ], "max_chars": 16000 },

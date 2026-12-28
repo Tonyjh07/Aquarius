@@ -99,6 +99,7 @@ var enGuiSettingsTexts = map[string]string{
 	"ui.settings.err.decide_human":      "The needs_human bound must be greater than 0 and at most {max}",
 	"ui.settings.err.decide_deny_above": "The reject bound must be greater than 0 and at most {max}",
 	"ui.settings.err.backup_keep":       "Backup generations must be an integer between {min} and {max}",
+	"ui.settings.err.output_file":       "Mirror file path must not contain control characters",
 	"ui.settings.err.search_count":      "Search result count must be an integer between {min} and {max}",
 	"ui.settings.err.fetch_chars":       "Fetched text limit must be an integer between {min} and {max}",
 	"ui.settings.err.fetch_timeout":     "Fetch timeout must be an integer between {min} and {max} seconds",

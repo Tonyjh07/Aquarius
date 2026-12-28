@@ -72,6 +72,7 @@ const (
 	rowWinSize
 	rowNotify
 	rowTTS
+	rowOutputFile // 回答镜像文件路径（output.file；空 = 关，保存后热生效）
 	rowBackupKeep // D254：会话树保留的备份代数（「常规」页存储区）
 	rowDataWipe   // 删除整个数据目录（输入确认词 + 退出时删；见 settings_datadir.go）
 	rowMaxTurns

@@ -32,7 +32,7 @@ func (generalPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowKeySend}, {kind: rowKeySteer}, {kind: rowKeyNewline},
 		{kind: rowTheme}, {kind: rowThemePreset}, {kind: rowScale},
 		{kind: rowFontSize}, {kind: rowWinSize}, {kind: rowDiagramRepair},
-		sec(i18n.T("ui.page.general.section.output")), {kind: rowNotify}, {kind: rowTTS},
+		sec(i18n.T("ui.page.general.section.output")), {kind: rowNotify}, {kind: rowTTS}, {kind: rowOutputFile},
 		sec(i18n.T("ui.page.general.section.data")), {kind: rowBackupKeep}, {kind: rowDataWipe},
 	}
 }
@@ -94,6 +94,9 @@ func (generalPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 		return paperCheckBox(th, &f.notify, i18n.T("ui.page.general.notify_check"))(gtx), true
 	case rowTTS:
 		return paperCheckBox(th, &f.tts, i18n.T("ui.page.general.tts_check"))(gtx), true
+	case rowOutputFile:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.general.output_file_label"),
+			editorBox(th, &f.outputFile, i18n.T("ui.page.general.output_file_hint"))), true
 	case rowBackupKeep:
 		return f.fieldRow(gtx, th, i18n.T("ui.page.general.backup_keep_label"),
 			editorBox(th, &f.backupKeep, i18n.Tf("ui.page.general.backup_keep_hint",

@@ -88,8 +88,10 @@ type SettingsPatch struct {
 	WindowWidth  int     // D90：主窗像素宽；0 = 不改（缺省）
 	WindowHeight int
 
-	Notify           bool
-	TTS              bool
+	Notify bool
+	TTS    bool
+	// OutputFile 回答镜像文件路径（config `output.file`）：恒写，空 = 关闭。
+	OutputFile       string
 	MaxTurns         int
 	MaxContextTokens int
 	CompactThreshold float64
@@ -391,3 +393,15 @@ const (
 	SettingsDecideHumanBelowMax = 1.0
 	SettingsDecideHumanAboveMax = 1.0
 )
+
+// CleanOutputFilePath 归一回答镜像文件路径（output.file）：去首尾空白；含控制字符
+// （换行、NUL 等）返回 false——坏路径在写回侧拒收，不交给运行期才发现。
+func CleanOutputFilePath(raw string) (string, bool) {
+	v := strings.TrimSpace(raw)
+	for _, r := range v {
+		if r < 0x20 || r == 0x7f {
+			return "", false
+		}
+	}
+	return v, true
+}

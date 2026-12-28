@@ -1,5 +1,5 @@
 # 已决决策记录（ADR）
-<!-- docs-sync: 2026-12-27 @ c4e0e2c -->
+<!-- docs-sync: 2026-12-28 @ 1932c41 -->
 
 > **权威文档之一**：决策与 [contracts.md](contracts.md) 同级同权威。编号**跨文件不变**
 > （D69 实施后已撤销），编号范围以本文件**索引表**为准；全仓的 `Dn` 引用都指本文件。
@@ -474,3 +474,4 @@
 | [D422](decisions-records.md#d422) | 插件备份适配器面排 2.0 插件面更新，作为第 15 面；1.8 只做内置 local/WebDAV | 待实现 |
 | [D423](decisions-records.md#d423) | 插件密钥命名空间（PLGSEC）：同密钥库内部前缀隔离、按插件身份绑定、写删审计不记值 | 生效 |
 | [D424](decisions-records.md#d424) | 多颜色主题预设（THEME）：`ui.theme_preset` 与深浅档正交，应用内 logo 随品牌色重着色 | 生效 |
+| [D425](decisions-records.md#d425) | 回答镜像文件（EXPORT）：`output.file` 追加输出器，只写回答正文，设置窗热开关 | 生效 |

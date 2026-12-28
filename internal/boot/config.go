@@ -642,11 +642,13 @@ type skillsConfig struct {
 	Disabled []string `json:"disabled,omitempty"`
 }
 
-// outputConfig 输出器开关（§8；M3 启用 notify，tts 见 D179）。
+// outputConfig 输出器开关（§8；M3 启用 notify，tts 见 D179，file 为逐条回答镜像）。
 // 键缺失 = false（保守：老配置不自动弹通知，模板默认 notify=true）。
 type outputConfig struct {
 	Notify bool `json:"notify"`
 	TTS    bool `json:"tts"`
+	// File 回答镜像文件路径：空 = 关；绝对路径或相对 profile 目录解析。
+	File string `json:"file,omitempty"`
 }
 
 // inputConfig 输入侧配置（D179）：目前只有录音语种提示。

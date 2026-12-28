@@ -31,6 +31,7 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/adapter/micwin"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/mimotts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/notify"
+	"github.com/Tonyjh07/Aquarius/internal/adapter/outputfile"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/outputtts"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/probe"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/skillfs"
@@ -492,6 +493,11 @@ func (w *wiring) buildPresenter() {
 			w.ttsOut = out
 			outs = append(outs, out)
 		}
+	}
+	// 回答镜像（output.file）：路径非空才装配；空 = 关闭。设置窗保存可运行期切换/摘除。
+	if raw := strings.TrimSpace(w.cfg.Output.File); raw != "" {
+		w.fileOut = outputfile.New(w.profileDir, raw)
+		outs = append(outs, w.fileOut)
 	}
 	// 事件寻址（多会话）：焦点门贴着界面，只把焦点会话的增量放进转写区；输出器在它外层，
 	// 后台会话跑完照样发通知。会话出口再套一层 Scoped 盖 ID（下面那行），顺序是契约。

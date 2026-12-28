@@ -249,6 +249,7 @@ type settingsForm struct {
 	// 全量分组页控件（D110③）：输出 / 限制 / 提示词 / 高级 raw JSON。
 	notify     widget.Bool
 	tts        widget.Bool
+	outputFile widget.Editor // output.file：回答镜像文件路径（空 = 关）
 	maxTurns   widget.Editor
 	maxCtx     widget.Editor
 	compact    widget.Editor
@@ -621,7 +622,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	if s.FontSize == 0 {
 		s.FontSize = fontSpBase
 	}
-	for _, ed := range []*widget.Editor{&f.maxTurns, &f.maxCtx, &f.compact, &f.toolChars, &f.toolTo, &f.backupKeep,
+	for _, ed := range []*widget.Editor{&f.maxTurns, &f.maxCtx, &f.compact, &f.toolChars, &f.toolTo, &f.backupKeep, &f.outputFile,
 		&f.ctxTurns, &f.ctxWarn, &f.ctxTarget, &f.compactPrompt, &f.filesTTL,
 		&f.loreScan, &f.loreBudget, &f.catalogTokens,
 		&f.keySend, &f.keySteer, &f.keyNewline,
@@ -663,8 +664,8 @@ func newSettingsForm(u *UI) *settingsForm {
 		f.winH.SetText(strconv.Itoa(s.WindowHeight))
 	}
 	// 通用页与分组页的开关/数值项填表（D110③ 起 config 全量字段都在设置窗可见）。
-	f.notify.Value = s.Notify
-	f.tts.Value = s.TTS
+	f.notify.Value, f.tts.Value = s.Notify, s.TTS
+	f.outputFile.SetText(s.OutputFile)
 	if s.MaxTurns > 0 {
 		f.maxTurns.SetText(strconv.Itoa(s.MaxTurns))
 	}

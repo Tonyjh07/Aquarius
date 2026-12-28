@@ -100,6 +100,7 @@ var zhGuiSettingsTexts = map[string]string{
 	"ui.settings.err.decide_human":      "needs_human 上界须为大于 0 且不超过 {max} 的数",
 	"ui.settings.err.decide_deny_above": "拒绝下界须为大于 0 且不超过 {max} 的数",
 	"ui.settings.err.backup_keep":       "备份代数须为 {min}–{max} 的整数",
+	"ui.settings.err.output_file":       "镜像文件路径不能含控制字符",
 	"ui.settings.err.search_count":      "搜索条数须为 {min}–{max} 的整数",
 	"ui.settings.err.fetch_chars":       "抓取正文上限须为 {min}–{max} 的整数",
 	"ui.settings.err.fetch_timeout":     "抓取超时须为 {min}–{max} 秒的整数",
