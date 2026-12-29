@@ -431,58 +431,94 @@ func (pf *providerForm) modelPageBounds() (start, end int) {
 	return start, end
 }
 
-// providerModelRow 模型列表单行（D173；D181 改版）：启用勾选 + 名字 + 上下文窗口 +
-// 删除；下一行三个能力勾选 + 「探测能力」；再一行探测反馈（有才显示）。能力位的声明形态
-// 不写注脚——勾选本身就是声明，解释留在文档里（用户不读那行小字，却要为小字让出按钮宽度）。
+// modelCapCell 数字格：上方常驻小标签、下方输入框。填了值之后占位文案会消失，标签仍在。
+func modelCapCell(th *material.Theme, key string, w layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				l := material.Label(th, paperMicroSp(th), i18n.T(key))
+				l.Color = paperOf().text3
+				return l.Layout(gtx)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: unit.Dp(2)}.Layout(gtx, w)
+			}),
+		)
+	}
+}
+
+// modelPadTop 非数字控件（勾选 / 名字 / 删除）补上标签行的高度，与输入框底边对齐。
+func modelPadTop(w layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: unit.Dp(16)}.Layout(gtx, w)
+	}
+}
+
+// modelPriceLine 模型行的币种与缓存三档单价一行（D392）：留空缓存格 = 沿用输入价，
+// 填 0 = 免费；币种留空 = USD。
+func modelPriceLine(th *material.Theme, mf *providerModelForm) layout.Widget {
+	cell := func(capKey, hintKey string, ed *widget.Editor) layout.FlexChild {
+		return layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, modelCapCell(th, capKey,
+				editorBox(th, ed, i18n.T(hintKey))))
+		})
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			cell("ui.page.providers.model_currency_cap", "ui.page.providers.model_currency_hint", &mf.currency),
+			cell("ui.page.providers.model_cache_read_cap", "ui.page.providers.model_cache_read_hint", &mf.costCacheRead),
+			cell("ui.page.providers.model_cache_write_cap", "ui.page.providers.model_cache_write_hint", &mf.costCacheWrite),
+			cell("ui.page.providers.model_cache_write1h_cap", "ui.page.providers.model_cache_write1h_hint", &mf.costCacheWrite1h),
+		)
+	}
+}
+
+// providerModelRow 模型列表单行（D173；D181 改版；D392）：启用勾选 + 名字 + 上下文窗口 +
+// 输入/输出单价 + 删除；第二行币种与缓存三档单价；第三行三个能力勾选 + 「探测能力」；
+// 再一行探测反馈（有才显示）。数字格上方常驻小标签——填了值之后占位文案会消失，没有
+// 标签就分不清那一格是窗口、输入价还是缓存写价。能力位的声明形态不写注脚（勾选本身
+// 就是声明，解释留在文档里）。
 func (f *settingsForm) providerModelRow(gtx layout.Context, th *material.Theme, prov, idx int) layout.Dimensions {
 	mf := f.provs[prov].modelForms[idx]
 	kids := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return capCheck(th, &mf.enabled, i18n.T("ui.common.enable"))(gtx)
+					return modelPadTop(func(gtx layout.Context) layout.Dimensions {
+						return capCheck(th, &mf.enabled, i18n.T("ui.common.enable"))(gtx)
+					})(gtx)
 				}),
 				// 名字与「选…」共用一份弹性宽度：按钮挑的就是这一栏的名字，紧挨着才读得
-				// 通；单独再占一份宽度会把右边三列挤窄——那三列的占位（窗口 / 输入 / 输出）
-				// 本来就只有几十 dp，一挤就变成「窗口 to…」。
+				// 通；单独再占一份宽度会把右边三列挤窄。
 				layout.Flexed(2, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(10)}.Layout(gtx,
-						f.editorPick(th, &mf.name, i18n.T("ui.page.providers.model_name_hint"), provPickKey(prov, idx)))
+					return modelPadTop(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(10)}.Layout(gtx,
+							f.editorPick(th, &mf.name, i18n.T("ui.page.providers.model_name_hint"), provPickKey(prov, idx)))
+					})(gtx)
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.contextWin, i18n.T("ui.page.providers.model_ctx_hint")))
+					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, modelCapCell(th, "ui.page.providers.model_ctx_cap",
+						editorBox(th, &mf.contextWin, i18n.T("ui.page.providers.model_ctx_hint"))))
 				}),
 				// 单价（D205，每百万 token）：与厂商报价同规则，留空 = 未声明、不折算费用。
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costIn, i18n.T("ui.page.providers.model_cost_in_hint")))
+					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, modelCapCell(th, "ui.page.providers.model_cost_in_cap",
+						editorBox(th, &mf.costIn, i18n.T("ui.page.providers.model_cost_in_hint"))))
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costOut, i18n.T("ui.page.providers.model_cost_out_hint")))
+					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, modelCapCell(th, "ui.page.providers.model_cost_out_cap",
+						editorBox(th, &mf.costOut, i18n.T("ui.page.providers.model_cost_out_hint"))))
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx,
-						paperButton(th, &mf.del, i18n.T("ui.common.delete"), paperBtnDanger, len(f.provs[prov].modelForms) > 1))
+					return modelPadTop(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx,
+							paperButton(th, &mf.del, i18n.T("ui.common.delete"), paperBtnDanger, len(f.provs[prov].modelForms) > 1))
+					})(gtx)
 				}),
 			)
 		}),
-		// 缓存三档单价与币种（D392）：留空缓存格 = 沿用输入价，填 0 = 免费；币种留空 = USD。
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.currency, i18n.T("ui.page.providers.model_currency_hint")))
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costCacheRead, i18n.T("ui.page.providers.model_cache_read_hint")))
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costCacheWrite, i18n.T("ui.page.providers.model_cache_write_hint")))
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costCacheWrite1h, i18n.T("ui.page.providers.model_cache_write1h_hint")))
-					}),
-				)
-			})
+			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, modelPriceLine(th, mf))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
