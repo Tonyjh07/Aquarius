@@ -267,10 +267,19 @@ func (s *sliceServer) defaultSession() string {
 // stop 经 /quit 让服务器主循环退出，并还原进程角色。
 func (s *sliceServer) stop() {
 	s.stopOne.Do(func() {
-		var sv httplink.SessionsView
-		if err := s.api().Do(context.Background(), http.MethodGet, "/sessions", nil, nil, &sv); err == nil && len(sv.Sessions) > 0 {
+		// 会话列表在保存替换文件的瞬间可能读空，短重试后再发 /quit。
+		var id string
+		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline) && id == ""; {
+			var sv httplink.SessionsView
+			if err := s.api().Do(context.Background(), http.MethodGet, "/sessions", nil, nil, &sv); err == nil && len(sv.Sessions) > 0 {
+				id = sv.Sessions[0].ID
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if id != "" {
 			_ = s.api().Do(context.Background(), http.MethodPost, "/input", nil,
-				map[string]any{"session": sv.Sessions[0].ID, "text": "/quit"}, nil)
+				map[string]any{"session": id, "text": "/quit"}, nil)
 		}
 		select {
 		case <-s.done:
