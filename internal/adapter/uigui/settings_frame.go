@@ -246,7 +246,9 @@ func (f *settingsForm) navGroupHeader(gtx layout.Context, th *material.Theme, ti
 	return layout.Inset{Top: top, Bottom: unit.Dp(2), Left: unit.Dp(12)}.Layout(gtx,
 		func(gtx layout.Context) layout.Dimensions {
 			l := material.Label(th, paperNoteSp(th), title)
-			l.Color = paperOf().text3
+			// 分组标题用品牌蓝（强调色深一档）：小字字号与页项拉开层级只靠灰色不够，
+			// 用户扫一眼分不出组头与页名。
+			l.Color = paperOf().accent
 			return l.Layout(gtx)
 		})
 }
@@ -258,7 +260,7 @@ func pageHasGlobalSave(page int) bool {
 		return false
 	}
 	switch settingsPages[page].Key() {
-	case "session", "plugins", "logs", "storage", "backup", "about":
+	case "session", "plugins", "logs", "storage", "backup":
 		return false
 	}
 	return true
