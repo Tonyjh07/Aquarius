@@ -936,7 +936,13 @@ func (s *Session) runTurn(ctx context.Context) error {
 		// 会话标题（D309）：首轮回答顺带给出的标题，在这一轮的写盘之前落到会话元数据上。
 		// 拿不到（空串）就走原来的截断标题——那不是故障，不报错。
 		s.applyModelTitle(s.agent.TakeTitle())
-		if err := s.store.Save(ctx, s.cur); err != nil {
+		// 取消（停止键、工具超时）后 ctx 已失效，但这一轮仍要落盘：已生成的部分按
+		// cancelled 终态保存，不能因为取消就把节点留丢在内存里。
+		saveCtx := ctx
+		if ctx.Err() != nil {
+			saveCtx = context.WithoutCancel(ctx)
+		}
+		if err := s.store.Save(saveCtx, s.cur); err != nil {
 			if runErr != nil {
 				// 两个错误都保留：Turn 错误为主，保存失败附注。
 				return fmt.Errorf("session: %w%s", runErr,
