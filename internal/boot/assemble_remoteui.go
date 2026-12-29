@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
-	"strings"
 
 	"github.com/Tonyjh07/Aquarius/internal/adapter/remoteui"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uigui"
@@ -19,19 +18,28 @@ import (
 	"github.com/Tonyjh07/Aquarius/internal/port"
 )
 
-// runRemoteUI 跑界面端：连 -connect 指定的服务器直到窗口关闭或进程收到中断。
+// runRemoteUI 跑界面端：连 -connect 指定或本地保存的服务器，没有连接信息时先开连接窗，
+// 直到窗口关闭或进程收到中断。
 func (w *wiring) runRemoteUI(ctx context.Context) int {
-	if strings.TrimSpace(w.connect) == "" {
-		return w.abort("%s", i18n.T("cmd.boot.err.connect_required"))
+	target, canceled, err := w.resolveUIConnect()
+	if err != nil {
+		return w.abort("%v", err)
 	}
-	identity, err := remoteui.EnsureIdentity(
-		filepath.Join(w.profileDir, "ui_identity.json"), w.devName, runtime.GOOS)
+	if canceled {
+		w.note(logging.LevelInfo, logging.UI, "log.ui.remote_canceled", "log.act.skip")
+		if w.stderr != nil {
+			fmt.Fprintln(w.stderr, i18n.T("cmd.boot.err.connect_required"))
+		}
+		return 0
+	}
+	identityPath := filepath.Join(w.profileDir, "ui_identity.json")
+	identity, err := remoteui.EnsureIdentity(identityPath, target.Name, runtime.GOOS)
 	if err != nil {
 		return w.abort("%v", err)
 	}
 	rc, err := remoteui.New(remoteui.Options{
-		BaseURL:  w.connect,
-		Token:    w.token,
+		BaseURL:  target.URL,
+		Token:    target.Token,
 		ClientID: identity.ClientID,
 		Name:     identity.Name,
 		Platform: identity.Platform,
@@ -43,9 +51,12 @@ func (w *wiring) runRemoteUI(ctx context.Context) int {
 	if err != nil {
 		return w.abort("%v", err)
 	}
+	connectPath := filepath.Join(w.profileDir, remoteui.ConnectFileName)
+	conn := newRemoteConnAdmin(w, rc, identity.ClientID, identityPath, connectPath, target.Token)
 	ui := uigui.New(uigui.Options{
 		Log:         w.logFrom,
 		StartupMark: w.markStartup,
+		Connection:  conn,
 		Status:      rc.Status,
 		Activity: func() uigui.ActivitySnapshot {
 			focus, acts := rc.Activity()
@@ -74,7 +85,7 @@ func (w *wiring) runRemoteUI(ctx context.Context) int {
 	})
 	rc.Bind(ui)
 	w.note(logging.LevelInfo, logging.UI, "log.ui.remote_started", "log.act.start",
-		"url", w.connect, "name", identity.Name, "id", identity.ClientID)
+		"url", target.URL, "name", identity.Name, "id", identity.ClientID)
 	rc.Start(ctx)
 	select {
 	case <-ctx.Done():

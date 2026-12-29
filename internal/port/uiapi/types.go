@@ -1219,3 +1219,47 @@ func SetupOutcomeText(o SetupOutcome) string {
 	}
 	return i18n.T("ui.welcome.outcome_cancelled")
 }
+
+// ConnectRequest 启动期「连接到服务器」窗的输入（界面端没有 -connect 且无保存连接时）。
+type ConnectRequest struct {
+	Theme       string // ui.theme（system | light | dark；空 = system）
+	ThemePreset string // ui.theme_preset（aqua | amber | forest | plum；空 = aqua）
+	// URL / Name / Token 预填值（命令行或环境变量给的值；都可空）。
+	URL   string
+	Name  string
+	Token string
+	// Check 校验并规范化服务器地址（装配根注入同一份规则）；nil = 不做校验。
+	Check func(raw string) (string, error)
+}
+
+// ConnectOutcome 连接页结果：OK=false = 用户取消 / 关窗。
+type ConnectOutcome struct {
+	OK    bool
+	URL   string
+	Name  string
+	Token string
+}
+
+// ConnectionSnapshot 远程界面端当前连接（设置窗「关于」页的远程连接区）。
+type ConnectionSnapshot struct {
+	URL       string
+	Name      string
+	ClientID  string
+	Connected bool
+	Paused    bool
+	TokenSet  bool
+	LastError string // 已翻译的失败原因；空 = 无
+}
+
+// ConnectionAdmin 远程界面端连接管理面（仅界面端角色注入；其它角色为 nil，关于页不出这一节）。
+type ConnectionAdmin interface {
+	// Snapshot 当前连接状态（可每帧现取）。
+	Snapshot() ConnectionSnapshot
+	// Reconnect 恢复并立即重连（暂停中也恢复）。
+	Reconnect()
+	// SetPaused 手动断开 / 恢复。
+	SetPaused(paused bool)
+	// SetServer 切换服务器与设备名（token 空 = 同址沿用原令牌，换址读环境变量），
+	// 并写回本地 ui_connect.json（令牌不落盘）。
+	SetServer(url, name, token string) error
+}

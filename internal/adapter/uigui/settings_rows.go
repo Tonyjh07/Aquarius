@@ -397,6 +397,14 @@ const (
 	rowSigEmpty
 	rowSigDead
 	rowSigRecord
+	// 关于页「远程连接」区（仅界面端角色）：状态、动作、更换服务器内联编辑与反馈。
+	rowConnInfo
+	rowConnActions
+	rowConnURL
+	rowConnName
+	rowConnToken
+	rowConnEditBtns
+	rowConnStatus
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出

@@ -617,7 +617,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// → 主循环；各段实现见 bootstrap_profile.go / assemble_ports.go / assemble_ui.go。
 	w := &wiring{stdin: stdin, stdout: stdout, stderr: stderr,
 		version: version, role: procRole, extFactories: extFactories,
-		listenAddr: f.listen, token: f.token, allowNoToken: f.allowNoToken,
+		listenAddr: f.listen, token: tokenSetting(f.token), allowNoToken: f.allowNoToken,
 		connect: f.connect, devName: f.name}
 	// 注册为第一个 defer（后进先出 = 最后跑）：设置窗标记的「退出时删数据目录」
 	//（datadiradmin.go）必须等日志句柄、密钥库全部关完才动目录。

@@ -76,6 +76,14 @@ type Client struct {
 	editCount    int
 	nodeTexts    map[conversation.MessageID]string
 
+	// name 设备名（可由设置窗改名）；paused 手动断开；lastErr 最近一次连接失败。
+	name       string
+	paused     bool
+	lastErr    error
+	connCancel context.CancelFunc
+	// wakeCh 唤醒重连循环（立即重连 / 从暂停恢复 / 退出等待）；缓冲 1，重复只留一次。
+	wakeCh chan struct{}
+
 	ctx      context.Context
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
@@ -105,6 +113,8 @@ func New(opts Options) (*Client, error) {
 	return &Client{
 		opts:       opts,
 		api:        httplink.NewClient(httplink.ClientOptions{BaseURL: opts.BaseURL, Token: opts.Token, HTTP: opts.HTTP}),
+		name:       opts.Name,
+		wakeCh:     make(chan struct{}, 1),
 		busy:       map[string]bool{},
 		prevBusy:   map[string]bool{},
 		done:       map[string]uint64{},
@@ -176,7 +186,7 @@ func (c *Client) postJSON(ctx context.Context, path string, body map[string]any)
 		payload[k] = v
 	}
 	payload["client_id"] = c.opts.ClientID
-	payload["name"] = c.opts.Name
+	payload["name"] = c.ClientName()
 	payload["platform"] = c.opts.Platform
 	var raw json.RawMessage
 	if err := c.api.Do(ctx, http.MethodPost, path, nil, payload, &raw); err != nil {
@@ -214,9 +224,33 @@ func (c *Client) runLoop(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		connected := c.connectionOnce(ctx)
+		if c.Paused() {
+			// 手动断开：不重试，等恢复/重连/退出。
+			if !c.waitWake(ctx) {
+				return
+			}
+			backoff, failed = c.opts.RetryMin, false
+			continue
+		}
+		connCtx, cancel := context.WithCancel(ctx)
+		c.mu.Lock()
+		c.connCancel = cancel
+		c.mu.Unlock()
+		connected := c.connectionOnce(connCtx)
+		cancel()
+		c.mu.Lock()
+		c.connCancel = nil
+		c.mu.Unlock()
 		if ctx.Err() != nil {
 			return
+		}
+		if c.Paused() {
+			continue
+		}
+		// 刚被重连/切换唤醒过：不播报倒计时，直接再连一次。
+		if c.drainWake() {
+			backoff, failed = c.opts.RetryMin, false
+			continue
 		}
 		if connected {
 			backoff = c.opts.RetryMin
@@ -232,6 +266,10 @@ func (c *Client) runLoop(ctx context.Context) {
 		case <-ctx.Done():
 			t.Stop()
 			return
+		case <-c.wakeCh:
+			t.Stop()
+			backoff, failed = c.opts.RetryMin, false
+			continue
 		case <-t.C:
 		}
 		backoff *= 2
@@ -241,9 +279,32 @@ func (c *Client) runLoop(ctx context.Context) {
 	}
 }
 
+// waitWake 暂停态下等唤醒（重连、退出）；ctx 结束返回 false。
+func (c *Client) waitWake(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-c.wakeCh:
+		return true
+	}
+}
+
+// drainWake 取走一条积压的唤醒信号（没有则立即返回 false）。
+func (c *Client) drainWake() bool {
+	select {
+	case <-c.wakeCh:
+		return true
+	default:
+		return false
+	}
+}
+
 // connectionOnce 连一次并读流直到断开；返回值表示本次连上过（收到 hello）。
 func (c *Client) connectionOnce(ctx context.Context) bool {
 	if err := c.initSession(ctx); err != nil {
+		if ctx.Err() == nil {
+			c.recordErr(err)
+		}
 		c.logf("remoteui: connect %s: %v", c.api.BaseURL(), err)
 		return false
 	}
@@ -252,14 +313,17 @@ func (c *Client) connectionOnce(ctx context.Context) bool {
 	q := url.Values{}
 	q.Set("session", session)
 	q.Set("client_id", c.opts.ClientID)
-	if c.opts.Name != "" {
-		q.Set("name", c.opts.Name)
+	if name := c.ClientName(); name != "" {
+		q.Set("name", name)
 	}
 	if c.opts.Platform != "" {
 		q.Set("platform", c.opts.Platform)
 	}
 	es, err := c.api.Events(ctx, q)
 	if err != nil {
+		if ctx.Err() == nil {
+			c.recordErr(err)
+		}
 		c.logf("remoteui: events: %v", err)
 		return false
 	}
@@ -336,6 +400,7 @@ func (c *Client) handleHello(ctx context.Context, h wire.Hello) {
 	c.mu.Lock()
 	c.connID = h.ClientID
 	c.connected = true
+	c.lastErr = nil
 	if h.Session != "" && c.current == "" {
 		c.current = h.Session
 	}

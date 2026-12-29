@@ -206,6 +206,9 @@ type Options struct {
 	Tasks TaskAdmin
 	// Signals 信号流水只读管理面：设置窗「自动化」页的最近流水与死信；nil = 只读占位。
 	Signals SignalAdmin
+	// Connection 远程界面端连接管理面：设置窗「关于」页的远程连接区（状态 / 断开与重连 /
+	// 更换服务器）。仅界面端角色注入；nil = 不显示这一节。
+	Connection ConnectionAdmin
 	// Secrets 密钥库管理面（D161）：设置窗「密钥库」页数据面 + 同步动作
 	// （列出 / 新增覆盖 / 删除任意名字；本地小文件 IO，不走工具页那套异步通道）；
 	// nil = 该页只读占位。

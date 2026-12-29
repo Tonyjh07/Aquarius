@@ -17,6 +17,7 @@ import (
 	"image"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"gioui.org/app"
 	"gioui.org/io/system"
@@ -459,6 +460,10 @@ func (u *UI) runSecondary(w *app.Window, key winKey, ctl *winHandle, title strin
 	if k == winSettings {
 		form = newSettingsForm(u) // 开窗现取快照（Options 回调；nil = 空表/只读占位）
 		form.win = w              // 连通性测试异步结果的 Invalidate 回灌（D110②）
+		if u.opts.Connection != nil {
+			// 远程界面端：关于页的连接状态随网络变化，每秒请一帧重绘。
+			defer startConnRepaint(w.Invalidate)()
+		}
 	}
 	var raw *rawViewState
 	if k == winRaw {
@@ -538,6 +543,24 @@ func (u *UI) runSecondary(w *app.Window, key winKey, ctl *winHandle, title strin
 			}
 		}
 	}
+}
+
+// startConnRepaint 每秒请设置窗重绘一次（远程界面端连接状态随网络变化）；返回停止函数。
+func startConnRepaint(inval func()) func() {
+	stop := make(chan struct{})
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				inval()
+			}
+		}
+	}()
+	return func() { close(stop) }
 }
 
 // secondaryFrame 占位窗单帧（会话历史/欢迎；设置窗走 settingsFrame）。

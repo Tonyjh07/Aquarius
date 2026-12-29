@@ -353,7 +353,7 @@ func (c *Client) handleConfirmAsk(ctx context.Context, req wire.ConfirmRequest) 
 			"allow":      ans.Allow,
 			"persist":    ans.Persist,
 			"level":      ans.Level,
-			"by":         c.opts.Name,
+			"by":         c.ClientName(),
 			"session":    req.Session,
 		})
 		c.mu.Lock()

@@ -58,6 +58,7 @@ var stderrPasses = []stderrPass{
 	{"internal/boot/replaycli.go", "", "会话重放子命令的报因：与体检同一条路径——在端口装配之前跑、只读会话目录、不开日志句柄，参数写错与读不到会话都是面向终端的最终结论"},
 	{"internal/boot/welcome.go", "", "向导取消报因：面向用户的最终结论，与 fatal 同一种呈现（同时弹框）"},
 	{"internal/boot/welcome_setup.go", "", "同上（向导窗宿主随 GUI 拆到单独文件，这句报因没变）"},
+	{"internal/boot/assemble_remoteui.go", "", "界面端连接页被取消（用户关掉「连接到服务器」窗）：界面端不启动的最终提示，与向导取消同一种呈现；同时已记运行日志"},
 	{"internal/boot/crash.go", "", "崩溃报告路径：进程已在崩溃路径上，日志句柄不可信，这是面向用户的最终结论（同时弹框）"},
 	{"internal/adapter/uitui/tui.go", "", "TUI 主循环异常退出的兜底：界面已失效，适配器不 import 日志包"},
 	{"cmd/linuxgate/", "", "开发工具：交叉编译门禁，不进产品，日志不跟版本走"},

@@ -31,4 +31,11 @@ var enBootTexts = map[string]string{
 	"remote.err_attach":          "The remote UI client cannot send attachments or images yet",
 	"remote.err_request":         "Request failed: {err}",
 	"remote.default_name":        "Desktop",
+	// Connection address for the UI client (shared by -connect, the connect window and the About page)
+	"remote.connect.err_empty":   "Enter the server address",
+	"remote.connect.err_invalid": "Invalid server address: {url} (for example http://192.168.1.10:8765)",
+	// Connection failure reasons shown on the About page
+	"remote.state.auth_failed": "Authentication failed: the access token is missing or wrong",
+	"remote.state.unreachable": "Cannot reach the server",
+	"remote.state.http_failed": "The server returned an error (HTTP {status})",
 }

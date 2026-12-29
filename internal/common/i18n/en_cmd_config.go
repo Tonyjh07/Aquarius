@@ -218,11 +218,12 @@ var enCmdConfigTexts = map[string]string{
 	"cmd.boot.flag.listen": `Server listen address (default 127.0.0.1:8765; ` +
 		`loopback-only needs no token)`,
 	"cmd.boot.flag.token": `Access token (required for non-loopback server ` +
-		`listening; also used when a UI client connects)`,
+		`listening; also used when a UI client connects; may also come from the ` +
+		`AQUARIUS_TOKEN environment variable)`,
 	"cmd.boot.flag.allow_no_token": `Explicitly allow non-loopback listening without a token ` +
 		`(a configured -token is still enforced)`,
 	"cmd.boot.flag.connect": `Remote server URL for the UI client ` +
-		`(e.g. http://192.168.1.10:8765; required for the UI role)`,
+		`(e.g. http://192.168.1.10:8765; omit to reuse the saved connection or open the connect window)`,
 	"cmd.boot.flag.name":    `UI client device name shown in the server's online list and participants`,
 	"cmd.boot.flag.version": `Print the version and exit`,
 	"cmd.boot.flag.doctor": `Run the health check and exit (no UI, writes nothing; ` +
@@ -231,7 +232,7 @@ var enCmdConfigTexts = map[string]string{
 	// main.go: role flag errors (fixed-role builds do not register -mode)
 	"cmd.boot.err.mode_fixed":       `"-mode" is only available in the full build; this artifact is fixed to the {artifact} role (got {arg})`,
 	"cmd.boot.err.mode_unknown":     `unknown run mode: {mode} (expected full, server, ui or runtime)`,
-	"cmd.boot.err.connect_required": `the UI role needs -connect with the server URL (for example -connect http://192.168.1.10:8765)`,
+	"cmd.boot.err.connect_required": `not connected to a server (fill in the server address in the connect window, or pass -connect; a saved connection is reused next time)`,
 	"cmd.boot.err.runtime_connect":  `the runtime role needs -connect with the server URL (for example -connect http://192.168.1.10:8765); a non-loopback server also needs the server token`,
 	"cmd.boot.err.runtime_jobs":     `the runtime could not initialize its job manager`,
 	"cmd.boot.err.runtime_identity": `the runtime could not initialize its identity`,

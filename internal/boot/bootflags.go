@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"runtime"
 	"strings"
 
@@ -76,6 +77,15 @@ func parseFlags(args []string, stderr io.Writer, role Role) (f bootFlags, code i
 		return bootFlags{}, 2, true
 	}
 	return f, 0, false
+}
+
+// tokenSetting 解析访问令牌：-token 优先，留空时读环境变量 AQUARIUS_TOKEN（令牌不落盘、
+// 不进配置与日志；界面端连接页里填的令牌只用于本次运行）。
+func tokenSetting(flagVal string) string {
+	if v := strings.TrimSpace(flagVal); v != "" {
+		return v
+	}
+	return strings.TrimSpace(os.Getenv("AQUARIUS_TOKEN"))
 }
 
 // hasModeFlag 参数里是否出现了 -mode（含 -mode=x 与 --mode）。固定角色在建 flag

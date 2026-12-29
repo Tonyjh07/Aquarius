@@ -224,7 +224,8 @@ func rowInCard(k rowKind) bool {
 		rowStorageConfirm, rowStorageStatus,
 		rowSessNote, rowSessCeiling, rowSessStatus,
 		rowAutoTasksNote, rowAutoHead, rowAutoEmpty, rowAutoStatus,
-		rowSigNote, rowSigRefresh, rowSigStatus, rowSigEmpty, rowSigDead, rowSigRecord:
+		rowSigNote, rowSigRefresh, rowSigStatus, rowSigEmpty, rowSigDead, rowSigRecord,
+		rowConnActions, rowConnStatus:
 		return false
 	}
 	return true

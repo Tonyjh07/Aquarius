@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tonyjh07/Aquarius/internal/port/wire"
@@ -27,7 +28,11 @@ type ClientOptions struct {
 }
 
 // APIClient 协议 v1 的 HTTP 客户端。
+//
+// 端点（根地址与令牌）可在运行期切换（界面端「更换服务器」）：字段由 mu 保护，每个请求
+// 开头取一份快照，换端点不会让在途请求读到半新半旧的组合。
 type APIClient struct {
+	mu    sync.RWMutex
 	base  string
 	token string
 	hc    *http.Client
@@ -35,16 +40,48 @@ type APIClient struct {
 
 // NewClient 建客户端：去掉 BaseURL 末尾斜杠。
 func NewClient(opts ClientOptions) *APIClient {
-	base := strings.TrimRight(strings.TrimSpace(opts.BaseURL), "/")
-	hc := opts.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+	return &APIClient{
+		base:  strings.TrimRight(strings.TrimSpace(opts.BaseURL), "/"),
+		token: opts.Token,
+		hc:    clientHTTP(opts.HTTP),
 	}
-	return &APIClient{base: base, token: opts.Token, hc: hc}
+}
+
+func clientHTTP(hc *http.Client) *http.Client {
+	if hc == nil {
+		return &http.Client{Timeout: 30 * time.Second}
+	}
+	return hc
 }
 
 // BaseURL 规范化后的服务器根地址。
-func (c *APIClient) BaseURL() string { return c.base }
+func (c *APIClient) BaseURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.base
+}
+
+// TokenSet 当前是否配置了访问令牌。
+func (c *APIClient) TokenSet() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.token != ""
+}
+
+// SetEndpoint 切换服务器根地址与访问令牌（后续请求立即生效）。
+func (c *APIClient) SetEndpoint(baseURL, token string) {
+	c.mu.Lock()
+	c.base = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	c.token = token
+	c.mu.Unlock()
+}
+
+// endpoint 取当前根地址与令牌的快照。
+func (c *APIClient) endpoint() (base, token string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.base, c.token
+}
 
 // HTTPError 非 2xx 响应：Status 给调用方区分 404/401/409/503，Body 是原始响应。
 type HTTPError struct {
@@ -58,7 +95,8 @@ func (e *HTTPError) Error() string {
 
 // Do 发一次 JSON 请求，成功时把响应解进 out（out 可为 nil）。非 2xx 返回 *HTTPError。
 func (c *APIClient) Do(ctx context.Context, method, path string, q url.Values, body, out any) error {
-	u := c.base + path
+	base, token := c.endpoint()
+	u := base + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
@@ -77,8 +115,8 @@ func (c *APIClient) Do(ctx context.Context, method, path string, q url.Values, b
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	res, err := c.hc.Do(req)
 	if err != nil {
@@ -102,15 +140,16 @@ func (c *APIClient) Do(ctx context.Context, method, path string, q url.Values, b
 
 // Events 打开 SSE 下行流；q 至少带 session 与 client_id。调用方负责 Close。
 func (c *APIClient) Events(ctx context.Context, q url.Values) (*EventStream, error) {
-	u := c.base + "/events"
+	base, token := c.endpoint()
+	u := base + "/events"
 	qq := url.Values{}
 	for k, vs := range q {
 		for _, v := range vs {
 			qq.Set(k, v)
 		}
 	}
-	if c.token != "" {
-		qq.Set("token", c.token)
+	if token != "" {
+		qq.Set("token", token)
 	}
 	if enc := qq.Encode(); enc != "" {
 		u += "?" + enc

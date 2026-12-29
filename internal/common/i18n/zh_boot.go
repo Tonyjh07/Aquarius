@@ -31,4 +31,11 @@ var zhBootTexts = map[string]string{
 	"remote.err_attach":          "远程界面端暂不支持直接发送附件或图片",
 	"remote.err_request":         "请求失败：{err}",
 	"remote.default_name":        "桌面端",
+	// 界面端连接地址（-connect / 连接页 / 关于页共用同一份校验）
+	"remote.connect.err_empty":   "请填写服务器地址",
+	"remote.connect.err_invalid": "服务器地址格式不正确：{url}（示例：http://192.168.1.10:8765）",
+	// 连接失败原因（关于页状态行）
+	"remote.state.auth_failed": "鉴权失败：访问令牌缺失或不正确",
+	"remote.state.unreachable": "无法连接服务器",
+	"remote.state.http_failed": "服务器返回错误（HTTP {status}）",
 }

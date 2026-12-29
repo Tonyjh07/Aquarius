@@ -82,8 +82,9 @@ func (aboutPage) Rows(f *settingsForm) []rowDesc {
 	if len(f.aboutPlugins) > 0 {
 		rows = append(rows, rowDesc{kind: rowAboutPlugins})
 	}
+	rows = append(rows, rowDesc{kind: rowAboutRuntime})
+	rows = append(rows, aboutConnRows(f)...)
 	rows = append(rows,
-		rowDesc{kind: rowAboutRuntime},
 		sec(i18n.T("ui.page.about.section_project")),
 		rowDesc{kind: rowAboutProject},
 		sec(i18n.T("ui.page.about.section_legal")),
@@ -151,10 +152,14 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	case rowAboutStatus:
 		return aboutStatusRow(gtx, th, f), true
 	}
+	if d, ok := f.aboutConnBody(gtx, th, rows[i].kind); ok {
+		return d, true
+	}
 	return layout.Dimensions{}, false
 }
 
 func (aboutPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
+	aboutConnEvents(gtx, f)
 	for f.upd.check.Clicked(gtx) {
 		f.startUpdateCheck(u, true)
 	}

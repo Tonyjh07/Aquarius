@@ -498,6 +498,21 @@ type settingsForm struct {
 	aboutPlugins []string
 	upd          updateState
 
+	// 关于页「远程连接」区（仅界面端角色注入 Options.Connection 时出现）：当前状态与
+	// 动作按钮、内联的更换服务器表单（地址 / 设备名 / 访问令牌）与反馈行。
+	connection ConnectionAdmin
+	connEdit   bool
+	connURL    widget.Editor
+	connName   widget.Editor
+	connToken  widget.Editor
+	connOpen   widget.Clickable // 断开 / 连接
+	connReconn widget.Clickable // 重新连接
+	connChange widget.Clickable // 更换服务器（展开 / 收起表单）
+	connApply  widget.Clickable // 保存并连接
+	connCancel widget.Clickable // 取消编辑
+	connStatus string
+	connErr    bool
+
 	// 日志页（D305）：logs 取 Options.Logs；文件清单在进入本页时现取（logsLoaded 去重，
 	// 刷新按钮重取）。动作按钮按文件名缓存，点击时读那一份的末尾。
 	logs       port.LogReader
@@ -608,9 +623,11 @@ func newSettingsFormState() *settingsForm {
 	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder,
 		&f.budgetCurrency, &f.budgetDaily, &f.budgetSessionDaily, &f.budgetSoftRatio,
 		&f.updRepo, &f.dlTimeout, &f.dlConc, &f.dlTotal, &f.dlOutside, &f.dlAsk,
-		&f.tasksMaxConc, &f.sigGlobal, &f.sigQuotaHour, &f.sigQuotaDay, &f.sigBudgetDay} {
+		&f.tasksMaxConc, &f.sigGlobal, &f.sigQuotaHour, &f.sigQuotaDay, &f.sigBudgetDay,
+		&f.connURL, &f.connName, &f.connToken} {
 		ed.SingleLine = true // 表单单行档（Enter 无提交语义，保存走按钮）
 	}
+	f.connToken.Mask = '•' // 访问令牌不回显明文
 	// 自动化页两段配置的缺省（与 config 键缺失同义；快照来了再由 fillExtras 覆盖）。
 	f.tasksNotify.Value, f.tasksAutoBg.Value = true, true
 	f.tasksMaxConc.SetText("2")
@@ -633,6 +650,7 @@ func (f *settingsForm) initAbout(u *UI) {
 	f.aboutVersion = u.opts.Version // 空 / dev = 开发构建
 	f.aboutUpdate = u.opts.Update   // nil = 不给检查入口
 	f.aboutPlugins = u.opts.BuildPlugins
+	f.connection = u.opts.Connection // 远程界面端连接管理面（普通角色 nil）
 	if f.aboutUpdate != nil {
 		f.upd.auto.Value = f.aboutUpdate.Auto()
 		f.upd.autoSaved = f.upd.auto.Value

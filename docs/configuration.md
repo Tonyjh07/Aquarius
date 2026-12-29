@@ -1,5 +1,5 @@
 # 配置参考
-<!-- docs-sync: 2026-12-29 @ 2e5fece -->
+<!-- docs-sync: 2026-12-29 @ 1556807 -->
 
 > 本文按当前实现写成；**字段语义以本文为准**，端口与权限规则见 [contracts.md](contracts.md)。
 > 配置**以 profile 为隔离单位**：
@@ -31,7 +31,7 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 
 | 来源 | 项 |
 |---|---|
-| flag | `-data`（数据目录）、`-profile`（profile 选择）、`-model`（覆盖 model.name，可写 `provider/model` 顺带换主 provider）、`-base-url`（覆盖 **primary provider** 的 base_url——调试逃生口）、`-log-level`（覆盖 `ui.log_level`）、`-log-format`（`text` / `json`，只影响本次运行）、`-mode`（进程角色，只有全量产物 `aquarius` 认这个键：`full`（默认）/ `server` / `ui` / `runtime`；`aquarius-server` 等固定角色产物不注册它，传了按参数错退出）、`-listen`（服务器监听地址，默认 `127.0.0.1:8765`，只有服务器产物与 `-mode=server` 用得上）、`-token`（服务器、界面端与运行端的访问令牌；服务器非回环监听未配令牌默认拒绝启动）、`-connect`（界面端或运行端要连接的服务器地址，两者必填）、`-name`（界面端设备名，用于归属与确认提示）、`-allow-no-token`（允许服务器在非回环监听且未配 `-token` 时启动；同时给出 `-token` 时仍强制令牌校验，`-allow-no-token` 不跳过鉴权） |
+| flag | `-data`（数据目录）、`-profile`（profile 选择）、`-model`（覆盖 model.name，可写 `provider/model` 顺带换主 provider）、`-base-url`（覆盖 **primary provider** 的 base_url——调试逃生口）、`-log-level`（覆盖 `ui.log_level`）、`-log-format`（`text` / `json`，只影响本次运行）、`-mode`（进程角色，只有全量产物 `aquarius` 认这个键：`full`（默认）/ `server` / `ui` / `runtime`；`aquarius-server` 等固定角色产物不注册它，传了按参数错退出）、`-listen`（服务器监听地址，默认 `127.0.0.1:8765`，只有服务器产物与 `-mode=server` 用得上）、`-token`（服务器、界面端与运行端的访问令牌；服务器非回环监听未配令牌默认拒绝启动；也可用环境变量 `AQUARIUS_TOKEN` 提供）、`-connect`（界面端或运行端要连接的服务器地址；运行端必填，界面端省略时用已保存的连接或打开连接页）、`-name`（界面端设备名，用于归属与确认提示）、`-allow-no-token`（允许服务器在非回环监听且未配 `-token` 时启动；同时给出 `-token` 时仍强制令牌校验，`-allow-no-token` 不跳过鉴权） |
 | 环境变量 | `AQUARIUS_MODEL`（覆盖 model.name，同上）、`AQUARIUS_BASE_URL`（同 `-base-url`）、`AQUARIUS_UI_LANG`（覆盖 `ui.lang`，测试与便携安装用）、`AQUARIUS_LOG_LEVEL`（覆盖 `ui.log_level`）；以及各把密钥引用（`secret:<名>`）指向的同名环境变量 |
 | config | 下表全部字段 |
 
@@ -51,11 +51,16 @@ CLI flags  >  环境变量（AQUARIUS_*）  >  profiles/<name>/config.json
 | 角色 | 做什么 | 决定行为的配置 | 不参与 |
 |---|---|---|---|
 | 服务器 | Agent 循环、会话树、权限、插件、任务；开 HTTP + SSE，带第 0 号运行环境（运行端缺省关） | 配置照常加载（模型、权限、插件、MCP、任务、备份、记忆、输出等）；忽略 `ui.kind`、不开窗口 | 本地会话界面、输入框与窗口记忆 |
-| 界面端 | 只做呈现与输入，经 `remoteui` 连 `-connect`；本机只写界面偏好与 `ui_identity.json` | `ui.*`（主题、字号、窗口、语言、快捷键、日志级别等） | 本地模型、本地会话、插件、任务、本地审计；远程会话不落本机 |
+| 界面端 | 只做呈现与输入，经 `remoteui` 连 `-connect` 或 `ui_connect.json` 保存的服务器；本机只写界面偏好、`ui_identity.json` 与 `ui_connect.json` | `ui.*`（主题、字号、窗口、语言、快捷键、日志级别等） | 本地模型、本地会话、插件、任务、本地审计；远程会话不落本机 |
 | 运行端 | 只提供文件与任务工具，主动连服务器 `/runtime/` 并执行调用 | `limits.tool_timeout_sec`、`tasks.auto_background`、`sandbox` 路径与日志级别 | 模型、会话、记忆、插件、本地密钥库（引用由服务器解析后随调用下发） |
 
-- **连接与令牌**：服务器 `-listen`（缺省 `127.0.0.1:8765`）与 `-token`；界面端与运行端 `-connect <url>`
-  必填、带同一 `-token`。令牌是共享访问口令，只走命令行（不写进 `config.json`、不进日志与会话树）；
+- **连接与令牌**：服务器 `-listen`（缺省 `127.0.0.1:8765`）与 `-token`；运行端 `-connect <url>` 必填、
+  界面端 `-connect <url>` 可省略。界面端启动时依次取 `-connect`、profile 下 `ui_connect.json` 保存的
+  地址与设备名；两者都没有（或文件不可用）时打开「连接到服务器」页，提交后把地址与设备名写回
+  `ui_connect.json`。设置窗「关于」页的远程连接区显示当前服务器、设备与连接状态，可断开/连接、
+  重新连接或更换服务器（同样写回 `ui_connect.json`）。**令牌不落盘**：`-token` 或环境变量
+  `AQUARIUS_TOKEN` 提供；连接页里填的令牌只用于本次运行，`ui_connect.json` 里只有地址与设备名。
+  令牌不写进 `config.json`、不进日志与会话树；
   服务器配了令牌后，用户端点与 `/runtime/` 要求 `Authorization: Bearer <token>`，SSE 另接受
   `?token=`；`/assets/` 公开静态资源除外。非回环监听没有令牌默认拒绝启动，`-allow-no-token` 显式放行
   （同时给了 `-token` 时仍强制校验）。反向代理终结 HTTPS 后可只监听回环。
