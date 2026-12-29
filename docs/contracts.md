@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-28 @ 1932c41 -->
+<!-- docs-sync: 2026-12-29 @ 16110d9 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1833,6 +1833,19 @@ type Computer interface {
 - **任务间事件**：`ok` / `failed` / `cancelled` 的 run 发布 `task.done` 或 `task.failed`（`skipped` / `gated` 不发，静默轮仍发且载荷带 `quiet=true`），`Source=task:<id>`、`Trust=host`、`Authority=statement`、载荷 JSON `{task, run_id, status, quiet, session, summary}`；信号触发时运行深度 = 信号 `Hop + 1`，事件 `Hop` 等于运行深度，超 3 记 `skipped(depth)` 不执行。不做 `needs`、DAG 或扇入。
 - **装配与执行器**（`internal/boot/taskwiring.go` / `taskexec.go`）：服务在会话外壳、工具面与插件宿主就绪后启动，退出时先于会话收尾；模型校验查 `provider.models`，脚本/gate 名在 `<profile>/scripts/` 下解析（可省 `.aqs`），`model` 未知或脚本缺失让文件无效。执行器经会话执行槽跑 `prompt`/`send`/会话命令/`.aqs`，每轮把会话权限对齐到任务 `perm`（先经 `perm.Narrower` 钳到部署上限，降档记 `log.task.perm_clamped`，写会话设置并走审计）与模型（空 = 配置默认）；`reuse` 会话 ID 落 state，已删除则重建并记 `recreated`；`fresh` 每次新建；手动 `--session` 优先。单次运行预算按整轮动作计：`.aqs` 多次 `send` 共享同一剩余预算。
 - **管理面**：内核命令 `/task list|show|check|run|pause|resume|stop|reload|logs`（用户面，模型与插件不调用）与 `ctl task <子命令>` 共用 `Service.Exec` 同一套解析与输出；`show` 打解析结果、生效权限档（含降档）与未来 3 次触发；`check` 只校验语法、触发、脚本/gate 存在、模型与权限；`reload` 全量校验后原子切换、不打断在跑轮；`logs` 缺省 20 条、`--limit n`。`tasks.max_concurrent`（缺省 2，正整数）见 [configuration.md](configuration.md)。
+
+### 5.29 `wire` 与界面协议 v1 —— 服务器与界面端（SRV2 / SRV3a / SRV3b，D405）
+
+服务器角色（`aquarius-server` / `-mode=server`）开 HTTP + SSE；界面端（浏览器页面，或 `aquarius-ui` / `-mode=ui` 经 `remoteui`）只做呈现与输入。协议是两者之间唯一的契约（`internal/port/wire`，`Version = 1`），与 `pluginapi` 是两个稳定级：互不引用、不共用类型、各自定版本。
+
+- **监听、令牌与页面**：`-listen` 缺省 `127.0.0.1:8765`。`-token` 是共享访问口令；配置了令牌时用户端点要求 `Authorization: Bearer <token>`，SSE 另接受 `?token=`；未带或带错回 401。`/assets/` 下的静态资源公开（不含用户数据）。非回环监听没有令牌默认拒绝启动，`-allow-no-token` 显式放行（同时给了令牌仍强制校验）。令牌不进配置、会话树与日志。`GET /` 返回随二进制分发的单页页面，消费同一套端点。服务器角色忽略 `ui.kind`，不开窗口。
+- **下行 SSE**（`GET /events?session=&client_id=&name=&platform=`）：连上先发 `event: hello` 握手（连接 ID、`client_id` 设备标识、设备名、协议版本、会话与水位 `seq`），随后逐条 `event: ev`，`data` 是 `Envelope{seq, session, type, payload}`；大帧按 `event: chunk` 分块，客户端按 id 拼回。事件类型：`delta`（含 `summary` / `reasoning` 区分）、`tool_call`、`tool_result`、`committed`、`history`、`inject_part`、`clear`、`error`（`ErrorEvent.Err` 投影为 `{code, message, transient}`——跨进程后哨兵值不存在，是否瞬时由发送端回答）、`notice`、`text_view`、`open_view`、`close_view`、`refresh_view`、`confirm.request`、`confirm.resolved`、`sessions`、`session.deleted`、`env`、`bye`。事件只带渲染所需字段，不搬运领域节点。**重连不补播**：断了就丢增量，连上后取快照。
+- **上行请求**（JSON；会话不存在 404、参数错 400、会话忙 503、其余 500；后到的一次性动作按先到为准）：`GET /snapshot?session=` 取视图（最近 40 条消息 + 更早一页的游标 `before` / `has_more`、未提交草稿 `live`、**挂起中的确认**、本轮绑定的运行环境 `env`、生效设置与来源 `settings`、状态 `status`、在线客户端 `clients`、会话参与者 `participants`；`session` 空取默认会话）；`GET /sessions` 列全部会话（可用性、当前忙、待确认数、参与者）；`GET /messages?session=&before=&limit=` 取更早一页（缺省 30、上限 100）；`GET /tree`、`GET /node?id=` 取只读树与节点正文；`GET /log` 取运行日志尾；`POST /input` 或 `/command`（`{session, text, client_id, name, platform}`，按斜杠文本解析命令后投给目标会话的执行槽，非阻塞）；`POST /cancel`（`{session, client_id, ...}`；有轮在跑回 `{ok:true}` 并取消该轮，无轮在跑回 `{ok:false}`，不再当错误）；`POST /confirm`（`request_id`、`allow`、`persist`、`level`、`session`、客户端信息）；`POST /view`（按 `connection_id` 改该连接的订阅会话）；`POST /sessions/new`（`{title}` 回 `{ok, session}`）、`/sessions/rename`、`/sessions/delete`（幂等：已不在回 `gone`）。`/runtime/` 是运行端协议，见 §5.25，与界面 API 共用令牌校验。
+- **多端平权**：不设输入主，协议里没有「谁是主」。焦点归每台界面端（订阅哪个 `session` 由该端自己定），服务器按请求里的 `session` 路由输入、停止、确认与会话管理，其余端不被打扰；同一次引入的多端只共享同一份会话事实。一次性动作先到为准：停止第二次回 `ok:false`；答确认后到者回 409 并带 `by` / `by_id` / `allow`；删除后到者按已删除处理。赋值类后到覆盖（新建、重命名、`/bind`）。后到者不是错误，状态已经是它想要的。
+- **确认**：请求（`confirm.request`）**全局广播**所有在线界面端（带 `request_id`、`tool`、`target`、`prompt`、`can_persist`、`origin`、`session`、`env`），挂起无超时；被停止的轮取消本轮的确认（`note="turn stopped"`），先答者生效并广播 `confirm.resolved`（`allow`、`by`、`by_id`、`note`、`env`），其余端关窗并显示由哪台设备裁决。快照与 SSE 握手按查询/订阅会话补发尚未答的确认——不补发，新连上的设备就看不见、也永远答不了。服务器重启后不重放挂起请求，按 §5.25 的等待标记把那一轮以明确错误收尾，**不静默放行**。
+- **设备身份与归属**：每台界面端有一份稳定 `client_id`（`ui_identity.json`，首次生成、之后沿用），请求带 `client_id` 与设备名快照；服务器不另存设备名册（只有共享令牌，没有配对码与设备信任级）。会话元数据 `participants[]` 记碰过该会话的设备（ID、名字快照、首末时间）——不进节点、不进水位，供重连后与审计回答「谁发的」；审计追加 `actor` / `client` / `turn` 字段（`client` 只在人相关动作或参与裁决时出现，不记消息内容）；运行日志每条输入带 `client`。会话节点里一个设备字段都不加。
+- **会话不共享**：远程会话属于服务器，**不落客户端磁盘**；连上服务器的界面端呈现服务器的会话列表，本机会话照旧留在本机、不参与远程态，也不在界面端列表里出现；服务器看不到、管不到客户端本地会话。远程界面端装配不装载本地会话存储、模型、插件、任务与本地审计，本机只写界面偏好与 `ui_identity.json`（见 [storage.md](storage.md)）。搬家只走 `/export` + `/import`，不做隐式同步。
+- **运行环境**：会话绑定与 `env` 事件、`/bind`、换绑注记、确认标记见 §5.25。绑定以快照里环境目录当前登记为准（运行端断开后 `online=false`）；断线时调用立即失败（`env_offline`）并报因，不重试、不漂移、不回落服务器本机；内核工具照常可用。
 
 ## 6. 插件架构
 

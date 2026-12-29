@@ -74,6 +74,10 @@ var testDataLiterals = map[string][]string{
 		"书房笔电", "来自 s1", "来自 s2", "你好远程", "流", "本端", "新 标题", "改名后",
 		"写文件？", "重连正文", "d1/笔电/windows", "s1|你好远程", "new9|改名后", "s1|file_write|true|d1/笔电",
 	},
+	// 六步切片验收（SRV5）：断言的串是测试自己发的用户输入、脚本模型回复与会话标题
+	// （用户数据与模型输出），经协议原样回来，与界面语言无关。
+	"internal/boot/srv5_slice_test.go":       {"插一句", "第一段第二段插话的回答"},
+	"internal/boot/srv5_slice_local_test.go": {"本地回答", "本地专用开场白", "服务器专用标题"},
 	// decisions 维护规则 7：断言的是 `docs/decisions.md` 与展开记录的文档格式标记，属
 	// 写入磁盘的内容，不随界面语言变。正文里再出现它就失败，是这条锁的用途本身。
 	"internal/boot/decisions_test.go": {
