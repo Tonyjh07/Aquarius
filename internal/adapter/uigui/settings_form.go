@@ -34,17 +34,19 @@ type settingsForm struct {
 	// 工具与 MCP 页：内置工具逐条开关 + 已连 server 的状态与动作（D143）。
 	tools ToolsAdmin // nil = 只读占位（未接线）
 	// 记忆页（D372）：来源选择器。候选随已启用的记忆插件变，每帧向管理面现取。
-	mem         MemoryAdmin
-	memSeg      segmented
-	memStatus   string
-	memErr      bool
-	toolsSnap   ToolsSnapshot                // 每帧原子快照（本窗 goroutine 独占）
-	toolsRev    int64                        // 上帧 Revision（变了才重建行/按钮）
-	toolBtns    map[string]*widget.Clickable // 动作按钮（get-or-create 按 key）
-	toolRes     chan toolActionResult        // 异步动作结果（回灌状态行）
-	toolWait    int                          // 在途异步动作数（UI goroutine 增减）
-	toolsStatus string                       // 反馈文案（状态行）
-	toolsErr    bool                         // 反馈是否为错误
+	mem            MemoryAdmin
+	memSeg         segmented
+	memStatus      string
+	memErr         bool
+	memOpenGlobal  widget.Clickable             // 打开全局 memories.md（经 /memory global）
+	memOpenSession widget.Clickable             // 打开本会话记忆（经 /memory <会话 ID>）
+	toolsSnap      ToolsSnapshot                // 每帧原子快照（本窗 goroutine 独占）
+	toolsRev       int64                        // 上帧 Revision（变了才重建行/按钮）
+	toolBtns       map[string]*widget.Clickable // 动作按钮（get-or-create 按 key）
+	toolRes        chan toolActionResult        // 异步动作结果（回灌状态行）
+	toolWait       int                          // 在途异步动作数（UI goroutine 增减）
+	toolsStatus    string                       // 反馈文案（状态行）
+	toolsErr       bool                         // 反馈是否为错误
 
 	// MCP server 声明管理（v1.2.0）：数据面见 settings_mcp.go。动作要拨号（最长十几秒），
 	// 与工具页共用同一条异步通道，结果回灌 mcpStatus。
@@ -506,6 +508,11 @@ type settingsForm struct {
 	logOpenDir widget.Clickable
 	logStatus  string
 	logErr     bool
+	// logDiagBtns 诊断与审计按钮组（与 logDiagActions 同下标）；点击经命令通道投递。
+	logDiagBtns []widget.Clickable
+
+	// plugRes 插件页异步动作结果（重新扫描动态插件目录；回灌状态行并重建清单）。
+	plugRes chan plugActionResult
 
 	// 存储页（BLOBGC）：storage 取 Options.Storage；扫描与清理都走后台 goroutine
 	// （结果按代数认领，见 settings_page_storage.go）。
@@ -557,6 +564,8 @@ func newSettingsFormState() *settingsForm {
 		testResults:    make(chan testOutcome, 8),
 		toolRes:        make(chan toolActionResult, 16),
 		skillRes:       make(chan skillActionResult, 16),
+		plugRes:        make(chan plugActionResult, 4),
+		logDiagBtns:    make([]widget.Clickable, len(logDiagActions)),
 		voiceRes:       make(chan error, 2),
 		toolBtns:       map[string]*widget.Clickable{},
 		delegateBtns:   map[string]*widget.Clickable{},

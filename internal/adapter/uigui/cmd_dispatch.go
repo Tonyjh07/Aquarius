@@ -33,6 +33,17 @@ const (
 	uiCmdMode       = "mode"
 	uiCmdEffort     = "effort"
 	uiCmdPreset     = "preset"
+	// 设置窗既有页的动作入口（记忆文件 / 本会话压缩 / 日志页诊断与审计）。
+	uiCmdMemory  = "memory"
+	uiCmdCompact = "compact"
+	uiCmdDoctor  = "doctor"
+	uiCmdDiag    = "diag"
+	uiCmdAudit   = "audit"
+	uiCmdContext = "context"
+	uiCmdRaw     = "raw"
+	uiCmdLore    = "lore"
+	uiCmdCode    = "code"
+	uiCmdWatch   = "watch"
 )
 
 // uiCommand 一条界面动作与内核命令的对应关系。From 只写触发面，供排查用，不是事实来源；
@@ -67,6 +78,16 @@ var uiCommandTable = []uiCommand{
 	{Name: uiCmdMode, From: "input.modeChip"},
 	{Name: uiCmdEffort, From: "input.knobPanel"},
 	{Name: uiCmdPreset, From: "settings.presetActions, settings.sessionPreset"},
+	{Name: uiCmdMemory, From: "settings.memoryOpen"},
+	{Name: uiCmdCompact, From: "settings.sessionCompactNow"},
+	{Name: uiCmdDoctor, From: "settings.logsDiagnostics"},
+	{Name: uiCmdDiag, From: "settings.logsDiagnostics"},
+	{Name: uiCmdAudit, From: "settings.logsDiagnostics"},
+	{Name: uiCmdContext, From: "settings.logsDiagnostics"},
+	{Name: uiCmdRaw, From: "settings.logsDiagnostics"},
+	{Name: uiCmdLore, From: "settings.logsDiagnostics"},
+	{Name: uiCmdCode, From: "settings.logsDiagnostics"},
+	{Name: uiCmdWatch, From: "settings.logsDiagnostics"},
 }
 
 // UICommandNames 返回界面会投给内核的命令名副本，供装配根与内核静态命令表对账。

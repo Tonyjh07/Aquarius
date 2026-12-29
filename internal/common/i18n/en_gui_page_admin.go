@@ -310,6 +310,10 @@ var enGuiPageAdminTexts = map[string]string{
 	// Memory page (D372): one injection source at a time. Turning it off withdraws the
 	// model-side block and the built-in tools; the editor stays unless a plugin owns memory.
 	"ui.page.memory.section_source": "Injection source",
+	"ui.page.memory.open_label":     "Memory files",
+	"ui.page.memory.open_global":    "Open global memory",
+	"ui.page.memory.open_session":   "Open this conversation's memory",
+	"ui.page.memory.open_sent":      "Requested to open the memory file: edit it in your system editor; changes apply on the next read.",
 	"ui.page.memory.src_off":        "Off",
 	"ui.page.memory.src_builtin":    "Built-in memory",
 	"ui.page.memory.hint": "Only one source answers at a time. When off, the model no longer " +
@@ -405,10 +409,23 @@ var enGuiPageAdminTexts = map[string]string{
 	"ui.page.logs.dir_opened":  "Opened in the file manager",
 	"ui.page.logs.no_opener":   "Opening a folder is not supported on this platform",
 	"ui.page.logs.file_meta":   "{size} · {at}",
-	"ui.common.size_bytes":     "{n} bytes",
-	"ui.common.size_kb":        "{n} KB",
-	"ui.common.size_mb":        "{n} MB",
-	"ui.common.size_gb":        "{n} GB",
+	// Logs page: diagnostics and audit button group
+	"ui.page.logs.section_diag": "Diagnostics and audit",
+	"ui.page.logs.diag_note":    "These read-only commands run through the command channel; overview results go to the main window, while diagnostic bundles, context and raw responses open a read-only window.",
+	"ui.page.logs.diag_label":   "Diagnostic commands",
+	"ui.page.logs.diag_doctor":  "Health check",
+	"ui.page.logs.diag_diag":    "Diagnostic bundle",
+	"ui.page.logs.diag_audit":   "Audit log",
+	"ui.page.logs.diag_context": "Context",
+	"ui.page.logs.diag_raw":     "Raw response",
+	"ui.page.logs.diag_lore":    "Lorebook",
+	"ui.page.logs.diag_code":    "Latest script",
+	"ui.page.logs.diag_watch":   "Watchers",
+	"ui.page.logs.diag_sent":    "Diagnostic command submitted; see the main window or the read-only window",
+	"ui.common.size_bytes":      "{n} bytes",
+	"ui.common.size_kb":         "{n} KB",
+	"ui.common.size_mb":         "{n} MB",
+	"ui.common.size_gb":         "{n} GB",
 	// Storage page (BLOBGC): attachment footprint, per-session ranking, manual cleanup.
 	"ui.page.storage.total":  "Attachments on disk",
 	"ui.page.storage.orphan": "Unreferenced",

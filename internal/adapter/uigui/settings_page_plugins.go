@@ -76,6 +76,45 @@ type pluginSettingsState struct {
 	// dirty 启停动作在旁路 goroutine 里完成；快照重建必须回到本窗 goroutine 做，
 	// 所以这里只挂一个待重取的标记（atomic：写方在旁路，读方在帧内）。
 	dirty atomic.Bool
+	// reloadBtn / dirBtn 插件目录动作：重新扫描动态插件目录、打开插件目录。
+	reloadBtn widget.Clickable
+	dirBtn    widget.Clickable
+}
+
+// plugActionResult 插件页异步动作结果（重新扫描动态插件目录；回灌状态行并重建清单）。
+type plugActionResult struct {
+	status string
+	err    error
+}
+
+// plugAsync 插件页动作统一异步执行（重新扫描会重装动态插件、停启依赖方，不能在帧内阻塞）。
+func (u *UI) plugAsync(f *settingsForm, do func() (string, error)) {
+	go func() {
+		status, err := do()
+		f.plugRes <- plugActionResult{status: status, err: err}
+		if f.win != nil {
+			f.win.Invalidate()
+		}
+	}()
+}
+
+// drainPlugResults 取尽插件页异步动作结果（帧首非阻塞）：回灌状态行并重建清单。
+func (f *settingsForm) drainPlugResults() {
+	for {
+		select {
+		case r := <-f.plugRes:
+			f.plug.status, f.plug.err = r.status, r.err != nil
+			if r.err != nil {
+				f.plug.status = i18n.Tf("ui.common.failed", "err", r.err.Error())
+			}
+			f.reloadPluginSettings()
+			if f.win != nil {
+				f.win.Invalidate()
+			}
+		default:
+			return
+		}
+	}
 }
 
 // plugSectionsOf 本页要显示的分区下标。plugin 为空 = 清单模式（只有内联插件），
@@ -134,12 +173,12 @@ func (f *settingsForm) reloadPluginSettings() {
 	st := &f.plug
 	st.snap, st.rows = nil, nil
 	st.editors, st.checks, st.selects, st.saves = nil, nil, nil, nil
-	if !st.wired {
-		return
-	}
 	if st.admin != nil {
 		st.list = st.admin.Snapshot()
 		st.items = make([]plugItemCtl, len(st.list))
+	}
+	if !st.wired {
+		return
 	}
 	st.snap = f.plugins.Sections()
 	// 焦点插件没了（被停用或改了声明）：退回清单，不然会停在一张空白的独立页上。
@@ -181,6 +220,9 @@ func (pluginsPage) Rows(f *settingsForm) []rowDesc {
 		return []rowDesc{{kind: rowPlugNote}, {kind: rowPlugEmpty}}
 	}
 	out := []rowDesc{{kind: rowPlugNote}}
+	if st.admin != nil {
+		out = append(out, rowDesc{kind: rowPlugActions})
+	}
 	// 独立页模式下清单让位：这一页的意义就是给这一组参数腾视野，列在头上只会把参数推下去。
 	// 返回条是唯一的出口，措辞也才对得上「只看」。
 	if st.admin != nil && st.focus == "" {
@@ -227,6 +269,8 @@ func (pluginsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 			text = i18n.T("ui.page.plugins.unwired")
 		}
 		return pluginNote(gtx, th, text), true
+	case rowPlugActions:
+		return f.pluginActionsRow(gtx, th), true
 	case rowPlugEmpty, rowPlugListEmpty:
 		return pluginNote(gtx, th, i18n.T("ui.page.plugins.empty")), true
 	case rowPlugListHead:
@@ -267,6 +311,42 @@ func (pluginsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 		return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, a.Layout), true
 	}
 	return layout.Dimensions{}, false
+}
+
+// pluginActionsRow 插件目录动作：重新扫描动态插件目录 / 打开插件目录。
+func (f *settingsForm) pluginActionsRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
+	enabled := f.plug.admin != nil
+	return f.fieldRow(gtx, th, i18n.T("ui.page.plugins.actions_label"), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(paperButton(th, &f.plug.reloadBtn, i18n.T("ui.page.plugins.reload"), paperBtnSecondary, enabled)),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx,
+					paperButton(th, &f.plug.dirBtn, i18n.T("ui.page.plugins.open_dir"), paperBtnSecondary, enabled))
+			}),
+		)
+	})
+}
+
+// openPluginsDir 用系统文件管理器打开动态插件目录。
+func (f *settingsForm) openPluginsDir(u *UI) {
+	f.plug.status, f.plug.err = "", false
+	if f.plug.admin == nil {
+		return
+	}
+	if u.plat == nil {
+		f.plug.status, f.plug.err = i18n.T("ui.page.plugins.no_opener"), true
+		return
+	}
+	dir := f.plug.admin.Dir()
+	if dir == "" {
+		f.plug.status, f.plug.err = i18n.T("ui.page.plugins.no_dir"), true
+		return
+	}
+	if err := u.plat.OpenPath(dir); err != nil {
+		f.plug.status, f.plug.err = i18n.Tf("ui.page.plugins.dir_failed", "err", err), true
+		return
+	}
+	f.plug.status = i18n.T("ui.page.plugins.dir_opened")
 }
 
 // pluginItemRow 清单里的一行：名字、状态、供给面摘要，右侧开关与（有独立页时）设置入口。
@@ -458,6 +538,17 @@ func (pluginsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	// 启停完成后重取一次清单与分区表：停用的插件不该再贡献参数，启用的应立刻出现。
 	if st.dirty.Swap(false) {
 		f.reloadPluginSettings()
+	}
+	for st.reloadBtn.Clicked(gtx) {
+		admin := f.plug.admin
+		if admin == nil {
+			continue
+		}
+		st.status, st.err = i18n.T("ui.page.plugins.reloading"), false
+		u.plugAsync(f, admin.Reload)
+	}
+	for st.dirBtn.Clicked(gtx) {
+		f.openPluginsDir(u)
 	}
 	for i := range st.items {
 		if i >= len(st.list) {

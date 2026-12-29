@@ -307,6 +307,10 @@ var zhGuiPageAdminTexts = map[string]string{
 	// 记忆页（D372）：注入来源单选。关闭只撤模型面，编辑器仍在；选中插件时编辑器隐藏
 	// （编辑内置文档而注入的是插件，用户会以为改的算数）。
 	"ui.page.memory.section_source": "注入来源",
+	"ui.page.memory.open_label":     "记忆文件",
+	"ui.page.memory.open_global":    "打开全局记忆",
+	"ui.page.memory.open_session":   "打开本会话记忆",
+	"ui.page.memory.open_sent":      "已请求打开记忆文件：用系统编辑器编辑，保存后下次读取生效。",
 	"ui.page.memory.src_off":        "关闭",
 	"ui.page.memory.src_builtin":    "内置记忆",
 	"ui.page.memory.hint": "同一时刻只有一个回答者。关闭后模型不再收到记忆块，" +
@@ -400,10 +404,24 @@ var zhGuiPageAdminTexts = map[string]string{
 	"ui.page.logs.dir_opened":  "已在文件管理器里打开",
 	"ui.page.logs.no_opener":   "当前平台不支持打开目录",
 	"ui.page.logs.file_meta":   "{size} · {at}",
-	"ui.common.size_bytes":     "{n} 字节",
-	"ui.common.size_kb":        "{n} KB",
-	"ui.common.size_mb":        "{n} MB",
-	"ui.common.size_gb":        "{n} GB",
+	// 日志页：诊断与审计按钮组
+	"ui.page.logs.section_diag": "诊断与审计",
+	"ui.page.logs.diag_note": "以下命令只读，经命令通道执行；概览类结果进主窗口，" +
+		"诊断包、上下文与原始返回会直接打开只读窗口。",
+	"ui.page.logs.diag_label":   "诊断命令",
+	"ui.page.logs.diag_doctor":  "体检",
+	"ui.page.logs.diag_diag":    "诊断包",
+	"ui.page.logs.diag_audit":   "审计日志",
+	"ui.page.logs.diag_context": "上下文",
+	"ui.page.logs.diag_raw":     "原始返回",
+	"ui.page.logs.diag_lore":    "世界书",
+	"ui.page.logs.diag_code":    "最近脚本",
+	"ui.page.logs.diag_watch":   "观察器",
+	"ui.page.logs.diag_sent":    "已提交诊断命令；结果见主窗口或只读窗口",
+	"ui.common.size_bytes":      "{n} 字节",
+	"ui.common.size_kb":         "{n} KB",
+	"ui.common.size_mb":         "{n} MB",
+	"ui.common.size_gb":         "{n} GB",
 	// 存储页（BLOBGC）：附件库占用、按会话排行、人工清理无引用文件。
 	"ui.page.storage.total":  "附件总占用",
 	"ui.page.storage.orphan": "其中无引用",

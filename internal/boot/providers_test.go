@@ -408,6 +408,91 @@ func TestProviderManagerApplyCost(t *testing.T) {
 	}
 }
 
+// TestProviderManagerApplyCacheCostAndCurrency 缓存三格与币种往返（D392）：显式 0
+// 要落键（免费），nil 要删键（回落）；币种空删键、非空大写落键；非法币种与负缓存价
+// 在 Apply 就被拦下（写出去的配置要能过启动校验）。
+func TestProviderManagerApplyCacheCostAndCurrency(t *testing.T) {
+	t.Parallel()
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	cfg := `{
+  "model": {
+    "providers": [
+      {"name": "a", "base_url": "http://a/v1", "models": [{"name": "m1"}]}
+    ],
+    "primary": "a",
+    "name": "m1"
+  },
+  "ui": {"kind": "repl"}
+}`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	m := &providerManager{cfgPath: cfgPath, secrets: testSecrets(t), stderr: io.Discard}
+	zero, half := 0.0, 0.5
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
+		Orig: "a", Name: "a", BaseURL: "http://a/v1",
+		Models: []uiapi.ProviderModelPatch{{
+			Name: "m1", CostIn: 2, CostOut: 8, Currency: "cny",
+			CostCacheRead: &zero, CostCacheWrite: &half,
+		}},
+	}}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	raw, _ := os.ReadFile(cfgPath)
+	s := string(raw)
+	for _, want := range []string{`"currency": "CNY"`, `"cost_cache_read": 0`, `"cost_cache_write": 0.5`} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("应落键 %s:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, `"cost_cache_write_1h"`) {
+		t.Fatalf("nil 缓存价不该落键:\n%s", s)
+	}
+	out, err := loadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	r := out.Model.rateFor("a", "m1")
+	if r.CacheRead != 0 || r.CacheWrite != 0.5 || r.CacheWrite1h != 0.5 || r.Currency != "CNY" {
+		t.Fatalf("rateFor = %+v", r)
+	}
+	snap := m.Snapshot()[0].Models[0]
+	if snap.CostCacheRead == nil || *snap.CostCacheRead != 0 ||
+		snap.CostCacheWrite == nil || *snap.CostCacheWrite != 0.5 ||
+		snap.CostCacheWrite1h != nil || snap.Currency != "CNY" {
+		t.Fatalf("快照缓存价 = %+v", snap)
+	}
+
+	// 全清：键全部删掉（币种留空回 USD、缓存留空回回落链）。
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
+		Orig: "a", Name: "a", BaseURL: "http://a/v1",
+		Models: []uiapi.ProviderModelPatch{{Name: "m1", CostIn: 2, CostOut: 8}},
+	}}); err != nil {
+		t.Fatalf("Apply2: %v", err)
+	}
+	raw, _ = os.ReadFile(cfgPath)
+	for _, gone := range []string{`"currency"`, `"cost_cache_read"`, `"cost_cache_write"`} {
+		if strings.Contains(string(raw), gone) {
+			t.Fatalf("留空应删键 %s:\n%s", gone, raw)
+		}
+	}
+
+	// 非法币种与负缓存价：拒绝。
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
+		Orig: "a", Name: "a", BaseURL: "http://a/v1",
+		Models: []uiapi.ProviderModelPatch{{Name: "m1", Currency: "US"}},
+	}}); err == nil {
+		t.Fatal("两字母币种应被拒绝")
+	}
+	neg := -0.1
+	if err := m.Apply("a", []uiapi.ProviderPatch{{
+		Orig: "a", Name: "a", BaseURL: "http://a/v1",
+		Models: []uiapi.ProviderModelPatch{{Name: "m1", CostCacheRead: &neg}},
+	}}); err == nil {
+		t.Fatal("负缓存价应被拒绝")
+	}
+}
+
 // TestProviderManagerApplyStoresPlaintext D161：编辑区填明文 → 写进本机密钥库 +
 // config 只留 `secret:<名>`；config 字节里搜不到明文；写库失败即报错、config 不动。
 func TestProviderManagerApplyStoresPlaintext(t *testing.T) {

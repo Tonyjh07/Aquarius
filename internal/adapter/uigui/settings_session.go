@@ -67,10 +67,14 @@ type sessionState struct {
 	perm   segmented
 	unatt  segmented
 
-	applyModel   widget.Clickable
-	applyBudget  widget.Clickable
-	applyCompact widget.Clickable
-	applyPreset  widget.Clickable
+	applyModel     widget.Clickable
+	applyBudget    widget.Clickable
+	applyCompact   widget.Clickable
+	applyPreset    widget.Clickable
+	compactNow     widget.Clickable // 立即压缩上下文（第一次点进入确认态）
+	compactDo      widget.Clickable // 确认压缩（经 /compact 命令通道）
+	compactCancel  widget.Clickable // 取消
+	compactConfirm bool             // 行内确认态（待确认才显示确认 / 取消）
 
 	status string // 最近一次改动 / 拒绝的反馈（本 goroutine 独占）
 	err    bool   // 反馈为错误态（红字）

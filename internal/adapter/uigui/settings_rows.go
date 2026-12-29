@@ -275,11 +275,13 @@ const (
 	rowAboutNote      // 说明（隐私规则 / 图标与产品名归属；不落卡）
 	rowAboutStatus    // 打开 / 复制反馈（不落卡）
 	// 日志页：按天切分的运行日志文件与查看动作（v0.9.0）。
-	rowLogNote   // 说明（日志在哪、保留多久；不落卡）
-	rowLogEmpty  // 还没有日志文件 / 未接线（不落卡）
-	rowLogFile   // 一份日志文件（点一行看末尾）
-	rowLogAction // 页级动作（刷新 / 打开目录；不落卡）
-	rowLogStatus // 查看与打开目录的反馈（不落卡）
+	rowLogNote     // 说明（日志在哪、保留多久；不落卡）
+	rowLogEmpty    // 还没有日志文件 / 未接线（不落卡）
+	rowLogFile     // 一份日志文件（点一行看末尾）
+	rowLogAction   // 页级动作（刷新 / 打开目录；不落卡）
+	rowLogStatus   // 查看与打开目录的反馈（不落卡）
+	rowLogDiagNote // 诊断与审计区的说明（不落卡）
+	rowLogDiag     // 诊断与审计按钮组（两行四列；不落卡）
 	// 存储页：附件库占用、按会话排行、明细与人工清理。
 	rowStorageTotal     // 附件总占用（含无引用）
 	rowStorageOrphan    // 其中没有任何引用的部分（清理能释放的就是这块）
@@ -309,6 +311,7 @@ const (
 	rowDecideDenyAbove // decide 拒绝 needs_human 下界（空 = 不改）
 	// 插件页（D347）：清单由宿主给、字段由插件声明（见 settings_page_plugins.go）。
 	rowPlugNote      // 页级说明（说明本页规则；text 忽略）
+	rowPlugActions   // 插件目录动作（重新扫描 / 打开目录；不落卡）
 	rowPlugListHead  // 清单分区标题（text 忽略）
 	rowPlugListEmpty // 清单为空（text 忽略）
 	rowPlugItem      // 一个插件（field = 清单下标；开关 + 独立页入口）
@@ -321,19 +324,21 @@ const (
 	rowPlugStatus    // 保存反馈状态行
 	// 记忆页（D372）：来源选择器与状态说明。候选随已启用的记忆插件变化，行计划每帧现算。
 	rowMemSource // 来源分段（关闭 / 内置 / 各记忆插件）
+	rowMemFiles  // 记忆文件打开入口（全局 / 本会话，经 /memory 命令通道）
 	rowMemNote   // 状态与说明（回退提示 / 关闭后模型面与编辑器各自的去留）
 	// 本会话页（CFGSC）：七项会话级设置——每项「留空 / 首项」= 跟随默认，点一下当场生效。
-	rowSessNote    // 页级说明（改的是本会话；改默认值去哪几页）
-	rowSessModel   // 模型（编辑档 + 选 + 应用）
-	rowSessThink   // 原生思考（三态分段）
-	rowSessEffort  // 推理档位（分段）
-	rowSessPerm    // 权限等级（分段，受部署上限约束）
-	rowSessUnatt   // 无人值守（三态分段）
-	rowSessCeiling // 部署上限说明（不落卡；不设上限则整行不出现）
-	rowSessBudget  // 上下文上限（编辑档 + 应用；只能收紧）
-	rowSessCompact // 压缩阈值（编辑档 + 应用）
-	rowSessStatus  // 改动反馈（不落卡；空则不出现）
-	rowSessPreset  // 提示词预设绑定（编辑档 + 应用；经 /preset 命令切换）
+	rowSessNote       // 页级说明（改的是本会话；改默认值去哪几页）
+	rowSessModel      // 模型（编辑档 + 选 + 应用）
+	rowSessThink      // 原生思考（三态分段）
+	rowSessEffort     // 推理档位（分段）
+	rowSessPerm       // 权限等级（分段，受部署上限约束）
+	rowSessUnatt      // 无人值守（三态分段）
+	rowSessCeiling    // 部署上限说明（不落卡；不设上限则整行不出现）
+	rowSessBudget     // 上下文上限（编辑档 + 应用；只能收紧）
+	rowSessCompact    // 压缩阈值（编辑档 + 应用）
+	rowSessCompactNow // 立即压缩上下文（行内二次确认，经 /compact 命令通道）
+	rowSessStatus     // 改动反馈（不落卡；空则不出现）
+	rowSessPreset     // 提示词预设绑定（编辑档 + 应用；经 /preset 命令切换）
 	// 预设页（PRESET）：预设表、新建/编辑表单、从当前会话存为预设与反馈。
 	rowPresetNote
 	rowPresetItem

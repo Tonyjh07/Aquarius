@@ -42,19 +42,26 @@ func (logsPage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.logs.section_files")),
 	}
 	if f.logs == nil {
-		return append(rows, rowDesc{kind: rowLogEmpty, text: i18n.T("ui.common.unwired")})
+		rows = append(rows, rowDesc{kind: rowLogEmpty, text: i18n.T("ui.common.unwired")})
+	} else {
+		rows = append(rows, rowDesc{kind: rowLogNote})
+		if len(f.logsFiles) == 0 {
+			rows = append(rows, rowDesc{kind: rowLogEmpty, text: i18n.T("ui.page.logs.empty")})
+		}
+		for i := range f.logsFiles {
+			rows = append(rows, rowDesc{kind: rowLogFile, field: i})
+		}
+		rows = append(rows, rowDesc{kind: rowLogAction})
+		if f.logStatus != "" {
+			rows = append(rows, rowDesc{kind: rowLogStatus})
+		}
 	}
-	rows = append(rows, rowDesc{kind: rowLogNote})
-	if len(f.logsFiles) == 0 {
-		rows = append(rows, rowDesc{kind: rowLogEmpty, text: i18n.T("ui.page.logs.empty")})
-	}
-	for i := range f.logsFiles {
-		rows = append(rows, rowDesc{kind: rowLogFile, field: i})
-	}
-	rows = append(rows, rowDesc{kind: rowLogAction})
-	if f.logStatus != "" {
-		rows = append(rows, rowDesc{kind: rowLogStatus})
-	}
+	// 诊断与审计区不依赖日志读侧：命令经会话通道执行，没有日志文件也能用。
+	rows = append(rows,
+		sec(i18n.T("ui.page.logs.section_diag")),
+		rowDesc{kind: rowLogDiagNote},
+		rowDesc{kind: rowLogDiag},
+	)
 	return rows
 }
 
@@ -87,8 +94,73 @@ func (logsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 			l.Color = paperOf().danger
 		}
 		return l.Layout(gtx), true
+	case rowLogDiagNote:
+		l := material.Body2(th, i18n.T("ui.page.logs.diag_note"))
+		l.Color = paperOf().text3
+		return l.Layout(gtx), true
+	case rowLogDiag:
+		return f.logDiagRow(gtx, th), true
 	}
 	return layout.Dimensions{}, false
+}
+
+// logDiagAction 一条诊断 / 审计按钮：文案键 + 投递函数（投给内核命令通道）。
+type logDiagAction struct {
+	labelKey string
+	run      func(*UI) bool
+}
+
+// logDiagActions 日志页「诊断与审计」按钮组（每行四颗，共两行）。全部只读；投递走
+// postCommand 与键盘敲命令同一条路，结果由内核按命令自己的习惯送回（概览进主窗、
+// 诊断包/上下文/原始返回打开只读窗口）。
+var logDiagActions = []logDiagAction{
+	{"ui.page.logs.diag_doctor", func(u *UI) bool { return postCommand(u, uiCmdDoctor) }},
+	{"ui.page.logs.diag_diag", func(u *UI) bool { return postCommand(u, uiCmdDiag) }},
+	{"ui.page.logs.diag_audit", func(u *UI) bool { return postCommand(u, uiCmdAudit) }},
+	{"ui.page.logs.diag_context", func(u *UI) bool { return postCommand(u, uiCmdContext) }},
+	{"ui.page.logs.diag_raw", func(u *UI) bool { return postCommand(u, uiCmdRaw) }},
+	{"ui.page.logs.diag_lore", func(u *UI) bool { return postCommand(u, uiCmdLore) }},
+	{"ui.page.logs.diag_code", func(u *UI) bool { return postCommand(u, uiCmdCode) }},
+	{"ui.page.logs.diag_watch", func(u *UI) bool { return postCommand(u, uiCmdWatch) }},
+}
+
+// logDiagRow 诊断与审计按钮区：两行四列，行内等距。每颗按钮恒可点（命令自己会报
+// 未接线或空态），不按日志读侧是否接线隐藏——诊断命令不依赖日志文件。
+func (f *settingsForm) logDiagRow(gtx layout.Context, th *material.Theme) layout.Dimensions {
+	return f.fieldRow(gtx, th, i18n.T("ui.page.logs.diag_label"), func(gtx layout.Context) layout.Dimensions {
+		rows := make([]layout.FlexChild, 0, 2)
+		for start := 0; start < len(logDiagActions); start += 4 {
+			end := min(start+4, len(logDiagActions))
+			start, end := start, end
+			rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				row := func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx, logDiagButtons(th, f, start, end)...)
+				}
+				if start > 0 {
+					return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, row)
+				}
+				return row(gtx)
+			}))
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+	})
+}
+
+// logDiagButtons 一行内的按钮子项（start..end 半开区间）。
+func logDiagButtons(th *material.Theme, f *settingsForm, start, end int) []layout.FlexChild {
+	out := make([]layout.FlexChild, 0, end-start)
+	for i := start; i < end; i++ {
+		i := i
+		out = append(out, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			left := unit.Dp(0)
+			if i > start {
+				left = unit.Dp(8)
+			}
+			return layout.Inset{Left: left}.Layout(gtx,
+				paperButton(th, &f.logDiagBtns[i], i18n.T(logDiagActions[i].labelKey), paperBtnSecondary, true))
+		}))
+	}
+	return out
 }
 
 func (logsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
@@ -98,6 +170,18 @@ func (logsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	}
 	for f.logOpenDir.Clicked(gtx) {
 		f.openLogsDir(u)
+	}
+	for i := range f.logDiagBtns {
+		if i >= len(logDiagActions) {
+			break
+		}
+		for f.logDiagBtns[i].Clicked(gtx) {
+			if logDiagActions[i].run(u) {
+				f.logStatus, f.logErr = i18n.T("ui.page.logs.diag_sent"), false
+			} else {
+				f.logStatus, f.logErr = i18n.T("ui.common.post_dropped"), true
+			}
+		}
 	}
 	// 按文件名分派：按钮只在本页渲染，未渲染的 Clicked 恒假。
 	for name, btn := range f.logsBtns {

@@ -164,6 +164,10 @@ func providerPatchOf(pf *providerForm) ProviderPatch {
 		mp := ProviderModelPatch{Name: name, ContextWindow: win, Disabled: !mf.enabled.Value}
 		mp.CostIn = parseCost(mf.costIn.Text())
 		mp.CostOut = parseCost(mf.costOut.Text())
+		mp.CostCacheRead = parseCostPtr(mf.costCacheRead.Text())
+		mp.CostCacheWrite = parseCostPtr(mf.costCacheWrite.Text())
+		mp.CostCacheWrite1h = parseCostPtr(mf.costCacheWrite1h.Text())
+		mp.Currency = strings.ToUpper(strings.TrimSpace(mf.currency.Text()))
 		// 只有用户动过能力勾选才把声明固化成显式（未动 = nil，保持键缺失/原声明形态）。
 		if mf.touched() {
 			names := mf.capNames()
@@ -187,6 +191,39 @@ func parseCost(s string) float64 {
 		return 0
 	}
 	return f
+}
+
+// parseCostPtr 缓存单价文本 → 可空数值（D392）：空 = nil（不声明，沿用输入价）；
+// 非法或负数按 nil 取值——报错由 applyProviderChanges 先行拦截。显式填 0 返回指向 0
+// 的指针（表示免费），与留空不是一回事。
+func parseCostPtr(s string) *float64 {
+	v := strings.TrimSpace(s)
+	if v == "" {
+		return nil
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < 0 {
+		return nil
+	}
+	return &f
+}
+
+// badCurrency 币种格子的语法问题（空 = 合法，表示按 USD）：非空须是三个 ASCII 字母。
+func badCurrency(s string) bool {
+	v := strings.TrimSpace(s)
+	if v == "" {
+		return false
+	}
+	if len(v) != 3 {
+		return true
+	}
+	for i := 0; i < 3; i++ {
+		c := v[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			return true
+		}
+	}
+	return false
 }
 
 // badCost 单价格子的语法问题（空 = 合法）：非法数字或负数。留空合法 = 不声明。

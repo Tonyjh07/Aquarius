@@ -362,6 +362,11 @@ func (f *settingsForm) providerModelsHead(gtx layout.Context, th *material.Theme
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Label(th, paperMicroSp(th), i18n.T("ui.page.providers.models_price_note"))
+			l.Color = paperOf().text3
+			return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(2)}.Layout(gtx, l.Layout)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if pf.fetchNote == "" {
 				return layout.Dimensions{}
 			}
@@ -459,6 +464,25 @@ func (f *settingsForm) providerModelRow(gtx layout.Context, th *material.Theme, 
 						paperButton(th, &mf.del, i18n.T("ui.common.delete"), paperBtnDanger, len(f.provs[prov].modelForms) > 1))
 				}),
 			)
+		}),
+		// 缓存三档单价与币种（D392）：留空缓存格 = 沿用输入价，填 0 = 免费；币种留空 = USD。
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.currency, i18n.T("ui.page.providers.model_currency_hint")))
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costCacheRead, i18n.T("ui.page.providers.model_cache_read_hint")))
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costCacheWrite, i18n.T("ui.page.providers.model_cache_write_hint")))
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, editorBox(th, &mf.costCacheWrite1h, i18n.T("ui.page.providers.model_cache_write1h_hint")))
+					}),
+				)
+			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

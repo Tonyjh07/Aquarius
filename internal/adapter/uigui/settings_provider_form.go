@@ -62,23 +62,29 @@ type providerKeyForm struct {
 // 上下文窗口 + 探测按钮。base* 记录填表基线（快照生效值），只有用户动过勾选才把能力位
 // 固化成显式声明（键缺失 = 协议缺省；不动就保持「缺省」这个形态）。
 type providerModelForm struct {
-	enabled     widget.Bool // D180：是否启用（勾选态；不启用 = 保留声明但不参与选型）
-	name        widget.Editor
-	capsTools   widget.Bool
-	capsReason  widget.Bool
-	capsVision  widget.Bool
-	explicit    bool // 快照里该条目本来就是显式声明（用于摘要/回灌判定，不改变写回路径）
-	baseTools   bool // 填表基线（判定「用户是否动过勾选」）
-	baseReason  bool
-	baseVision  bool
-	contextWin  widget.Editor // 上下文窗口 tokens（空/0 = 不声明，跟随全局）
-	costIn      widget.Editor // 输入单价（每百万 token；空/0 = 不声明）
-	costOut     widget.Editor // 输出单价（每百万 token；空/0 = 不声明）
-	probe       widget.Clickable
-	del         widget.Clickable
-	probeBusy   bool   // 探测在途（按钮右侧转圈；结果回灌即收）
-	probeStatus string // 探测反馈（成功绿/错误红，行内）
-	probeErr    bool
+	enabled    widget.Bool // D180：是否启用（勾选态；不启用 = 保留声明但不参与选型）
+	name       widget.Editor
+	capsTools  widget.Bool
+	capsReason widget.Bool
+	capsVision widget.Bool
+	explicit   bool // 快照里该条目本来就是显式声明（用于摘要/回灌判定，不改变写回路径）
+	baseTools  bool // 填表基线（判定「用户是否动过勾选」）
+	baseReason bool
+	baseVision bool
+	contextWin widget.Editor // 上下文窗口 tokens（空/0 = 不声明，跟随全局）
+	costIn     widget.Editor // 输入单价（每百万 token；空/0 = 不声明）
+	costOut    widget.Editor // 输出单价（每百万 token；空/0 = 不声明）
+	// 缓存三档单价（每百万 token，D392）与币种：缓存格留空 = 沿用输入价，填 0 = 免费；
+	// 币种留空 = USD。
+	costCacheRead    widget.Editor
+	costCacheWrite   widget.Editor
+	costCacheWrite1h widget.Editor
+	currency         widget.Editor
+	probe            widget.Clickable
+	del              widget.Clickable
+	probeBusy        bool   // 探测在途（按钮右侧转圈；结果回灌即收）
+	probeStatus      string // 探测反馈（成功绿/错误红，行内）
+	probeErr         bool
 }
 
 // touched 用户是否动过能力勾选（与填表基线比对）。
@@ -217,6 +223,10 @@ func newProviderModelForm(m ProviderModelSnapshot) *providerModelForm {
 	mf.contextWin.SingleLine = true
 	mf.costIn.SingleLine = true
 	mf.costOut.SingleLine = true
+	mf.costCacheRead.SingleLine = true
+	mf.costCacheWrite.SingleLine = true
+	mf.costCacheWrite1h.SingleLine = true
+	mf.currency.SingleLine = true
 	mf.name.SetText(m.Name)
 	for _, c := range m.Caps {
 		switch c {
@@ -239,7 +249,20 @@ func newProviderModelForm(m ProviderModelSnapshot) *providerModelForm {
 	if m.CostOut > 0 {
 		mf.costOut.SetText(strconv.FormatFloat(m.CostOut, 'f', -1, 64))
 	}
+	// 缓存三格与币种（D392）：缓存格 nil = 未填（留空），显式 0 回显「0」——两者语义
+	// 不同（免费 vs 沿用输入价），不能把 0 当空吞掉。
+	setMaybeCost(&mf.costCacheRead, m.CostCacheRead)
+	setMaybeCost(&mf.costCacheWrite, m.CostCacheWrite)
+	setMaybeCost(&mf.costCacheWrite1h, m.CostCacheWrite1h)
+	mf.currency.SetText(m.Currency)
 	return mf
+}
+
+// setMaybeCost 可空单价回填：nil 留空，非 nil 原样回显（含 0）。
+func setMaybeCost(ed *widget.Editor, p *float64) {
+	if p != nil {
+		ed.SetText(strconv.FormatFloat(*p, 'f', -1, 64))
+	}
 }
 
 // newModelRow 新建一个模型行（「＋ 添加模型」/「获取模型」/候选 chip 三处共用）：按该

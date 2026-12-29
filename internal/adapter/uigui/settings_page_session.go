@@ -47,7 +47,7 @@ func (sessionPage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.session.sec.preset")),
 		rowDesc{kind: rowSessPreset},
 		sec(i18n.T("ui.page.session.sec.ctx")),
-		rowDesc{kind: rowSessBudget}, rowDesc{kind: rowSessCompact},
+		rowDesc{kind: rowSessBudget}, rowDesc{kind: rowSessCompact}, rowDesc{kind: rowSessCompactNow},
 	)
 	if f.sess.status != "" {
 		rows = append(rows, rowDesc{kind: rowSessStatus})
@@ -97,6 +97,9 @@ func (sessionPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm,
 	case rowSessCompact:
 		return f.sessRow(gtx, th, i18n.T("ui.page.session.compact_label"), s.view.ThreshHint,
 			sessEditorWithApply(th, &s.compact, i18n.T("ui.page.session.compact_hint"), &s.applyCompact)), true
+	case rowSessCompactNow:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.session.compact_now_label"),
+			func(gtx layout.Context) layout.Dimensions { return sessCompactNowRow(gtx, th, s) }), true
 	case rowSessStatus:
 		return sessStatusRow(gtx, th, s.status, s.err), true
 	}
@@ -120,6 +123,20 @@ func (sessionPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 	}
 	for s.applyCompact.Clicked(gtx) {
 		f.submitSession(SessionSettingsPatch{Threshold: strPtr(strings.TrimSpace(s.compact.Text()))})
+	}
+	for s.compactNow.Clicked(gtx) {
+		s.compactConfirm = true
+	}
+	for s.compactCancel.Clicked(gtx) {
+		s.compactConfirm = false
+	}
+	for s.compactDo.Clicked(gtx) {
+		s.compactConfirm = false
+		if postCommand(u, uiCmdCompact) {
+			s.status, s.err = i18n.T("ui.page.session.compact_submitted"), false
+		} else {
+			s.status, s.err = i18n.T("ui.common.post_dropped"), true
+		}
 	}
 	for s.applyPreset.Clicked(gtx) {
 		name := strings.TrimSpace(s.preset.Text())
@@ -201,6 +218,30 @@ func (f *settingsForm) sessRow(gtx layout.Context, th *material.Theme, label, hi
 					layout.Rigid(paperNote(th, hint)),
 				)
 			})
+		}),
+	)
+}
+
+// sessCompactNowRow 立即压缩上下文：未确认时只有一颗按钮；点一下换成「说明 + 确认 +
+// 取消」的行内二次确认，确认后才经命令通道投 /compact（与手动敲命令同一条路）。
+func sessCompactNowRow(gtx layout.Context, th *material.Theme, s *sessionState) layout.Dimensions {
+	if !s.compactConfirm {
+		return paperButton(th, &s.compactNow, i18n.T("ui.page.session.compact_now"),
+			paperBtnSecondary, true)(gtx)
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			l := material.Body2(th, i18n.T("ui.page.session.compact_confirm"))
+			l.Color = paperOf().text2
+			return l.Layout(gtx)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: unit.Dp(8)}.Layout(gtx,
+				paperButton(th, &s.compactDo, i18n.T("ui.page.session.compact_ok"), paperBtnPrimary, true))
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: unit.Dp(6)}.Layout(gtx,
+				paperButton(th, &s.compactCancel, i18n.T("ui.page.session.compact_cancel"), paperBtnSecondary, true))
 		}),
 	)
 }

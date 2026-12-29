@@ -126,6 +126,7 @@ var zhCmdAdminTexts = map[string]string{
 	"cmd.provider.err.base_url_required": "provider {name} 的 base_url 不可为空",
 	"cmd.provider.err.models_required":   "provider {name} 的 models 不可为空（首个 = 缺省请求模型）",
 	"cmd.provider.err.cost_negative":     "provider {provider} 的模型 {model} 单价不可为负数（每百万 token）",
+	"cmd.provider.err.cost_currency":     "provider {provider} 的模型 {model} 币种 {cur} 无效：须为三字母代码（如 USD / CNY），留空按 USD",
 	"cmd.provider.err.none_enabled":      "provider {name} 的模型全部未启用；至少勾选一个",
 	"cmd.provider.err.primary_unknown":   "primary {name} 不在 provider 列表内",
 	"cmd.provider.err.probe_unwired":     "能力探测不可用",

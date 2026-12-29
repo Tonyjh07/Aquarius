@@ -55,6 +55,13 @@ type ProviderModelSnapshot struct {
 	// 未声明就不折算费用（宁可没有数，也不给一个猜的）。
 	CostIn  float64
 	CostOut float64
+	// CostCacheRead / CostCacheWrite / CostCacheWrite1h 缓存三档单价（每百万 token，
+	// D392）；nil = 未填（回落输入价），非 nil 的 0 = 该项免费——指针区分两者。
+	CostCacheRead    *float64
+	CostCacheWrite   *float64
+	CostCacheWrite1h *float64
+	// Currency 这几格单价的币种（ISO-4217 三字母）；空 = USD。
+	Currency string
 }
 
 // ProviderSnapshot provider 编辑区单条快照（D110②/③）：模型条目与密钥池都以结构化
@@ -90,6 +97,13 @@ type ProviderModelPatch struct {
 	// CostIn / CostOut 单价（每百万 token，D205）；0 = 不声明（界面留空即此值）。
 	CostIn  float64
 	CostOut float64
+	// CostCacheRead / CostCacheWrite / CostCacheWrite1h 缓存单价（每百万 token，D392）：
+	// nil = 不声明（删键，启动按回落链解析）；非 nil 含 0 = 显式声明（0 表示免费）。
+	CostCacheRead    *float64
+	CostCacheWrite   *float64
+	CostCacheWrite1h *float64
+	// Currency 单价币种（ISO-4217 三字母）；空 = 删键（按 USD）。
+	Currency string
 }
 
 // ProviderPatch provider 编辑区单条提交（Apply 全量替换规则）。Orig = 编辑前的
@@ -843,6 +857,10 @@ type PluginAdmin interface {
 	Snapshot() []PluginState
 	// SetEnabled 启停一个插件。启用含信任门与能力授权流，可能弹主窗确认。
 	SetEnabled(name string, on bool) error
+	// Reload 重扫动态插件目录，返回给用户看的摘要行。
+	Reload() (string, error)
+	// Dir 动态插件目录（打开目录用；读不出给空串）。
+	Dir() string
 }
 
 // PluginState 一个插件在界面上的样子。
@@ -967,6 +985,8 @@ type SessionSettingsView struct {
 	Threshold string
 	// Preset 本会话绑定的提示词预设名；"" = 跟随全局。
 	Preset string
+	// SessionID 当前会话 ID（记忆页「打开本会话记忆」用）；空 = 还没有会话。
+	SessionID string
 
 	ModelHint  string
 	ThinkHint  string

@@ -126,6 +126,7 @@ var enCmdAdminTexts = map[string]string{
 	"cmd.provider.err.base_url_required": "base_url of provider {name} cannot be empty",
 	"cmd.provider.err.models_required":   "models of provider {name} cannot be empty (the first one is the default request model)",
 	"cmd.provider.err.cost_negative":     "Unit price of model {model} in provider {provider} cannot be negative (per million tokens)",
+	"cmd.provider.err.cost_currency":     "Currency {cur} of model {model} in provider {provider} is invalid: use a three-letter code (e.g. USD / CNY), or leave empty for USD",
 	"cmd.provider.err.none_enabled":      "All models of provider {name} are disabled; enable at least one",
 	"cmd.provider.err.primary_unknown":   "primary {name} is not in the provider list",
 	"cmd.provider.err.probe_unwired":     "Capability probing not wired",

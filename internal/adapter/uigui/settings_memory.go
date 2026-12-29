@@ -30,6 +30,7 @@ func (memoryPage) Rows(f *settingsForm) []rowDesc {
 	// 也不写分区标题：本页只有一项设置，分区与字段标签会变成同一句话说两遍。
 	return []rowDesc{
 		{kind: rowMemSource},
+		{kind: rowMemFiles},
 		{kind: rowMemNote},
 	}
 }
@@ -49,14 +50,45 @@ func (memoryPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, 
 			func(gtx layout.Context) layout.Dimensions {
 				return f.memSeg.layout(gtx, th, labels, sel)
 			}), true
+	case rowMemFiles:
+		return memoryFilesRow(gtx, th, f), true
 	case rowMemNote:
 		return memoryNoteRow(gtx, th, f), true
 	}
 	return layout.Dimensions{}, false
 }
 
-// Events 本页只有一个分段控件：点中即切换，同步写回（配置写盘是毫秒级，不值得走异步通道）。
+// memoryFilesRow 记忆文件入口：全局 / 本会话各一颗按钮，经 /memory 命令通道打开
+// （与命令行同一条路，不在界面侧另造一份文件打开逻辑）。本会话记忆需要当前会话 ID，
+// 没有活会话时那颗按钮置灰。
+func memoryFilesRow(gtx layout.Context, th *material.Theme, f *settingsForm) layout.Dimensions {
+	hasSession := f.sess.view.SessionID != ""
+	return f.fieldRow(gtx, th, i18n.T("ui.page.memory.open_label"), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(paperButton(th, &f.memOpenGlobal, i18n.T("ui.page.memory.open_global"),
+				paperBtnSecondary, f.mem != nil)),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx,
+					paperButton(th, &f.memOpenSession, i18n.T("ui.page.memory.open_session"),
+						paperBtnSecondary, f.mem != nil && hasSession))
+			}),
+		)
+	})
+}
+
+// Events 本页事件：来源分段点中即切换（配置写盘是毫秒级，不值得走异步通道）；
+// 记忆文件按钮投 /memory 命令（global / 当前会话 ID），状态回灌本页状态行。
 func (memoryPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
+	for f.memOpenGlobal.Clicked(gtx) {
+		memoryOpenFeedback(f, postCommand(u, uiCmdMemory, "global"))
+	}
+	for f.memOpenSession.Clicked(gtx) {
+		sid := f.sess.view.SessionID
+		if sid == "" {
+			continue
+		}
+		memoryOpenFeedback(f, postCommand(u, uiCmdMemory, sid))
+	}
 	idx := f.memSeg.clicked(gtx)
 	if idx < 0 {
 		return
@@ -78,6 +110,15 @@ func (memoryPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
 }
 
 func (memoryPage) FirstEditor(f *settingsForm) *widget.Editor { return nil }
+
+// memoryOpenFeedback 记忆文件打开请求的投放结果回灌状态行。
+func memoryOpenFeedback(f *settingsForm, sent bool) {
+	if sent {
+		f.memStatus, f.memErr = i18n.T("ui.page.memory.open_sent"), false
+		return
+	}
+	f.memStatus, f.memErr = i18n.T("ui.common.post_dropped"), true
+}
 
 // memoryOptions 取当前状态；未接线时给一个「内置」的空壳，页面仍可渲染。
 func memoryOptions(f *settingsForm) MemoryOptions {

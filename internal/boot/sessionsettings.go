@@ -162,6 +162,7 @@ func (a sessionSettingsAdmin) View() uiapi.SessionSettingsView {
 		Threshold:           sessRatio(own.CompactThreshold),
 		ThreshHint:          sessHint(sessRatio(own.CompactThreshold), sessRatio(def.CompactThreshold), sessRatio(eff.Threshold)),
 		Preset:              own.Preset,
+		SessionID:           string(sess.LiveID()),
 	}
 	if eff.PermCeiling != "" {
 		v.Ceiling = i18n.Tf("ui.page.session.ceiling", "level", eff.PermCeiling.String())

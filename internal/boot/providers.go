@@ -74,16 +74,39 @@ func modelSnapshots(p *providerConfig) []uiapi.ProviderModelSnapshot {
 	for i := range p.Models {
 		e := &p.Models[i]
 		out = append(out, uiapi.ProviderModelSnapshot{
-			Name:          e.Name,
-			Caps:          p.capsOf(*e).CapNames(),
-			CapsExplicit:  e.Caps != nil,
-			ContextWindow: e.ContextWindow,
-			Enabled:       e.isEnabled(),
-			CostIn:        e.CostIn,
-			CostOut:       e.CostOut,
+			Name:             e.Name,
+			Caps:             p.capsOf(*e).CapNames(),
+			CapsExplicit:     e.Caps != nil,
+			ContextWindow:    e.ContextWindow,
+			Enabled:          e.isEnabled(),
+			CostIn:           e.CostIn,
+			CostOut:          e.CostOut,
+			CostCacheRead:    copyFloatPtr(e.CostCacheRead),
+			CostCacheWrite:   copyFloatPtr(e.CostCacheWrite),
+			CostCacheWrite1h: copyFloatPtr(e.CostCacheWrite1h),
+			Currency:         e.Currency,
 		})
 	}
 	return out
+}
+
+// copyFloatPtr 复制可空单价指针（快照与配置不共用同一块内存）。
+func copyFloatPtr(p *float64) *float64 {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+// negativeSnapshotCost 快照里的缓存三格是否有负值（nil 不算）。
+func negativeSnapshotCost(me uiapi.ProviderModelPatch) bool {
+	for _, p := range []*float64{me.CostCacheRead, me.CostCacheWrite, me.CostCacheWrite1h} {
+		if p != nil && *p < 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // keySnapshots 密钥池逐槽的**形态**快照（值绝不进快照，D35）：已入库的只给引用名，
@@ -143,11 +166,16 @@ func (m *providerManager) Apply(primary string, patches []uiapi.ProviderPatch) e
 			if !me.Disabled {
 				enabled++
 			}
-			// 单价（D205）：写出去的配置必须能过启动校验（normalize 同一条规则）——
-			// 负数与其等到重启才报错，不如现在拦住。
-			if me.CostIn < 0 || me.CostOut < 0 {
+			// 单价（D205）与缓存三格（D392）：写出去的配置必须能过启动校验（normalize
+			// 同一条规则）——负数与其等到重启才报错，不如现在拦住。
+			if me.CostIn < 0 || me.CostOut < 0 || negativeSnapshotCost(me) {
 				return errors.New(i18n.Tf("cmd.provider.err.cost_negative",
 					"provider", strconv.Quote(p.Name), "model", strconv.Quote(me.Name)))
+			}
+			// 币种（D392）：只收 ISO-4217 形态的三字母代码（空 = 默认 USD，由启动期回落）。
+			if cur := strings.TrimSpace(me.Currency); cur != "" && !isCurrencyCode(cur) {
+				return errors.New(i18n.Tf("cmd.provider.err.cost_currency",
+					"provider", strconv.Quote(p.Name), "model", strconv.Quote(me.Name), "cur", cur))
 			}
 		}
 		if enabled == 0 {
@@ -346,6 +374,14 @@ func writeModels(base map[string]any, models []uiapi.ProviderModelPatch) []any {
 		} else {
 			delete(entry, "cost_out")
 		}
+		writeCacheCost(entry, "cost_cache_read", me.CostCacheRead)
+		writeCacheCost(entry, "cost_cache_write", me.CostCacheWrite)
+		writeCacheCost(entry, "cost_cache_write_1h", me.CostCacheWrite1h)
+		if cur := strings.ToUpper(strings.TrimSpace(me.Currency)); cur != "" {
+			entry["currency"] = cur
+		} else {
+			delete(entry, "currency")
+		}
 		if me.Disabled {
 			entry["enabled"] = false // 显式落键；启用是缺省形态，键不写入磁盘（D180）
 		} else {
@@ -357,6 +393,16 @@ func writeModels(base map[string]any, models []uiapi.ProviderModelPatch) []any {
 		out = append(out, entry)
 	}
 	return out
+}
+
+// writeCacheCost 写一格缓存单价（D392）：nil = 不声明、删键（启动按回落链解析）；
+// 非 nil（含 0）显式落键——0 表示这项免费，与留空不是一回事。
+func writeCacheCost(entry map[string]any, key string, p *float64) {
+	if p == nil {
+		delete(entry, key)
+		return
+	}
+	entry[key] = *p
 }
 
 // keyEntriesOf 读磁盘配置里某 provider 现有密钥池（label + 引用原文）；未命中返回 nil。

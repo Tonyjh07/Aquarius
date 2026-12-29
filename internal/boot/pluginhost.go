@@ -214,9 +214,28 @@ func (w *wiring) closeTierOne() {
 type tierOneAdmin struct{ w *wiring }
 
 var (
-	_ app.PluginAdmin   = tierOneAdmin{}
-	_ uiapi.PluginAdmin = tierOneAdmin{}
+	_ app.PluginAdmin = tierOneAdmin{}
 )
+
+// pluginAdminGUI 把 tierOneAdmin 适配成设置窗的插件管理面：补上无参 Reload（等价于
+// /plugin reload 的重扫）与动态插件目录 Dir。tierOneAdmin 自身的 Reload(ctx) 是命令面
+// 签名，两个接口的方法名相同但参数不同，故用一层薄包装区分。
+type pluginAdminGUI struct{ tierOneAdmin }
+
+var _ uiapi.PluginAdmin = pluginAdminGUI{}
+
+// Reload 重扫动态插件目录（设置窗「重新扫描插件目录」）。
+func (a pluginAdminGUI) Reload() (string, error) {
+	return a.tierOneAdmin.Reload(context.Background())
+}
+
+// Dir 动态插件目录（打开目录按钮用）。
+func (a pluginAdminGUI) Dir() string {
+	if a.w == nil {
+		return ""
+	}
+	return a.w.pluginsDir()
+}
 
 // Plugins 注册表快照 → app 投影。编译期插件 Source 用 binary 表示「编译进二进制」；
 // 动态插件（运行期注册，D357）用 plugins/dynamic——与 Tier-2 的 config 声明来源区分开。

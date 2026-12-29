@@ -68,13 +68,21 @@ func (u *UI) applyProviderChanges(f *settingsForm) {
 		f.provStatus = i18n.T("ui.settings.prov.need_one")
 		return
 	}
-	// 单价语法先在表单侧拦（D205）：留空合法（不声明），填了就必须是非负数字。
+	// 单价与币种语法先在表单侧拦（D205/D392）：单价留空合法（不声明），填了就必须是
+	// 非负数字；币种留空合法（按 USD），填了必须是三字母代码。
 	for _, pf := range f.provs {
 		for _, mf := range pf.modelForms {
-			if badCost(mf.costIn.Text()) || badCost(mf.costOut.Text()) {
+			model := strings.TrimSpace(mf.name.Text())
+			if badCost(mf.costIn.Text()) || badCost(mf.costOut.Text()) ||
+				badCost(mf.costCacheRead.Text()) || badCost(mf.costCacheWrite.Text()) ||
+				badCost(mf.costCacheWrite1h.Text()) {
 				f.provErr = true
-				f.provStatus = i18n.Tf("ui.settings.prov.bad_cost",
-					"model", strings.TrimSpace(mf.name.Text()))
+				f.provStatus = i18n.Tf("ui.settings.prov.bad_cost", "model", model)
+				return
+			}
+			if badCurrency(mf.currency.Text()) {
+				f.provErr = true
+				f.provStatus = i18n.Tf("ui.settings.prov.bad_currency", "model", model)
 				return
 			}
 		}

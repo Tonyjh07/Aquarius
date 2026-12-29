@@ -15,9 +15,11 @@ import (
 //
 // 启停各自在自己的 goroutine 里跑（界面不串行化它们），记录的锁不能省。
 type fakePluginAdmin struct {
-	mu     sync.Mutex
-	list   []PluginState
-	toggle []string // "name:on" / "name:off"
+	mu      sync.Mutex
+	list    []PluginState
+	toggle  []string // "name:on" / "name:off"
+	dir     string
+	reloads int
 }
 
 // requests 已收到的启停请求快照。
@@ -28,6 +30,15 @@ func (a *fakePluginAdmin) requests() []string {
 }
 
 func (a *fakePluginAdmin) Snapshot() []PluginState { return a.list }
+
+func (a *fakePluginAdmin) Reload() (string, error) {
+	a.mu.Lock()
+	a.reloads++
+	a.mu.Unlock()
+	return "已重新扫描", nil
+}
+
+func (a *fakePluginAdmin) Dir() string { return a.dir }
 
 func (a *fakePluginAdmin) SetEnabled(name string, on bool) error {
 	arg := name + ":off"
