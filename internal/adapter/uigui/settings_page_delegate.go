@@ -54,6 +54,10 @@ func (delegatePage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.delegate.section_add")),
 		rowDesc{kind: rowDlgAdd},
 		rowDesc{kind: rowDlgRefresh},
+		sec(i18n.T("ui.page.delegate.section_limits")),
+		rowDesc{kind: rowDlgLimitsNote},
+		rowDesc{kind: rowDlgTimeout}, rowDesc{kind: rowDlgConc}, rowDesc{kind: rowDlgTotal},
+		rowDesc{kind: rowDlgOutside}, rowDesc{kind: rowDlgTerminal}, rowDesc{kind: rowDlgAsk},
 	)
 	if f.delegateStat != "" {
 		rows = append(rows, rowDesc{kind: rowDlgStatus})
@@ -69,6 +73,30 @@ func (delegatePage) Body(gtx layout.Context, th *material.Theme, f *settingsForm
 		}
 	}
 	switch r.kind {
+	case rowDlgLimitsNote:
+		return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(2)}.Layout(gtx,
+			paperNote(th, i18n.T("ui.page.delegate.limits_note"))), true
+	case rowDlgTimeout:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.delegate.limits_timeout_label"),
+			editorBox(th, &f.dlTimeout, i18n.T("ui.page.delegate.limits_timeout_hint"))), true
+	case rowDlgConc:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.delegate.limits_conc_label"),
+			editorBox(th, &f.dlConc, i18n.T("ui.page.delegate.limits_conc_hint"))), true
+	case rowDlgTotal:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.delegate.limits_total_label"),
+			editorBox(th, &f.dlTotal, i18n.T("ui.page.delegate.limits_total_hint"))), true
+	case rowDlgOutside:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.delegate.limits_outside_label"),
+			editorBox(th, &f.dlOutside, i18n.T("ui.page.delegate.limits_outside_hint"))), true
+	case rowDlgTerminal:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.delegate.limits_terminal_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.dlTerminal, i18n.T("ui.page.delegate.limits_terminal_check"))),
+			)
+		}), true
+	case rowDlgAsk:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.delegate.limits_ask_label"),
+			editorBox(th, &f.dlAsk, i18n.T("ui.page.delegate.limits_ask_hint"))), true
 	case rowDlgItem:
 		return f.delegateAgentRow(gtx, th, f.delegateSnap.Agents[r.field]), true
 	case rowDlgCmd:

@@ -98,8 +98,26 @@ type SettingsPatch struct {
 	ToolOutputChars  int
 	ToolTimeoutSec   int
 	// BackupKeep 会话树保留的备份代数（D254）：0 = 不改（表单留空 = 保持现值）。
-	BackupKeep   int
-	SystemPrompt string
+	BackupKeep int
+	// Budget* 花费预算（budget.*）：BudgetSet 区分「本保存管这一段」与窄写回。
+	BudgetSet          bool
+	BudgetCurrency     string
+	BudgetDaily        float64
+	BudgetSessionDaily float64
+	BudgetSoftRatio    float64
+	// ComputerEnabled 桌面操作总开关：ComputerSet 同上（零值不得把用户开的开关关掉）。
+	ComputerEnabled bool
+	ComputerSet     bool
+	// UpdateSet 管 update.enabled / update.repo 两项；UpdateEnabled nil = 不改 enabled。
+	UpdateSet     bool
+	UpdateEnabled *bool
+	UpdateRepo    string
+	// ContextOffSignals / ContextOffPluginPrompt 两个新增常驻注入开关（随 ContextSet）。
+	ContextOffSignals      bool
+	ContextOffPluginPrompt bool
+	// DelegateLimits 外部代理限额（delegate.*）；nil = 本路径不改这一段。
+	DelegateLimits *DelegateLimitsPatch
+	SystemPrompt   string
 	// PromptModules/PromptPersona 人格模块树与有序引用（D144，恒全量写：空 = 清空）。
 	// 空名模块行被跳过；模块名校验（非空/不以 @ 开头/不重复）在写回侧拦截。
 	PromptModules []PromptModuleView
@@ -269,6 +287,17 @@ type SettingsPatch struct {
 	DecideRiskBelow   float64 // 0 = 不改
 	DecideHumanBelow  float64 // 0 = 不改
 	DecideHumanAbove  float64 // 0 = 不改
+}
+
+// DelegateLimitsPatch 外部代理限额一次提交（delegate.*，全部重启生效）。
+// 指针字段 nil = 不改该项；这些值有 0 与 -1 的合法语义，不能用「零值 = 不改」。
+type DelegateLimitsPatch struct {
+	TimeoutSec     *int
+	MaxConcurrent  *int
+	MaxTotal       *int
+	OutsideReadMax *int
+	Terminal       *bool
+	TerminalAskMax *int
 }
 
 // FallbackLink 降级链一项（D173/D176 规则三）：provider + 模型名。模型可为空

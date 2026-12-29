@@ -32,6 +32,9 @@ func (modelPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowSamplingTemp}, {kind: rowSamplingTopP},
 		{kind: rowSamplingMax}, {kind: rowSamplingStop},
 		{kind: rowSamplingNote},
+		sec(i18n.T("ui.page.model.section.budget")),
+		{kind: rowBudgetCurrency}, {kind: rowBudgetDaily}, {kind: rowBudgetSession}, {kind: rowBudgetSoft},
+		{kind: rowBudgetNote},
 		sec(i18n.T("ui.page.model.section.chain")),
 	}
 	if f.snap.FallbackNote != "" {
@@ -67,6 +70,21 @@ func (modelPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 	case rowSamplingStop:
 		return f.fieldRow(gtx, th, i18n.T("ui.page.model.stop_label"),
 			editorBox(th, &f.samplingStop, i18n.T("ui.page.model.stop_hint"))), true
+	case rowBudgetCurrency:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.budget_currency_label"),
+			editorBox(th, &f.budgetCurrency, i18n.T("ui.page.model.budget_currency_hint"))), true
+	case rowBudgetDaily:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.budget_daily_label"),
+			editorBox(th, &f.budgetDaily, i18n.T("ui.page.model.budget_daily_hint"))), true
+	case rowBudgetSession:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.budget_session_label"),
+			editorBox(th, &f.budgetSessionDaily, i18n.T("ui.page.model.budget_session_hint"))), true
+	case rowBudgetSoft:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.model.budget_soft_label"),
+			editorBox(th, &f.budgetSoftRatio, i18n.T("ui.page.model.budget_soft_hint"))), true
+	case rowBudgetNote:
+		return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(2)}.Layout(gtx,
+			paperNote(th, i18n.T("ui.page.model.budget_note"))), true
 	case rowSamplingNote:
 		return samplingNoteRow(gtx, th), true
 	case rowChainNote:

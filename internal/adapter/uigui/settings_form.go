@@ -258,6 +258,30 @@ type settingsForm struct {
 	backupKeep widget.Editor // D254：会话树保留的备份代数（「常规」页存储区）
 	rawCfg     widget.Editor // 多行：config.json 原文
 
+	// 花费预算（budget.*，「模型」页）：四个字段随全局保存写回（重启生效）。
+	budgetCurrency     widget.Editor
+	budgetDaily        widget.Editor
+	budgetSessionDaily widget.Editor
+	budgetSoftRatio    widget.Editor
+	// 桌面操作总开关（computer.enabled，「工具与 MCP」页）：需二次点击确认后生效。
+	compOn       widget.Bool
+	compArm      bool
+	compArmBtn   widget.Clickable
+	compCancelBt widget.Clickable
+	// 版本检查（update.enabled / update.repo，「关于」页）：随全局保存写回（重启生效）。
+	updEnabled widget.Bool
+	updRepo    widget.Editor
+	// 另外两个常驻注入开关（context.disabled，「对话」页）。
+	ctxSignalsOn    widget.Bool
+	ctxPlugPromptOn widget.Bool
+	// 外部代理限额（delegate.*，「外部代理」页）：随全局保存写回（重启生效）。
+	dlTimeout  widget.Editor
+	dlConc     widget.Editor
+	dlTotal    widget.Editor
+	dlOutside  widget.Editor
+	dlTerminal widget.Bool
+	dlAsk      widget.Editor
+
 	// 上下文管理（context.manage）与常驻注入开关（context.disabled）：「对话」页。
 	// ctxAllOn 是「常驻说明」的总开关，语义 = 至少一项开；它与两个子项的不变量每帧在
 	// chatPage.Events 里归一（见该函数）。
@@ -541,7 +565,9 @@ func newSettingsFormState() *settingsForm {
 	}
 	f.navList.Axis = layout.Vertical     // 左栏同款：未设轴向会按视口宽迭代，只画第一项
 	f.search.list.Axis = layout.Vertical // 搜索结果列表同款（D384）
-	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder} {
+	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder,
+		&f.budgetCurrency, &f.budgetDaily, &f.budgetSessionDaily, &f.budgetSoftRatio,
+		&f.updRepo, &f.dlTimeout, &f.dlConc, &f.dlTotal, &f.dlOutside, &f.dlAsk} {
 		ed.SingleLine = true // 表单单行档（Enter 无提交语义，保存走按钮）
 	}
 	// 密钥库页：键名与值都是单行档；值档掩码显示（肩上可视读，写入磁盘/日志仍不回显）。
@@ -686,6 +712,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	}
 	f.sysPrompt.SetText(s.SystemPrompt)
 	f.rawCfg.SetText(s.RawJSON)
+	f.fillExtras(s)
 	f.builtins = s.Builtins
 	// 工具页（v1.0.0）：呈现模式与 decide 表单。decide 数值/阈值按「有值才回填」
 	// （空 = 保持现值的表单规则）；密钥框恒空。
@@ -721,6 +748,8 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.ctxDateOn.Value = !s.ContextOffDate
 	f.ctxBranchOn.Value = !s.ContextOffBranch
 	f.ctxUnattendedOn.Value = !s.ContextOffUnattended
+	f.ctxSignalsOn.Value = !s.ContextOffSignals
+	f.ctxPlugPromptOn.Value = !s.ContextOffPluginPrompt
 	f.ctxAllOn.Value = f.ctxNoteOn.Value || f.ctxDateOn.Value
 	f.ctxAllPrev = f.ctxAllOn.Value
 	// 图错回写（「常规」页）：默认开。

@@ -126,7 +126,11 @@ func restartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
 		contextStrategyNorm(p.ContextStrategy) != contextStrategyNorm(snap.ContextStrategy) ||
 		(p.ContextKeepTurns != nil && *p.ContextKeepTurns != snap.ContextKeepTurns) ||
 		p.ContextOffNote != snap.ContextOffNote || p.ContextOffDate != snap.ContextOffDate ||
-		p.ContextOffBranch != snap.ContextOffBranch || p.ContextOffUnattended != snap.ContextOffUnattended) {
+		p.ContextOffBranch != snap.ContextOffBranch || p.ContextOffUnattended != snap.ContextOffUnattended ||
+		p.ContextOffSignals != snap.ContextOffSignals || p.ContextOffPluginPrompt != snap.ContextOffPluginPrompt) {
+		return true
+	}
+	if extrasRestartNeeded(p, snap) {
 		return true
 	}
 	if p.DiagramSet && p.DiagramRepairOff != snap.DiagramRepairOff {
@@ -258,6 +262,8 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 	ctxOffNote, ctxOffDate := snap.ContextOffNote, snap.ContextOffDate
 	ctxOffBranch := snap.ContextOffBranch
 	ctxOffUnattended := snap.ContextOffUnattended
+	ctxOffSignals := snap.ContextOffSignals
+	ctxOffPlugPrompt := snap.ContextOffPluginPrompt
 	repairAuto := snap.DiagramRepairOff
 	deferFold, deferUnfold := snap.DeferFold, snap.DeferUnfold
 	if p.ContextSet {
@@ -269,6 +275,8 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		ctxOffNote, ctxOffDate = p.ContextOffNote, p.ContextOffDate
 		ctxOffBranch = p.ContextOffBranch
 		ctxOffUnattended = p.ContextOffUnattended
+		ctxOffSignals = p.ContextOffSignals
+		ctxOffPlugPrompt = p.ContextOffPluginPrompt
 	}
 	if p.DiagramSet {
 		repairAuto = p.DiagramRepairOff
@@ -341,7 +349,7 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 			permMax = v
 		}
 	}
-	return SettingsSnapshot{
+	out := SettingsSnapshot{
 		Permission: p.Permission, PermMax: permMax, Model: p.Model, Think: p.Think, Effort: p.Effort,
 		Hotkey: p.Hotkey, Theme: p.Theme, ThemePreset: themePresetAfterSave(p.ThemePreset, snap.ThemePreset), Lang: p.Lang,
 		Scale: p.Scale, FontSize: p.FontSize,
@@ -353,7 +361,8 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		ContextMode: ctxMode, ContextStrategy: ctxStrategy, ContextKeepTurns: ctxTurns,
 		ContextOffNote: ctxOffNote, ContextOffDate: ctxOffDate, ContextOffBranch: ctxOffBranch,
 		ContextOffUnattended: ctxOffUnattended,
-		WarnAt:               warnAt, TargetRatio: targetRatio, CompactPromptFile: promptFile,
+		ContextOffSignals:    ctxOffSignals, ContextOffPluginPrompt: ctxOffPlugPrompt,
+		WarnAt: warnAt, TargetRatio: targetRatio, CompactPromptFile: promptFile,
 		TitleEnabled: title, ClockMode: clock,
 		FilesPurpose: filesPurpose, FilesTTLHours: filesTTL,
 		CharPreferSystemPrompt: charPrefer, CharApplyPostHistory: charPost,
@@ -405,6 +414,8 @@ func nextSnapshot(p SettingsPatch, snap SettingsSnapshot) SettingsSnapshot {
 		DecideDenyEnabled:  decDeny,
 		DecideHumanAbove:   decDenyAbove,
 	}
+	extrasAfterSave(&out, p, snap)
+	return out
 }
 
 // setOutputFile 采集回答镜像路径（去空白；控制字符就地拦下）。
@@ -626,6 +637,8 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	p.ContextOffDate = !f.ctxDateOn.Value
 	p.ContextOffBranch = !f.ctxBranchOn.Value
 	p.ContextOffUnattended = !f.ctxUnattendedOn.Value
+	p.ContextOffSignals = !f.ctxSignalsOn.Value
+	p.ContextOffPluginPrompt = !f.ctxPlugPromptOn.Value
 	// 图错回写（「常规」页）：布尔恒写，零值不得把用户关掉的自动回写悄悄打开。
 	p.DiagramSet = true
 	p.DiagramRepairOff = !f.diagramRepair.Value
@@ -645,6 +658,9 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 		return SettingsPatch{}, err
 	}
 	applyDecide(&p)
+	if err := f.extrasPatch(&p); err != nil {
+		return SettingsPatch{}, err
+	}
 	f.permMaxPatch(&p)
 	return p, nil
 }

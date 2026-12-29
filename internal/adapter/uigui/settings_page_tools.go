@@ -29,6 +29,7 @@ func (toolsPage) Rows(f *settingsForm) []rowDesc {
 	}
 	// 页顶：呈现模式（tools.mode，实验性；保存后重启生效）。
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_mode")), rowDesc{kind: rowToolsMode})
+	rows = append(rows, sec(i18n.T("ui.page.tools.section.computer")), rowDesc{kind: rowComputerOn})
 	rows = append(rows, sec(i18n.T("ui.page.tools.section_builtin")), rowDesc{kind: rowToolsNote})
 	// 内置工具按类折叠（v1.0.0）：清单三十余条逐行平铺把页面拖得过长——按类分组，
 	// 组头带成员数，展开才铺成员行；执行类确认行跟随成员行。
@@ -171,6 +172,9 @@ func builtinGroups(builtins []BuiltinToolState) []builtinGroup {
 
 func (toolsPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, rows []rowDesc, i int) (layout.Dimensions, bool) {
 	r := rows[i]
+	if r.kind == rowComputerOn {
+		return f.computerRow(gtx, th), true
+	}
 	switch r.kind {
 	case rowBuiltin:
 		if r.field < 0 || r.field >= len(f.toolsSnap.Builtins) {
@@ -314,6 +318,7 @@ func (f *settingsForm) decideRow(gtx layout.Context, th *material.Theme, k rowKi
 }
 
 func (toolsPage) Events(gtx layout.Context, u *UI, f *settingsForm) {
+	f.handleComputerArm(gtx)
 	if f.tools == nil {
 		return
 	}

@@ -25,6 +25,7 @@ func (chatPage) Rows(f *settingsForm) []rowDesc {
 		{kind: rowCtxWarn}, {kind: rowCtxTarget}, {kind: rowCompact}, {kind: rowCompactPr},
 		sec(i18n.T("ui.page.chat.section_inject")),
 		{kind: rowCtxAll}, {kind: rowCtxNote}, {kind: rowCtxDate}, {kind: rowCtxBranch}, {kind: rowCtxUnattended},
+		{kind: rowCtxSignals}, {kind: rowCtxPlugPrompt},
 		sec(i18n.T("ui.page.chat.section_session")),
 		{kind: rowTitleOn}, {kind: rowClockMode},
 		sec(i18n.T("ui.page.chat.section_docs")),
@@ -127,6 +128,12 @@ func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 	case rowCtxBranch:
 		return f.injectCheckRow(gtx, th, "ui.page.chat.inject_branch_label", &f.ctxBranchOn,
 			"ui.page.chat.inject_branch", "ui.page.chat.inject_branch_hint"), true
+	case rowCtxSignals:
+		return f.injectCheckRow(gtx, th, "ui.page.chat.inject_signals_label", &f.ctxSignalsOn,
+			"ui.page.chat.inject_signals_check", "ui.page.chat.inject_signals_hint"), true
+	case rowCtxPlugPrompt:
+		return f.injectCheckRow(gtx, th, "ui.page.chat.inject_plugprompt_label", &f.ctxPlugPromptOn,
+			"ui.page.chat.inject_plugprompt_check", "ui.page.chat.inject_plugprompt_hint"), true
 	case rowCtxUnattended:
 		return f.injectCheckRow(gtx, th, "ui.page.chat.inject_unattended_label", &f.ctxUnattendedOn,
 			"ui.page.chat.inject_unattended", "ui.page.chat.inject_unattended_hint"), true

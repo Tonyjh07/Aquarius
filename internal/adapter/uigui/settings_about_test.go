@@ -50,7 +50,7 @@ func TestAboutPageRows(t *testing.T) {
 	if rows[0].kind != rowTitle || rows[0].text != pageName(pageAbout) {
 		t.Fatalf("首行 = %+v, want 页标题「关于」", rows[0])
 	}
-	want := []rowKind{rowTitle, rowAboutHero, rowSection, rowAboutVersion, rowAboutUpdate, rowAboutRuntime,
+	want := []rowKind{rowTitle, rowAboutHero, rowSection, rowAboutVersion, rowAboutUpdate, rowUpdEnabled, rowUpdRepo, rowAboutRuntime,
 		rowSection, rowAboutProject, rowSection, rowAboutCopyright, rowAboutLicense, rowAboutNote}
 	if len(rows) != len(want) {
 		t.Fatalf("行数 = %d, want %d（%+v）", len(rows), len(want), rows)

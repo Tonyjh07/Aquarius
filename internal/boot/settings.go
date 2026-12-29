@@ -9,12 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/Tonyjh07/Aquarius/internal/adapter/releasegh"
 	"github.com/Tonyjh07/Aquarius/internal/adapter/uicommon"
 	"github.com/Tonyjh07/Aquarius/internal/app"
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
@@ -50,6 +53,10 @@ type textSettings struct {
 	Model struct {
 		Sampling samplingConfig `json:"sampling"`
 	} `json:"model"`
+	Budget     budgetConfig   `json:"budget"`
+	Computer   computerConfig `json:"computer"`
+	Update     updateConfig   `json:"update"`
+	Delegate   delegateConfig `json:"delegate"`
 	MCPServers map[string]struct {
 		Transport string `json:"transport"`
 	} `json:"mcpServers"`
@@ -131,22 +138,35 @@ func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 		PromptModeForm: promptModeFormText(raw.Prompts.ModeForm),
 		Builtins:       builtinModuleViews(),
 		Notify:         raw.Output.Notify, TTS: raw.Output.TTS, OutputFile: raw.Output.File,
-		MaxTurns:         raw.Limits.MaxTurns,
-		MaxContextTokens: raw.Limits.MaxContextTokens,
-		CompactThreshold: effectiveThreshold(&raw),
-		ToolOutputChars:  raw.Limits.ToolOutputChars,
-		ToolTimeoutSec:   raw.Limits.ToolTimeoutSec,
-		BackupKeep:       raw.Backup.Keep,
-		Lang:             raw.UI.Lang,
-		Placeholder:      raw.UI.InputPlaceholder,
-		Hotkey:           raw.UI.Hotkey,
-		Theme:            raw.UI.Theme,
-		ThemePreset:      port.NormalizeThemePreset(raw.UI.ThemePreset),
-		Scale:            raw.UI.Scale,
-		FontSize:         raw.UI.FontSize,
-		WindowWidth:      raw.UI.WindowWidth,
-		WindowHeight:     raw.UI.WindowHeight,
-		RawJSON:          string(data),
+		MaxTurns:               raw.Limits.MaxTurns,
+		MaxContextTokens:       raw.Limits.MaxContextTokens,
+		CompactThreshold:       effectiveThreshold(&raw),
+		ToolOutputChars:        raw.Limits.ToolOutputChars,
+		ToolTimeoutSec:         raw.Limits.ToolTimeoutSec,
+		BackupKeep:             raw.Backup.Keep,
+		BudgetCurrency:         budgetCurrencyText(raw.Budget.Currency),
+		BudgetDaily:            raw.Budget.Daily,
+		BudgetSessionDaily:     raw.Budget.SessionDaily,
+		BudgetSoftRatio:        budgetSoftRatioText(raw.Budget.SoftRatio),
+		ComputerEnabled:        raw.Computer.Enabled != nil && *raw.Computer.Enabled,
+		UpdateEnabled:          raw.Update.Enabled == nil || *raw.Update.Enabled,
+		UpdateRepo:             raw.Update.Repo,
+		DelegateTimeoutSec:     delegateTimeoutText(raw.Delegate.TimeoutSec),
+		DelegateMaxConcurrent:  delegateMaxConcurrentText(raw.Delegate.MaxConcurrent),
+		DelegateMaxTotal:       delegateMaxTotalText(raw.Delegate.MaxTotal),
+		DelegateOutsideReadMax: delegateOutsideReadText(raw.Delegate.OutsideReadMax),
+		DelegateTerminal:       delegateTerminalText(raw.Delegate.Terminal),
+		DelegateTerminalAskMax: delegateTerminalAskText(raw.Delegate.TerminalAskMax),
+		Lang:                   raw.UI.Lang,
+		Placeholder:            raw.UI.InputPlaceholder,
+		Hotkey:                 raw.UI.Hotkey,
+		Theme:                  raw.UI.Theme,
+		ThemePreset:            port.NormalizeThemePreset(raw.UI.ThemePreset),
+		Scale:                  raw.UI.Scale,
+		FontSize:               raw.UI.FontSize,
+		WindowWidth:            raw.UI.WindowWidth,
+		WindowHeight:           raw.UI.WindowHeight,
+		RawJSON:                string(data),
 		// 语音（D179/D222）：文件即事实源，端点原样回填，密钥只带形态（D35）。
 		ASRProvider:  raw.Audio.ASR.Provider,
 		ASRKind:      raw.Audio.ASR.Kind,
@@ -223,6 +243,8 @@ func readContextOff(snap *uiapi.SettingsSnapshot, raw *textSettings) {
 	snap.ContextOffDate = contextPartOff(raw.Context.Disabled, "date_note")
 	snap.ContextOffBranch = contextPartOff(raw.Context.Disabled, "branch_note")
 	snap.ContextOffUnattended = contextPartOff(raw.Context.Disabled, "unattended")
+	snap.ContextOffSignals = contextPartOff(raw.Context.Disabled, "signals")
+	snap.ContextOffPluginPrompt = contextPartOff(raw.Context.Disabled, "plugin_prompt")
 }
 
 // readSessionSnapshot 会话 / 文档 / 角色 / 目录 / 日志 / 三键的快照字段。都是装配期读的
@@ -316,6 +338,12 @@ func writeContextDisabled(ctxSec map[string]any, p uiapi.SettingsPatch) {
 	if p.ContextOffUnattended {
 		off = append(off, "unattended")
 	}
+	if p.ContextOffSignals {
+		off = append(off, "signals")
+	}
+	if p.ContextOffPluginPrompt {
+		off = append(off, "plugin_prompt")
+	}
 	if len(off) == 0 {
 		delete(ctxSec, "disabled")
 		return
@@ -341,7 +369,7 @@ func contextDisabledValue(v any) []any {
 // contextOffManaged 设置页四个开关位之一（大小写与空白不敏感，与启动解析同口径）。
 func contextOffManaged(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "note", "date_note", "branch_note", "unattended":
+	case "note", "date_note", "branch_note", "unattended", "signals", "plugin_prompt":
 		return true
 	}
 	return false
@@ -550,6 +578,9 @@ func persistSettingsTextKeys(cfgPath string, p uiapi.SettingsPatch) error {
 		if err := validateSamplingSettings(cfgPath, sampling); err != nil {
 			return err
 		}
+	}
+	if err := validateToolAndConfigExtras(p); err != nil {
+		return err
 	}
 	if err := validateToolsPatch(p); err != nil {
 		return err
@@ -760,6 +791,7 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 		}
 		bSec["keep"] = p.BackupKeep
 	}
+	writeConfigExtras(generic, p)
 	// 人格（恒写：清空 = 合法语义「内置默认」，D20）。
 	generic["system_prompt"] = p.SystemPrompt
 	// 人格模块树（D144，恒全量写）：modules = name → {text?, children?[]}，persona = 有序引用。
@@ -1413,5 +1445,196 @@ func writeToolsSection(generic map[string]any, p uiapi.SettingsPatch) {
 	}
 	if p.DecideHumanAbove != 0 {
 		deny["human_above"] = p.DecideHumanAbove
+	}
+}
+
+// budgetCurrencyText 读侧归一花费预算币种：空 = USD。
+func budgetCurrencyText(v string) string {
+	if c := strings.ToUpper(strings.TrimSpace(v)); c != "" {
+		return c
+	}
+	return port.CurrencyUSD
+}
+
+// budgetSoftRatioText 读侧归一软线比例：0/缺省 = 0.8。
+func budgetSoftRatioText(v float64) float64 {
+	if v == 0 {
+		return budgetDefaultSoftRatio
+	}
+	return v
+}
+
+// delegateTimeoutText 等读侧给外部代理限额的生效值（键缺失回端口缺省，与 delegateOptions 同规则）。
+func delegateTimeoutText(v *int) int {
+	if v != nil {
+		return *v
+	}
+	return int(port.DefaultDelegateTimeout / time.Second)
+}
+
+func delegateMaxConcurrentText(n int) int {
+	if n > 0 {
+		return n
+	}
+	return port.DefaultDelegateMaxConcurrent
+}
+
+func delegateMaxTotalText(n int) int {
+	if n > 0 {
+		return n
+	}
+	return port.DefaultDelegateMaxTotal
+}
+
+func delegateOutsideReadText(v *int) int {
+	if v != nil {
+		return *v
+	}
+	return port.DefaultDelegateOutsideReadAsks
+}
+
+func delegateTerminalText(v *bool) bool {
+	if v != nil {
+		return *v
+	}
+	return true
+}
+
+func delegateTerminalAskText(v *int) int {
+	if v != nil {
+		return *v
+	}
+	return port.DefaultDelegateTerminalAsks
+}
+
+// validateToolAndConfigExtras 校验预算、更新源与外部代理限额（与启动期同一套规则，
+// 写盘前拦住存进去重启就报错的取值）。
+func validateToolAndConfigExtras(p uiapi.SettingsPatch) error {
+	if p.BudgetSet {
+		cur := strings.ToUpper(strings.TrimSpace(p.BudgetCurrency))
+		if cur != "" && !isCurrencyCode(cur) {
+			return errors.New(i18n.Tf("cmd.config.err.budget_currency", "cur", cur))
+		}
+		if p.BudgetDaily < 0 || p.BudgetSessionDaily < 0 ||
+			math.IsNaN(p.BudgetDaily) || math.IsNaN(p.BudgetSessionDaily) ||
+			math.IsInf(p.BudgetDaily, 0) || math.IsInf(p.BudgetSessionDaily, 0) {
+			return errors.New(i18n.T("cmd.config.err.budget_negative"))
+		}
+		r := p.BudgetSoftRatio
+		if r == 0 {
+			r = budgetDefaultSoftRatio
+		}
+		if math.IsNaN(r) || r <= 0 || r > 1 {
+			return errors.New(i18n.Tf("cmd.config.err.budget_soft", "ratio", r))
+		}
+	}
+	if p.UpdateSet && strings.TrimSpace(p.UpdateRepo) != "" {
+		if _, _, err := releasegh.ParseRepo(p.UpdateRepo); err != nil {
+			return errors.New(i18n.T("cmd.settings.err.update_repo"))
+		}
+	}
+	if d := p.DelegateLimits; d != nil {
+		if d.TimeoutSec != nil {
+			n := *d.TimeoutSec
+			if n < 0 {
+				return errors.New(i18n.Tf("cmd.config.err.delegate_timeout_neg", "n", n))
+			}
+			if time.Duration(n)*time.Second > port.MaxDelegateTimeout {
+				return errors.New(i18n.Tf("cmd.config.err.delegate_timeout_max",
+					"max", int(port.MaxDelegateTimeout/time.Second), "n", n))
+			}
+		}
+		if (d.MaxConcurrent != nil && *d.MaxConcurrent < 0) || (d.MaxTotal != nil && *d.MaxTotal < 0) {
+			return errors.New(i18n.T("cmd.config.err.delegate_negative"))
+		}
+		if d.OutsideReadMax != nil && *d.OutsideReadMax < port.DelegateOutsideReadUnlimited {
+			return errors.New(i18n.Tf("cmd.config.err.delegate_outside_read",
+				"n", *d.OutsideReadMax, "min", port.DelegateOutsideReadUnlimited))
+		}
+		if d.TerminalAskMax != nil && *d.TerminalAskMax < port.DelegateTerminalAskUnlimited {
+			return errors.New(i18n.Tf("cmd.config.err.delegate_terminal_ask",
+				"n", *d.TerminalAskMax, "min", port.DelegateTerminalAskUnlimited))
+		}
+	}
+	return nil
+}
+
+// writeConfigExtras 写回预算、桌面操作、更新源与外部代理限额四段（budget/computer/
+// update/delegate）；各自只在 patch 带对应字段时碰 config，窄写回不误伤。
+func writeConfigExtras(generic map[string]any, p uiapi.SettingsPatch) {
+	if p.BudgetSet {
+		bSec, _ := generic["budget"].(map[string]any)
+		if bSec == nil {
+			bSec = map[string]any{}
+			generic["budget"] = bSec
+		}
+		cur := strings.ToUpper(strings.TrimSpace(p.BudgetCurrency))
+		if cur == "" {
+			cur = port.CurrencyUSD
+		}
+		r := p.BudgetSoftRatio
+		if r == 0 {
+			r = budgetDefaultSoftRatio
+		}
+		bSec["currency"] = cur
+		bSec["daily"] = p.BudgetDaily
+		bSec["session_daily"] = p.BudgetSessionDaily
+		bSec["soft_ratio"] = r
+	}
+	if p.ComputerSet {
+		cSec, _ := generic["computer"].(map[string]any)
+		if cSec == nil {
+			cSec = map[string]any{}
+			generic["computer"] = cSec
+		}
+		cSec["enabled"] = p.ComputerEnabled
+	}
+	if p.UpdateSet {
+		uSec, _ := generic["update"].(map[string]any)
+		if uSec == nil {
+			uSec = map[string]any{}
+		}
+		if p.UpdateEnabled != nil {
+			if *p.UpdateEnabled {
+				delete(uSec, "enabled")
+			} else {
+				uSec["enabled"] = false
+			}
+		}
+		if repo := strings.TrimSpace(p.UpdateRepo); repo == "" {
+			delete(uSec, "repo")
+		} else {
+			uSec["repo"] = repo
+		}
+		if len(uSec) == 0 {
+			delete(generic, "update")
+		} else {
+			generic["update"] = uSec
+		}
+	}
+	if d := p.DelegateLimits; d != nil {
+		dSec, _ := generic["delegate"].(map[string]any)
+		if dSec == nil {
+			dSec = map[string]any{}
+			generic["delegate"] = dSec
+		}
+		if d.TimeoutSec != nil {
+			dSec["timeout_sec"] = *d.TimeoutSec
+		}
+		if d.MaxConcurrent != nil {
+			dSec["max_concurrent"] = *d.MaxConcurrent
+		}
+		if d.MaxTotal != nil {
+			dSec["max_total"] = *d.MaxTotal
+		}
+		if d.OutsideReadMax != nil {
+			dSec["outside_read_max"] = *d.OutsideReadMax
+		}
+		if d.Terminal != nil {
+			dSec["terminal"] = *d.Terminal
+		}
+		if d.TerminalAskMax != nil {
+			dSec["terminal_ask_max"] = *d.TerminalAskMax
+		}
 	}
 }

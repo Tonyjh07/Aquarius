@@ -10,6 +10,7 @@ type CharacterState = uiapi.CharacterState
 type CharactersSnapshot = uiapi.CharactersSnapshot
 type DataDirAdmin = uiapi.DataDirAdmin
 type DelegateAdmin = uiapi.DelegateAdmin
+type DelegateLimitsPatch = uiapi.DelegateLimitsPatch
 type DelegateAgentState = uiapi.DelegateAgentState
 type DelegatePanel = uiapi.DelegatePanel
 type DelegateProbe = uiapi.DelegateProbe

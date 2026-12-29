@@ -65,6 +65,8 @@ func (aboutPage) Rows(f *settingsForm) []rowDesc {
 		sec(i18n.T("ui.page.about.section_build")),
 		{kind: rowAboutVersion},
 		{kind: rowAboutUpdate},
+		{kind: rowUpdEnabled},
+		{kind: rowUpdRepo},
 	}
 	// 一键更新（U2）：只有接了数据面、且这份构建允许替换程序本体时才出现。
 	// 带内嵌插件的构建换成一行原因——按钮摆在那里点不动，比不给按钮更让人困惑。
@@ -110,6 +112,16 @@ func (aboutPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, r
 		}), true
 	case rowAboutUpdate:
 		return aboutUpdateRow(gtx, th, f), true
+	case rowUpdEnabled:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.about.check_label"), func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(capCheck(th, &f.updEnabled, i18n.T("ui.page.about.check_check"))),
+				layout.Flexed(1, hintBeside(th, i18n.T("ui.page.about.check_hint"))),
+			)
+		}), true
+	case rowUpdRepo:
+		return f.fieldRow(gtx, th, i18n.T("ui.page.about.repo_label"),
+			editorBox(th, &f.updRepo, i18n.T("ui.page.about.repo_hint"))), true
 	case rowAboutAuto:
 		return aboutAutoRow(gtx, th, f), true
 	case rowAboutInstall:

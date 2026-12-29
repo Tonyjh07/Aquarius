@@ -244,7 +244,7 @@ func toolsFrameTall(f *settingsForm, u *UI) {
 	settingsFrame(layout.Context{
 		Ops:         &ops,
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
-		Constraints: layout.Exact(image.Pt(720, 6000)),
+		Constraints: layout.Exact(image.Pt(720, 8000)),
 	}, testTheme(), u, f)
 }
 
@@ -414,40 +414,40 @@ func TestToolsPageGroupsCollapse(t *testing.T) {
 	}}
 	u, f, _ := toolsPageUI(t, snap) // 驱动器默认全展开
 	f.page = pageTools
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if !hasKind(policyKinds(f), rowBuiltin) || !hasKind(policyKinds(f), rowBuiltinGroup) {
 		t.Fatalf("展开态应有组头与成员行")
 	}
 
 	// 点击组头收起 files 组：file_write 的成员行消失，jobs 组的 job_run 不受影响。
 	f.toolBtns["g:files"].Click()
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if n := countKind(policyKinds(f), rowBuiltin); n != 1 {
 		t.Fatalf("files 收起后应只剩 jobs 一条成员行，实 %d", n)
 	}
 	f.toolBtns["g:jobs"].Click()
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if hasKind(policyKinds(f), rowBuiltin) {
 		t.Fatalf("两组全收起后不应有成员行")
 	}
 
 	// 全收起 → 展开 files → 成员行回来。
 	f.toolsFold = map[string]bool{}
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if hasKind(policyKinds(f), rowBuiltin) {
 		t.Fatalf("缺省应为收起态")
 	}
 	f.toolsFold["files"] = true
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if got := policyKinds(f); !hasKind(got, rowBuiltin) || hasKind(got, rowToolsConfirm) {
 		t.Fatalf("普通工具展开不应带确认行：%v", got)
 	}
 
 	// 执行类成员行上的分段点「允许」→ 确认行跟随成员行出现（先展开 jobs 组）。
 	f.toolsFold["jobs"] = true
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	segClick(t, f, "job_run", 2)
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if !hasKind(policyKinds(f), rowToolsConfirm) {
 		t.Fatalf("确认行应跟随成员行")
 	}

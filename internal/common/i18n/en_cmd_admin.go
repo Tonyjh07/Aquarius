@@ -174,6 +174,7 @@ var enCmdAdminTexts = map[string]string{
 	"cmd.settings.err.defer_name":         "The fold list has a blank name (that is a typo, not \"unfold everything\")",
 	"cmd.settings.err.log_level":          "Log level {value} is not available (debug / info / warn / error)",
 	"cmd.settings.err.keys":               "Input key bindings",
+	"cmd.settings.err.update_repo":        "Release source must look like https://github.com/<owner>/<repo>",
 	"cmd.settings.audio.asr_label":        "speech recognition",
 	"cmd.settings.audio.tts_label":        "speech synthesis",
 

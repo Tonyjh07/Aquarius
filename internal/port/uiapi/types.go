@@ -280,10 +280,34 @@ type SettingsSnapshot struct {
 	ToolOutputChars int
 	ToolTimeoutSec  int
 	// BackupKeep 会话树保留的备份代数（D254；0 = 缺省 3，与 config 键缺失同规则）。
-	BackupKeep    int
-	SystemPrompt  string             // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
-	PromptModules []PromptModuleView // 人格模块树（config prompts.modules，按名排序）
-	PromptPersona []string           // 人格有序引用（config prompts.persona）
+	BackupKeep int
+	// —— 部署级配置补齐（设置窗表单）——
+	// Budget* 花费预算（budget.*）：Currency 空归一 USD；Daily/SessionDaily 0 = 不设；
+	// SoftRatio 读侧给生效值（缺省 0.8）。
+	BudgetCurrency     string
+	BudgetDaily        float64
+	BudgetSessionDaily float64
+	BudgetSoftRatio    float64
+	// ComputerEnabled 桌面操作总开关（computer.enabled；键缺失 = 关）。
+	ComputerEnabled bool
+	// ContextOffSignals / ContextOffPluginPrompt 另两个常驻注入开关（context.disabled）。
+	ContextOffSignals      bool
+	ContextOffPluginPrompt bool
+	// UpdateEnabled / UpdateRepo 版本检查总开关（键缺失 = 开）与发布源（空 = 内置默认）。
+	UpdateEnabled bool
+	UpdateRepo    string
+	// Delegate* 外部代理限额（delegate.*），读侧给生效值：TimeoutSec 秒（0 = 不限），
+	// MaxConcurrent / MaxTotal 并发上限，OutsideReadMax 越界读询问次数（-1 = 不限、
+	// 0 = 不问），Terminal 是否申报 terminal 能力，TerminalAskMax 命令确认次数。
+	DelegateTimeoutSec     int
+	DelegateMaxConcurrent  int
+	DelegateMaxTotal       int
+	DelegateOutsideReadMax int
+	DelegateTerminal       bool
+	DelegateTerminalAskMax int
+	SystemPrompt           string             // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
+	PromptModules          []PromptModuleView // 人格模块树（config prompts.modules，按名排序）
+	PromptPersona          []string           // 人格有序引用（config prompts.persona）
 	// PromptMode / PromptModeForm 默认工作档与判据落位（MODE-2）：a|b|c 与
 	// resident|inline。键缺失时给出**生效值**（b / resident），表单因此不必再猜默认；
 	// 两项都只影响新建会话。
@@ -378,6 +402,9 @@ type SettingsSnapshot struct {
 // app import adapter、也禁止 uigui import app，两边共用的数据形状只能落在 port。留成
 // 别名是为了既有调用点（约 90 处字面量）不用改。
 type SettingsPatch = port.SettingsPatch
+
+// DelegateLimitsPatch 外部代理限额提交（条件字段全是指针，nil = 不改）。
+type DelegateLimitsPatch = port.DelegateLimitsPatch
 
 // BuiltinToolState 单个内置工具。
 type BuiltinToolState struct {

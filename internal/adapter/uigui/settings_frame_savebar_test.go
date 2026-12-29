@@ -9,7 +9,7 @@ import (
 // TestPageHasGlobalSave 无全局表单字段的页不渲染底栏（保存并应用），其余页保留。
 func TestPageHasGlobalSave(t *testing.T) {
 	noSave := map[string]bool{
-		"session": true, "plugins": true, "logs": true, "storage": true, "backup": true, "about": true,
+		"session": true, "plugins": true, "logs": true, "storage": true, "backup": true,
 	}
 	for p := 0; p < settingsPageCount; p++ {
 		key := settingsPages[p].Key()

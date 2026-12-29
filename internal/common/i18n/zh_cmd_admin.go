@@ -174,6 +174,7 @@ var zhCmdAdminTexts = map[string]string{
 	"cmd.settings.err.defer_name":         "折叠名单里有空白名字（写坏了，不是「全部不折叠」）",
 	"cmd.settings.err.log_level":          "日志级别 {value} 不可用（debug / info / warn / error）",
 	"cmd.settings.err.keys":               "输入栏按键",
+	"cmd.settings.err.update_repo":        "发布源须形如 https://github.com/<owner>/<repo>",
 	"cmd.settings.audio.asr_label":        "语音识别",
 	"cmd.settings.audio.tts_label":        "语音合成",
 

@@ -349,6 +349,25 @@ const (
 	rowBackupSnapshots
 	rowBackupRestore
 	rowBackupStatus
+	// 补齐的部署级配置：花费预算（模型页）、桌面操作（工具页）、版本检查（关于页）、
+	// 两个常驻注入开关（对话页）、外部代理限额（外部代理页）。
+	rowBudgetCurrency
+	rowBudgetDaily
+	rowBudgetSession
+	rowBudgetSoft
+	rowBudgetNote
+	rowComputerOn
+	rowUpdEnabled
+	rowUpdRepo
+	rowCtxSignals
+	rowCtxPlugPrompt
+	rowDlgTimeout
+	rowDlgConc
+	rowDlgTotal
+	rowDlgOutside
+	rowDlgTerminal
+	rowDlgAsk
+	rowDlgLimitsNote
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出

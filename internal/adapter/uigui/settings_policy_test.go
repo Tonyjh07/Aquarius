@@ -145,7 +145,7 @@ func TestPolicySegmentExecNeedsConfirm(t *testing.T) {
 	restoreLight(t)
 	u, f, ta := policyUI(t, BuiltinToolState{Name: "term_exec", Label: "执行命令", Enabled: true, Exec: true})
 	segClick(t, f, "term_exec", 2) // 允许
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if f.polConfirm != "term_exec" {
 		t.Fatalf("执行类选允许应先确认，confirm=%q", f.polConfirm)
 	}
@@ -158,16 +158,16 @@ func TestPolicySegmentExecNeedsConfirm(t *testing.T) {
 
 	// 取消：确认态清掉，档位不动。
 	f.toolBtns["pol:no"].Click()
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if f.polConfirm != "" || len(ta.actionList()) != 0 {
 		t.Fatalf("取消后 confirm=%q actions=%v", f.polConfirm, ta.actionList())
 	}
 
 	// 再来一次并确认。
 	segClick(t, f, "term_exec", 2)
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	f.toolBtns["pol:yes"].Click()
-	toolsFrame(f, u)
+	toolsFrameTall(f, u)
 	if got := ta.actionList(); len(got) != 1 || got[0] != "policy:term_exec/allow" {
 		t.Fatalf("动作 = %v", got)
 	}
