@@ -117,7 +117,21 @@ type SettingsPatch struct {
 	ContextOffPluginPrompt bool
 	// DelegateLimits 外部代理限额（delegate.*）；nil = 本路径不改这一段。
 	DelegateLimits *DelegateLimitsPatch
-	SystemPrompt   string
+	// TasksSet 管 tasks 段（后台任务开关与主动任务并发上限）；信号 / 任务两段都在
+	// 设置窗「自动化」页随全局保存提交，改动重启生效。
+	TasksSet            bool
+	TasksNotify         bool
+	TasksAutoBackground bool
+	TasksMaxConcurrent  int
+	// SignalsSet 管 signals 段（全局日预算、agent 模式 / 话题 / 配额 / 预算）。
+	SignalsSet                   bool
+	SignalsBudgetGlobalPerDayUSD float64
+	SignalsAgentMode             string
+	SignalsTopics                []string
+	SignalsQuotaPerHour          int
+	SignalsQuotaPerDayUnanswered int
+	SignalsBudgetPerDayUSD       float64
+	SystemPrompt                 string
 	// PromptModules/PromptPersona 人格模块树与有序引用（D144，恒全量写：空 = 清空）。
 	// 空名模块行被跳过；模块名校验（非空/不以 @ 开头/不重复）在写回侧拦截。
 	PromptModules []PromptModuleView

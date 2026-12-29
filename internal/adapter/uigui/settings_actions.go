@@ -573,41 +573,9 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	p.TTSTags = strings.TrimSpace(f.ttsTags.Text())
 	p.VADEnabled = f.vadOn.Value // D295：按说话分段（默认开）
 	p.VADSet = true              // 表单提交管这一项；窄写回不给这个标志
-	// 联网（D200）：两组提供商恒全量写（空 = 清空，= 该能力不可用）；数值空 = 保持
-	// 快照原值、非法拦截；布尔恒写。密钥框留空 = 不带值（cmd 侧保持原引用）。
-	p.WebSearchProviders = f.webProviderPatches(true)
-	p.WebFetchProviders = f.webProviderPatches(false)
-	p.WebSearchCount = f.snap.WebSearchCount
-	if v := strings.TrimSpace(f.webCount.Text()); v != "" {
-		n, perr := strconv.Atoi(v)
-		if perr != nil || n < port.SettingsSearchCountMin || n > port.SettingsSearchCountMax {
-			return SettingsPatch{}, fmt.Errorf("%s", i18n.Tf("ui.settings.err.search_count",
-				"min", port.SettingsSearchCountMin, "max", port.SettingsSearchCountMax))
-		}
-		p.WebSearchCount = n
+	if err := f.webPatch(&p); err != nil {
+		return SettingsPatch{}, err
 	}
-	p.WebFetchMaxChars = f.snap.WebFetchMaxChars
-	if v := strings.TrimSpace(f.webMaxChars.Text()); v != "" {
-		n, perr := strconv.Atoi(v)
-		if perr != nil || n < port.SettingsFetchCharsMin || n > port.SettingsFetchCharsMax {
-			return SettingsPatch{}, fmt.Errorf("%s", i18n.Tf("ui.settings.err.fetch_chars",
-				"min", port.SettingsFetchCharsMin, "max", port.SettingsFetchCharsMax))
-		}
-		p.WebFetchMaxChars = n
-	}
-	p.WebFetchTimeoutSec = f.snap.WebFetchTimeoutSec
-	if v := strings.TrimSpace(f.webTimeout.Text()); v != "" {
-		n, perr := strconv.Atoi(v)
-		if perr != nil || n < port.SettingsFetchTimeoutMin || n > port.SettingsFetchTimeoutMax {
-			return SettingsPatch{}, fmt.Errorf("%s", i18n.Tf("ui.settings.err.fetch_timeout",
-				"min", port.SettingsFetchTimeoutMin, "max", port.SettingsFetchTimeoutMax))
-		}
-		p.WebFetchTimeoutSec = n
-	}
-	p.WebFetchProxy = strings.TrimSpace(f.webProxy.Text())
-	p.WebFetchUserAgent = strings.TrimSpace(f.webUA.Text())
-	p.WebFetchRobots = f.webRobots.Value
-	p.WebFetchPrivate = f.webPrivate.Value
 	// 采样参数（D204）：空串 = 该项不发送；有值必须是合法数字（0 是有效取值）。
 	// SamplingSet = 本次保存整段管采样（窄写回不设这个位，别把用户配好的参数抹平）。
 	// 解析与范围走 port.ParseSamplingText——写回侧 formSampling 调的是同一个函数。
@@ -663,6 +631,46 @@ func (f *settingsForm) patch() (SettingsPatch, error) {
 	}
 	f.permMaxPatch(&p)
 	return p, nil
+}
+
+// webPatch 采集联网（D200）两组提供商与抓取参数（数值空 = 保持快照原值）。
+func (f *settingsForm) webPatch(p *SettingsPatch) error {
+	// 联网（D200）：两组提供商恒全量写（空 = 清空，= 该能力不可用）；数值空 = 保持
+	// 快照原值、非法拦截；布尔恒写。密钥框留空 = 不带值（cmd 侧保持原引用）。
+	p.WebSearchProviders = f.webProviderPatches(true)
+	p.WebFetchProviders = f.webProviderPatches(false)
+	p.WebSearchCount = f.snap.WebSearchCount
+	if v := strings.TrimSpace(f.webCount.Text()); v != "" {
+		n, perr := strconv.Atoi(v)
+		if perr != nil || n < port.SettingsSearchCountMin || n > port.SettingsSearchCountMax {
+			return fmt.Errorf("%s", i18n.Tf("ui.settings.err.search_count",
+				"min", port.SettingsSearchCountMin, "max", port.SettingsSearchCountMax))
+		}
+		p.WebSearchCount = n
+	}
+	p.WebFetchMaxChars = f.snap.WebFetchMaxChars
+	if v := strings.TrimSpace(f.webMaxChars.Text()); v != "" {
+		n, perr := strconv.Atoi(v)
+		if perr != nil || n < port.SettingsFetchCharsMin || n > port.SettingsFetchCharsMax {
+			return fmt.Errorf("%s", i18n.Tf("ui.settings.err.fetch_chars",
+				"min", port.SettingsFetchCharsMin, "max", port.SettingsFetchCharsMax))
+		}
+		p.WebFetchMaxChars = n
+	}
+	p.WebFetchTimeoutSec = f.snap.WebFetchTimeoutSec
+	if v := strings.TrimSpace(f.webTimeout.Text()); v != "" {
+		n, perr := strconv.Atoi(v)
+		if perr != nil || n < port.SettingsFetchTimeoutMin || n > port.SettingsFetchTimeoutMax {
+			return fmt.Errorf("%s", i18n.Tf("ui.settings.err.fetch_timeout",
+				"min", port.SettingsFetchTimeoutMin, "max", port.SettingsFetchTimeoutMax))
+		}
+		p.WebFetchTimeoutSec = n
+	}
+	p.WebFetchProxy = strings.TrimSpace(f.webProxy.Text())
+	p.WebFetchUserAgent = strings.TrimSpace(f.webUA.Text())
+	p.WebFetchRobots = f.webRobots.Value
+	p.WebFetchPrivate = f.webPrivate.Value
+	return nil
 }
 
 // permMaxPatch 采集权限上限与高级页 raw JSON（PERM）：高级页改了 raw JSON 而没动上限

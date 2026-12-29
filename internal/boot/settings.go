@@ -53,10 +53,13 @@ type textSettings struct {
 	Model struct {
 		Sampling samplingConfig `json:"sampling"`
 	} `json:"model"`
-	Budget     budgetConfig   `json:"budget"`
-	Computer   computerConfig `json:"computer"`
-	Update     updateConfig   `json:"update"`
-	Delegate   delegateConfig `json:"delegate"`
+	Budget   budgetConfig   `json:"budget"`
+	Computer computerConfig `json:"computer"`
+	Update   updateConfig   `json:"update"`
+	Delegate delegateConfig `json:"delegate"`
+	// Tasks / Signals 自动化页两段（2026-12-29）：读写都按启动期同一套归一与校验。
+	Tasks      tasksConfig   `json:"tasks"`
+	Signals    signalsConfig `json:"signals"`
 	MCPServers map[string]struct {
 		Transport string `json:"transport"`
 	} `json:"mcpServers"`
@@ -157,6 +160,9 @@ func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 		DelegateOutsideReadMax: delegateOutsideReadText(raw.Delegate.OutsideReadMax),
 		DelegateTerminal:       delegateTerminalText(raw.Delegate.Terminal),
 		DelegateTerminalAskMax: delegateTerminalAskText(raw.Delegate.TerminalAskMax),
+		TasksNotify:            raw.Tasks.notifyEnabled(),
+		TasksAutoBackground:    raw.Tasks.autoBackgroundEnabled(),
+		TasksMaxConcurrent:     raw.Tasks.maxConcurrent(),
 		Lang:                   raw.UI.Lang,
 		Placeholder:            raw.UI.InputPlaceholder,
 		Hotkey:                 raw.UI.Hotkey,
@@ -167,22 +173,6 @@ func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 		WindowWidth:            raw.UI.WindowWidth,
 		WindowHeight:           raw.UI.WindowHeight,
 		RawJSON:                string(data),
-		// 语音（D179/D222）：文件即事实源，端点原样回填，密钥只带形态（D35）。
-		ASRProvider:  raw.Audio.ASR.Provider,
-		ASRKind:      raw.Audio.ASR.Kind,
-		ASRModel:     raw.Audio.ASR.Model,
-		ASRModelPath: raw.Audio.ASR.ModelPath,
-		ASRLang:      raw.Input.Language,
-		TTSProvider:  raw.Audio.TTS.Provider,
-		TTSKind:      raw.Audio.TTS.Kind,
-		TTSModel:     raw.Audio.TTS.Model,
-		TTSVoice:     raw.Audio.TTS.Voice,
-		TTSDesign:    raw.Audio.TTS.Design,
-		TTSStyle:     raw.Audio.TTS.Style,
-		TTSTags:      raw.Audio.TTS.Tags,
-		ASRBaseURL:   raw.Audio.ASR.BaseURL,
-		TTSBaseURL:   raw.Audio.TTS.BaseURL,
-		VADEnabled:   raw.Audio.VAD.enabled(),
 		// 联网（D200）：提供商列表与本地抓取参数，文件即事实源。
 		WebSearchProviders: webProviderViewsOf(raw.Web.Search.Providers),
 		WebSearchCount:     raw.Web.Search.Count,
@@ -218,21 +208,7 @@ func readTextSettings(cfgPath string) uiapi.SettingsSnapshot {
 		DecideDenyEnabled: raw.Decide.Deny.Enabled,
 		DecideHumanAbove:  decideThresholdText(raw.Decide.Deny.HumanAbove, 0.85),
 	}
-	readSessionSnapshot(&snap, &raw)
-	readContextOff(&snap, &raw)
-	// 语音密钥只带形态（D35）：已入库的给引用名，明文的只标形态。
-	snap.ASRKeySaved, snap.ASRKeyPlain, snap.ASRKeyRef = keyShapeOf(raw.Audio.ASR.APIKey)
-	snap.TTSKeySaved, snap.TTSKeyPlain, snap.TTSKeyRef = keyShapeOf(raw.Audio.TTS.APIKey)
-	// decide 密钥同规则（v1.0.0）。
-	snap.DecideKeySaved, snap.DecideKeyPlain, snap.DecideKeyRef = keyShapeOf(raw.Decide.APIKey)
-	for name := range raw.MCPServers {
-		snap.MCPServers = append(snap.MCPServers, name)
-	}
-	for name := range raw.Plugins {
-		snap.Plugins = append(snap.Plugins, name)
-	}
-	sort.Strings(snap.MCPServers)
-	sort.Strings(snap.Plugins)
+	finalizeTextSnapshot(&snap, &raw)
 	return snap
 }
 
@@ -792,6 +768,7 @@ func applySettingsPatch(generic map[string]any, p uiapi.SettingsPatch, sampling 
 		bSec["keep"] = p.BackupKeep
 	}
 	writeConfigExtras(generic, p)
+	writeAutomationConfig(generic, p)
 	// 人格（恒写：清空 = 合法语义「内置默认」，D20）。
 	generic["system_prompt"] = p.SystemPrompt
 	// 人格模块树（D144，恒全量写）：modules = name → {text?, children?[]}，persona = 有序引用。
@@ -1507,6 +1484,28 @@ func delegateTerminalAskText(v *int) int {
 	return port.DefaultDelegateTerminalAsks
 }
 
+// readSignalsSnapshot 信号配置 → 快照字段：mode 归一 observe / auto（缺省 observe），
+// 配额缺键按 0 回填（写回时会显式给出），agent 缺失时除全局日预算外全为默认。
+func readSignalsSnapshot(snap *uiapi.SettingsSnapshot, raw *textSettings) {
+	snap.SignalsBudgetGlobalPerDayUSD = raw.Signals.BudgetGlobalPerDayUSD
+	snap.SignalsAgentMode = "observe"
+	a := raw.Signals.Agent
+	if a == nil {
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(a.Mode), "auto") {
+		snap.SignalsAgentMode = "auto"
+	}
+	snap.SignalsTopics = append([]string(nil), a.Topics...)
+	if a.Quota.PerHour != nil {
+		snap.SignalsQuotaPerHour = *a.Quota.PerHour
+	}
+	if a.Quota.PerDayUnanswered != nil {
+		snap.SignalsQuotaPerDayUnanswered = *a.Quota.PerDayUnanswered
+	}
+	snap.SignalsBudgetPerDayUSD = a.Budget.PerDayUSD
+}
+
 // validateToolAndConfigExtras 校验预算、更新源与外部代理限额（与启动期同一套规则，
 // 写盘前拦住存进去重启就报错的取值）。
 func validateToolAndConfigExtras(p uiapi.SettingsPatch) error {
@@ -1556,7 +1555,48 @@ func validateToolAndConfigExtras(p uiapi.SettingsPatch) error {
 				"n", *d.TerminalAskMax, "min", port.DelegateTerminalAskUnlimited))
 		}
 	}
+	if err := validateAutomationPatch(p); err != nil {
+		return err
+	}
 	return nil
+}
+
+// validateAutomationPatch 校验 tasks / signals 两段（与启动期 normalizeTasks /
+// normalizeSignals 同一套规则：并发正整数、mode 两档、话题可订阅、配额与预算非负）。
+func validateAutomationPatch(p uiapi.SettingsPatch) error {
+	if p.TasksSet && p.TasksMaxConcurrent < 1 {
+		return fmt.Errorf("%s", i18n.Tf("cmd.config.err.tasks_max_concurrent", "value", p.TasksMaxConcurrent))
+	}
+	if !p.SignalsSet {
+		return nil
+	}
+	if badFloat(p.SignalsBudgetGlobalPerDayUSD) || badFloat(p.SignalsBudgetPerDayUSD) {
+		return errors.New(i18n.T("cmd.config.err.signal_budget"))
+	}
+	mode := strings.ToLower(strings.TrimSpace(p.SignalsAgentMode))
+	if mode != "" && mode != "observe" && mode != "auto" {
+		return errors.New(i18n.Tf("cmd.config.err.signal_mode", "value", p.SignalsAgentMode))
+	}
+	seen := map[string]bool{}
+	for _, raw := range p.SignalsTopics {
+		t := strings.TrimSpace(raw)
+		if t == "" || seen[t] {
+			continue
+		}
+		if !port.SubscribableSignalTopic(t) {
+			return errors.New(i18n.Tf("cmd.config.err.signal_topic", "value", raw))
+		}
+		seen[t] = true
+	}
+	if p.SignalsQuotaPerHour < 0 || p.SignalsQuotaPerDayUnanswered < 0 {
+		return errors.New(i18n.T("cmd.config.err.signal_quota_negative"))
+	}
+	return nil
+}
+
+// badFloat 非有限数或负数（预算类配置统一拒收）。
+func badFloat(v float64) bool {
+	return math.IsNaN(v) || math.IsInf(v, 0) || v < 0
 }
 
 // writeConfigExtras 写回预算、桌面操作、更新源与外部代理限额四段（budget/computer/
@@ -1637,4 +1677,121 @@ func writeConfigExtras(generic map[string]any, p uiapi.SettingsPatch) {
 			dSec["terminal_ask_max"] = *d.TerminalAskMax
 		}
 	}
+}
+
+// writeAutomationConfig 写回自动化页的 tasks / signals 两段：只在 patch 带对应 Set 位时
+// 碰 config（窄写回不误伤）。tasks 的两项布尔缺省为开，开 = 删键回到缺省形状。
+// signals.agent 原本缺失且这次的值全是缺省（observe、无话题、零配额与预算）时不创建，
+// 避免在别的页保存一次就把显式订阅与 signal_history 工具顺手打开。
+func writeAutomationConfig(generic map[string]any, p uiapi.SettingsPatch) {
+	if p.TasksSet {
+		tSec, _ := generic["tasks"].(map[string]any)
+		if tSec == nil {
+			tSec = map[string]any{}
+		}
+		if p.TasksNotify {
+			delete(tSec, "notify")
+		} else {
+			tSec["notify"] = false
+		}
+		if p.TasksAutoBackground {
+			delete(tSec, "auto_background")
+		} else {
+			tSec["auto_background"] = false
+		}
+		tSec["max_concurrent"] = p.TasksMaxConcurrent
+		generic["tasks"] = tSec
+	}
+	if p.SignalsSet {
+		sSec, _ := generic["signals"].(map[string]any)
+		if sSec == nil {
+			sSec = map[string]any{}
+		}
+		sSec["budget_global_per_day_usd"] = p.SignalsBudgetGlobalPerDayUSD
+		writeSignalsAgent(sSec, p)
+		generic["signals"] = sSec
+	}
+}
+
+// writeSignalsAgent 写 signals.agent：保留原有未识别键，更新 mode / topics / quota / budget。
+func writeSignalsAgent(sSec map[string]any, p uiapi.SettingsPatch) {
+	mode := strings.ToLower(strings.TrimSpace(p.SignalsAgentMode))
+	if mode == "" {
+		mode = "observe"
+	}
+	topics := cleanTopicList(p.SignalsTopics)
+	aSec, had := sSec["agent"].(map[string]any)
+	if aSec == nil {
+		aSec = map[string]any{}
+	}
+	nonDefault := mode == "auto" || len(topics) > 0 || p.SignalsQuotaPerHour > 0 ||
+		p.SignalsQuotaPerDayUnanswered > 0 || p.SignalsBudgetPerDayUSD > 0
+	if !had && !nonDefault {
+		delete(sSec, "agent")
+		return
+	}
+	aSec["mode"] = mode
+	if len(topics) > 0 {
+		aSec["topics"] = topics
+	} else {
+		delete(aSec, "topics")
+	}
+	quota, _ := aSec["quota"].(map[string]any)
+	if quota == nil {
+		quota = map[string]any{}
+	}
+	quota["per_hour"] = p.SignalsQuotaPerHour
+	quota["per_day_unanswered"] = p.SignalsQuotaPerDayUnanswered
+	aSec["quota"] = quota
+	budget, _ := aSec["budget"].(map[string]any)
+	if budget == nil {
+		budget = map[string]any{}
+	}
+	budget["per_day_usd"] = p.SignalsBudgetPerDayUSD
+	aSec["budget"] = budget
+	sSec["agent"] = aSec
+}
+
+// cleanTopicList 话题清单去空白去重（保序）。
+func cleanTopicList(list []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(list))
+	for _, raw := range list {
+		t := strings.TrimSpace(raw)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+// finalizeTextSnapshot 快照收尾：会话/注入/信号读取、密钥形态与只读清单排序。
+func finalizeTextSnapshot(snap *uiapi.SettingsSnapshot, raw *textSettings) {
+	readSessionSnapshot(snap, raw)
+	readContextOff(snap, raw)
+	readSignalsSnapshot(snap, raw)
+	// 语音（D179/D222）：文件即事实源，端点原样回填，密钥只带形态（D35）。
+	snap.ASRProvider, snap.ASRKind = raw.Audio.ASR.Provider, raw.Audio.ASR.Kind
+	snap.ASRModel, snap.ASRModelPath = raw.Audio.ASR.Model, raw.Audio.ASR.ModelPath
+	snap.ASRLang = raw.Input.Language
+	snap.TTSProvider, snap.TTSKind = raw.Audio.TTS.Provider, raw.Audio.TTS.Kind
+	snap.TTSModel, snap.TTSVoice = raw.Audio.TTS.Model, raw.Audio.TTS.Voice
+	snap.TTSDesign, snap.TTSStyle, snap.TTSTags = raw.Audio.TTS.Design, raw.Audio.TTS.Style, raw.Audio.TTS.Tags
+	snap.ASRBaseURL, snap.TTSBaseURL = raw.Audio.ASR.BaseURL, raw.Audio.TTS.BaseURL
+	snap.VADEnabled = raw.Audio.VAD.enabled()
+	// 语音密钥只带形态（D35）：已入库的给引用名，明文的只标形态。
+	snap.ASRKeySaved, snap.ASRKeyPlain, snap.ASRKeyRef = keyShapeOf(raw.Audio.ASR.APIKey)
+	snap.TTSKeySaved, snap.TTSKeyPlain, snap.TTSKeyRef = keyShapeOf(raw.Audio.TTS.APIKey)
+	// decide 密钥同规则（v1.0.0）。
+	snap.DecideKeySaved, snap.DecideKeyPlain, snap.DecideKeyRef = keyShapeOf(raw.Decide.APIKey)
+	for name := range raw.MCPServers {
+		snap.MCPServers = append(snap.MCPServers, name)
+	}
+	for name := range raw.Plugins {
+		snap.Plugins = append(snap.Plugins, name)
+	}
+	sort.Strings(snap.MCPServers)
+	sort.Strings(snap.Plugins)
 }

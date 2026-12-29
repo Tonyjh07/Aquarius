@@ -201,6 +201,11 @@ type Options struct {
 	// Delegates 外部代理管理面（D270）：设置窗「外部代理」页数据面 + 三个写 config 的动作
 	// （命令行 / 启停 / 缺省，均重启生效）；nil = 该页只读占位。
 	Delegates DelegateAdmin
+	// Tasks 主动任务（AUTO）管理面：设置窗「自动化」页的任务列表与操作（试跑 / 运行 /
+	// 暂停 / 恢复 / 停止 / 日志 / 重载 / 新建模板 / 目录）；nil = 该区只读占位。
+	Tasks TaskAdmin
+	// Signals 信号流水只读管理面：设置窗「自动化」页的最近流水与死信；nil = 只读占位。
+	Signals SignalAdmin
 	// Secrets 密钥库管理面（D161）：设置窗「密钥库」页数据面 + 同步动作
 	// （列出 / 新增覆盖 / 删除任意名字；本地小文件 IO，不走工具页那套异步通道）；
 	// nil = 该页只读占位。

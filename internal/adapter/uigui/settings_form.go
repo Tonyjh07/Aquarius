@@ -84,6 +84,34 @@ type settingsForm struct {
 	delegateStat  string                          // 反馈文案（状态行）
 	delegateErr   bool                            // 反馈是否为错误
 
+	// 自动化页（tasks.* / signals.* 配置 + 主动任务与信号流水管理面，见
+	// settings_page_automation.go / settings_automation.go）。
+	tasksAdmin     TaskAdmin   // nil = 任务区只读占位
+	signalsAdmin   SignalAdmin // nil = 流水区只读占位
+	tasksSnap      TaskAdminSnapshot
+	signalsSnap    SignalAdminSnapshot
+	tasksLoaded    bool
+	signalsLoaded  bool
+	tasksNotify    widget.Bool
+	tasksAutoBg    widget.Bool
+	tasksMaxConc   widget.Editor
+	sigGlobal      widget.Editor
+	sigModeVal     string // observe | auto（模式分段控件当前值）
+	sigModeSeg     segmented
+	sigTopicsAll   []string // 可订阅话题的标准顺序 + 配置里的额外自定义话题
+	sigTopicChecks map[string]*widget.Bool
+	sigQuotaHour   widget.Editor
+	sigQuotaDay    widget.Editor
+	sigBudgetDay   widget.Editor
+	taskOpen       string                       // 展开详情的任务 id（"" = 全部收起）
+	taskBtns       map[string]*widget.Clickable // 任务区按钮（get-or-create 按 key）
+	taskStatus     string                       // 任务动作反馈（行内状态行）
+	taskErr        bool
+	sigStatus      string // 信号流水查询失败/加载反馈
+	sigErr         bool
+	sigRefresh     widget.Clickable
+	viewer         readOnlyViewer // 只读查看弹层（试跑结果 / 任务日志）
+
 	// 技能页（D202/D203）：数据面见 settings_skills.go。安装/更新会联网与拉起 git，
 	// 故与工具页同款异步（旁路 goroutine + 结果通道 + Invalidate）；卸载走行内二次确认。
 	skills        SkillsAdmin                  // nil = 只读占位（未接线）
@@ -506,36 +534,38 @@ type settingsForm struct {
 // 列表轴向属构造不变量——轴向错配会让 material.List 按视口**宽**迭代，只画首行）。
 func newSettingsFormState() *settingsForm {
 	f := &settingsForm{
-		provOpen:     -1, // 开窗全收起（第一张也不自动展开——展开是用户的动作）
-		navPage:      -1, // 左栏首帧把选中页对齐进来（等价于滚到顶）
-		perm:         selectField{displays: permLevels, values: permLevels},
-		permMax:      selectField{displays: permMaxLevels(), values: permMaxValues},
-		effort:       selectField{displays: effortLevels(), values: effortValues},
-		theme:        selectField{displays: themeLevels(), values: themeValues},
-		themePreset:  selectField{displays: themePresetLevels(), values: port.ThemePresetValues()},
-		uiLang:       selectField{displays: uiLangLevels(), values: uiLangValues},
-		scale:        selectField{displays: zoomLevels, values: zoomValues},
-		asrLang:      selectField{displays: langLevels(), values: langValues},
-		asrKind:      selectField{displays: asrKindLevels(), values: asrKindValues},
-		ttsKind:      selectField{displays: ttsKindLevels(), values: ttsKindValues},
-		toolsMode:    selectField{displays: toolsModeLevels(), values: toolsModeValues},
-		decideMode:   selectField{displays: decideModeLevels(), values: decideModeValues},
-		ctxMode:      selectField{displays: contextModeLevels(), values: contextModeValues},
-		ctxStrategy:  selectField{displays: contextStrategyLevels(), values: contextStrategyValues},
-		clock:        selectField{displays: clockLevels(), values: clockValues},
-		filesPurpose: selectField{displays: filesPurposeLevels(), values: filesPurposeValues},
-		logLevel:     selectField{displays: logLevelLevels(), values: logLevelValues},
-		toolsFold:    map[string]bool{},
-		testResults:  make(chan testOutcome, 8),
-		toolRes:      make(chan toolActionResult, 16),
-		skillRes:     make(chan skillActionResult, 16),
-		voiceRes:     make(chan error, 2),
-		toolBtns:     map[string]*widget.Clickable{},
-		delegateBtns: map[string]*widget.Clickable{},
-		delegateRes:  make(chan delegateProbeOutcome, 8),
-		delegateBusy: map[string]bool{},
-		skillBtns:    map[string]*widget.Clickable{},
-		secretBtns:   map[string]*widget.Clickable{},
+		provOpen:       -1, // 开窗全收起（第一张也不自动展开——展开是用户的动作）
+		navPage:        -1, // 左栏首帧把选中页对齐进来（等价于滚到顶）
+		perm:           selectField{displays: permLevels, values: permLevels},
+		permMax:        selectField{displays: permMaxLevels(), values: permMaxValues},
+		effort:         selectField{displays: effortLevels(), values: effortValues},
+		theme:          selectField{displays: themeLevels(), values: themeValues},
+		themePreset:    selectField{displays: themePresetLevels(), values: port.ThemePresetValues()},
+		uiLang:         selectField{displays: uiLangLevels(), values: uiLangValues},
+		scale:          selectField{displays: zoomLevels, values: zoomValues},
+		asrLang:        selectField{displays: langLevels(), values: langValues},
+		asrKind:        selectField{displays: asrKindLevels(), values: asrKindValues},
+		ttsKind:        selectField{displays: ttsKindLevels(), values: ttsKindValues},
+		toolsMode:      selectField{displays: toolsModeLevels(), values: toolsModeValues},
+		decideMode:     selectField{displays: decideModeLevels(), values: decideModeValues},
+		ctxMode:        selectField{displays: contextModeLevels(), values: contextModeValues},
+		ctxStrategy:    selectField{displays: contextStrategyLevels(), values: contextStrategyValues},
+		clock:          selectField{displays: clockLevels(), values: clockValues},
+		filesPurpose:   selectField{displays: filesPurposeLevels(), values: filesPurposeValues},
+		logLevel:       selectField{displays: logLevelLevels(), values: logLevelValues},
+		toolsFold:      map[string]bool{},
+		testResults:    make(chan testOutcome, 8),
+		toolRes:        make(chan toolActionResult, 16),
+		skillRes:       make(chan skillActionResult, 16),
+		voiceRes:       make(chan error, 2),
+		toolBtns:       map[string]*widget.Clickable{},
+		delegateBtns:   map[string]*widget.Clickable{},
+		taskBtns:       map[string]*widget.Clickable{},
+		sigTopicChecks: map[string]*widget.Bool{},
+		delegateRes:    make(chan delegateProbeOutcome, 8),
+		delegateBusy:   map[string]bool{},
+		skillBtns:      map[string]*widget.Clickable{},
+		secretBtns:     map[string]*widget.Clickable{},
 		// 密钥库快照「上次 Revision」起点 −1：**首帧必采纳**。若起点取 0，库
 		// Revision 恰为 0（空库、或本进程 provider 写路径直接写进密钥库未经过本管理面）
 		// 时会被当「没变」而跳过，窗口打开即显示空列表。
@@ -565,11 +595,20 @@ func newSettingsFormState() *settingsForm {
 	}
 	f.navList.Axis = layout.Vertical     // 左栏同款：未设轴向会按视口宽迭代，只画第一项
 	f.search.list.Axis = layout.Vertical // 搜索结果列表同款（D384）
+	f.viewer.list.Axis = layout.Vertical // 只读查看弹层行列表（试跑结果 / 运行日志）
 	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder,
 		&f.budgetCurrency, &f.budgetDaily, &f.budgetSessionDaily, &f.budgetSoftRatio,
-		&f.updRepo, &f.dlTimeout, &f.dlConc, &f.dlTotal, &f.dlOutside, &f.dlAsk} {
+		&f.updRepo, &f.dlTimeout, &f.dlConc, &f.dlTotal, &f.dlOutside, &f.dlAsk,
+		&f.tasksMaxConc, &f.sigGlobal, &f.sigQuotaHour, &f.sigQuotaDay, &f.sigBudgetDay} {
 		ed.SingleLine = true // 表单单行档（Enter 无提交语义，保存走按钮）
 	}
+	// 自动化页两段配置的缺省（与 config 键缺失同义；快照来了再由 fillExtras 覆盖）。
+	f.tasksNotify.Value, f.tasksAutoBg.Value = true, true
+	f.tasksMaxConc.SetText("2")
+	f.sigModeVal = "observe"
+	f.sigQuotaHour.SetText("0")
+	f.sigQuotaDay.SetText("0")
+	f.setSignalTopics(nil)
 	// 密钥库页：键名与值都是单行档；值档掩码显示（肩上可视读，写入磁盘/日志仍不回显）。
 	f.secretName.SingleLine = true
 	f.secretValue.SingleLine = true
@@ -616,6 +655,8 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.syncDelegateSnapshot()       // 开窗即取一次（含一次 PATH 探测）
 	f.delegateAddN.SingleLine = true
 	f.delegateAddC.SingleLine = true
+	f.tasksAdmin = u.opts.Tasks     // 自动化页：主动任务管理面（nil = 只读占位）
+	f.signalsAdmin = u.opts.Signals // 自动化页：信号流水只读快照（nil = 只读占位）
 	// 字段档不在这里预填：展开是用户的动作，展开那一刻才把草稿对齐回快照。
 	f.secrets = u.opts.Secrets // 密钥库管理面（nil = 只读占位）
 	f.syncSecretsSnapshot()    // 开窗即取一次（帧首同款；动作后再取）
@@ -648,18 +689,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	if s.FontSize == 0 {
 		s.FontSize = fontSpBase
 	}
-	for _, ed := range []*widget.Editor{&f.maxTurns, &f.maxCtx, &f.compact, &f.toolChars, &f.toolTo, &f.backupKeep, &f.outputFile,
-		&f.ctxTurns, &f.ctxWarn, &f.ctxTarget, &f.compactPrompt, &f.filesTTL,
-		&f.loreScan, &f.loreBudget, &f.catalogTokens,
-		&f.keySend, &f.keySteer, &f.keyNewline,
-		&f.asrModel, &f.asrPath, &f.asrBaseURL, &f.asrKey, &f.ttsModel, &f.ttsBaseURL, &f.ttsKey,
-		&f.ttsVoice, &f.ttsDesign, &f.ttsStyle, &f.ttsTags,
-		&f.webCount, &f.webMaxChars, &f.webProxy, &f.webUA, &f.webTimeout,
-		&f.samplingTemp, &f.samplingTopP, &f.samplingMax, &f.samplingStop,
-		&f.decideBase, &f.decideKey, &f.decideModel, &f.decideTimeout, &f.decideTaskChars,
-		&f.decideRisk, &f.decideHuman, &f.decideDenyAbove} {
-		ed.SingleLine = true
-	}
+	f.initSnapshotEditors()
 	f.asrKey.Mask = '•' // 只写不回显（D35 同一套规则）
 	f.ttsKey.Mask = '•'
 	f.decideKey.Mask = '•'
@@ -689,6 +719,29 @@ func newSettingsForm(u *UI) *settingsForm {
 	if s.WindowHeight > 0 {
 		f.winH.SetText(strconv.Itoa(s.WindowHeight))
 	}
+	f.fillDeploySnapshotA(s)
+	f.fillDeploySnapshotB(s)
+	return f
+}
+
+// initSnapshotEditors 给表单里的单行编辑档统一设 SingleLine 并处理密钥框掩码。
+func (f *settingsForm) initSnapshotEditors() {
+	for _, ed := range []*widget.Editor{&f.maxTurns, &f.maxCtx, &f.compact, &f.toolChars, &f.toolTo, &f.backupKeep, &f.outputFile,
+		&f.ctxTurns, &f.ctxWarn, &f.ctxTarget, &f.compactPrompt, &f.filesTTL,
+		&f.loreScan, &f.loreBudget, &f.catalogTokens,
+		&f.keySend, &f.keySteer, &f.keyNewline,
+		&f.asrModel, &f.asrPath, &f.asrBaseURL, &f.asrKey, &f.ttsModel, &f.ttsBaseURL, &f.ttsKey,
+		&f.ttsVoice, &f.ttsDesign, &f.ttsStyle, &f.ttsTags,
+		&f.webCount, &f.webMaxChars, &f.webProxy, &f.webUA, &f.webTimeout,
+		&f.samplingTemp, &f.samplingTopP, &f.samplingMax, &f.samplingStop,
+		&f.decideBase, &f.decideKey, &f.decideModel, &f.decideTimeout, &f.decideTaskChars,
+		&f.decideRisk, &f.decideHuman, &f.decideDenyAbove} {
+		ed.SingleLine = true
+	}
+}
+
+// fillDeploySnapshotA 快照 → 表单回填（通用页 / 工具 / 上下文 / 会话 / 角色 / 目录 / 输入键）。
+func (f *settingsForm) fillDeploySnapshotA(s SettingsSnapshot) {
 	// 通用页与分组页的开关/数值项填表（D110③ 起 config 全量字段都在设置窗可见）。
 	f.notify.Value, f.tts.Value = s.Notify, s.TTS
 	f.outputFile.SetText(s.OutputFile)
@@ -714,29 +767,7 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.rawCfg.SetText(s.RawJSON)
 	f.fillExtras(s)
 	f.builtins = s.Builtins
-	// 工具页（v1.0.0）：呈现模式与 decide 表单。decide 数值/阈值按「有值才回填」
-	// （空 = 保持现值的表单规则）；密钥框恒空。
-	f.toolsMode.setValue(toolsModeNorm(s.ToolsMode))
-	f.decideMode.setValue(decideModeNorm(s.DecideMode))
-	f.decideBase.SetText(s.DecideBaseURL)
-	f.decideModel.SetText(s.DecideModel)
-	if s.DecideTimeoutMS > 0 {
-		f.decideTimeout.SetText(strconv.Itoa(s.DecideTimeoutMS))
-	}
-	if s.DecideTaskChars > 0 {
-		f.decideTaskChars.SetText(strconv.Itoa(s.DecideTaskChars))
-	}
-	if s.DecideRiskBelow > 0 {
-		f.decideRisk.SetText(fmt.Sprintf("%g", s.DecideRiskBelow))
-	}
-	if s.DecideHumanBelow > 0 {
-		f.decideHuman.SetText(fmt.Sprintf("%g", s.DecideHumanBelow))
-	}
-	if s.DecideHumanAbove > 0 {
-		f.decideDenyAbove.SetText(fmt.Sprintf("%g", s.DecideHumanAbove))
-	}
-	f.decideWarmup.Value = s.DecideWarmup
-	f.decideDeny.Value = s.DecideDenyEnabled
+	f.fillToolsSnapshot(s)
 	// 上下文管理（「对话」页）：档位与截断参数按生效值回填；保留轮数为 0 时留空
 	// （空 = 按 token 目标自动裁剪，与填 0 同义，留空读起来才是「没设」）。
 	f.ctxMode.setValue(contextModeNorm(s.ContextMode))
@@ -793,6 +824,36 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.keySend.SetText(s.KeySend)
 	f.keySteer.SetText(s.KeySteer)
 	f.keyNewline.SetText(s.KeyNewline)
+}
+
+// fillToolsSnapshot 工具页（呈现模式 + decide）回填：数值/阈值按「有值才回填」
+// （空 = 保持现值的表单规则）；密钥框恒空。
+func (f *settingsForm) fillToolsSnapshot(s SettingsSnapshot) {
+	f.toolsMode.setValue(toolsModeNorm(s.ToolsMode))
+	f.decideMode.setValue(decideModeNorm(s.DecideMode))
+	f.decideBase.SetText(s.DecideBaseURL)
+	f.decideModel.SetText(s.DecideModel)
+	if s.DecideTimeoutMS > 0 {
+		f.decideTimeout.SetText(strconv.Itoa(s.DecideTimeoutMS))
+	}
+	if s.DecideTaskChars > 0 {
+		f.decideTaskChars.SetText(strconv.Itoa(s.DecideTaskChars))
+	}
+	if s.DecideRiskBelow > 0 {
+		f.decideRisk.SetText(fmt.Sprintf("%g", s.DecideRiskBelow))
+	}
+	if s.DecideHumanBelow > 0 {
+		f.decideHuman.SetText(fmt.Sprintf("%g", s.DecideHumanBelow))
+	}
+	if s.DecideHumanAbove > 0 {
+		f.decideDenyAbove.SetText(fmt.Sprintf("%g", s.DecideHumanAbove))
+	}
+	f.decideWarmup.Value = s.DecideWarmup
+	f.decideDeny.Value = s.DecideDenyEnabled
+}
+
+// fillDeploySnapshotB 快照 → 表单回填（语音 / 人格 / 降级链 / 联网 / 采样）。
+func (f *settingsForm) fillDeploySnapshotB(s SettingsSnapshot) {
 	// 语音页填表（D179/D222）：provider 选项来自本窗的 provider 快照；未配置 = 首项。
 	// 端点原样回填；密钥框恒空（只写不回显）。
 	f.setAudioProviderChoices(s.ASRProvider, &f.asrProv)
@@ -818,7 +879,6 @@ func newSettingsForm(u *UI) *settingsForm {
 	f.samplingTopP.SetText(s.SamplingTopP)
 	f.samplingMax.SetText(s.SamplingMaxTokens)
 	f.samplingStop.SetText(s.SamplingStop)
-	return f
 }
 
 // splitRefList 逗号/分号/空白分隔的引用名列表（去空、去重且保序）。

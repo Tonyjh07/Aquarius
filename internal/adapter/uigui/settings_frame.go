@@ -35,6 +35,8 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 			f.page = p
 			f.presetsLoaded = false // 换页后重进预设页重新取一次快照
 			f.backupLoaded = false  // 换页后重进备份页重新取一次快照
+			f.tasksLoaded = false   // 换页后重进自动化页重取任务快照
+			f.signalsLoaded = false // 换页后重进自动化页重取信号流水
 		}
 	}
 	// 搜索设置项（D384）：回车 / Esc、索引重建、结果点击。同样放在帧首——点中结果会改
@@ -142,6 +144,11 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 // 卡在屏时选择器整层不画：两张卡几乎同心，卡本身就会盖住它，再画一遍只是叠出第二层
 // 遮罩（背景被压暗两次，比主窗那张深一截）。
 func (f *settingsForm) overlayLayers(gtx layout.Context, th *material.Theme) {
+	// 只读查看弹层（试跑结果 / 运行日志）：与选择器互斥，开在屏上时独占整层。
+	if f.viewer.open {
+		f.viewerFrame(gtx, th)
+		return
+	}
 	if !f.risk.open {
 		// 两张弹层不会同时开：打开模型选择器时先收起枚举选择器（两者都想抢整窗输入区，
 		// 叠在一起谁都点不准）。

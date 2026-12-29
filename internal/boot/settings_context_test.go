@@ -87,7 +87,7 @@ func TestContextManageWriteBack(t *testing.T) {
 	}
 }
 
-// TestContextDisabledPreservesUnmanaged 保存设置不得抹掉未进设置页的关闭位（如 signals）。
+// TestContextDisabledPreservesUnmanaged 保存设置不得抹掉未进设置页的关闭位（手写的其它名字原样保留）。
 func TestContextDisabledPreservesUnmanaged(t *testing.T) {
 	t.Parallel()
 	cfgPath := writeTemplate(t)
@@ -98,7 +98,7 @@ func TestContextDisabledPreservesUnmanaged(t *testing.T) {
 		ctxSec = map[string]any{}
 		cfg["context"] = ctxSec
 	}
-	ctxSec["disabled"] = []any{"signals"}
+	ctxSec["disabled"] = []any{"legacy_flag"}
 	data, err := json.Marshal(cfg)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -113,18 +113,18 @@ func TestContextDisabledPreservesUnmanaged(t *testing.T) {
 		t.Fatalf("写回: %v", err)
 	}
 	got, _ := readRaw(t, cfgPath)["context"].(map[string]any)["disabled"].([]any)
-	if len(got) != 2 || got[0] != "signals" || got[1] != "note" {
-		t.Fatalf("disabled = %v，want [signals note]", got)
+	if len(got) != 2 || got[0] != "legacy_flag" || got[1] != "note" {
+		t.Fatalf("disabled = %v，want [legacy_flag note]", got)
 	}
-	// 四个开关全开：只留下 signals。
+	// 四个开关全开：只留下手写位。
 	if err := persistSettingsTextKeys(cfgPath, uiapi.SettingsPatch{
 		Theme: "system", ContextSet: true, ContextMode: "truncate", ContextStrategy: "oldest",
 	}); err != nil {
 		t.Fatalf("二次写回: %v", err)
 	}
 	got, _ = readRaw(t, cfgPath)["context"].(map[string]any)["disabled"].([]any)
-	if len(got) != 1 || got[0] != "signals" {
-		t.Fatalf("全开时 disabled = %v，want [signals]", got)
+	if len(got) != 1 || got[0] != "legacy_flag" {
+		t.Fatalf("全开时 disabled = %v，want [legacy_flag]", got)
 	}
 }
 

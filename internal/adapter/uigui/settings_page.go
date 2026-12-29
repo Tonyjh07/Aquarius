@@ -72,6 +72,7 @@ var settingsPages = []settingsPage{
 	toolsPage{},      // 工具与 MCP：内置工具启停 + 插件管理
 	pluginsPage{},    // 插件：插件自己声明的参数（字段由插件给，宿主只渲染；D347）
 	delegatePage{},   // 外部代理：清单 / 可用性 / 缺省 / 命令行编辑（D270）
+	automationPage{}, // 自动化：后台任务开关 / 主动任务列表与操作 / 信号配置与流水
 	skillsPage{},     // 技能：已装清单 + 导入 + 更新/卸载 + 额外技能目录（D202/D203）
 	charactersPage{}, // 角色：角色卡清单 + 头像 + 导入/删除/开始对话（§5.17）
 	webPage{},        // 联网：搜索与抓取提供商、本地抓取参数（D200）

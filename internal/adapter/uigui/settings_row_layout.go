@@ -222,7 +222,9 @@ func rowInCard(k rowKind) bool {
 		rowLogNote, rowLogEmpty, rowLogAction, rowLogStatus,
 		rowStorageNote, rowStorageHeld, rowStorageEmpty, rowStorageTruncated, rowStorageAction,
 		rowStorageConfirm, rowStorageStatus,
-		rowSessNote, rowSessCeiling, rowSessStatus:
+		rowSessNote, rowSessCeiling, rowSessStatus,
+		rowAutoTasksNote, rowAutoHead, rowAutoEmpty, rowAutoStatus,
+		rowSigNote, rowSigRefresh, rowSigStatus, rowSigEmpty, rowSigDead, rowSigRecord:
 		return false
 	}
 	return true
@@ -241,7 +243,20 @@ func rowCardGroup(r rowDesc) int {
 	if provCardRow(r.kind) {
 		return 1 + r.prov
 	}
+	// 主动任务：一个任务一张卡（卡片 / 详情 / 操作三行同组），相邻任务互不粘边。
+	if taskCardRowKind(r.kind) {
+		return 1000 + r.field
+	}
 	return 0
+}
+
+// taskCardRowKind 自动化页里属于某一张任务卡的行型（按 rowDesc.field = 任务下标分卡组）。
+func taskCardRowKind(k rowKind) bool {
+	switch k {
+	case rowAutoCard, rowAutoDetail, rowAutoActions:
+		return true
+	}
+	return false
 }
 
 // provCardRow 该行是否属于某一家 provider 的折叠卡片。

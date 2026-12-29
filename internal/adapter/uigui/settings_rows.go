@@ -368,6 +368,30 @@ const (
 	rowDlgTerminal
 	rowDlgAsk
 	rowDlgLimitsNote
+	// 自动化页：tasks.* / signals.* 配置行 + 主动任务卡片（卡片/详情/操作按任务分卡组）
+	// + 信号流水只读列表。
+	rowAutoTasksNote
+	rowAutoNotify
+	rowAutoAutoBg
+	rowAutoMaxConc
+	rowAutoHead
+	rowAutoEmpty
+	rowAutoCard
+	rowAutoDetail
+	rowAutoActions
+	rowAutoStatus
+	rowSigNote
+	rowSigGlobal
+	rowSigMode
+	rowSigTopics
+	rowSigQuotaHour
+	rowSigQuotaDay
+	rowSigBudgetDay
+	rowSigRefresh
+	rowSigStatus
+	rowSigEmpty
+	rowSigDead
+	rowSigRecord
 )
 
 // provModelCandMax 候选 chip 的上限（D153；欢迎窗「获取模型」仍用 provModelCandMax）：服务端可能列出

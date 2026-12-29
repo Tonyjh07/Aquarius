@@ -305,9 +305,22 @@ type SettingsSnapshot struct {
 	DelegateOutsideReadMax int
 	DelegateTerminal       bool
 	DelegateTerminalAskMax int
-	SystemPrompt           string             // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
-	PromptModules          []PromptModuleView // 人格模块树（config prompts.modules，按名排序）
-	PromptPersona          []string           // 人格有序引用（config prompts.persona）
+	// Tasks* 后台任务与主动任务行为（tasks.*）：Notify / AutoBackground 键缺失 = 开，
+	// MaxConcurrent 缺省 2。改动重启生效。
+	TasksNotify         bool
+	TasksAutoBackground bool
+	TasksMaxConcurrent  int
+	// Signals* 信号配置（signals.*）：Mode 读侧归一为 observe / auto；配额与预算 0 = 不设
+	// （配额 0 = 明确不要）。改动重启生效。
+	SignalsBudgetGlobalPerDayUSD float64
+	SignalsAgentMode             string
+	SignalsTopics                []string
+	SignalsQuotaPerHour          int
+	SignalsQuotaPerDayUnanswered int
+	SignalsBudgetPerDayUSD       float64
+	SystemPrompt                 string             // 默认人格（= 内置模块 @default 正文；空 = 内置默认）
+	PromptModules                []PromptModuleView // 人格模块树（config prompts.modules，按名排序）
+	PromptPersona                []string           // 人格有序引用（config prompts.persona）
 	// PromptMode / PromptModeForm 默认工作档与判据落位（MODE-2）：a|b|c 与
 	// resident|inline。键缺失时给出**生效值**（b / resident），表单因此不必再猜默认；
 	// 两项都只影响新建会话。
@@ -607,6 +620,130 @@ type DelegateSnapshot struct {
 	Secrets []string
 	// Note 配置层的一句话（零代理时给「去哪写一条」，读不出配置时说原因）。
 	Note string
+}
+
+// TaskAdmin 主动任务（AUTO）管理面（装配根实现；线程安全——设置窗 goroutine 调用）。
+//
+// 动作转发给 task.Service：试跑/运行/暂停/恢复/停止/日志/重新加载复用同一套服务方法，
+// 返回的文案也由任务服务按当前语言成句（界面直接展示，不另写一份）。
+type TaskAdmin interface {
+	// Snapshot 任务条目（有效任务带状态快照；无效文件带「文件:行:列」校验错误）。
+	Snapshot() TaskAdminSnapshot
+	// Run 手动跑一次：dryRun=true 只返回展开后的计划，不执行、不写记录。
+	Run(ctx context.Context, id string, dryRun bool) (string, error)
+	// Pause / Resume 运行态暂停与恢复（不改任务文件）。
+	Pause(id string) (string, error)
+	Resume(id string) (string, error)
+	// Stop 取消在跑的轮并清空待跑（不删任务文件）。
+	Stop(id string) (string, error)
+	// Reload 重新扫描任务目录，返回逐任务的校验结论文本。
+	Reload() (string, error)
+	// Logs 最近 limit 条运行记录的可读文本（只读；最新在前）。
+	Logs(id string, limit int) (string, error)
+	// Create 在任务目录生成一份最小 .aqt 模板并重新加载，返回新任务 id。
+	Create() (string, error)
+	// Dir 任务目录的磁盘路径（「打开任务目录」用）。
+	Dir() string
+}
+
+// TaskAdminSnapshot 主动任务页的列表快照。
+type TaskAdminSnapshot struct {
+	// Dir 任务目录磁盘位置（空 = 不可用）。
+	Dir string
+	// Entries 全部任务条目（按 id 排序；有效任务在前区，无效文件照常列出）。
+	Entries []TaskEntryView
+	// Err 顶层错误（服务未启动、目录读失败等，用户面一句话）；空 = 正常。
+	Err string
+}
+
+// TaskEntryView 一个任务条目的展示投影（由 task.Service.List 的 Entry 转换而来）。
+type TaskEntryView struct {
+	ID              string
+	Name            string
+	Description     string
+	Path            string
+	Valid           bool // false = 无效文件（LoadError 带 文件:行:列）
+	LoadError       string
+	Enabled         bool
+	Paused          bool
+	PauseReason     string
+	Running         bool
+	Queued          bool
+	Expired         bool
+	Done            bool
+	Action          string
+	SessionMode     string
+	Perm            string
+	EffectivePerm   string // 生效权限档（已按部署上限钳制）
+	PermDowngraded  bool
+	Model           string
+	TimeoutSec      int
+	MaxPerHour      int
+	MaxPerDay       int
+	BudgetPerRunUSD float64
+	BudgetPerDayUSD float64
+	MaxFailures     int
+	Until           time.Time
+	WindowText      string
+	QuietText       string
+	NotifyWhen      string
+	Gate            string
+	Script          string
+	Triggers        []TaskTriggerView
+	LastStatus      string
+	LastReason      string
+	LastError       string
+	LastRunID       string
+	LastAt          time.Time
+	Failures        int
+	HourCount       int
+	DayCount        int
+	DaySpentUSD     float64
+}
+
+// TaskTriggerView 单个触发器的展示快照。
+type TaskTriggerView struct {
+	Kind    string
+	Text    string
+	Next    []time.Time
+	Expired bool
+	Done    bool
+}
+
+// SignalAdmin 信号流水只读数据面（装配根实现；线程安全——设置窗 goroutine 调用）。
+type SignalAdmin interface {
+	// Snapshot 最近流水（20 条）与死信（20 条）；Err 非空 = 本次查询失败（用户面一句话）。
+	Snapshot() SignalAdminSnapshot
+}
+
+// SignalAdminSnapshot 信号页的只读快照。
+type SignalAdminSnapshot struct {
+	Records     []SignalRecordView
+	DeadLetters []SignalDeadLetterView
+	Err         string
+}
+
+// SignalRecordView 流水一条（只读展示）。
+type SignalRecordView struct {
+	At        time.Time
+	Topic     string
+	Source    string
+	Session   string
+	Hits      int
+	Delivered int
+	Observe   bool
+	Truncated bool
+	Text      string
+}
+
+// SignalDeadLetterView 死信一条（界面标红）。
+type SignalDeadLetterView struct {
+	At      time.Time
+	Topic   string
+	Source  string
+	Session string
+	Error   string
+	Text    string
 }
 
 // DelegatePanel 委派面板的数据面（P4-6，装配根注入 acpgate）：在跑与最近收尾的转交

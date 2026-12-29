@@ -228,6 +228,16 @@ func SubscribableSignalTopic(topic string) bool {
 	return ValidSignalTopic(topic)
 }
 
+// SubscribableSignalTopics 可订阅话题的稳定清单（设置窗多选与校验共用）：自动订阅四类
+// 在前，其后是其余主动性话题；交互两类不在其中（由 SubscribableSignalTopic 拒收）。
+func SubscribableSignalTopics() []string {
+	return []string{
+		SignalJobDone, SignalJobFailed, SignalWatchMatch, SignalDelegateDone,
+		SignalScheduleFire, SignalGoalHeartbeat, SignalFileChanged,
+		SignalMCPNotify, SignalTaskDone, SignalTaskFailed,
+	}
+}
+
 // validTopicSegment 插件名/首段：字母数字下划线连字符，1..64。
 func validTopicSegment(s string) bool {
 	if s == "" || len(s) > 64 {

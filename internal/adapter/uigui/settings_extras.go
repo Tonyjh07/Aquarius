@@ -1,8 +1,8 @@
 package uigui
 
 // settings_extras.go 补齐的部署级配置表单（budget / computer / update / context 两项注入 /
-// delegate 限额）的填表、采集、快照回写与重启判断。它们与既有字段共用全局「保存并应用」
-// 一次 patch 提交；渲染行在各自页面模块里。
+// delegate 限额 / 自动化页的 tasks 与 signals）的填表、采集、快照回写与重启判断。它们与
+// 既有字段共用全局「保存并应用」一次 patch 提交；渲染行在各自页面模块里。
 //
 // 数值规则：界面侧先把空串与范围拦下（贴同页 hint 的说法），写回侧（boot/settings.go）
 // 再按启动期同一套词表权威校验——两层都不依赖对方。
@@ -11,12 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
@@ -48,6 +50,106 @@ func (f *settingsForm) fillExtras(s SettingsSnapshot) {
 	f.dlOutside.SetText(strconv.Itoa(s.DelegateOutsideReadMax))
 	f.dlTerminal.Value = s.DelegateTerminal
 	f.dlAsk.SetText(strconv.Itoa(s.DelegateTerminalAskMax))
+	f.fillAutomationExtras(s)
+}
+
+// fillAutomationExtras 自动化页两段配置回填（tasks.* / signals.*）。
+func (f *settingsForm) fillAutomationExtras(s SettingsSnapshot) {
+	f.tasksNotify.Value = s.TasksNotify
+	f.tasksAutoBg.Value = s.TasksAutoBackground
+	mc := normTasksMaxConc(s.TasksMaxConcurrent)
+	f.tasksMaxConc.SetText(strconv.Itoa(mc))
+	f.sigModeVal = normSignalMode(s.SignalsAgentMode)
+	f.sigGlobal.SetText(floatOrEmpty(s.SignalsBudgetGlobalPerDayUSD))
+	f.sigQuotaHour.SetText(strconv.Itoa(s.SignalsQuotaPerHour))
+	f.sigQuotaDay.SetText(strconv.Itoa(s.SignalsQuotaPerDayUnanswered))
+	f.sigBudgetDay.SetText(floatOrEmpty(s.SignalsBudgetPerDayUSD))
+	f.setSignalTopics(s.SignalsTopics)
+}
+
+// setSignalTopics 立起多选话题控件：标准可订阅清单在前，配置里出现过的额外话题（`peer.*`
+// / `plugin.*`）原样保留在后面；勾选态按 selected 置位。
+func (f *settingsForm) setSignalTopics(selected []string) {
+	on := map[string]bool{}
+	for _, t := range selected {
+		on[strings.TrimSpace(t)] = true
+	}
+	all := append([]string(nil), port.SubscribableSignalTopics()...)
+	inAll := map[string]bool{}
+	for _, t := range all {
+		inAll[t] = true
+	}
+	for _, raw := range selected {
+		t := strings.TrimSpace(raw)
+		if t == "" || inAll[t] || !port.SubscribableSignalTopic(t) {
+			continue
+		}
+		inAll[t] = true
+		all = append(all, t)
+	}
+	f.sigTopicsAll = all
+	f.sigTopicChecks = make(map[string]*widget.Bool, len(all))
+	for _, t := range all {
+		b := new(widget.Bool)
+		b.Value = on[t]
+		f.sigTopicChecks[t] = b
+	}
+}
+
+// sigTopicBool 某个话题的勾选框（get-or-create，保证多帧指针稳定）。
+func (f *settingsForm) sigTopicBool(topic string) *widget.Bool {
+	if f.sigTopicChecks == nil {
+		f.sigTopicChecks = map[string]*widget.Bool{}
+	}
+	if b := f.sigTopicChecks[topic]; b != nil {
+		return b
+	}
+	b := new(widget.Bool)
+	f.sigTopicChecks[topic] = b
+	return b
+}
+
+// selectedSignalTopics 当前勾选的话题（按显示顺序，去空白去重）。
+func (f *settingsForm) selectedSignalTopics() []string {
+	out := make([]string, 0, len(f.sigTopicsAll))
+	for _, t := range f.sigTopicsAll {
+		if b := f.sigTopicChecks[t]; b != nil && b.Value {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// normTasksMaxConc 并发上限读侧归一（<=0 视为缺省 2）。
+func normTasksMaxConc(v int) int {
+	if v <= 0 {
+		return 2
+	}
+	return v
+}
+
+// normSignalMode 信号模式归一：只认 auto，其余一律 observe。
+func normSignalMode(v string) string {
+	if strings.EqualFold(strings.TrimSpace(v), "auto") {
+		return "auto"
+	}
+	return "observe"
+}
+
+// normTopicSet 话题集合的稳定比较形态（排序去重）。
+func normTopicSet(list []string) []string {
+	out := make([]string, 0, len(list))
+	seen := map[string]bool{}
+	for _, raw := range list {
+		t := strings.TrimSpace(raw)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func floatOrEmpty(v float64) string {
@@ -121,6 +223,43 @@ func (f *settingsForm) extrasPatch(p *SettingsPatch) error {
 		TimeoutSec: &timeout, MaxConcurrent: &conc, MaxTotal: &total,
 		OutsideReadMax: &outside, Terminal: &term, TerminalAskMax: &ask,
 	}
+	return automationExtrasPatch(f, p)
+}
+
+// automationExtrasPatch 采集自动化页两段配置进 patch（tasks / signals）。
+func automationExtrasPatch(f *settingsForm, p *SettingsPatch) error {
+	p.TasksSet = true
+	p.TasksNotify = f.tasksNotify.Value
+	p.TasksAutoBackground = f.tasksAutoBg.Value
+	conc, err := parseIntExtra(f.tasksMaxConc.Text(), 2, 1, 0, "ui.settings.err.tasks_conc")
+	if err != nil {
+		return err
+	}
+	p.TasksMaxConcurrent = conc
+
+	p.SignalsSet = true
+	global, err := parseBudgetAmount(f.sigGlobal.Text())
+	if err != nil {
+		return err
+	}
+	p.SignalsBudgetGlobalPerDayUSD = global
+	p.SignalsAgentMode = normSignalMode(f.sigModeVal)
+	p.SignalsTopics = f.selectedSignalTopics()
+	hour, err := parseIntExtra(f.sigQuotaHour.Text(), 0, 0, 0, "ui.settings.err.sig_quota")
+	if err != nil {
+		return err
+	}
+	p.SignalsQuotaPerHour = hour
+	day, err := parseIntExtra(f.sigQuotaDay.Text(), 0, 0, 0, "ui.settings.err.sig_quota")
+	if err != nil {
+		return err
+	}
+	p.SignalsQuotaPerDayUnanswered = day
+	perDay, err := parseBudgetAmount(f.sigBudgetDay.Text())
+	if err != nil {
+		return err
+	}
+	p.SignalsBudgetPerDayUSD = perDay
 	return nil
 }
 
@@ -187,7 +326,24 @@ func extrasRestartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
 			return true
 		}
 	}
-	return false
+	return automationRestartNeeded(p, snap)
+}
+
+// automationRestartNeeded 自动化页两段配置是否真有变化（快照零值按缺省归一比较）。
+func automationRestartNeeded(p SettingsPatch, snap SettingsSnapshot) bool {
+	if p.TasksSet && (p.TasksNotify != snap.TasksNotify || p.TasksAutoBackground != snap.TasksAutoBackground ||
+		p.TasksMaxConcurrent != normTasksMaxConc(snap.TasksMaxConcurrent)) {
+		return true
+	}
+	if !p.SignalsSet {
+		return false
+	}
+	return p.SignalsBudgetGlobalPerDayUSD != snap.SignalsBudgetGlobalPerDayUSD ||
+		normSignalMode(p.SignalsAgentMode) != normSignalMode(snap.SignalsAgentMode) ||
+		!slices.Equal(normTopicSet(p.SignalsTopics), normTopicSet(snap.SignalsTopics)) ||
+		p.SignalsQuotaPerHour != snap.SignalsQuotaPerHour ||
+		p.SignalsQuotaPerDayUnanswered != snap.SignalsQuotaPerDayUnanswered ||
+		p.SignalsBudgetPerDayUSD != snap.SignalsBudgetPerDayUSD
 }
 
 // normCurrencyText / normSoftRatio 读侧缺省归一（与 boot/settings.go 同规则：空 = USD，
@@ -248,6 +404,29 @@ func extrasAfterSave(out *SettingsSnapshot, p SettingsPatch, snap SettingsSnapsh
 		if d.TerminalAskMax != nil {
 			out.DelegateTerminalAskMax = *d.TerminalAskMax
 		}
+	}
+	automationAfterSave(out, p, snap)
+}
+
+// automationAfterSave 保存后同步自动化页两段配置的快照基准。
+func automationAfterSave(out *SettingsSnapshot, p SettingsPatch, snap SettingsSnapshot) {
+	out.TasksNotify, out.TasksAutoBackground = snap.TasksNotify, snap.TasksAutoBackground
+	out.TasksMaxConcurrent = normTasksMaxConc(snap.TasksMaxConcurrent)
+	out.SignalsBudgetGlobalPerDayUSD = snap.SignalsBudgetGlobalPerDayUSD
+	out.SignalsAgentMode = normSignalMode(snap.SignalsAgentMode)
+	out.SignalsTopics = append([]string(nil), snap.SignalsTopics...)
+	out.SignalsQuotaPerHour, out.SignalsQuotaPerDayUnanswered = snap.SignalsQuotaPerHour, snap.SignalsQuotaPerDayUnanswered
+	out.SignalsBudgetPerDayUSD = snap.SignalsBudgetPerDayUSD
+	if p.TasksSet {
+		out.TasksNotify, out.TasksAutoBackground = p.TasksNotify, p.TasksAutoBackground
+		out.TasksMaxConcurrent = p.TasksMaxConcurrent
+	}
+	if p.SignalsSet {
+		out.SignalsBudgetGlobalPerDayUSD = p.SignalsBudgetGlobalPerDayUSD
+		out.SignalsAgentMode = normSignalMode(p.SignalsAgentMode)
+		out.SignalsTopics = append([]string(nil), p.SignalsTopics...)
+		out.SignalsQuotaPerHour, out.SignalsQuotaPerDayUnanswered = p.SignalsQuotaPerHour, p.SignalsQuotaPerDayUnanswered
+		out.SignalsBudgetPerDayUSD = p.SignalsBudgetPerDayUSD
 	}
 }
 

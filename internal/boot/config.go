@@ -876,6 +876,14 @@ func (c *fileConfig) tasksMaxConcurrent() int {
 	return *c.Tasks.MaxConcurrent
 }
 
+// maxConcurrent 主动任务并发槽数（缺省 2；设置窗读侧与 fileConfig 共用同一口径）。
+func (c tasksConfig) maxConcurrent() int {
+	if c.MaxConcurrent == nil {
+		return task.DefaultMaxConcurrent
+	}
+	return *c.MaxConcurrent
+}
+
 // tasksNotifyEnabled 后台完成注入是否开启（键缺失 = 开）。
 func (c tasksConfig) notifyEnabled() bool { return c.Notify == nil || *c.Notify }
 
