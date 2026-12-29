@@ -12,6 +12,8 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+
+	"github.com/Tonyjh07/Aquarius/internal/common/i18n"
 )
 
 // settingsFrame 设置窗单帧（D142 分页；D162 页面注册表）：左侧导航栏 + 当前页滚动
@@ -85,7 +87,10 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 			return layout.Dimensions{}
 		}),
 		layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			// 无全局表单字段的页（本会话、插件参数、日志、存储、备份、关于）不画底栏：
+			// 那些页要么点一下即生效，要么自带页内动作与状态，常驻一个按不动的「保存并应用」
+			// 只会误导。其余页照旧是全量 patch 的保存条。
+			children := []layout.FlexChild{
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -107,10 +112,13 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 						}),
 					)
 				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			}
+			if pageHasGlobalSave(f.page) {
+				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return f.bottomBar(gtx, th)
-				}),
-			)
+				}))
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 		}),
 		// 编辑弹窗画在最后一层（模态）：该弹窗必须盖住内容区与底栏，否则遮罩盖不到的
 		// 「保存并应用」在弹窗背后仍是亮的，读起来像是可以直接点。D148。
@@ -193,11 +201,67 @@ func (f *settingsForm) navColumn(gtx layout.Context, th *material.Theme) layout.
 					return f.searchResults(gtx, th)
 				}
 				return material.List(th, &f.navList).Layout(gtx, settingsPageCount, func(gtx layout.Context, p int) layout.Dimensions {
-					return f.navItem(gtx, th, p)
+					titleKey, isGroupHead := navGroupTitle(p)
+					if !isGroupHead {
+						return f.navItem(gtx, th, p)
+					}
+					// 组标题与组首项合在一个列表项里：组标题区不吃点击（不是按钮），
+					// 点组标题不会切页；分组只影响左栏观感，页序契约不变。
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return f.navGroupHeader(gtx, th, i18n.T(titleKey), p == pageGeneral)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return f.navItem(gtx, th, p)
+						}),
+					)
 				})
 			}),
 		)
 	})
+}
+
+// navGroupStarts 左栏分组：组首页 → 组标题文案键。页序仍由 settingsPages 注册序定死，
+// 这只是导航的视觉分层——页少了不用翻一长条才找得到「系统」那几页。
+var navGroupStarts = map[int]string{
+	pageGeneral: "ui.settings.nav.group.basic",
+	pageModel:   "ui.settings.nav.group.model",
+	pageChat:    "ui.settings.nav.group.dialog",
+	pageTools:   "ui.settings.nav.group.ext",
+	pageAdv:     "ui.settings.nav.group.system",
+}
+
+// navGroupTitle 该页是不是某组首页，以及组标题文案键。
+func navGroupTitle(p int) (string, bool) {
+	key, ok := navGroupStarts[p]
+	return key, ok
+}
+
+// navGroupHeader 左栏分组标题（小字、仅占位，不可点）。
+func (f *settingsForm) navGroupHeader(gtx layout.Context, th *material.Theme, title string, first bool) layout.Dimensions {
+	top := unit.Dp(10)
+	if first {
+		top = unit.Dp(2)
+	}
+	return layout.Inset{Top: top, Bottom: unit.Dp(2), Left: unit.Dp(12)}.Layout(gtx,
+		func(gtx layout.Context) layout.Dimensions {
+			l := material.Label(th, paperNoteSp(th), title)
+			l.Color = paperOf().text3
+			return l.Layout(gtx)
+		})
+}
+
+// pageHasGlobalSave 该页是否由底栏「保存并应用」提交全局表单字段。无字段页（本会话
+// 点一下即生效；插件参数按分区保存；日志、存储、备份、关于是只读或页内动作）不画底栏。
+func pageHasGlobalSave(page int) bool {
+	if page < 0 || page >= len(settingsPages) {
+		return false
+	}
+	switch settingsPages[page].Key() {
+	case "session", "plugins", "logs", "storage", "backup", "about":
+		return false
+	}
+	return true
 }
 
 // navWidth 左栏宽度：搜索态放宽——结果一行要放下「页名 + 设置项」，140dp 的中文页名加

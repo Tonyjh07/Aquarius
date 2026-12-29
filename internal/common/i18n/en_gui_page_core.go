@@ -254,7 +254,6 @@ var enGuiPageCoreTexts = map[string]string{
 	// other pages follow — a click takes effect at once, empty / first item means "follow
 	// the default", and the line under each row answers "what is actually in force".
 	"ui.page.session.note":              "This page changes this session: a click takes effect immediately, without a restart, without writing the config, and without touching other sessions. To change the defaults for new sessions, use the Model, General and Chat pages.",
-	"ui.page.session.bottom_hint":       "Changes on this page take effect at once, no saving needed.",
 	"ui.page.session.unwired":           "No session yet, so there is nothing to change here. Start a session and come back.",
 	"ui.page.session.sec.model":         "Model and reasoning",
 	"ui.page.session.sec.perm":          "Permissions",

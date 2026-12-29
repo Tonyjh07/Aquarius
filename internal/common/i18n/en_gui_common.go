@@ -27,7 +27,7 @@ var enGuiCommonTexts = map[string]string{
 	"ui.effort.low":          "Low",
 	"ui.effort.medium":       "Medium",
 	"ui.effort.high":         "High",
-	"ui.common.unwired":      "Not wired yet (read-only placeholder)",
+	"ui.common.unwired":      "Not provided in this build",
 	// List separator used when the UI joins "A, B, C" (D275: no literals in source).
 	"ui.common.list_sep": ", ",
 }

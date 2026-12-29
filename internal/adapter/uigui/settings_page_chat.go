@@ -62,6 +62,11 @@ func (chatPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, ro
 			)
 		}), true
 	case rowCtxTurns:
+		// 保留轮数只在「截断」档生效：其他档位置灰为只读块，避免看起来能改。
+		if f.ctxMode.value() != "truncate" {
+			return f.fieldRow(gtx, th, i18n.T("ui.page.chat.ctx_turns"),
+				disabledBox(th, f.ctxTurns.Text(), ctxTurnsHint(f.ctxMode.value()))), true
+		}
 		return f.fieldRow(gtx, th, i18n.T("ui.page.chat.ctx_turns"),
 			editorBox(th, &f.ctxTurns, ctxTurnsHint(f.ctxMode.value()))), true
 	case rowCtxWarn:

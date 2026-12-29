@@ -114,7 +114,8 @@ func hintBeside(th *material.Theme, text string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			l := material.Body2(th, text)
-			l.Color = paperOf().text3
+			// 说明与行标签拉开层级靠字号，不靠把颜色压到看不清：沿用次级文字色。
+			l.Color = paperOf().text2
 			return l.Layout(gtx)
 		})
 	}
@@ -132,6 +133,35 @@ func fillFieldBg(gtx layout.Context, th *material.Theme, r image.Rectangle) {
 		return
 	}
 	paperSurface(gtx, paperOf(), r, gtx.Dp(unit.Dp(paperOf().rCtl)))
+}
+
+// disabledBox 置灰的只读字段（不适用档位的配置项）：与输入框同高同圆角，但不可聚焦、
+// 不可编辑；有值显示现值，无值显示说明。仅靠 placeholder 写「只在某档生效」不够——
+// 能聚焦的输入框看起来仍然可以改。
+func disabledBox(th *material.Theme, value, hint string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		pp := paperOf()
+		text := value
+		if text == "" {
+			text = hint
+		}
+		return layout.Stack{Alignment: layout.NW}.Layout(gtx,
+			layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+				fillFieldBg(gtx, th, image.Rectangle{Max: gtx.Constraints.Min})
+				return layout.Dimensions{Size: gtx.Constraints.Min}
+			}),
+			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+				return layout.Dimensions{Size: image.Point{Y: gtx.Dp(fieldH)}}
+			}),
+			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(unit.Dp(8)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					l := material.Label(th, th.TextSize, text)
+					l.Color = pp.text3
+					return l.Layout(gtx)
+				})
+			}),
+		)
+	}
 }
 
 // editorBox 文本档输入区（layout.Widget，供 fieldRow 装配）：满宽底衬，高度自适应
@@ -218,9 +248,6 @@ func (f *settingsForm) actionsRow(gtx layout.Context, th *material.Theme) layout
 				text := f.status
 				col := paperOf().text2
 				switch {
-				case text == "" && f.page == pageSession:
-					// 这一页点一下即生效，底栏那句「保存后立即生效」在它上面是错的引导。
-					text, col = i18n.T("ui.page.session.bottom_hint"), paperOf().text3
 				case text == "":
 					text, col = i18n.T("ui.settings.form.save_hint"), paperOf().text3
 				case f.err:

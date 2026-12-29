@@ -34,7 +34,7 @@ var zhGuiCommonTexts = map[string]string{
 	"ui.effort.low":     "低",
 	"ui.effort.medium":  "中",
 	"ui.effort.high":    "高",
-	"ui.common.unwired": "当前不可用（只读占位）",
+	"ui.common.unwired": "本构建未提供这一项",
 	// ui.common.list_sep 列表分隔符：界面里拼「A、B、C」用，别在源码里写死（D275 规则）。
 	"ui.common.list_sep": "、",
 }

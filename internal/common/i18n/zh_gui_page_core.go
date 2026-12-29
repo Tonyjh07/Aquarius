@@ -258,7 +258,6 @@ var zhGuiPageCoreTexts = map[string]string{
 	// 本会话页（CFGSC）：七项会话级设置。与其余各页的规则不同——点一下当场生效，
 	// 「留空 / 首项」= 跟随默认，每行底下的一句说明回答「到底生效了什么」。
 	"ui.page.session.note":              "这一页改的是本会话：点一下当场生效，不重启、不写配置、不动别的会话。要改新建会话的默认值，去「模型」「常规」「对话」三页。",
-	"ui.page.session.bottom_hint":       "本会话页的改动点一下即生效，不用保存。",
 	"ui.page.session.unwired":           "还没有会话，本会话设置暂时无处可改。开一个会话再回来。",
 	"ui.page.session.sec.model":         "模型与推理",
 	"ui.page.session.sec.perm":          "放行与确认",

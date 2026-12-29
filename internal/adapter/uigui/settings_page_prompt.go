@@ -39,8 +39,17 @@ func (promptPage) Body(gtx layout.Context, th *material.Theme, f *settingsForm, 
 	switch rows[i].kind {
 	case rowPromptMode:
 		labels := modeTierLabels()
+		// 标签只留「默认档」，作用域说明放在控件下方：标签列放不下括号附注，折行会把
+		// 行高撑到与相邻行不齐。
 		return f.fieldRow(gtx, th, i18n.T("ui.prompt.mode_default"), func(gtx layout.Context) layout.Dimensions {
-			return f.promptModeSeg.layout(gtx, th, labels, promptModeIndex(f.promptMode))
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return f.promptModeSeg.layout(gtx, th, labels, promptModeIndex(f.promptMode))
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, paperNote(th, i18n.T("ui.prompt.mode_default_hint")))
+				}),
+			)
 		}), true
 	case rowPromptModeForm:
 		labels := promptModeFormLabels()
