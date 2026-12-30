@@ -4,7 +4,7 @@
 
 ## 一、范围与维护
 
-- **范围**：`go.mod` 中全部 `require`（直接 + 间接），与 `go list -deps ./cmd/aquarius` 的模块集合一致，共 70 个模块。
+- **范围**：`go.mod` 中全部 `require`（直接 + 间接），与 `go list -deps ./cmd/aquarius` 的模块集合一致，共 74 个模块。
   - `spike/` 下各目录是独立 `go.mod` 的试验工程，不属于交付物，不在本清单内。
   - `assets/` 下图标为本项目自制素材，不含第三方组件。
   - 随源码内嵌、但不是 Go 模块的数据（繁简转换词典）单列在 §二末尾。
@@ -27,6 +27,7 @@
 | `github.com/BurntSushi/toml` | `v1.6.0` | MIT | `Copyright (c) 2013 TOML authors` |
 | `github.com/JohannesKaufmann/dom` | `v0.3.1` | MIT | `Copyright (c) 2024 Johannes Kaufmann` |
 | `github.com/JohannesKaufmann/html-to-markdown/v2` | `v2.5.2` | MIT | `Copyright (c) 2018 Johannes Kaufmann` |
+| `github.com/Luo-Studio/autog` | `v0.0.0-20260508203614-f636a4d3219d` | MIT | `Copyright (c) 2023 Nulab Inc` |
 | `github.com/alecthomas/chroma/v2` | `v2.20.0` | MIT | `Copyright (C) 2017 Alec Thomas` |
 | `github.com/andybalholm/cascadia` | `v1.3.4` | BSD-3-Clause | `Copyright (c) 2011 Andy Balholm. All rights reserved.` |
 | `github.com/aymanbagabas/go-osc52/v2` | `v2.0.1` | MIT | `Copyright (c) 2022 Ayman Bagabas` |
@@ -34,7 +35,7 @@
 | `github.com/charmbracelet/bubbletea` | `v1.3.10` | MIT | `Copyright (c) 2020-2025 Charmbracelet, Inc` |
 | `github.com/charmbracelet/colorprofile` | `v0.2.3-0.20250311203215-f60798e515dc` | MIT | `Copyright (c) 2020-2024 Charmbracelet, Inc` |
 | `github.com/charmbracelet/glamour` | `v1.0.0` | MIT | `Copyright (c) 2019-2023 Charmbracelet, Inc` |
-| `github.com/charmbracelet/lipgloss` | `v1.1.1-0.20250404203927-76690c660834` | MIT | `Copyright (c) 2021-2023 Charmbracelet, Inc` |
+| `github.com/charmbracelet/lipgloss` | `v1.1.1` | MIT | `Copyright (c) 2021-2023 Charmbracelet, Inc` |
 | `github.com/charmbracelet/x/ansi` | `v0.10.2` | MIT | `Copyright (c) 2023 Charmbracelet, Inc.` |
 | `github.com/charmbracelet/x/cellbuf` | `v0.0.13` | MIT | `Copyright (c) 2023 Charmbracelet, Inc.` |
 | `github.com/charmbracelet/x/exp/slice` | `v0.0.0-20250327172914-2fdc97757edf` | MIT | `Copyright (c) 2023 Charmbracelet, Inc.` |
@@ -53,6 +54,8 @@
 | `github.com/itlightning/dateparse` | `v0.2.1` | MIT | `Copyright (c) 2015-2017 Aaron Raddon` |
 | `github.com/ledongthuc/pdf` | `v0.0.0-20260907135840-6c8c28e0e8a0` | BSD-3-Clause | `Copyright (c) 2009 The Go Authors. All rights reserved.` |
 | `github.com/lucasb-eyer/go-colorful` | `v1.4.0` | MIT | `Copyright (c) 2013 Lucas Beyer` |
+| `github.com/luo-studio/go-mermaid` | `v0.0.0-20260508212710-eb047516855e` | MIT | `Copyright (c) 2026 Luo Studio Oy` |
+| `github.com/luo-studio/go-tex` | `v0.0.0-20260508060552-b7c9142615cd` | MIT | `Copyright (c) 2026 luo-studio` / `Copyright (c) erweixin (upstream RaTeX)` |
 | `github.com/mattn/go-isatty` | `v0.0.22` | MIT | `Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>` |
 | `github.com/mattn/go-localereader` | `v0.0.1` | MIT（README 声明，模块内无 LICENSE 文件） | README「License: MIT」，作者 Yasuhiro Matsumoto |
 | `github.com/mattn/go-runewidth` | `v0.0.17` | MIT | `Copyright (c) 2016 Yasuhiro Matsumoto` |
@@ -71,6 +74,7 @@
 | `github.com/segmentio/encoding` | `v0.5.4` | MIT | `Copyright (c) 2019 Segment.io, Inc.` |
 | `github.com/temoto/robotstxt` | `v1.1.2` | MIT | `Copyright (c) 2010 Sergey Shepelev <temotor@gmail.com>` |
 | `github.com/tiendc/go-deepcopy` | `v1.7.2` | MIT | `Copyright (c) 2023 tiendc` |
+| `github.com/traefik/yaegi` | `v0.16.3` | Apache-2.0（见 §3.5） | `Copyright 2019 Containous SAS` / `Copyright 2020 Traefik Labs SAS` |
 | `github.com/vithnilica/go-silerovad` | `v0.0.0-20261009220311-dc87378735b7` | MIT（另含内嵌模型权重，见 §3.9） | `Copyright (c) 2026 Vít Hnilica` |
 | `github.com/xo/terminfo` | `v0.0.0-20220910002029-abceb7e1c41e` | MIT | `Copyright (c) 2016 Anmol Sethi` |
 | `github.com/xuri/efp` | `v0.0.3-0.20260924042702-217b81952dec` | BSD-3-Clause | `Copyright (c) 2017 - 2026 Ri Xu All rights reserved.` |
@@ -92,7 +96,7 @@
 | `golang.org/x/time` | `v0.15.0` | BSD-3-Clause | `Copyright 2009 The Go Authors.` |
 | `gopkg.in/yaml.v3` | `v3.0.1` | MIT / Apache-2.0（混合，见 §3.7） | `Copyright (c) 2006-2010 Kirill Simonov` / `Copyright (c) 2011-2019 Canonical Ltd` |
 
-许可证分布：MIT 41 个、BSD-3-Clause 19 个、Unlicense OR MIT 2 个、Unlicense OR BSD-3-Clause 1 个、Apache-2.0 3 个、Apache-2.0 / MIT 过渡 1 个、MIT / Apache-2.0 混合 1 个，合计 68 个。
+许可证分布：MIT 46 个、BSD-3-Clause 19 个、Unlicense OR MIT 2 个、Unlicense OR BSD-3-Clause 1 个、Apache-2.0 4 个、Apache-2.0 / MIT 过渡 1 个、MIT / Apache-2.0 混合 1 个，合计 74 个。
 
 ### 附：随源码内嵌、但不是 Go 模块的第三方数据
 
@@ -102,11 +106,11 @@
 
 ## 三、许可证全文
 
-### 3.1 MIT License（43 个组件）
+### 3.1 MIT License（46 个组件）
 
 适用组件：
 
-`codeberg.org/readeck/go-readability/v2`、`github.com/JohannesKaufmann/dom`、`github.com/JohannesKaufmann/html-to-markdown/v2`、`github.com/BurntSushi/toml`、`github.com/alecthomas/chroma/v2`、`github.com/aymanbagabas/go-osc52/v2`、`github.com/aymerick/douceur`、`github.com/charmbracelet/bubbletea`、`github.com/charmbracelet/colorprofile`、`github.com/charmbracelet/glamour`、`github.com/charmbracelet/lipgloss`、`github.com/charmbracelet/x/ansi`、`github.com/charmbracelet/x/cellbuf`、`github.com/charmbracelet/x/exp/slice`、`github.com/charmbracelet/x/term`、`github.com/dlclark/regexp2`、`github.com/erikgeiser/coninput`、`github.com/go-ole/go-ole`、`github.com/go-shiori/dom`、`github.com/gogs/chardet`、`github.com/gomutex/godocx`、`github.com/google/jsonschema-go`、`github.com/google/uuid`、`github.com/itlightning/dateparse`、`github.com/lucasb-eyer/go-colorful`、`github.com/mattn/go-isatty`、`github.com/mattn/go-localereader`（依其 README 声明）、`github.com/mattn/go-runewidth`、`github.com/mpyw/whisper.go`、`github.com/mpyw/whisper.go-wasm`（其内嵌运行时的许可另见 §3.8）、`github.com/muesli/ansi`、`github.com/muesli/cancelreader`、`github.com/muesli/reflow`、`github.com/muesli/termenv`、`github.com/rivo/uniseg`、`github.com/segmentio/asm`、`github.com/segmentio/encoding`、`github.com/temoto/robotstxt`、`github.com/tiendc/go-deepcopy`、`github.com/xo/terminfo`、`github.com/yuin/goldmark`、`github.com/yuin/goldmark-emoji`。
+`codeberg.org/readeck/go-readability/v2`、`github.com/JohannesKaufmann/dom`、`github.com/JohannesKaufmann/html-to-markdown/v2`、`github.com/Luo-Studio/autog`、`github.com/BurntSushi/toml`、`github.com/alecthomas/chroma/v2`、`github.com/aymanbagabas/go-osc52/v2`、`github.com/aymerick/douceur`、`github.com/charmbracelet/bubbletea`、`github.com/charmbracelet/colorprofile`、`github.com/charmbracelet/glamour`、`github.com/charmbracelet/lipgloss`、`github.com/charmbracelet/x/ansi`、`github.com/charmbracelet/x/cellbuf`、`github.com/charmbracelet/x/exp/slice`、`github.com/charmbracelet/x/term`、`github.com/dlclark/regexp2`、`github.com/erikgeiser/coninput`、`github.com/go-ole/go-ole`、`github.com/go-shiori/dom`、`github.com/gogs/chardet`、`github.com/gomutex/godocx`、`github.com/google/jsonschema-go`、`github.com/google/uuid`、`github.com/itlightning/dateparse`、`github.com/lucasb-eyer/go-colorful`、`github.com/luo-studio/go-mermaid`、`github.com/luo-studio/go-tex`、`github.com/mattn/go-isatty`、`github.com/mattn/go-localereader`（依其 README 声明）、`github.com/mattn/go-runewidth`、`github.com/mpyw/whisper.go`、`github.com/mpyw/whisper.go-wasm`（其内嵌运行时的许可另见 §3.8）、`github.com/muesli/ansi`、`github.com/muesli/cancelreader`、`github.com/muesli/reflow`、`github.com/muesli/termenv`、`github.com/rivo/uniseg`、`github.com/segmentio/asm`、`github.com/segmentio/encoding`、`github.com/temoto/robotstxt`、`github.com/tiendc/go-deepcopy`、`github.com/vithnilica/go-silerovad`（另含内嵌模型权重，见 §3.9）、`github.com/xo/terminfo`、`github.com/yuin/goldmark`、`github.com/yuin/goldmark-emoji`。
 
 各组件的版权行见上表（逐字），与下列许可声明合并即构成其完整的 MIT 告知。许可声明正文取自 `github.com/charmbracelet/bubbletea@v1.3.10/LICENSE`（逐字，省去其版权行）；个别组件的行文排版略有差异，均属同一许可证，以上游原文为准：
 
@@ -298,10 +302,11 @@ For more information, please refer to <https://unlicense.org/>
 ---
 ```
 
-### 3.5 Apache-2.0（3 个组件 + 内嵌词典）
+### 3.5 Apache-2.0（4 个组件 + 内嵌词典）
 
 适用对象：
 
+- `github.com/traefik/yaegi@v0.16.3`——`Copyright 2019 Containous SAS` / `Copyright 2020 Traefik Labs SAS`（`LICENSE` 末尾的版权行，正文为标准 Apache-2.0）
 - `github.com/richardlehane/mscfb@v1.0.9`——`Copyright 2013 Richard Lehane. All rights reserved.`（版权行在源码头，其 `LICENSE.txt` 是未填写的 Apache-2.0 模板）
 - `github.com/richardlehane/msoleps@v1.0.6`——`Copyright 2014 Richard Lehane. All rights reserved.`（同上）
 - `github.com/coder/acp-go-sdk@v0.13.5`——`Copyright 2025 Coder Technologies, Inc.`（`LICENSE` 末尾的版权行，正文为标准 Apache-2.0）
