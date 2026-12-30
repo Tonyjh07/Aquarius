@@ -1,5 +1,5 @@
 # 内核契约
-<!-- docs-sync: 2026-12-29 @ 16110d9 -->
+<!-- docs-sync: 2026-12-30 @ 77a9b85 -->
 
 > 内核（`internal/domain`、`internal/port`、`internal/plugin`、`internal/app`）的当前规格：
 > 领域不变量、端口接口、插件宿主职责、Turn 循环与装配、权限与安全模型、取消与并发语义。
@@ -1881,7 +1881,7 @@ type Computer interface {
 同进程只有 panic 边界）。隔离与信任是两件事：需要隔离走 Tier-2。
 
 **双稳定级规则**：`internal/port` 可随内核重构；`pluginapi/v1` 只增不改，版本号独立于宿主、
-只随契约变化递增（当前 v1.1.0，D407），breaking change 走 `v2` 并存期。
+只随契约变化递增（当前 v1.2.0，D407），breaking change 走 `v2` 并存期。
 两者类型独立，由 `plugingo`/`mcpgate` 做防腐转换——外部插件永远编译不到内核类型上。
 
 Tier-1 的作者面（接口语义、Host 能力、界面词汇、生命周期义务、打包分发）见

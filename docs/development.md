@@ -1,5 +1,5 @@
 # 开发指南
-<!-- docs-sync: 2026-12-24 @ 0a90274 -->
+<!-- docs-sync: 2026-12-30 @ 77a9b85 -->
 
 > 本文汇编自 [AGENTS.md](../AGENTS.md)（规则原文以其为准）与 [contracts.md](contracts.md)；
 > 测试策略与门禁以本文为准。面向：后续贡献者与 AI 编码代理。
@@ -548,7 +548,7 @@ go run ./cmd/release -tag v1.7.0
   最新 `pluginapi/v1.x.y` tag 对比工作区导出面与函数体：删改已有导出符号 / 字段 / 接口方法
   → 直接拒发版（必须开 `pluginapi/v2` 独立目录模块，module path `…/pluginapi/v2`、tag 前缀
   `pluginapi/v2/v2.x.y`）；有新增或仅实现变更 → 下一步打印该打的 tag 命令；无变化 → 明示
-  不打 tag。当前契约 tag 是 `pluginapi/v1.0.0`、`pluginapi/v1.1.0`。
+  不打 tag。当前契约 tag 是 `pluginapi/v1.0.0`、`pluginapi/v1.1.0`、`pluginapi/v1.2.0`。
 
 ## 文档头部标记（代码基线）
 

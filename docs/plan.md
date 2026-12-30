@@ -1,5 +1,5 @@
 # Aquarius 未来规划（docs/plan.md）
-<!-- docs-sync: 2026-12-29 @ 16110d9 -->
+<!-- docs-sync: 2026-12-30 @ 77a9b85 -->
 
 > 定位：**只写还没做、将要做的事**——范围、顺序、节奏、验收。**做过的、怎么演进的，一律不写**
 > （那是 [roadmap.md](roadmap.md) 的档案与 [decisions.md](decisions.md) 的决策记录）。逐条决策看
@@ -16,7 +16,7 @@
 
 | 段 | 里面是什么 | 什么时候动 |
 |---|---|---|
-| 2.0 | 一条线六版，下一版 1.8；每版除形态外必带一件当前形态可用的 | **现在**（1.7 已于 2026-12-19 发版） |
+| 2.0 | 一条线六版，下一版 1.9；每版除形态外必带一件当前形态可用的 | **现在**（1.8 已于 2026-12-30 发版） |
 | 并行 | 决策编号治理，只动 docs 与 ci，不抢版本线的文件 | 随时插入 |
 | 等触发 | 都卡在一件外部的事上：许可证、一次测量、一个产品取舍 | 条件到了再排 |
 
@@ -49,7 +49,7 @@
 | 1.5 | MA1 + MA2、CFGSC | 四件可见项：rewind 提示（D396）、附件清理（BLOBGC）、输入草稿（D397）、会话级设置（D398） | 已发布 2026-12-14 |
 | 1.6 | SRV2、SRV3a（含 SRV1b、SRV4a） | UPDATE（U1、U2）；RELPACK 发布格式与发版工具；CU 骨架（S0） | 已发布 2026-12-15 |
 | 1.7 | MA3c | CU S1（Windows 读，收编旧桌面工具）；模型面文案整理 | 已发布 2026-12-19 |
-| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 进行中（SRV4b、SRV5、SRV6a、CONNFIX、PERM、BUDGET、BUS、NOTIFY、PLGDEP、PLGIN、PLGDX、BACKUP、PLGSEC、THEME、AUTO、EXPORT 已完成） |
+| 1.8 | SRV4b、SRV5、SRV6a、PERM、BUDGET、BUS、AUTO、PLGDEP、PLGDX、PLGSEC | NOTIFY 通知改进程气泡；BACKUP 备份增量与加密；EXPORT 导出文件输出器；THEME 多颜色主题预设 | 已发布 2026-12-30 |
 | 1.9 | GOAL、MA4、MA5、SANDBOX、CONN、PLGFACE、ENVTOOL | SCRIPT 脚本化自动化；MEM 记忆第二提供者；TTSW 语音流式合成；JOB 后台任务持久化；ACP 会话内复用子代理；CTXBUD 上下文预算感知与实时压缩 | 未开始 |
 | 2.0 | PLGEXT、PLGLINK、MA6 端到端验收与文档、插件契约 v1 定版 | CU 第三批（治理与技能文本） | 未开始 |
 | 待排 | SRV6b 移动端适配与 Android 客户端 | — | 待排，2.0 前交付（可能拆独立仓库） |
@@ -85,11 +85,12 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c、SRV4b、SRV5 与 SRV6a 已做完、已�
 | PLGEXT（2.0） | 插件面扩展：`InputProxy`（按会话名提交、可见来源、不能指定 ID，照设计 §5.5）、按会话名跨会话注入（2.0 的 `Injection.Session`，与 `InputProxy` 同解析）、插件事件订阅、`Host.LLM`（仅带会话 ctx、记该会话与日桶、受档位与预算约束）、`Host.Ask`、`Host.OpenExternal`、ToolGuard（宿主判定后只收紧、不放宽不改参数）、**插件备份适配器面**（第 15 面 `backup`：`BackupAdapter` 按 `plugin:<插件>:<适配器名>` 选中，插件只拿对象原语、凭据经 `Host.Secrets()` 解析，见 D422；设计 16.2、16.4） | 按会话名提交或注入只落目标会话且带来源，名字不存在/重名不猜；无会话 ctx 调 `Host.LLM` 被拒且不计费；ToolGuard 不能放行或改参数；`Host.Ask` 与 `ask_user` 同挂起语义；测试插件以 `plugin:<插件>:<适配器名>` 完成加密与明文仓库备份/增量/保留/GC/恢复，停用或缺失不影响已有快照；面词表 15 面覆盖 `backup` |
 | PLGLINK（2.0） | 插件间联动：`peer` 面（`PeerService`）与 Host 扩展 `PeerHost`（`Peers` / `Call`，只调已声明依赖、JSON 载荷、超时、回环与深度、panic 恢复、配额）；`PeerEvents` 进程内订阅（仅依赖方、at-most-once、不触发起轮）（设计 16.4） | 未声明依赖的调用被拒；A→B→A 调用链被拒；对端停用或崩溃后调用返回不可用且无需重启；大内容经附件库；进程内事件不影响会话 Inbox、树与上下文 |
 
-**逐批清单·随版附带**（每版一件当前形态就能用上的；这些不依赖新形态，独立可发）：
+**逐批清单·随版附带**（每版一件当前形态就能用上的；这些不依赖新形态，独立可发。
+NOTIFY、BACKUP、EXPORT、THEME 已做完、已从下表删去（见 D415 / D421 / D424 / D425 与
+[roadmap.md](roadmap.md) 的 v1.8.0）；SCRIPT 的 `action: script` 最小核心已随 AUTO 落地，补两个入口与完整语义仍排 1.9）：
 
 | 批次 | 做什么 | 验收 |
 |---|---|---|
-| NOTIFY（1.8） | 通知改自家进程气泡：弃外部命令，复用托盘基建在进程内发，顺带升级系统 toast | 后台完成时出气泡、点击回到该会话；全程无子进程；关掉通知后不出；发送失败不打断主流程 |
 | SCRIPT（1.9） | 脚本化自动化（设计定稿 2026-12-22）：`<profile>/scripts/*.aqs` 行式命令脚本，一行一条不带斜杠的命令（既有命令按原名调用 + 内置 `set`/`send`/`wait`/`cancel`/`sleep`/`echo`/`notify`），`$名`/`${名}` 插值与只读预定义变量（`date`/`time`/`profile`/`script`/`current`），通用步骤选项 `--var`（捕获主值）/`--session`/`--timeout`/`--on-error continue`；脚本自有当前会话（`new`/`switch` 只改脚本指针，不切界面焦点、不清屏回放），运行结束界面按 Head 刷新被改的当前会话；两个入口——运行中实例（`/script list\|run\|stop\|status\|logs\|check`，`run` 异步启动；`ctl -i <profile>` 增加 `script run\|stop\|status`）与一次性无头实例（`aquarius script run`，完整装配但不开窗、不恢复最近会话不回放、初始当前会话为空需 `--session`）；`aquarius script run` 缺省自动选入口：探活该 profile 默认实例 ctl socket → 有则转发、无则取运行目录一次性槽锁（OS 文件锁）后复核，被另一个一次性脚本占用则退 3 不并跑，`--where auto\|instance\|local` 强制与 `--wait <时长>` 轮询可覆盖；确认口径——命令二次确认默认拒绝、`--confirm deny\|allow` 放行并进审计，脚本发起的轮不弹确认（矩阵外按无人可问拒绝）；脚本正常结束等所有未 `wait` 的轮落树（轮失败也判运行失败）；运行记录落 `<profile>/scripts/runs/<时间戳>-<脚本>.jsonl`（保留 30 天，不进会话树）；退出码 `0` 成功、`1` 步失败、`2` 参数/解析错、`3` 忙、`130` 中断 | 一条脚本可建会话、发消息、等回复、导出并通知，变量/引号/Windows 反斜杠路径按定稿工作；既有命令在脚本里与界面同源同权限，不切焦点、不清屏；两入口的结果、退出码、确认口径、未 `wait` 轮收尾一致，只差界面可见性；同 profile 有活实例走 ctl、无实例自动一次性、被占退 3；破坏性二次确认默认拒绝、`--confirm allow` 才放行并进审计；同一会话仍守单执行槽；v1 不做条件/循环/函数/子脚本/并行/持久变量/回滚/shell 直通/界面点击模拟/模型与插件自动触发，`wait` 只等回合句柄（信号等待留后续；`action: script` 的 `.aqs` 最小核心已随 AUTO 落地，SCRIPT 补两个入口与完整脚本语义） |
 | TTSW（1.9） | 语音流式合成：`Synthesizer` 端口交出音频流，边收边放 | 长回答第一句先响；中断即停；失败回落整段合成 |
 | MEM（1.9） | 记忆第二提供者 `layered`：四层 + `src` 追溯 + 提案写入 + 按需召回（设计 14.2） | `memory.source=layered` 可写可召回；`src` 指回原消息；`superseded` 不进常驻；切回 `doc` 一行配置、两套数据不混 |
@@ -111,8 +112,8 @@ MA1、MA2、SRV3b、MA3a、MA3b、MA3c、SRV4b、SRV5 与 SRV6a 已做完、已�
 
 **原排 2.0 的两个理由，现在怎么算**：① 工具面词表在 PLGFACE（1.9）之后才稳定——第一批只用
 今天的 `Spec.Risk` 两档（`computer_read`=Safe、`computer_act`=Confirm），不新增权限语义，
-PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 的判定形状已在 PERM（1.8，
-D412）立住——第一批的判定形状就是「静态风险档 + 现有矩阵」，分档细化留 CU 第三批，改的
+PLGFACE 定版时把这两个工具登记成内核工具即可；② `perm.max` 的判定形状已在 PERM（D412）
+立住——第一批的判定形状就是「静态风险档 + 现有矩阵」，分档细化留 CU 第三批，改的
 是判定表不是工具面。**已知返工点**：S4 的治理（间隙闸、held inputs）按 D412 的判定形状
 设计，仍不进第一批。
 
@@ -247,8 +248,7 @@ helper 出去）；把私有符号当必需依赖（缺失就降级，能力里�
 
 ### 排期已知后果
 
-**两条已知后果**：「巡检别的机器」依赖 SRV4b——主动性（AUTO）现在同排 1.8，要在同版内让
-SRV4b 先落，否则 1.8 收口前文档不能承诺多机巡检；CFGSC 是 MA1 的输入，不是它的后续。
+**一条已知后果**：「巡检别的机器」依赖运行端绑定（已随 v1.8.0 落地）；CFGSC 是 MA1 的输入，不是它的后续。
 
 **插件扩充的顺序**：1.8 的 `PLGIN` 排在 `BUS` 之后（`SignalEmitter` 接总线，钩子链序读取已落地的
 硬依赖拓扑）；`PLGEXT` / `PLGLINK` 在 2.0 冻结前落，`PLGLINK` 的 `peer` 面、`PLGEXT` 的
@@ -533,7 +533,7 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - **GUI 后续（M5/D43 之外，[gui-design.md](design/gui-design.md) 预留）**：悬浮球本体转常规窗口形态（D43 只预留设计
   不实现；功能窗用独立常规窗已入正册 D60）；转写气泡内嵌图片缩略图仍留在此处
 - **语音输入与播报（D27 移入）**：TUI 侧拖拽/粘贴/语音按钮（M4 TUI 为 MVP 不含，D33）、
-  本地 ASR 引擎与其他协议。（TTS 流式已排 1.9，导出文件输出器已排 1.8。）
+  本地 ASR 引擎与其他协议。（TTS 流式已排 1.9。）
 - **M2 审查遗留（P3，2026-09 评审；P2 的 trim 工具 schema 估算已修）**：
   - regexp2 `MatchTimeout` 与计数路径的 ctx 检查（模型可控输入的回溯爆炸防护）
   - Agent/Runner 共享可变状态的并发模型显式化（多路任务并存时共享实例的契约：`Confirmer`
@@ -563,16 +563,14 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
   二值概率不能按 0.5 直接切（同一份数据上按训练集调阈值后 micro-F1 从 0.50 到 0.75），且零样本
   迁移到「工具调用审批」这类负载未被证明——有实测把正常工具输出判成注入、且错得最自信。
   **重启条件**：真机以 `decide.mode: "shadow"` 跑出一批样本再标定。
-- **三条伪版本依赖**（2026-11-14 复核：都换不掉，等上游发 tag）：`go.mod` 里还剩三条直接依赖
-  不是 tag——`lipgloss`、`ledongthuc/pdf`、`go-silerovad`。
-  - `lipgloss`：上游最新 tag 是 `v1.1.0`，当前的 `v1.1.1-0.20250404…` 由 `glamour v1.0.0` 的
-    `go.mod` 强制；换成 tag 会把 glamour 连带降到 `v0.9.1`，等于拿一个 tag 换另一个 tag 的降级。
+- **两条伪版本依赖**（2026-11-14 复核；`lipgloss` 已换成 `v1.1.1` tag，余下两条换不掉，等上游发 tag）：`go.mod` 里还剩两条直接依赖
+  不是 tag——`ledongthuc/pdf`、`go-silerovad`。
   - `ledongthuc/pdf`：上游从无 tag。带 tag 的同 API 分支 `dslipak/pdf` 停在 `v0.0.2`（早年快照），
     换过去要回退近年修复；仍在维护的 `pdfcpu` 接口不同，得重写提取器。
   - `go-silerovad`（D295）：上游从无 tag，只能钉提交（`v0.0.0-20261009220311-dc87378735b7`）。
     升级要逐次读 diff——这个库承载语音分段的推理与权重，`Detector`/`Stream`/`Segmenter` 的行为变化
     会直接改分段结果，不能靠「跑一下还能编过」验收。
-  - **判据**：见到任一条发 tag（或有安全通告）当天换上，并各跑一次绑定测试：lipgloss → TUI 观感，
+  - **判据**：见到任一条发 tag（或有安全通告）当天换上，并各跑一次绑定测试：
     pdf → 文档转文本的 PDF 路径（选型见 D105），
     silerovad → 分段回归（静音零段、单段、三段与停顿阈值）。
 
@@ -602,8 +600,6 @@ DeepSeek 现在同时提供 Messages（`/anthropic/v1/messages`）、Responses �
 - **欢迎窗第 1 页 200% 字号下语言选择要滚一下**（2026-11-04 离屏走查，用户拍板保持现状）：大字号档
   已压过 logo 与间距、页面可滚，但首屏只放得下 logo + 名字 + 标语；要「第一眼就能切语言」得再省掉
   logo 与标语，那是品牌取舍，不随 0.5.0 改。
-- **通知改走自家进程气泡**：已排 1.8（NOTIFY）。弃外部命令方案、复用托盘基建在进程内发，
-  要消息泵 + WinRT 组件，与界面批次同版。
 - **不引用 `@mode` 的人格用不了工作档位**（待设计）：启用判据是人格快照里带 `@mode` 展开的判据，
   没引用它的会话一律不启用档位（`/mode` 回未启用、界面隐藏）。要让这类人格也能切档，得另设计
   注入方式——三档判据若不进人格前缀，就只能每轮随请求发，要么停在尾部（判据每轮重算、失去
