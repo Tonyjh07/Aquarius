@@ -1,5 +1,5 @@
 # 参考手册
-<!-- docs-sync: 2026-12-29 @ 1556807 -->
+<!-- docs-sync: 2026-12-30 @ 0edd0eb -->
 
 > **第一次使用请先看[用户手册](guide.md)**——那本按「怎么用起来」写，不要求懂编程；
 > 本文是逐条命令与参数的速查，写给要抠细节的人。
@@ -174,7 +174,7 @@ aquarius ctl -i work -c "status"     # 指定实例（缺省 default）
 
 ## 主动任务（`/task` 与 `.aqt`）
 
-把任务写成 `<profile>/tasks/<id>.aqt` 即可让助手按时间或信号自己做事：文件存在即启用，不需要别的开关；没有开了界面的窗口也能跑。字段逐项见 [configuration.md](configuration.md#自动任务任务文件)。
+把任务写成 `<profile>/tasks/<id>.aqt` 即可让助手按时间或信号自己做事：文件存在即启用，不需要别的开关；没有开了界面的窗口也能跑。也可以在设置窗「自动化」页用任务编辑器（表单或源码）新建与修改，保存后立即生效。字段逐项见 [configuration.md](configuration.md#自动任务任务文件)。
 
 ```markdown
 ---
@@ -220,7 +220,7 @@ notify:
 - **静默与通知**：回答最后一条非空行恰为 `TASK_QUIET` 时不推送（结果仍落在会话与运行记录里）；`notify.when` 决定何时推送（缺省 `findings`），失败始终可见（除非 `never`）；`quiet_hours` 内不推送、记录标为已抑制。
 - **状态与记录**：`<profile>/tasks/state.json` 存运行态；`<profile>/tasks/runs/<id>/<日期>.jsonl` 每次触发/跳过一行（保留 30 天）；`<profile>/tasks/data/<id>/` 是任务自己的数据目录（`${task_dir}`）。改文件后 `/task reload` 或重启生效，单文件写错只影响那一个任务并报出 `文件:行:列`。
 - **任务接力**：任务成功/失败/取消的结束会发出 `task.done` / `task.failed` 信号（来源 `task:<id>`，载荷带任务、运行号、状态、静默标记、会话与摘要；跳过与 gate 拦下的不发）；下游任务用 `signal: task.done` + `source_prefix` 接。链式触发最多 3 层，超过记 `depth` 跳过。不要用「A 6:00、B 6:30」的时间错位表达依赖：需要上游结果就用完成事件，或把步骤写进同一个 `script` 任务。
-- **命令**：`/task list`、`show <id>`、`check [id]`、`run <id> [--dry-run] [--session <id>]`、`pause <id>`、`resume <id>`、`stop <id>`、`reload`、`logs <id> [--limit n]`；`aquarius ctl` 里有同名的 `task` 子命令。这些只有用户能调用，模型与插件用不到。
+- **命令**：`/task list`、`show <id>`、`check [id]`、`run <id> [--dry-run] [--session <id>]`、`pause <id>`、`resume <id>`、`stop <id>`、`reload`、`logs <id> [--limit n]`；`aquarius ctl` 里有同名的 `task` 子命令；设置窗「自动化」页提供同一套图形入口与任务编辑器。这些只有用户能调用，模型与插件用不到。
 
 ## 异机备份（`/backup` 与 `aquarius backup restore`）
 

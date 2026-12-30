@@ -145,6 +145,11 @@ func settingsFrame(gtx layout.Context, th *material.Theme, u *UI, f *settingsFor
 // 卡在屏时选择器整层不画：两张卡几乎同心，卡本身就会盖住它，再画一遍只是叠出第二层
 // 遮罩（背景被压暗两次，比主窗那张深一截）。
 func (f *settingsForm) overlayLayers(gtx layout.Context, th *material.Theme) {
+	// 任务编辑器浮层（自动化页新建 / 编辑）：整窗模态，独占整层。
+	if f.taskEd.open {
+		f.taskEditorLayer(gtx, th)
+		return
+	}
 	// 只读查看弹层（试跑结果 / 运行日志）：与选择器互斥，开在屏上时独占整层。
 	if f.viewer.open {
 		f.viewerFrame(gtx, th)

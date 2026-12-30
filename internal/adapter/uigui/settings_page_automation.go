@@ -313,9 +313,14 @@ func (f *settingsForm) taskActionsRow(gtx layout.Context, th *material.Theme, e 
 		pauseLabel = i18n.T("ui.page.auto.act_resume")
 		pauseKey = "resume:" + e.ID
 	}
+	editLabel := i18n.T("ui.page.auto.act_edit")
+	if !e.Valid {
+		editLabel = i18n.T("ui.page.auto.act_edit_source")
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+				btn("edit:"+e.ID, editLabel, paperBtnSecondary, true),
 				btn("dry:"+e.ID, i18n.T("ui.page.auto.act_dry"), paperBtnSecondary, e.Valid),
 				btn("run:"+e.ID, i18n.T("ui.page.auto.act_run"), paperBtnPrimary, e.Valid),
 				btn("stop:"+e.ID, i18n.T("ui.page.auto.act_stop"), paperBtnDanger, e.Valid && (e.Running || e.Queued)),

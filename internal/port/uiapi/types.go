@@ -654,11 +654,28 @@ type TaskAdmin interface {
 	Reload() (string, error)
 	// Logs 最近 limit 条运行记录的可读文本（只读；最新在前）。
 	Logs(id string, limit int) (string, error)
-	// Create 在任务目录生成一份最小 .aqt 模板并重新加载，返回新任务 id。
-	Create() (string, error)
+	// Edit 读取任务文件用于编辑：原文、结构化草稿（可解析时）、extensions 原文与解析错误；
+	// 文件不存在时 Exists=false（新建流程）。
+	Edit(id string) TaskEditView
+	// ParseDraft 把内存里的 .aqt 文本解析成草稿（源码 → 表单切换用；不读盘、不落盘）。
+	ParseDraft(id, text string) TaskEditView
+	// RenderDraft 把结构化草稿渲染成标准 .aqt 文本（表单 → 源码切换预览用）。
+	RenderDraft(d TaskDraft) string
+	// SaveDraft 渲染草稿后保存：校验（解析 + 模型/脚本环境检查）通过才原子写盘并重新加载；
+	// create=true 时同名文件已存在报错。失败不写盘，错误带 文件:行:列。
+	SaveDraft(id string, d TaskDraft, create bool) error
+	// SaveText 保存源码文本：校验规则同 SaveDraft，写盘内容即传入文本。
+	SaveText(id string, text string, create bool) error
+	// Delete 删除任务文件并重新加载；运行记录与 data 目录保留。
+	Delete(id string) error
 	// Dir 任务目录的磁盘路径（「打开任务目录」用）。
 	Dir() string
 }
+
+// TaskDraft / TaskTriggerDraft / TaskEditView 是任务编辑器的结构契约（定义在 port 包）。
+type TaskDraft = port.TaskDraft
+type TaskTriggerDraft = port.TaskTriggerDraft
+type TaskEditView = port.TaskEditView
 
 // TaskAdminSnapshot 主动任务页的列表快照。
 type TaskAdminSnapshot struct {
@@ -668,6 +685,8 @@ type TaskAdminSnapshot struct {
 	Entries []TaskEntryView
 	// Err 顶层错误（服务未启动、目录读失败等，用户面一句话）；空 = 正常。
 	Err string
+	// Models 已声明的模型候选（provider/model 或裸 model 名；供编辑器选择）。
+	Models []string
 }
 
 // TaskEntryView 一个任务条目的展示投影（由 task.Service.List 的 Entry 转换而来）。

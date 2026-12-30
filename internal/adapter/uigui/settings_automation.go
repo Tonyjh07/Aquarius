@@ -382,14 +382,16 @@ func (f *settingsForm) handleTaskBtn(u *UI, key string) {
 	case "opendir":
 		f.openTaskDir(u)
 	case "new":
-		newID, err := f.tasksAdmin.Create()
-		if err != nil {
-			f.setTaskStatus(err.Error(), true)
-			return
+		f.openTaskEditorNew()
+	case "edit":
+		forceSource := false
+		for _, e := range f.tasksSnap.Entries {
+			if e.ID == id && !e.Valid {
+				forceSource = true
+				break
+			}
 		}
-		f.syncTaskSnapshot()
-		f.taskOpen = newID
-		f.setTaskStatus(i18n.Tf("ui.page.auto.created", "id", newID), false)
+		f.openTaskEditor(id, forceSource)
 	case "dry":
 		text, err := f.tasksAdmin.Run(context.Background(), id, true)
 		if err != nil {

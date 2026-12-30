@@ -50,6 +50,8 @@ var zhTaskTexts = map[string]string{
 	"task.err.dir_read":                   "读取任务目录失败：{err}",
 	"task.err.id_invalid":                 "任务文件名 {id} 无效（不能为空、空白、点开头或含路径分隔符）",
 	"task.err.file_read":                  "读取任务文件失败：{err}",
+	"task.err.exists":                     "同名任务已存在：{id}（换一个任务 ID，或改名后再保存）",
+	"task.err.dir_unset":                  "任务目录不可用，无法写入任务文件",
 	"task.err.script_unresolved":          "{field} 引用的脚本 {name} 无法解析（未接入脚本路径解析）",
 	"task.err.script_missing":             "{field} 引用的脚本 {name} 不存在",
 	"task.err.unknown":                    "没有这个任务：{id}",

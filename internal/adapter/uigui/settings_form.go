@@ -112,7 +112,8 @@ type settingsForm struct {
 	sigStatus      string // 信号流水查询失败/加载反馈
 	sigErr         bool
 	sigRefresh     widget.Clickable
-	viewer         readOnlyViewer // 只读查看弹层（试跑结果 / 任务日志）
+	viewer         readOnlyViewer  // 只读查看弹层（试跑结果 / 任务日志）
+	taskEd         taskEditorState // 任务编辑器浮层（新建 / 编辑 / 源码；见 settings_task_editor.go）
 
 	// 技能页（D202/D203）：数据面见 settings_skills.go。安装/更新会联网与拉起 git，
 	// 故与工具页同款异步（旁路 goroutine + 结果通道 + Invalidate）；卸载走行内二次确认。
@@ -620,6 +621,7 @@ func newSettingsFormState() *settingsForm {
 	f.navList.Axis = layout.Vertical     // 左栏同款：未设轴向会按视口宽迭代，只画第一项
 	f.search.list.Axis = layout.Vertical // 搜索结果列表同款（D384）
 	f.viewer.list.Axis = layout.Vertical // 只读查看弹层行列表（试跑结果 / 运行日志）
+	f.taskEd.init()                      // 任务编辑器浮层的列表轴向与单行编辑档
 	for _, ed := range []*widget.Editor{&f.model, &f.hotkey, &f.fontSize, &f.winW, &f.winH, &f.profName, &f.placeholder,
 		&f.budgetCurrency, &f.budgetDaily, &f.budgetSessionDaily, &f.budgetSoftRatio,
 		&f.updRepo, &f.dlTimeout, &f.dlConc, &f.dlTotal, &f.dlOutside, &f.dlAsk,

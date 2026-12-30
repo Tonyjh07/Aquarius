@@ -160,8 +160,8 @@ func (f *fakeSignalHistory) DeadLetters(context.Context, int) ([]port.SignalDead
 	return f.dead, nil
 }
 
-// TestTaskAdminSnapshotAndCreate 任务管理面：未启动报错、快照转换、新建模板并重新加载。
-func TestTaskAdminSnapshotAndCreate(t *testing.T) {
+// TestTaskAdminSnapshotAndEdit 任务管理面：未启动报错、快照转换、编辑读写与模型候选。
+func TestTaskAdminSnapshotAndEdit(t *testing.T) {
 	t.Parallel()
 	none := &taskAdmin{w: &wiring{}}
 	if snap := none.Snapshot(); snap.Err == "" || len(snap.Entries) != 0 {
@@ -171,35 +171,66 @@ func TestTaskAdminSnapshotAndCreate(t *testing.T) {
 	tmp := t.TempDir()
 	dir := filepath.Join(tmp, task.TaskDirName)
 	svc := task.NewService(task.Options{Dir: dir, Profile: "default"})
-	admin := &taskAdmin{w: &wiring{profileDir: tmp, taskSvc: svc}}
+	cfg := &fileConfig{Model: modelConfig{Providers: []providerConfig{
+		{Name: "openai", Models: []modelEntry{{Name: "gpt-4o"}, {Name: "gpt-4o-mini"}}},
+	}}}
+	admin := &taskAdmin{w: &wiring{profileDir: tmp, taskSvc: svc, cfg: cfg}}
 	if got := admin.Dir(); got != dir {
 		t.Fatalf("Dir = %q, want %q", got, dir)
 	}
-	id, err := admin.Create()
-	if err != nil {
-		t.Fatalf("Create: %v", err)
+	draft := port.TaskDraft{
+		Name: "New Task", Enabled: false,
+		Triggers: []port.TaskTriggerDraft{{Kind: "schedule", Schedule: "daily 09:00"}},
+		Action:   "prompt", Body: "hi",
 	}
-	if id != "new-task" {
-		t.Fatalf("Create id = %q, want new-task", id)
+	if err := admin.SaveDraft("new-task", draft, true); err != nil {
+		t.Fatalf("SaveDraft: %v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, id+task.TaskFileSuffix))
+	data, err := os.ReadFile(filepath.Join(dir, "new-task"+task.TaskFileSuffix))
 	if err != nil {
-		t.Fatalf("模板文件没写出: %v", err)
+		t.Fatalf("任务文件没写出: %v", err)
 	}
 	if !strings.Contains(string(data), "aqt: 1") || !strings.Contains(string(data), "enabled: false") {
-		t.Errorf("模板内容不对:\n%s", data)
+		t.Errorf("任务文件内容不对:\n%s", data)
 	}
 	snap := admin.Snapshot()
-	if snap.Err != "" || len(snap.Entries) != 1 {
+	if snap.Err != "" || len(snap.Entries) != 1 || len(snap.Models) != 2 || snap.Models[0] != "openai/gpt-4o-mini" && snap.Models[0] != "openai/gpt-4o" {
 		t.Fatalf("快照 = %+v", snap)
 	}
 	e := snap.Entries[0]
-	if e.ID != id || !e.Valid || e.Enabled || e.EffectivePerm == "" || len(e.Triggers) != 1 {
+	if e.ID != "new-task" || !e.Valid || e.Enabled || e.EffectivePerm == "" || len(e.Triggers) != 1 {
 		t.Errorf("条目投影不对: %+v", e)
 	}
-	id2, err := admin.Create()
-	if err != nil || id2 != "new-task-2" {
-		t.Fatalf("第二次 Create = %q, %v", id2, err)
+	// 同名新建被拒；换名成功。
+	if err := admin.SaveDraft("new-task", draft, true); err == nil {
+		t.Fatal("同名新建应报错")
+	}
+	if err := admin.SaveDraft("new-task-2", draft, true); err != nil {
+		t.Fatalf("第二个任务保存失败: %v", err)
+	}
+	// 读回草稿并走源码编辑保存。
+	view := admin.Edit("new-task")
+	if !view.Exists || !view.Valid || view.Draft.Name != "New Task" || view.Draft.Body != "hi" {
+		t.Fatalf("Edit = %+v", view)
+	}
+	if got := admin.RenderDraft(view.Draft); !strings.Contains(got, "aqt: 1") {
+		t.Fatalf("RenderDraft = %q", got)
+	}
+	if v2 := admin.ParseDraft("new-task", view.Text); !v2.Valid || v2.Draft.Name != "New Task" {
+		t.Fatalf("ParseDraft = %+v", v2)
+	}
+	if err := admin.SaveText("new-task", strings.Replace(view.Text, "hi", "hello", 1), false); err != nil {
+		t.Fatalf("SaveText: %v", err)
+	}
+	if got := admin.Edit("new-task").Draft.Body; strings.TrimSpace(got) != "hello" {
+		t.Fatalf("保存后正文 = %q", got)
+	}
+	// 删除任务：快照移除、Edit 不再命中。
+	if err := admin.Delete("new-task-2"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(admin.Snapshot().Entries) != 1 {
+		t.Errorf("删除后快照 = %+v", admin.Snapshot().Entries)
 	}
 	// 写坏一个任务：无效条目带 文件:行:列 错误。
 	if err := os.WriteFile(filepath.Join(dir, "broken.aqt"), []byte("---\naqt: 1\nunknown: 1\n---\n"), 0o644); err != nil {

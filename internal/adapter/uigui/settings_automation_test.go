@@ -3,6 +3,7 @@ package uigui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"strings"
 	"testing"
@@ -16,12 +17,17 @@ import (
 )
 
 type fakeTaskAdmin struct {
-	snap     TaskAdminSnapshot
-	calls    []string
-	runText  string
-	logsText string
-	createID string
-	err      error
+	snap      TaskAdminSnapshot
+	calls     []string
+	runText   string
+	logsText  string
+	err       error
+	saveErr   error
+	views     map[string]TaskEditView // Edit 返回的编辑视图（按 id）
+	rendered  map[string]TaskDraft    // RenderDraft 文本 → 草稿（ParseDraft 反查）
+	saved     TaskDraft               // 最近一次 SaveDraft 的草稿
+	savedID   string
+	savedText string
 }
 
 func (a *fakeTaskAdmin) Snapshot() TaskAdminSnapshot { return a.snap }
@@ -71,21 +77,108 @@ func (a *fakeTaskAdmin) Logs(id string, _ int) (string, error) {
 	}
 	return a.logsText, nil
 }
-func (a *fakeTaskAdmin) Create() (string, error) {
-	a.calls = append(a.calls, "create")
-	if a.err != nil {
-		return "", a.err
+func (a *fakeTaskAdmin) Dir() string { return a.snap.Dir }
+
+// fakeRenderText 伪造渲染结果：足够让界面区分不同草稿，并由 rendered 表记回草稿。
+func fakeRenderText(d TaskDraft) string {
+	trig := ""
+	if len(d.Triggers) > 0 {
+		trig = d.Triggers[0].Kind + ":" + d.Triggers[0].Schedule + d.Triggers[0].Cron + d.Triggers[0].Signal
 	}
-	id := a.createID
-	if id == "" {
-		id = "new-task"
+	return fmt.Sprintf("aqt: 1|name=%s|en=%v|trig=%d=%s|act=%s|body=%s|max=%v",
+		d.Name, d.Enabled, len(d.Triggers), trig, d.Action, d.Body, d.MaxFailures != nil)
+}
+
+func (a *fakeTaskAdmin) RenderDraft(d TaskDraft) string {
+	a.calls = append(a.calls, "render")
+	if a.rendered == nil {
+		a.rendered = map[string]TaskDraft{}
+	}
+	txt := fakeRenderText(d)
+	a.rendered[txt] = d
+	return txt
+}
+
+func (a *fakeTaskAdmin) ParseDraft(id, text string) TaskEditView {
+	a.calls = append(a.calls, "parse:"+id)
+	if d, ok := a.rendered[text]; ok {
+		return TaskEditView{ID: id, Text: text, Valid: true, Draft: d}
+	}
+	return TaskEditView{ID: id, Text: text, Error: "parse error at line 1"}
+}
+
+func (a *fakeTaskAdmin) Edit(id string) TaskEditView {
+	a.calls = append(a.calls, "edit:"+id)
+	if v, ok := a.views[id]; ok {
+		v.ID = id
+		return v
+	}
+	return TaskEditView{ID: id}
+}
+
+func (a *fakeTaskAdmin) upsertEntry(id string, d TaskDraft) {
+	for i := range a.snap.Entries {
+		if a.snap.Entries[i].ID == id {
+			a.snap.Entries[i].Name = d.Name
+			a.snap.Entries[i].Enabled = d.Enabled
+			a.snap.Entries[i].Valid = true
+			return
+		}
 	}
 	a.snap.Entries = append(a.snap.Entries, TaskEntryView{
-		ID: id, Name: id, Valid: true, EffectivePerm: "read-only", Perm: "read-only",
+		ID: id, Name: d.Name, Valid: true, Enabled: d.Enabled,
+		EffectivePerm: "read-only", Perm: "read-only", Action: "prompt", SessionMode: "fresh",
+		Triggers: []TaskTriggerView{{Kind: "schedule", Text: "daily 09:00"}},
 	})
-	return id, nil
 }
-func (a *fakeTaskAdmin) Dir() string { return a.snap.Dir }
+
+func (a *fakeTaskAdmin) SaveDraft(id string, d TaskDraft, create bool) error {
+	a.calls = append(a.calls, fmt.Sprintf("savedraft:%s:%v", id, create))
+	if a.saveErr != nil {
+		return a.saveErr
+	}
+	a.saved, a.savedID = d, id
+	if a.views == nil {
+		a.views = map[string]TaskEditView{}
+	}
+	a.views[id] = TaskEditView{ID: id, Exists: true, Valid: true, Draft: d}
+	a.upsertEntry(id, d)
+	return nil
+}
+
+func (a *fakeTaskAdmin) SaveText(id, text string, create bool) error {
+	a.calls = append(a.calls, fmt.Sprintf("savetext:%s:%v", id, create))
+	if a.saveErr != nil {
+		return a.saveErr
+	}
+	a.savedID, a.savedText = id, text
+	d := TaskDraft{Name: id}
+	if got, ok := a.rendered[text]; ok {
+		d = got
+	}
+	if a.views == nil {
+		a.views = map[string]TaskEditView{}
+	}
+	a.views[id] = TaskEditView{ID: id, Exists: true, Valid: true, Text: text, Draft: d}
+	a.upsertEntry(id, d)
+	return nil
+}
+
+func (a *fakeTaskAdmin) Delete(id string) error {
+	a.calls = append(a.calls, "delete:"+id)
+	if a.err != nil {
+		return a.err
+	}
+	delete(a.views, id)
+	out := a.snap.Entries[:0]
+	for _, e := range a.snap.Entries {
+		if e.ID != id {
+			out = append(out, e)
+		}
+	}
+	a.snap.Entries = out
+	return nil
+}
 
 type fakeSignalAdmin struct {
 	snap  SignalAdminSnapshot
@@ -302,11 +395,16 @@ func TestAutomationTaskActions(t *testing.T) {
 		t.Errorf("重新加载状态 = %q err=%v", f.taskStatus, f.taskErr)
 	}
 
-	// 新建任务：自动展开新任务并给出模板文件提示。
+	// 新建任务：打开编辑器（空白草稿，默认未启用），不再直接写文件。
 	f.handleTaskBtn(u, "new")
-	if f.taskOpen != "new-task" || !strings.Contains(f.taskStatus, "new-task.aqt") {
-		t.Errorf("新建后 open=%q status=%q", f.taskOpen, f.taskStatus)
+	if !f.taskEd.open || !f.taskEd.isNew || f.taskEd.mode != edModeForm || f.taskEd.enabled.Value {
+		t.Errorf("新建编辑器状态 = open=%v isNew=%v mode=%d enabled=%v",
+			f.taskEd.open, f.taskEd.isNew, f.taskEd.mode, f.taskEd.enabled.Value)
 	}
+	if got := f.taskEd.idEd.Text(); got != "new-task" {
+		t.Errorf("新建 id = %q, want new-task", got)
+	}
+	f.closeTaskEditor()
 
 	// 打开任务目录走平台层。
 	f.handleTaskBtn(u, "opendir")

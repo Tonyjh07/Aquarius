@@ -50,6 +50,8 @@ var enTaskTexts = map[string]string{
 	"task.err.dir_read":                   "Cannot read task directory: {err}",
 	"task.err.id_invalid":                 "Invalid task filename {id} (must not be empty, contain spaces, start with a dot, or contain path separators)",
 	"task.err.file_read":                  "Cannot read task file: {err}",
+	"task.err.exists":                     "A task with this id already exists: {id} (pick another id or rename before saving)",
+	"task.err.dir_unset":                  "Task folder is not available; cannot write the task file",
 	"task.err.script_unresolved":          "{field} script {name} cannot be resolved (script resolver is not wired)",
 	"task.err.script_missing":             "{field} script {name} does not exist",
 	"task.err.unknown":                    "No such task: {id}",

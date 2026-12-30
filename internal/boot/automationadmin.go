@@ -10,8 +10,6 @@ package boot
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -44,7 +42,7 @@ func (a *taskAdmin) Dir() string {
 }
 
 func (a *taskAdmin) Snapshot() uiapi.TaskAdminSnapshot {
-	snap := uiapi.TaskAdminSnapshot{Dir: a.Dir()}
+	snap := uiapi.TaskAdminSnapshot{Dir: a.Dir(), Models: a.w.taskModelChoices()}
 	svc, err := a.svc()
 	if err != nil {
 		snap.Err = err.Error()
@@ -56,6 +54,29 @@ func (a *taskAdmin) Snapshot() uiapi.TaskAdminSnapshot {
 		snap.Entries = append(snap.Entries, taskEntryView(e.Status))
 	}
 	return snap
+}
+
+// taskModelChoices 已声明的模型候选（provider/model；无 provider 名用裸 model）。
+func (w *wiring) taskModelChoices() []string {
+	if w == nil || w.cfg == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range w.cfg.Model.Providers {
+		for _, m := range p.Models {
+			ref := m.Name
+			if p.Name != "" {
+				ref = p.Name + "/" + m.Name
+			}
+			if ref == "" || seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			out = append(out, ref)
+		}
+	}
+	return out
 }
 
 // taskEntryView 把 task.TaskStatus 压成界面 DTO（字段一一对应，不丢有效状态位）。
@@ -147,58 +168,54 @@ func (a *taskAdmin) Logs(id string, limit int) (string, error) {
 	return svc.Exec(context.Background(), []string{"logs", strings.TrimSpace(id), "--limit", strconv.Itoa(limit)})
 }
 
-// Create 在任务目录生成一份最小 .aqt 模板并重新加载；返回新任务 id（文件名去后缀）。
-func (a *taskAdmin) Create() (string, error) {
+// Edit 读取任务文件供编辑器使用（原文 / 草稿 / extensions / 解析错误）。
+func (a *taskAdmin) Edit(id string) uiapi.TaskEditView {
 	svc, err := a.svc()
 	if err != nil {
-		return "", err
+		return uiapi.TaskEditView{ID: id, Error: err.Error()}
 	}
-	dir := a.Dir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	id, _, err := createTaskFile(dir)
+	return svc.Edit(id)
+}
+
+// ParseDraft 把内存文本解析成草稿（源码 → 表单切换；不读盘）。
+func (a *taskAdmin) ParseDraft(id, text string) uiapi.TaskEditView {
+	svc, err := a.svc()
 	if err != nil {
-		return "", err
+		return uiapi.TaskEditView{ID: id, Error: err.Error()}
 	}
-	svc.Reload()
-	return id, nil
+	return svc.ParseDraft(id, text)
 }
 
-// createTaskFile 选一个不冲突的名字写最小模板（O_EXCL 防并发覆盖）。
-func createTaskFile(dir string) (string, string, error) {
-	body := taskTemplateText()
-	for i := 1; i <= 99; i++ {
-		id := "new-task"
-		if i > 1 {
-			id = fmt.Sprintf("new-task-%d", i)
-		}
-		path := filepath.Join(dir, id+task.TaskFileSuffix)
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if errors.Is(err, os.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return "", "", err
-		}
-		_, werr := f.WriteString(body)
-		cerr := f.Close()
-		if werr != nil {
-			return "", "", werr
-		}
-		if cerr != nil {
-			return "", "", cerr
-		}
-		return id, path, nil
-	}
-	return "", "", errors.New(i18n.T("ui.page.auto.create_failed"))
+// RenderDraft 把草稿渲染成标准 .aqt 文本（表单 → 源码切换）。
+func (a *taskAdmin) RenderDraft(d uiapi.TaskDraft) string {
+	return string(task.RenderDraft(d))
 }
 
-// taskTemplateText 最小可用任务模板：默认停用，改完启用再保存/重载才会跑。
-func taskTemplateText() string {
-	return "---\naqt: 1\nname: " + i18n.T("ui.page.auto.template_name") +
-		"\nenabled: false\ntriggers:\n  - schedule: daily 09:00\naction: prompt\n---\n\n" +
-		i18n.T("ui.page.auto.template_body") + "\n"
+// SaveDraft 渲染草稿后校验写盘并重新加载。
+func (a *taskAdmin) SaveDraft(id string, d uiapi.TaskDraft, create bool) error {
+	svc, err := a.svc()
+	if err != nil {
+		return err
+	}
+	return svc.SaveDraft(id, d, create)
+}
+
+// SaveText 校验源码文本后写盘并重新加载。
+func (a *taskAdmin) SaveText(id, text string, create bool) error {
+	svc, err := a.svc()
+	if err != nil {
+		return err
+	}
+	return svc.SaveText(id, text, create)
+}
+
+// Delete 删除任务文件并重新加载（运行记录与 data 目录保留）。
+func (a *taskAdmin) Delete(id string) error {
+	svc, err := a.svc()
+	if err != nil {
+		return err
+	}
+	return svc.Delete(id)
 }
 
 // signalAdmin 设置窗「自动化」页的信号流水只读快照（源为信号总线 Hub）。
